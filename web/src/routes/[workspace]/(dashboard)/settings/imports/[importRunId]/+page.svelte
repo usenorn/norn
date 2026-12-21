@@ -1,8 +1,13 @@
 <script lang="ts">
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import SectionPanel from "#lib/components/norn/section-panel.svelte";
+	import ActionGroup from "#lib/components/norn/action-group.svelte";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { invalidate } from "$app/navigation";
 	import { page } from "$app/state";
 	import CircleAlert from "@lucide/svelte/icons/circle-alert";
-	import CircleCheck from "@lucide/svelte/icons/circle-check";
 	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -140,9 +145,11 @@
 <svelte:head><title>{title} · {workspace.name} · Norn</title></svelte:head>
 
 <div class="flex min-h-0 flex-1 flex-col">
-	<SettingsBackBar href={importsPath(workspace.slug)} label="Imports" />
-
-	<SettingsBody width="standard">
+	<SettingsBody>
+		{#snippet header()}
+			<SettingsBackBar href={importsPath(workspace.slug)} label="Imports" />
+			{#if !run}<h1 class="sr-only">Import details</h1>{/if}
+		{/snippet}
 		{#if failure}
 			<Alert.Root variant={failure.kind === "would_triage" ? "warning" : "destructive"}>
 				<TriangleAlert aria-hidden="true" />
@@ -152,34 +159,24 @@
 		{/if}
 
 		{#if view.kind === "not_found"}
-			<Alert.Root variant="destructive">
-				<TriangleAlert aria-hidden="true" />
-				<Alert.Title>That import is not here</Alert.Title>
-				<Alert.Description>
-					It belongs to another workspace, or it was never started.
-				</Alert.Description>
-			</Alert.Root>
+			<Notice variant="destructive" title="That import is not here">
+				It belongs to another workspace, or it was never started.
+			</Notice>
 		{:else if view.kind === "forbidden"}
-			<Alert.Root variant="muted">
-				<CircleAlert aria-hidden="true" />
-				<Alert.Title>You may not run imports here</Alert.Title>
-				<Alert.Description>Ask an administrator of {workspace.name}.</Alert.Description>
-			</Alert.Root>
+			<Notice variant="muted" title="You may not run imports here">
+				Ask an administrator of {workspace.name}.
+			</Notice>
 		{:else if view.kind === "unavailable"}
-			<Alert.Root variant="destructive">
-				<TriangleAlert aria-hidden="true" />
-				<Alert.Title>Could not load this import</Alert.Title>
-				<Alert.Description>Check your connection and reload.</Alert.Description>
-			</Alert.Root>
+			<LoadFailure resource="this import" retry />
 		{:else if view.kind === "loading"}
-			<p class="text-sm text-muted-foreground">Loading this import…</p>
+			<SupportingText>Loading this import…</SupportingText>
 		{:else if run}
 			<section class="flex flex-col gap-2">
-				<div class="flex flex-wrap items-center gap-2">
-					<h1 class="text-lg font-medium tracking-snug text-ink-900">{title}</h1>
+				<ActionGroup>
+					<Heading as="h1">{title}</Heading>
 					<Tag name={statusLabel(run.status)} color={statusTone(run.status)} />
-				</div>
-				<p class="text-sm text-muted-foreground">
+				</ActionGroup>
+				<SupportingText>
 					{sourceName(run.sourceKind)} · started {onDateAndTime(
 						run.createdAt,
 						workspace.timezone
@@ -187,7 +184,7 @@
 					{#if run.finishedAt}
 						· finished {onDateAndTime(run.finishedAt, workspace.timezone)}
 					{/if}
-				</p>
+				</SupportingText>
 			</section>
 
 			<RunProgress {run} busy={working(view.kind)} />
@@ -195,13 +192,13 @@
 			{#if view.kind === "connect"}
 				<section class="flex flex-col gap-5">
 					<div class="flex flex-col gap-1">
-						<h2 class="text-md font-semibold tracking-snug text-ink-900">
+						<Heading>
 							Point this run at the backlog
-						</h2>
-						<p class="text-sm leading-normal text-muted-foreground text-pretty">
+						</Heading>
+						<SupportingText>
 							Nothing is read until you say which part of the source to read, and nothing is
 							created until you have seen what would be created.
-						</p>
+						</SupportingText>
 					</div>
 
 					{#if run.sourceKind === "csv"}
@@ -257,19 +254,15 @@
 							onfailure={fail}
 						/>
 					{:else}
-						<Alert.Root variant="muted">
-							<CircleAlert aria-hidden="true" />
-							<Alert.Title>A key is stored for this run</Alert.Title>
-							<Alert.Description>
-								It is held encrypted and is never shown again, here or anywhere else. Replace it if
-								you gave the wrong one.
-							</Alert.Description>
-							<Alert.Action>
+						<Notice variant="muted" title="A key is stored for this run">
+							It is held encrypted and is never shown again, here or anywhere else. Replace it if
+							you gave the wrong one.
+							{#snippet actions()}
 								<Button variant="secondary" size="sm" onclick={() => (replacingKey = true)}>
 									Replace the key
 								</Button>
-							</Alert.Action>
-						</Alert.Root>
+							{/snippet}
+						</Notice>
 
 						<LinearScopeForm
 							workspaceId={workspace.id}
@@ -282,20 +275,20 @@
 				{/if}
 			{:else if view.kind === "staging"}
 				<section class="flex flex-col gap-1">
-					<h2 class="text-md font-semibold tracking-snug text-ink-900">Reading the source</h2>
-					<p class="text-sm leading-normal text-muted-foreground text-pretty">
+					<Heading>Reading the source</Heading>
+					<SupportingText>
 						Norn is draining the source into a copy of its own. Nothing in {workspace.name} has
 						changed and nothing will until you approve what this would do. You can leave this page;
 						the run carries on without it.
-					</p>
+					</SupportingText>
 				</section>
 			{:else if view.kind === "rate_limited"}
 				<section class="flex flex-col gap-4 rounded-lg border border-warning/40 p-4">
 					<div class="flex flex-col gap-1">
-						<h2 class="text-md font-semibold tracking-snug text-ink-900">
+						<Heading>
 							The source is throttling this instance
-						</h2>
-						<p class="text-sm leading-normal text-muted-foreground text-pretty">
+						</Heading>
+						<SupportingText>
 							{#if view.resumesAt}
 								It has asked to be left alone until {onDateAndTime(
 									view.resumesAt,
@@ -306,7 +299,7 @@
 								It has asked to be left alone for a while. Nothing is lost — what was already read
 								stays read, and the run picks up where it stopped.
 							{/if}
-						</p>
+						</SupportingText>
 					</div>
 
 					<div>
@@ -316,15 +309,15 @@
 					</div>
 				</section>
 			{:else if view.kind === "source_refused"}
-				<section class="flex flex-col gap-4 rounded-lg border border-destructive/40 p-4">
+				<SectionPanel tone="danger">
 					<div class="flex flex-col gap-1">
-						<h2 class="text-md font-semibold tracking-snug text-ink-900">
+						<Heading>
 							The source would not hand that over
-						</h2>
-						<p class="text-sm leading-normal text-muted-foreground text-pretty">
+						</Heading>
+						<SupportingText>
 							{view.reason ??
 								"The source answered, but not with what this run asked it for. That is usually a key without enough access, or a workspace it cannot see."}
-						</p>
+						</SupportingText>
 					</div>
 
 					<div class="flex flex-wrap gap-2">
@@ -337,30 +330,30 @@
 							</Button>
 						{/if}
 					</div>
-				</section>
+				</SectionPanel>
 			{:else if view.kind === "encryption_unavailable"}
-				<section class="flex flex-col gap-3 rounded-lg border border-line-default bg-paper-0 p-5">
+				<SectionPanel tone="inset">
 					<div class="flex flex-col gap-1">
-						<h2 class="text-md font-semibold tracking-snug text-ink-900">
+						<Heading>
 							This instance cannot hold a source key
-						</h2>
-						<p class="text-sm leading-normal text-muted-foreground text-pretty">
+						</Heading>
+						<SupportingText>
 							A key for the source you are importing from is stored encrypted, and this instance
 							has no encryption key to seal it with. Until it has one, no import that needs a key
 							can be configured or read.
-						</p>
+						</SupportingText>
 					</div>
-					<p class="text-sm leading-normal text-muted-foreground text-pretty">
+					<SupportingText>
 						An operator sets <span class="font-mono text-ink-900">NORN_SECURITY_ENCRYPTION_KEY</span>
 						to 32 base64-encoded random bytes and restarts the instance. This run keeps its place and
 						carries on from here afterwards.
-					</p>
-				</section>
+					</SupportingText>
+				</SectionPanel>
 			{:else if view.kind === "staged"}
 				<section class="flex flex-col gap-4">
 					<div class="flex flex-col gap-1">
-						<h2 class="text-md font-semibold tracking-snug text-ink-900">The source has been read</h2>
-						<p class="text-sm leading-normal text-muted-foreground text-pretty">
+						<Heading>The source has been read</Heading>
+						<SupportingText>
 							{counted(run.staged, "record is", "records are")} held in this run's own copy, and
 							{workspace.name} is untouched. Next, say what each thing the source named becomes
 							here.
@@ -370,7 +363,7 @@
 									? "all of them are decided."
 									: `${view.plan.mappings.filter((mapping) => !mapping.decision).length} still have no answer.`}
 							{/if}
-						</p>
+						</SupportingText>
 					</div>
 
 					<div>
@@ -421,29 +414,25 @@
 				/>
 			{:else if view.kind === "executing"}
 				<section class="flex flex-col gap-1">
-					<h2 class="text-md font-semibold tracking-snug text-ink-900">Importing</h2>
-					<p class="text-sm leading-normal text-muted-foreground text-pretty">
+					<Heading>Importing</Heading>
+					<SupportingText>
 						Norn is applying exactly what you approved, recording each thing it creates so the run
 						can be taken back afterwards. You can leave this page; it carries on without it.
-					</p>
+					</SupportingText>
 				</section>
 			{:else if view.kind === "reverting"}
 				<section class="flex flex-col gap-1">
-					<h2 class="text-md font-semibold tracking-snug text-ink-900">Taking the import back</h2>
-					<p class="text-sm leading-normal text-muted-foreground text-pretty">
+					<Heading>Taking the import back</Heading>
+					<SupportingText>
 						Norn is removing what this run created, in the reverse of the order it created it.
 						Anything a person has touched since is kept.
-					</p>
+					</SupportingText>
 				</section>
 			{:else if view.kind === "imported"}
-				<Alert.Root variant="success">
-					<CircleCheck aria-hidden="true" />
-					<Alert.Title>The import finished</Alert.Title>
-					<Alert.Description>
-						{counted(run.processed, "record was handled", "records were handled")}. Everything it
-						created is listed below and can be taken back for as long as this run is kept.
-					</Alert.Description>
-				</Alert.Root>
+				<Notice variant="success" title="The import finished">
+					{counted(run.processed, "record was handled", "records were handled")}. Everything it
+					created is listed below and can be taken back for as long as this run is kept.
+				</Notice>
 
 				<ReportPanel
 					workspaceId={workspace.id}
@@ -454,14 +443,10 @@
 					onfailure={fail}
 				/>
 			{:else if view.kind === "reverted"}
-				<Alert.Root variant="muted">
-					<CircleAlert aria-hidden="true" />
-					<Alert.Title>This import has been taken back</Alert.Title>
-					<Alert.Description>
-						What it created has been removed, apart from anything a person had touched since. The
-						record of the run is kept so you can see what happened.
-					</Alert.Description>
-				</Alert.Root>
+				<Notice variant="muted" title="This import has been taken back">
+					What it created has been removed, apart from anything a person had touched since. The
+					record of the run is kept so you can see what happened.
+				</Notice>
 
 				<ReportPanel
 					workspaceId={workspace.id}
@@ -472,16 +457,12 @@
 					onfailure={fail}
 				/>
 			{:else if view.kind === "failed"}
-				<Alert.Root variant="destructive">
-					<TriangleAlert aria-hidden="true" />
-					<Alert.Title>This import stopped partway</Alert.Title>
-					<Alert.Description>
-						{run.phaseError ?? "The run stopped before it finished."}
-						{counted(run.processed, "record was handled", "records were handled")} before it
-						stopped. What it had already created is still here and is listed below; taking the run
-						back removes exactly that.
-					</Alert.Description>
-				</Alert.Root>
+				<Notice variant="destructive" title="This import stopped partway">
+					{run.phaseError ?? "The run stopped before it finished."}
+					{counted(run.processed, "record was handled", "records were handled")} before it
+					stopped. What it had already created is still here and is listed below; taking the run
+					back removes exactly that.
+				</Notice>
 
 				<ReportPanel
 					workspaceId={workspace.id}

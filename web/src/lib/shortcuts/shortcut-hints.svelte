@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from "svelte";
 	import Kbd from "#lib/components/norn/kbd.svelte";
 	import { cn } from "#lib/utils.js";
 	import { useShortcuts } from "./registry.svelte";
@@ -18,6 +19,11 @@
 
 	const registry = useShortcuts();
 	const apple = isApplePlatform();
+	let mounted = $state(false);
+
+	onMount(() => {
+		mounted = true;
+	});
 
 	type Hint = { id: string; keys: string; label: string };
 
@@ -47,20 +53,22 @@
 </script>
 
 {#snippet hint(entry: Hint)}
-	<span class="inline-flex h-4.5 shrink-0 items-center gap-1.5 text-sm whitespace-nowrap text-muted-foreground">
+	<span class="inline-flex h-5 shrink-0 items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground">
 		<Kbd keys={entry.keys} />{entry.label}
 	</span>
 {/snippet}
 
-{#if hints.length > 0 || help}
-	<div class={cn("flex min-w-0 items-center gap-x-3", className)}>
-		<div class="flex h-4.5 min-w-0 flex-wrap justify-end gap-x-3 overflow-hidden">
+{#if mounted && (hints.length > 0 || help)}
+	<div class={cn("@container/hints flex min-w-0 items-center gap-x-3", className)}>
+		<div class="flex h-5 min-w-0 flex-wrap justify-end-safe gap-x-3 overflow-hidden">
 			{#each hints as entry (entry.id)}
 				{@render hint(entry)}
 			{/each}
 		</div>
 		{#if help}
-			{@render hint(help)}
+			<span class="hidden @[320px]/hints:inline-flex">
+				{@render hint(help)}
+			</span>
 		{/if}
 	</div>
 {/if}

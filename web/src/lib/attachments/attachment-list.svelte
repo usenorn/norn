@@ -1,7 +1,10 @@
 <script lang="ts">
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import RowGroup from "#lib/components/norn/row-group.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import Download from "@lucide/svelte/icons/download";
 	import ImageIcon from "@lucide/svelte/icons/image";
-	import Paperclip from "@lucide/svelte/icons/paperclip";
 	import X from "@lucide/svelte/icons/x";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { formatBytes, type AttachmentPanel } from "#lib/attachments/attachments.js";
@@ -15,13 +18,13 @@
 </script>
 
 {#if panel.kind === "loading"}
-	<div class="h-12 animate-breathe rounded-lg bg-paper-2" aria-busy="true"></div>
+	<Skeleton class="h-12" aria-busy="true" />
 {:else if panel.kind === "unavailable"}
-	<p class="text-sm text-muted-foreground">We could not read this issue's files.</p>
+	<SupportingText>We could not read this issue's files.</SupportingText>
 {:else if panel.kind === "empty"}
-	<p class="text-sm text-muted-foreground">No files yet.</p>
+	<SupportingText>No files yet.</SupportingText>
 {:else}
-	<ul class="flex flex-col rounded-lg border border-line-default">
+	<RowGroup as="ul">
 		{#each panel.attachments as attachment (attachment.id)}
 			<li class="flex items-center gap-2 border-b border-line-subtle pr-1 last:border-b-0">
 				<a
@@ -32,7 +35,7 @@
 					{#if attachment.inline}
 						<ImageIcon class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
 					{:else}
-						<Paperclip class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+						<Chisel name="attach" class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
 					{/if}
 					<span class="min-w-0 flex-1 truncate text-md tracking-snug text-ink-900">
 						{attachment.fileName}
@@ -53,5 +56,5 @@
 				</Button>
 			</li>
 		{/each}
-	</ul>
+	</RowGroup>
 {/if}

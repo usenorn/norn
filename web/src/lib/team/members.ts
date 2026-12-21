@@ -1,3 +1,4 @@
+import { retryLine } from "#lib/api/attempt.js";
 import type { components } from "#lib/api/dashboard.gen.js";
 
 export type TeamMember = components["schemas"]["TeamMember"];
@@ -35,6 +36,6 @@ export function memberFailureMessage(failure: MemberFailure): string {
 		case "forbidden":
 			return "Only workspace admins can change who is on a team.";
 		default:
-			return "Nothing changed. Wait a moment and try again.";
+			return retryLine;
 	}
 }

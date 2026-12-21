@@ -1,6 +1,8 @@
 <script lang="ts">
+	import Heading from "#lib/components/norn/heading.svelte";
 	import type { Snippet } from "svelte";
-	import Brain from "@lucide/svelte/icons/brain";
+	import PageBar from "#lib/components/norn/page-bar.svelte";
+	import ThreadIcon from "#lib/components/norn/thread-icon.svelte";
 	import { memoriesPath } from "./memories";
 
 	let {
@@ -17,16 +19,15 @@
 		"relative min-w-0 truncate text-md font-medium tracking-snug whitespace-nowrap text-muted-foreground motion-control hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:after:absolute pointer-coarse:after:-inset-3";
 </script>
 
-<div class="flex-none border-b border-line-default">
-	<div class="flex h-11 min-w-0 items-center gap-2 pr-3 pl-4">
-		<Brain class="size-icon-toolbar shrink-0 text-muted-foreground" aria-hidden="true" />
+<PageBar divided>
+		<ThreadIcon name="history" />
 		<nav aria-label="Breadcrumbs" class="flex min-w-0 flex-1 items-center gap-2">
 			{#if title === undefined}
-				<h1 class="text-md font-semibold tracking-snug text-ink-900">Memories</h1>
+				<Heading as="h1">Memories</Heading>
 			{:else}
 				<a href={memoriesPath(workspace)} class="{crumb} shrink-0">Memories</a>
 				<span class="text-md text-muted-foreground" aria-hidden="true">/</span>
-				<h1 class="min-w-0 truncate text-md font-semibold tracking-snug text-ink-900">{title}</h1>
+				<Heading as="h1" class="min-w-0 truncate">{title}</Heading>
 			{/if}
 		</nav>
 		{#if actions}
@@ -34,5 +35,4 @@
 				{@render actions()}
 			</span>
 		{/if}
-	</div>
-</div>
+</PageBar>

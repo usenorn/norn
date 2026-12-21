@@ -1,14 +1,18 @@
 <script lang="ts">
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import { indexBody } from "#lib/components/norn/index-body.js";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import Ban from "@lucide/svelte/icons/ban";
 	import CircleCheck from "@lucide/svelte/icons/circle-check";
 	import CircleX from "@lucide/svelte/icons/circle-x";
 	import History from "@lucide/svelte/icons/history";
 	import Hourglass from "@lucide/svelte/icons/hourglass";
-	import Lock from "@lucide/svelte/icons/lock";
-	import Pencil from "@lucide/svelte/icons/pencil";
 	import Replace from "@lucide/svelte/icons/replace";
 	import Share2 from "@lucide/svelte/icons/share-2";
-	import Trash2 from "@lucide/svelte/icons/trash-2";
 	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 	import { afterNavigate, invalidate } from "$app/navigation";
 	import { page } from "$app/state";
@@ -58,7 +62,7 @@
 	} from "#lib/memories/memories.js";
 	import { refreshMemory, withdrawMemory } from "#lib/memories/memory-writes.js";
 	import { onCalendarDay, onDateAndTime } from "#lib/time.js";
-	import { showFailure, showToast } from "#lib/toast/toasts.js";
+	import { showFailure, showSuccess } from "#lib/toast/toasts.js";
 	import { cn } from "#lib/utils.js";
 	import { memoryPreviewStates } from "./preview";
 	import type { PageProps } from "./$types";
@@ -118,7 +122,7 @@
 		confirming = null;
 
 		if (outcome.kind === "done") {
-			showToast(reconciledLines[resolution], {
+			showSuccess(reconciledLines[resolution], {
 				href: memoryPath(slug, resolution === "update" && target ? target.id : settled.id),
 			});
 			await Promise.all([
@@ -146,7 +150,7 @@
 		confirming = null;
 
 		if (outcome.kind === "done") {
-			showToast("The memory is withdrawn", { detail: "Agents no longer recall it. Its history is kept." });
+			showSuccess("The memory is withdrawn", { detail: "Agents no longer recall it. Its history is kept." });
 			await refreshMemory(data.workspace.id, withdrawn.id);
 
 			return;
@@ -192,27 +196,23 @@
 
 <div class="flex-1 overflow-y-auto">
 	<article
-		class="mx-auto flex w-full max-w-180 flex-col gap-5 px-4 py-6 pb-[calc(--spacing(10)+env(safe-area-inset-bottom))]"
+		class={indexBody({ layout: "reader" })}
 	>
 		{#if detail.kind === "loading"}
-			<div class="h-8 w-2/3 animate-breathe rounded-md bg-paper-2" aria-busy="true"></div>
-			<div class="h-40 animate-breathe rounded-lg bg-paper-2" aria-hidden="true"></div>
+			<Skeleton class="h-8 w-2/3" aria-busy="true" />
+			<Skeleton class="h-40" aria-hidden="true" />
 		{:else if detail.kind === "not_found"}
 			<div class="flex flex-col gap-2">
-				<h2 class="text-md font-medium tracking-snug text-ink-900">No memory here</h2>
-				<p class="text-sm leading-normal text-pretty text-muted-foreground">
+				<Heading size="label">No memory here</Heading>
+				<SupportingText>
 					There is no memory at this address in {data.workspace.name}, or it is not shared with you.
-				</p>
+				</SupportingText>
 				<div>
 					<Button variant="secondary" size="sm" href={memoriesPath(slug)}>All memories</Button>
 				</div>
 			</div>
 		{:else if detail.kind === "unavailable" || !ready || !memory}
-			<Alert.Root variant="destructive">
-				<CircleX aria-hidden="true" />
-				<Alert.Title>We could not load this memory</Alert.Title>
-				<Alert.Description>Nothing changed. Wait a moment and try again.</Alert.Description>
-			</Alert.Root>
+			<LoadFailure resource="this memory" retry />
 		{:else}
 			{#if failure}
 				<Alert.Root variant={failure !== "unknown" && failure.kind === "stale" ? "warning" : "destructive"}>
@@ -252,7 +252,7 @@
 				</Alert.Root>
 			{:else if memory.status === "withdrawn"}
 				<Alert.Root variant="muted">
-					<Trash2 aria-hidden="true" />
+					<Chisel name="delete" />
 					<Alert.Title>This memory is withdrawn</Alert.Title>
 					<Alert.Description>
 						Agents no longer recall it. Anything already delivered to an agent cannot be called back.
@@ -269,14 +269,10 @@
 					</Alert.Description>
 				</Alert.Root>
 			{:else if hold === "disputed"}
-				<Alert.Root variant="warning">
-					<TriangleAlert aria-hidden="true" />
-					<Alert.Title>This contradicts an accepted decision</Alert.Title>
-					<Alert.Description>
-						It is held as disputed and does not guide agents until somebody settles it. The accepted
-						decision keeps guiding them meanwhile.
-					</Alert.Description>
-				</Alert.Root>
+				<Notice variant="warning" title="This contradicts an accepted decision">
+					It is held as disputed and does not guide agents until somebody settles it. The accepted
+					decision keeps guiding them meanwhile.
+				</Notice>
 			{:else if hold === "proposed"}
 				<Alert.Root>
 					<Hourglass aria-hidden="true" />
@@ -300,7 +296,7 @@
 			{/if}
 			{#if !closed && !memory.viewer.canEdit && !memory.viewer.canReview}
 				<Alert.Root>
-					<Lock aria-hidden="true" />
+					<Chisel name="private" />
 					<Alert.Title>You can read this memory</Alert.Title>
 					<Alert.Description>
 						Only its author, its contributors, and its maintainers can settle or change it.
@@ -309,9 +305,9 @@
 			{/if}
 
 			<header class="flex flex-col gap-2.5">
-				<h2 class="text-2xl font-semibold tracking-tight text-pretty break-words text-ink-900">
+				<Heading size="title">
 					{memory.statement}
-				</h2>
+				</Heading>
 				<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
 					<Pill tone={memoryStatusTones[memory.status]}>{memoryStatusLabels[memory.status]}</Pill>
 					<span>{memoryKindLabels[memory.kind]}</span>
@@ -327,10 +323,10 @@
 
 			{#if reviewing}
 				<MemorySection title="Your decision">
-					<p class="text-sm leading-normal text-pretty text-muted-foreground">
+					<SupportingText>
 						Accepted, agents recall it from now on. Rejected, it is kept with your reason and never
 						recalled.
-					</p>
+					</SupportingText>
 					<MemoryReviewActions {memory} workspaceId={data.workspace.id} onreject={() => (rejectOpen = true)} />
 				</MemorySection>
 			{/if}
@@ -344,6 +340,92 @@
 			{#if memory.conditions}
 				<MemorySection title="Holds when">
 					<p class="text-sm leading-normal text-pretty break-words text-ink-900">{memory.conditions}</p>
+				</MemorySection>
+			{/if}
+
+			{#if settling}
+				<MemorySection title="Settle it">
+					<SupportingText>
+						Keep it beside the related memories, fold it into one of them, let it supersede one, or
+						drop it. Nothing is settled for you.
+					</SupportingText>
+					<div class="flex flex-wrap gap-1.5">
+						{#if offers(ready.choices, "independent")}
+							<Button size="sm" disabled={working !== null} onclick={() => choose("independent")}>
+								<CircleCheck aria-hidden="true" />
+								{working === "independent" ? "Keeping" : "Keep as its own memory"}
+							</Button>
+						{/if}
+						{#if offers(ready.choices, "no_change")}
+							<Button variant="outline" size="sm" disabled={working !== null} onclick={() => choose("no_change")}>
+								<Chisel name="delete" />
+								Drop this one
+							</Button>
+						{/if}
+					</div>
+				</MemorySection>
+			{/if}
+
+			{#if ready.related.length > 0}
+				<MemorySection title="Related memories">
+					<RowGroup as="ul">
+						{#each ready.related as related (related.memory.id)}
+							<li>
+								<RelatedMemoryCard
+									{related}
+									workspace={slug}
+									projects={data.projects}
+									offered={settling ? choicesFor(ready.choices, related.memory.id) : []}
+									working={working !== null}
+									onchoose={(resolution) => choose(resolution, related.memory)}
+								/>
+							</li>
+						{/each}
+					</RowGroup>
+				</MemorySection>
+			{/if}
+
+			{#if changing}
+				<MemorySection title="Change it">
+					<div class="flex flex-wrap gap-1.5">
+						{#if memory.viewer.canEdit}
+							<Button variant="secondary" size="sm" href={memoryEditPath(slug, memory.id)} aria-disabled={working !== null}>
+								<Chisel name="edit" />
+								Correct
+							</Button>
+							{#if supersedable}
+								<Button
+									variant="secondary"
+									size="sm"
+									href={memorySupersedePath(slug, memory.id)}
+									aria-disabled={working !== null}
+								>
+									<Replace aria-hidden="true" />
+									Supersede
+								</Button>
+							{/if}
+						{/if}
+						{#if memory.viewer.canShare}
+							<Button variant="secondary" size="sm" disabled={working !== null} onclick={() => (shareOpen = true)}>
+								<Share2 aria-hidden="true" />
+								Share differently
+							</Button>
+						{/if}
+						{#if memory.viewer.canEdit}
+							<Button
+								variant="outline"
+								size="sm"
+								disabled={working !== null}
+								onclick={() => (confirming = { resolution: "withdraw" })}
+							>
+								<Chisel name="delete" />
+								{working === "withdraw" ? "Withdrawing" : "Withdraw"}
+							</Button>
+						{/if}
+					</div>
+					<SupportingText size="caption">
+						Correct it when it says the wrong thing. Supersede it when a new fact replaces it.
+					</SupportingText>
 				</MemorySection>
 			{/if}
 
@@ -388,92 +470,6 @@
 				</MemorySection>
 			{/if}
 
-			{#if ready.related.length > 0}
-				<MemorySection title="Related memories">
-					<RowGroup as="ul">
-						{#each ready.related as related (related.memory.id)}
-							<li>
-								<RelatedMemoryCard
-									{related}
-									workspace={slug}
-									projects={data.projects}
-									offered={settling ? choicesFor(ready.choices, related.memory.id) : []}
-									working={working !== null}
-									onchoose={(resolution) => choose(resolution, related.memory)}
-								/>
-							</li>
-						{/each}
-					</RowGroup>
-				</MemorySection>
-			{/if}
-
-			{#if settling}
-				<MemorySection title="Settle it">
-					<p class="text-sm leading-normal text-pretty text-muted-foreground">
-						Keep it beside the related memories, fold it into one of them, let it supersede one, or
-						drop it. Nothing is settled for you.
-					</p>
-					<div class="flex flex-wrap gap-1.5">
-						{#if offers(ready.choices, "independent")}
-							<Button size="sm" disabled={working !== null} onclick={() => choose("independent")}>
-								<CircleCheck aria-hidden="true" />
-								{working === "independent" ? "Keeping" : "Keep as its own memory"}
-							</Button>
-						{/if}
-						{#if offers(ready.choices, "no_change")}
-							<Button variant="outline" size="sm" disabled={working !== null} onclick={() => choose("no_change")}>
-								<Trash2 aria-hidden="true" />
-								Drop this one
-							</Button>
-						{/if}
-					</div>
-				</MemorySection>
-			{/if}
-
-			{#if changing}
-				<MemorySection title="Change it">
-					<div class="flex flex-wrap gap-1.5">
-						{#if memory.viewer.canEdit}
-							<Button variant="secondary" size="sm" href={memoryEditPath(slug, memory.id)} aria-disabled={working !== null}>
-								<Pencil aria-hidden="true" />
-								Correct
-							</Button>
-							{#if supersedable}
-								<Button
-									variant="secondary"
-									size="sm"
-									href={memorySupersedePath(slug, memory.id)}
-									aria-disabled={working !== null}
-								>
-									<Replace aria-hidden="true" />
-									Supersede
-								</Button>
-							{/if}
-						{/if}
-						{#if memory.viewer.canShare}
-							<Button variant="secondary" size="sm" disabled={working !== null} onclick={() => (shareOpen = true)}>
-								<Share2 aria-hidden="true" />
-								Share differently
-							</Button>
-						{/if}
-						{#if memory.viewer.canEdit}
-							<Button
-								variant="outline"
-								size="sm"
-								disabled={working !== null}
-								onclick={() => (confirming = { resolution: "withdraw" })}
-							>
-								<Trash2 aria-hidden="true" />
-								{working === "withdraw" ? "Withdrawing" : "Withdraw"}
-							</Button>
-						{/if}
-					</div>
-					<p class="text-xs leading-normal text-pretty text-muted-foreground">
-						Correct it when it says the wrong thing. Supersede it when a new fact replaces it.
-					</p>
-				</MemorySection>
-			{/if}
-
 			<MemorySection title="History">
 				{#if ready.recent.length > 0}
 					<ol class="flex flex-col gap-1">
@@ -495,7 +491,7 @@
 				{/if}
 				<div>
 					<Button variant="ghost" size="sm" href={memoryHistoryPath(slug, memory.id)}>
-						<History aria-hidden="true" />
+						<Chisel name="history" />
 						Every change
 					</Button>
 				</div>

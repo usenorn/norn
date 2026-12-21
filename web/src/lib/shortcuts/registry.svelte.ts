@@ -96,7 +96,8 @@ export class ShortcutRegistry {
 
 		const chord = chordOf(event);
 		const typing = isTypingTarget(event.target);
-		const focused = isActivatableTarget(event.target);
+		const rowSpace = chord === " " && event.target instanceof Element && event.target.closest("[data-row-anchor]");
+		const focused = !rowSpace && isActivatableTarget(event.target);
 
 		if (this.#pending && Date.now() < this.#expires) {
 			const sequence = `${this.#pending} ${chord}`;

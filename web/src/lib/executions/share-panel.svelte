@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import Copy from "@lucide/svelte/icons/copy";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
@@ -67,7 +69,7 @@
 
 <div class="flex min-w-0 flex-col gap-1.5">
 	{#if links.length === 0}
-		<p class="text-2xs text-muted-foreground">{noShareLinksLine}</p>
+		<SupportingText size="micro">{noShareLinksLine}</SupportingText>
 	{:else}
 		<ul class="flex min-w-0 flex-col gap-1">
 			{#each links as link (link.id)}
@@ -75,13 +77,13 @@
 				<li class="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
 					<span class={`text-2xs ${tones[standing]}`}>{shareStandingLabel(standing)}</span>
 					{#if standing === "live"}
-						<span class="text-2xs text-muted-foreground">
+						<Metadata size="micro">
 							until {onDateAndTime(link.expiresAt, timezone)}
-						</span>
+						</Metadata>
 					{/if}
-					<span class="text-2xs text-muted-foreground">{shareUseLine(link)}</span>
+					<Metadata size="micro">{shareUseLine(link)}</Metadata>
 					{#if link.needsPasscode}
-						<span class="text-2xs text-muted-foreground">· passcode</span>
+						<Metadata size="micro">· passcode</Metadata>
 					{/if}
 					<span class="flex-1"></span>
 					{#if standing === "live"}
@@ -108,7 +110,7 @@
 					{copied ? "Copied" : "Copy"}
 				</Button>
 			</div>
-			<p class="text-2xs text-muted-foreground">{shareOnceLine}</p>
+			<SupportingText size="micro">{shareOnceLine}</SupportingText>
 		</div>
 	{/if}
 

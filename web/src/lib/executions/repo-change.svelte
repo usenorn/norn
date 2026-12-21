@@ -1,6 +1,8 @@
 <script lang="ts">
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import ExternalLink from "@lucide/svelte/icons/external-link";
-	import GitBranch from "@lucide/svelte/icons/git-branch";
 	import CodeLinkPanel from "#lib/source-control/code-link-panel.svelte";
 	import type { CodeLink } from "#lib/source-control/source-control.js";
 	import {
@@ -45,7 +47,7 @@
 
 	{#if change.branch}
 		<p class="flex min-w-0 items-center gap-1.5">
-			<GitBranch aria-hidden="true" class="size-3 shrink-0 text-muted-foreground" />
+			<Chisel name="branch" aria-hidden="true" class="size-3 shrink-0 text-muted-foreground" />
 			<span class="min-w-0 font-mono text-2xs break-all text-muted-foreground">
 				{change.branch}
 			</span>
@@ -67,7 +69,7 @@
 			<ExternalLink aria-hidden="true" class="size-3 shrink-0" />
 		</a>
 	{:else}
-		<p class="text-2xs text-muted-foreground">{publicationLine(publication)}</p>
+		<SupportingText size="micro">{publicationLine(publication)}</SupportingText>
 	{/if}
 
 	<div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -83,7 +85,7 @@
 				Download the diff
 			</a>
 		{:else}
-			<span class="text-2xs text-muted-foreground">{noDiffLine}</span>
+			<Metadata size="micro">{noDiffLine}</Metadata>
 		{/if}
 	</div>
 </li>

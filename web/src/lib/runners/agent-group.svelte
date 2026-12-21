@@ -1,7 +1,8 @@
 <script lang="ts">
-	import Bot from "@lucide/svelte/icons/bot";
-	import CircleAlert from "@lucide/svelte/icons/circle-alert";
-	import * as Alert from "#lib/components/ui/alert/index.js";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import CommandSnippet from "#lib/components/norn/command-snippet.svelte";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import Tag from "#lib/components/norn/tag.svelte";
@@ -60,16 +61,13 @@
 	}
 </script>
 
-<section class="flex min-w-0 flex-col gap-4 rounded-lg border border-line-subtle p-4">
+<section class="flex min-w-0 flex-col gap-4 border-b border-line-subtle pb-5 last:border-0">
 	<div class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
 		<div class="flex min-w-0 items-center gap-2">
-			<Bot class="size-icon-row flex-none text-muted-foreground" aria-hidden="true" />
-			<a
-				href={agentPath(workspaceSlug, group.agent.id)}
-				class="min-w-0 truncate text-md font-medium tracking-snug text-ink-900 motion-control hover:text-link"
-			>
-				{group.agent.name}
-			</a>
+			<Chisel name="agents" class="size-icon-row flex-none text-muted-foreground" aria-hidden="true" />
+			<Heading class="min-w-0 truncate" size="label">
+				<a href={agentPath(workspaceSlug, group.agent.id)}>{group.agent.name}</a>
+			</Heading>
 			{#if group.agent.disabled}
 				<Tag name="Disabled" class="flex-none" />
 			{:else if live.length === 0}
@@ -84,16 +82,16 @@
 	{#if live.length === 0}
 		<div class="flex min-w-0 flex-col gap-3">
 			{#if group.agent.disabled}
-				<p class="text-sm leading-normal text-muted-foreground text-pretty">
+				<SupportingText>
 					{group.agent.name} is disabled, so nothing runs as it and no machine may connect to it.
 					Enable it again on the agents screen first.
-				</p>
+				</SupportingText>
 			{:else}
-				<p class="text-sm leading-normal text-muted-foreground text-pretty">
+				<SupportingText>
 					{group.agent.name} has no machine, so it is MCP-only: it can read and change issues
 					through an AI client, and there is nowhere for it to actually run code. Connecting a
 					computer is what lets you delegate work that gets written, tested and put up for review.
-				</p>
+				</SupportingText>
 			{/if}
 			<div class="flex min-w-0 flex-col gap-2">
 				<Eyebrow>On the computer you want the work to happen on</Eyebrow>
@@ -152,19 +150,15 @@
 	{/if}
 
 	{#if group.folders === "unreadable"}
-		<Alert.Root variant="muted">
-			<CircleAlert aria-hidden="true" />
-			<Alert.Title>Norn could not read this agent's folders</Alert.Title>
-			<Alert.Description>
-				The machines above are still listed. Reload in a moment to see what they hold.
-			</Alert.Description>
-		</Alert.Root>
+		<Notice variant="muted" title="Norn could not read this agent's folders">
+			The machines above are still listed. Reload in a moment to see what they hold.
+		</Notice>
 	{:else if live.length > 0 && held.length === 0 && released.length === 0}
-		<p class="text-sm leading-normal text-muted-foreground text-pretty">
+		<SupportingText>
 			No folder is connected to {group.agent.name} yet. Run
 			<span class="font-mono text-xs text-ink-900">norn runner inspect</span>
 			inside the folder you want it to work in, on that machine.
-		</p>
+		</SupportingText>
 	{/if}
 
 	{#if held.length > 0}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import Tag from "#lib/components/norn/tag.svelte";
@@ -70,9 +71,9 @@
 		</AlertDialog.Header>
 
 		{#if canMerge && !refused}
-			<p class="text-sm leading-normal text-muted-foreground text-pretty">
+			<SupportingText>
 				Merging into another label keeps the history. Deleting does not.
-			</p>
+			</SupportingText>
 		{/if}
 
 		<AlertDialog.Footer>

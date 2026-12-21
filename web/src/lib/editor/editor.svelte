@@ -412,7 +412,7 @@
 			],
 			editorProps: {
 				attributes: {
-					class: `outline-none ${minHeight}`,
+					class: `outline-none ${minHeight} [&>:first-child]:mt-0 [&>:last-child]:mb-0`,
 					role: "textbox",
 					"aria-multiline": "true",
 					"aria-label": label,
@@ -513,7 +513,7 @@
 	<div class="relative min-w-0">
 		<div
 			use:mount
-			class="{markdownProse} min-w-0 py-2 text-md"
+			class="{markdownProse} {minHeight} box-content min-w-0 py-2 text-md"
 			data-slot="editor"
 		></div>
 

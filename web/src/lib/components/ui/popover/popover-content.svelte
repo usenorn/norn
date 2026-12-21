@@ -1,12 +1,12 @@
 <script lang="ts" module>
-	import { type VariantProps, tv } from "tailwind-variants";
+	import { tv, type VariantProps } from "#lib/utils.js";
 
 	export const popoverContentVariants = tv({
-		base: "notch text-md text-popover-foreground data-open:animate-pop data-closed:animate-dismiss z-50 w-72 origin-(--transform-origin) outline-hidden",
+		base: "floating-panel text-md text-popover-foreground data-open:animate-pop data-closed:animate-dismiss z-50 w-72 origin-(--transform-origin) outline-hidden",
 		variants: {
 			size: {
 				flush: "",
-				body: "p-3",
+				body: "max-h-(--bits-popover-content-available-height) overflow-y-auto overscroll-contain p-3",
 			},
 		},
 		defaultVariants: {

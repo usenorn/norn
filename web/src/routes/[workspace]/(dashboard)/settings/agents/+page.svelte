@@ -1,25 +1,24 @@
 <script lang="ts">
+	import Illustration from "#lib/components/norn/illustration.svelte";
+	import DirectoryRow from "#lib/settings/directory-row.svelte";
+	import RowGroup from "#lib/components/norn/row-group.svelte";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
 	import { goto, invalidate } from "$app/navigation";
 	import { page } from "$app/state";
-	import CircleAlert from "@lucide/svelte/icons/circle-alert";
-	import Bot from "@lucide/svelte/icons/bot";
-	import MoreHorizontal from "@lucide/svelte/icons/more-horizontal";
-	import Plus from "@lucide/svelte/icons/plus";
 	import RotateCw from "@lucide/svelte/icons/rotate-cw";
-	import Search from "@lucide/svelte/icons/search";
 	import ShieldCheck from "@lucide/svelte/icons/shield-check";
-	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 	import UserX from "@lucide/svelte/icons/user-x";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
 	import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
 	import * as Empty from "#lib/components/ui/empty/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { Input } from "#lib/components/ui/input/index.js";
+	import * as InputGroup from "#lib/components/ui/input-group/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import SettingsPage from "#lib/settings/settings-page.svelte";
-	import AgentIdentity from "#lib/agents/agent-identity.svelte";
+	import AgentIcon from "#lib/agents/agent-icon.svelte";
 	import CredentialDialog from "#lib/agents/credential-dialog.svelte";
 	import RegisterAgentDialog from "#lib/agents/register-agent-dialog.svelte";
 	import WorkspaceAgentHolds from "#lib/agents/workspace-agent-holds.svelte";
@@ -315,8 +314,7 @@
 
 <SettingsPage
 	title="Agents"
-	description="Bound identities for MCP clients and delegated work."
-	Icon={Bot}
+	description="Agent identities and owners"
 	meta={listing.kind === "loading" ? "loading" : `${activeCount} active / ${allAgents.length} total`}
 >
 	{#snippet actions()}
@@ -335,7 +333,7 @@
 			</a>
 			{#if showRegister}
 				<Button href={registerHref} size="sm" disabled={busy} onclick={openRegister}>
-					<Plus aria-hidden="true" />
+					<Chisel name="add" />
 					Register
 				</Button>
 			{/if}
@@ -348,61 +346,43 @@
 				{@render registration(true)}
 			{:else}
 				{#if failure}
-					<Alert.Root variant="destructive">
-						<TriangleAlert aria-hidden="true" />
-						<Alert.Title>Agent action failed</Alert.Title>
-						<Alert.Description>{failureMessage(failure)}</Alert.Description>
-					</Alert.Root>
+					<Notice variant="destructive" title="Agent action failed">
+						{failureMessage(failure)}
+					</Notice>
 				{/if}
 
 				{#if listing.kind === "forbidden"}
-					<Alert.Root variant="muted">
-						<CircleAlert aria-hidden="true" />
-						<Alert.Title>You may not manage agents here</Alert.Title>
-						<Alert.Description>Ask an administrator of {workspace.name}.</Alert.Description>
-					</Alert.Root>
+					<Notice variant="muted" title="You may not manage agents here">
+						Ask an administrator of {workspace.name}.
+					</Notice>
 				{:else if listing.kind === "unavailable"}
-					<Alert.Root variant="destructive">
-						<TriangleAlert aria-hidden="true" />
-						<Alert.Title>Could not load the agents</Alert.Title>
-						<Alert.Description>Check your connection and reload.</Alert.Description>
-					</Alert.Root>
+					<Notice variant="destructive" title="Could not load the agents">
+						Check your connection and reload.
+					</Notice>
 				{:else}
-					<section class="flex flex-col gap-3" aria-labelledby="agent-roster-heading">
-						<div class="flex flex-col gap-1">
-							<h2 id="agent-roster-heading" class="text-md font-semibold tracking-snug text-ink-900">
-								Command roster
-							</h2>
-							<p class="text-sm leading-normal text-muted-foreground">
-								Review who each agent acts for, its reach, and whether its credential is active.
-							</p>
-						</div>
-
-						<div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]" role="search">
-							<div class="flex min-w-0 flex-col gap-1.5">
-								<label for="agent-search" class="flex items-center gap-1.5 text-sm font-medium text-ink-900">
-									<Search class="size-3.5 text-muted-foreground" aria-hidden="true" />
-									Search agents
-								</label>
-								<Input
+					<section class="flex flex-col gap-4" aria-label="Agent roster">
+						<div class="flex items-center gap-2" role="search">
+							<InputGroup.Root>
+								<InputGroup.Addon><Chisel name="search" aria-hidden="true" /></InputGroup.Addon>
+								<InputGroup.Input
 									id="agent-search"
 									type="search"
 									bind:value={query}
+									aria-label="Search agents"
 									placeholder="Agent or owner"
 									autocapitalize="none"
 									spellcheck="false"
 									disabled={busy}
 								/>
-							</div>
-							<div class="flex min-w-0 flex-col gap-1.5">
-								<label for="agent-status" class="text-sm font-medium text-ink-900">Status</label>
+							</InputGroup.Root>
+							<div class="w-30 shrink-0 sm:w-40">
 								<Select.Root
 									type="single"
 									value={status}
 									onValueChange={chooseStatus}
 									disabled={busy}
 								>
-									<Select.Trigger id="agent-status">{statusLabels[status]}</Select.Trigger>
+									<Select.Trigger id="agent-status" aria-label="Status">{statusLabels[status]}</Select.Trigger>
 									<Select.Content>
 										{#each statusFilters as option (option)}
 											<Select.Item value={option}>{statusLabels[option]}</Select.Item>
@@ -426,7 +406,7 @@
 							</ul>
 						{:else if allAgents.length === 0}
 							<Empty.Root>
-								<Empty.Media variant="icon"><ShieldCheck aria-hidden="true" /></Empty.Media>
+								<Illustration subject="waiting" />
 								<Empty.Header>
 									<Empty.Title>No agents registered</Empty.Title>
 									<Empty.Description>
@@ -436,7 +416,7 @@
 								{#if showRegister}
 									<Empty.Content>
 										<Button href={registerHref} size="sm" onclick={openRegister}>
-											<Plus aria-hidden="true" />
+											<Chisel name="add" />
 											Register agent
 										</Button>
 									</Empty.Content>
@@ -444,7 +424,7 @@
 							</Empty.Root>
 						{:else if visibleAgents.length === 0}
 							<Empty.Root>
-								<Empty.Media variant="icon"><Search aria-hidden="true" /></Empty.Media>
+								<Illustration subject="waiting" />
 								<Empty.Header>
 									<Empty.Title>No matching agents</Empty.Title>
 									<Empty.Description>Try another name, owner, or status.</Empty.Description>
@@ -463,48 +443,38 @@
 								</Empty.Content>
 							</Empty.Root>
 						{:else}
-							<ul class="overflow-hidden rounded-lg border border-line-default bg-paper-0">
+							<RowGroup as="ul">
 								{#each visibleAgents as owned (owned.agent.id)}
 									<li
 										{...cursor.props(owned)}
-										class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-line-subtle px-3 py-2 last:border-b-0 data-[cursor=true]:rule-inset data-[cursor=true]:bg-accent"
+										class="cursor-row grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1 pr-3"
 									>
-										<div class="flex min-w-0 flex-col gap-1.5">
-											<AgentIdentity
-												agent={owned.agent}
-												href={agentPath(workspace.slug, owned.agent.id)}
-												description={`Acts for ${owned.ownerName || owned.ownerEmail || "a former member"}`}
-											/>
-											<div class="flex flex-wrap items-center gap-x-3 gap-y-1 pl-11">
-												<Tag name={owned.agent.status === "active" ? "Active" : "Disabled"} />
-												<span class="tabular-nums text-2xs text-muted-foreground">
-													{agentExecutionLabels[owned.agent.execution]}
-												</span>
+										<DirectoryRow
+											title={owned.agent.name}
+											href={agentPath(workspace.slug, owned.agent.id)}
+											compactDescription
+											description={`Acts for ${owned.ownerName || owned.ownerEmail || "a former member"}`}
+											value={owned.agent.status === "active" ? "Active" : "Disabled"}
+										>
+											{#snippet mark()}<AgentIcon icon={owned.agent.icon} class="size-4" />{/snippet}
+											{#snippet detail()}
 												{#if owned.authorityMissing}
 													<Tag name="No authority" />
-													<span class="text-2xs text-muted-foreground">Register a replacement</span>
-												{:else}
-													<span class="tabular-nums text-2xs text-muted-foreground">
-														{owned.authority.scopes.length} permissions
-													</span>
-													<span class="tabular-nums text-2xs text-muted-foreground">
-														{owned.authority.allTeams
-															? "All reachable teams"
-															: `${owned.authority.teamIds.length} teams`}
-													</span>
 												{/if}
-												<span class="tabular-nums text-2xs text-muted-foreground">
-													{owned.agent.actionLimit}/min
+												<span class="hidden flex-wrap items-center gap-x-3 gap-y-1 whitespace-normal sm:flex">
+													<Metadata>{agentExecutionLabels[owned.agent.execution]}</Metadata>
+													{#if owned.authorityMissing}
+														<Metadata>Register a replacement</Metadata>
+													{:else}
+														<Metadata>{owned.authority.scopes.length} permissions</Metadata>
+														<Metadata>{owned.authority.allTeams ? "All reachable teams" : `${owned.authority.teamIds.length} teams`}</Metadata>
+													{/if}
+													<Metadata>{owned.agent.actionLimit}/min</Metadata>
+													<Metadata>{reachSummary(owned.agent, projectNames.get(owned.agent.projectId ?? ""))}</Metadata>
+													<Metadata>Registered {formatted(owned.agent.createdAt)}</Metadata>
 												</span>
-												<span class="text-2xs text-muted-foreground">
-													{reachSummary(owned.agent, projectNames.get(owned.agent.projectId ?? ""))}
-												</span>
-												<span class="text-2xs text-muted-foreground">
-													Registered {formatted(owned.agent.createdAt)}
-												</span>
-											</div>
-										</div>
-
+											{/snippet}
+										</DirectoryRow>
 										<DropdownMenu.Root>
 											<DropdownMenu.Trigger disabled={busy}>
 												{#snippet child({ props })}
@@ -514,7 +484,7 @@
 														size="icon-sm"
 														aria-label={`Actions for ${owned.agent.name}`}
 													>
-														<MoreHorizontal aria-hidden="true" />
+														<Chisel name="more" />
 													</Button>
 												{/snippet}
 											</DropdownMenu.Trigger>
@@ -545,7 +515,7 @@
 										</DropdownMenu.Root>
 									</li>
 								{/each}
-							</ul>
+							</RowGroup>
 						{/if}
 					</section>
 				{/if}

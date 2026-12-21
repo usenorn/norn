@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import { type VariantProps, tv } from "tailwind-variants";
+	import { tv, type VariantProps } from "#lib/utils.js";
 
 	export const dialogOverlayVariants = tv({
 		base: "bg-surface-scrim data-open:animate-scrim data-closed:animate-dismiss fixed inset-0 isolate z-50",

@@ -1,4 +1,8 @@
 <script lang="ts">
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import SectionPanel from "#lib/components/norn/section-panel.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { defaults, setError, superForm } from "sveltekit-superforms";
@@ -164,20 +168,22 @@
 </svelte:head>
 
 <div class="flex min-h-0 flex-1 flex-col">
-	<SettingsBackBar href={sourceControlPath(workspace.slug)} label="Source control" />
-	<SettingsBody width="standard">
+	<SettingsBody>
+		{#snippet header()}
+			<SettingsBackBar href={sourceControlPath(workspace.slug)} label="Source control" />
+		{/snippet}
 		<div class="flex flex-col gap-1">
-			<h1 class="text-lg font-semibold tracking-snug text-ink-900">
+			<Heading as="h1">
 				{#if view.kind === "detail"}
 					{providerLabel(view.connection.provider)} · {connectionLabel(view.connection)}
 				{:else}
 					Connection
 				{/if}
-			</h1>
+			</Heading>
 		</div>
 
 		{#if view.kind === "loading"}
-			<p class="text-sm text-muted-foreground">Reading this connection…</p>
+			<SupportingText>Reading this connection…</SupportingText>
 		{:else if view.kind === "not_found"}
 			<Alert.Root>
 				<Alert.Title>That connection is gone</Alert.Title>
@@ -198,8 +204,8 @@
 				<Alert.Description>{failureMessage({ kind: "unavailable" })}</Alert.Description>
 			</Alert.Root>
 		{:else}
-			<section class="flex flex-col gap-3 rounded-lg border border-line-subtle p-4">
-				<h2 class="text-md font-semibold tracking-snug text-ink-900">Health</h2>
+			<SectionPanel>
+				<Heading>Health</Heading>
 
 				{#if view.connection.status === "broken"}
 					<p class="flex items-start gap-1.5 text-sm text-destructive">
@@ -251,14 +257,14 @@
 				</dl>
 
 				{#if view.connection.allowPrivateAddress || view.connection.caCertificateSet}
-					<p class="text-xs text-muted-foreground">
+					<SupportingText size="caption">
 						{#if view.connection.allowPrivateAddress}
 							Reaching an address on your own network is allowed for this connection.
 						{/if}
 						{#if view.connection.caCertificateSet}
 							It trusts a certificate authority you supplied.
 						{/if}
-					</p>
+					</SupportingText>
 				{/if}
 
 				{#if view.connection.missingCapabilities?.length}
@@ -269,10 +275,10 @@
 								<li>{capabilityLabel(capability)}</li>
 							{/each}
 						</ul>
-						<p class="text-xs text-muted-foreground">
+						<SupportingText size="caption">
 							Everything else works as usual. Nothing here fails quietly — it is simply not
 							available on this target.
-						</p>
+						</SupportingText>
 					</div>
 				{/if}
 
@@ -281,22 +287,22 @@
 						{verifying ? "Asking the platform…" : "Check it now"}
 					</Button>
 				</div>
-			</section>
+			</SectionPanel>
 
 			{#if shown}
 				<Alert.Root variant="destructive">
-					<Alert.Title>That did not work</Alert.Title>
+					<Alert.Title>Couldn’t update the connection</Alert.Title>
 					<Alert.Description>{failureDetail || failureMessage(shown)}</Alert.Description>
 				</Alert.Root>
 			{/if}
 
-			<section class="flex flex-col gap-3 rounded-lg border border-line-subtle p-4">
-				<h2 class="text-md font-semibold tracking-snug text-ink-900">Repositories</h2>
+			<SectionPanel>
+				<Heading>Repositories</Heading>
 
 				{#if view.repositories.length === 0}
-					<p class="text-sm leading-normal text-muted-foreground text-pretty">
+					<SupportingText>
 						This credential reaches nothing yet, so every event it is sent is discarded.
-					</p>
+					</SupportingText>
 					<Button
 						href={sourceControlConnectPath(workspace.slug) + `?connection=${view.connection.id}`}
 						class="self-start"
@@ -314,7 +320,7 @@
 									>
 										{repository.fullName}
 									</a>
-									<span class="text-xs text-muted-foreground">{routingLabel(repository)}</span>
+									<Metadata>{routingLabel(repository)}</Metadata>
 								</span>
 								{#if !repository.hookInstalled}
 									<span class="shrink-0 text-xs text-muted-foreground">no webhook</span>
@@ -323,15 +329,15 @@
 						{/each}
 					</ul>
 				{/if}
-			</section>
+			</SectionPanel>
 
 			{#if view.connection.authKind === "app"}
 				<section class="flex flex-col gap-2 rounded-lg border border-line-subtle p-4">
-					<h2 class="text-md font-semibold tracking-snug text-ink-900">Change what this reaches</h2>
-					<p class="text-sm leading-normal text-muted-foreground text-pretty">
+					<Heading>Change what this reaches</Heading>
+					<SupportingText>
 						There is no token to replace. Widen or narrow what Norn sees by changing the
 						repositories the installation is granted, on the platform.
-					</p>
+					</SupportingText>
 					{#if data.installUrl}
 						<Button variant="secondary" href={data.installUrl} rel="external" class="self-start">
 							Change it on {providerLabel(view.connection.provider)}
@@ -344,10 +350,10 @@
 				use:tokenEnhance
 				class="flex flex-col gap-4 rounded-lg border border-line-subtle p-4"
 			>
-				<h2 class="text-md font-semibold tracking-snug text-ink-900">Replace the token</h2>
-				<p class="text-sm leading-normal text-muted-foreground text-pretty">
+				<Heading>Replace the token</Heading>
+				<SupportingText>
 					The new token is proved against the platform before the old one is discarded.
-				</p>
+				</SupportingText>
 
 				<Form.Field form={tokenForm} name="token">
 					<Form.Control>
@@ -367,12 +373,12 @@
 			</form>
 			{/if}
 
-			<section class="flex flex-col gap-3 rounded-lg border border-destructive/40 p-4">
-				<h2 class="text-md font-semibold tracking-snug text-ink-900">Stop using this credential</h2>
-				<p class="text-sm leading-normal text-muted-foreground text-pretty">
+			<SectionPanel tone="danger">
+				<Heading>Stop using this credential</Heading>
+				<SupportingText>
 					Every repository under it is disconnected and its webhook removed. Links and mirrors
 					already on issues stay exactly as readable.
-				</p>
+				</SupportingText>
 
 				{#if confirmingDisconnect}
 					<div class="flex flex-wrap gap-2">
@@ -396,7 +402,7 @@
 						Disconnect
 					</Button>
 				{/if}
-			</section>
+			</SectionPanel>
 		{/if}
 	</SettingsBody>
 </div>

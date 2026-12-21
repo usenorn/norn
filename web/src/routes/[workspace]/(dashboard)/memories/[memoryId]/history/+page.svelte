@@ -1,8 +1,14 @@
 <script lang="ts">
-	import CircleX from "@lucide/svelte/icons/circle-x";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import { indexBody } from "#lib/components/norn/index-body.js";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import History from "@lucide/svelte/icons/history";
 	import { page } from "$app/state";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Empty from "#lib/components/ui/empty/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
@@ -49,38 +55,34 @@
 <MemoriesHeader workspace={slug} title="History" />
 
 <div class="flex-1 overflow-y-auto">
-	<div class="mx-auto flex w-full max-w-240 flex-col gap-5 px-4 py-6 pb-[calc(--spacing(10)+env(safe-area-inset-bottom))]">
+	<div class={indexBody({ layout: "compare" })}>
 		{#if history.kind === "loading"}
-			<div class="h-60 animate-breathe rounded-lg bg-paper-2" aria-busy="true"></div>
+			<Skeleton class="h-60" aria-busy="true" />
 		{:else if history.kind === "not_found"}
 			<div class="flex flex-col gap-2">
-				<h2 class="text-md font-medium tracking-snug text-ink-900">No memory here</h2>
-				<p class="text-sm leading-normal text-pretty text-muted-foreground">
+				<Heading size="label">No memory here</Heading>
+				<SupportingText>
 					There is no memory at this address in {data.workspace.name}, or it is not shared with you.
-				</p>
+				</SupportingText>
 				<div>
 					<Button variant="secondary" size="sm" href={memoriesPath(slug)}>All memories</Button>
 				</div>
 			</div>
 		{:else if history.kind === "unavailable" || !ready || !memory}
-			<Alert.Root variant="destructive">
-				<CircleX aria-hidden="true" />
-				<Alert.Title>We could not read the history of this memory</Alert.Title>
-				<Alert.Description>Nothing changed. Wait a moment and try again.</Alert.Description>
-			</Alert.Root>
+			<LoadFailure resource="memory history" />
 		{:else}
 			<div class="flex flex-col gap-1">
-				<h2 class="text-lg font-semibold tracking-snug text-pretty break-words text-ink-900">
+				<Heading>
 					What “{memory.statement}” has said
-				</h2>
-				<p class="text-sm text-pretty text-muted-foreground">
+				</Heading>
+				<SupportingText>
 					Every change is kept with who made it, so you can see what an agent read at any point.
-				</p>
+				</SupportingText>
 			</div>
 
 			{#if ready.revisions.length === 0}
 				<Empty.Root>
-					<Empty.Media variant="icon"><History aria-hidden="true" /></Empty.Media>
+					<Empty.Media variant="icon"><Chisel name="history" /></Empty.Media>
 					<Empty.Header>
 						<Empty.Title>No changes on this page</Empty.Title>
 						<Empty.Description>Go back to the newest changes to read the history from the start.</Empty.Description>
@@ -91,9 +93,9 @@
 				</Empty.Root>
 			{:else}
 				<div class="grid min-w-0 gap-5 md:grid-cols-[16rem_minmax(0,1fr)] md:items-start">
-					<div class="order-2 flex min-w-0 flex-col gap-2 md:order-1">
+					<div class="flex min-w-0 flex-col gap-2">
 						<Eyebrow class="text-ink-600">Changes</Eyebrow>
-						<ul class="flex flex-col gap-0.5" aria-label="Changes">
+						<ul class="grid grid-flow-col auto-cols-[74%] gap-1 overflow-x-auto md:flex md:flex-col md:overflow-visible" aria-label="Changes">
 							{#each ready.revisions as revision (revision.id)}
 								{@const current = revision.id === chosen?.id}
 								<li>
@@ -106,7 +108,7 @@
 										)}
 									>
 										<span class="flex items-center gap-1.5 text-sm text-ink-900">
-											<span class="font-mono text-2xs text-muted-foreground">v{revision.version}</span>
+											<Metadata size="micro" format="code">v{revision.version}</Metadata>
 											<span class="min-w-0 truncate">{memoryRevisionActionLabels[revision.action]}</span>
 										</span>
 										<span class="min-w-0 truncate text-xs text-muted-foreground">{revisionAuthorLine(revision)}</span>
@@ -133,13 +135,11 @@
 						</div>
 					</div>
 
-					<section class="order-1 flex min-w-0 flex-col gap-4 md:order-2" aria-label="Chosen change">
+					<section class="flex min-w-0 flex-col gap-4 motion-reveal" aria-label="Chosen change">
 						{#if ready.chosen?.kind === "unavailable"}
-							<Alert.Root variant="destructive">
-								<CircleX aria-hidden="true" />
-								<Alert.Title>We could not open this change</Alert.Title>
-								<Alert.Description>Pick it again in a moment.</Alert.Description>
-							</Alert.Root>
+							<Notice variant="destructive" title="We could not open this change">
+								Pick it again in a moment.
+							</Notice>
 						{:else if chosen}
 							<div class="flex flex-col gap-2 rounded-md border border-line-default bg-card p-3">
 								<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
@@ -150,10 +150,10 @@
 									{#if chosen.version === memory.version}<span>What it says now</span>{/if}
 								</div>
 								<p class="text-md font-medium text-pretty break-words text-ink-900">{chosen.statement}</p>
-								<p class="text-xs text-muted-foreground">
+								<SupportingText size="caption">
 									{memoryRevisionActionLabels[chosen.action]} by {revisionAuthorLine(chosen)} ·
 									<time datetime={chosen.createdAt}>{onDateAndTime(chosen.createdAt, timezone)}</time>
-								</p>
+								</SupportingText>
 							</div>
 
 							{#if chosen.reason}
@@ -171,6 +171,9 @@
 									<p class="text-sm leading-normal text-pretty break-words text-ink-900">{chosen.conditions}</p>
 								</MemorySection>
 							{/if}
+							<MemorySection title="Evidence">
+								<MemoryEvidence evidence={chosen.evidence} workspace={slug} />
+							</MemorySection>
 							<MemorySection title="Where it applied">
 								<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
 									<dt class="text-muted-foreground">Applies to</dt>
@@ -184,9 +187,6 @@
 											: ""}
 									</dd>
 								</dl>
-							</MemorySection>
-							<MemorySection title="Evidence">
-								<MemoryEvidence evidence={chosen.evidence} workspace={slug} />
 							</MemorySection>
 						{/if}
 						<div>

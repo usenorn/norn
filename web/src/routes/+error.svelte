@@ -1,10 +1,14 @@
 <script lang="ts">
+	import Illustration from "#lib/components/norn/illustration.svelte";
+	import AccessPanel from "#lib/components/norn/access-panel.svelte";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { page } from "$app/state";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import Wordmark from "#lib/components/norn/wordmark.svelte";
 
-	const title = $derived(page.status === 404 ? "Not found" : "Something went wrong");
+	const title = $derived(page.status === 404 ? "Not found" : "Couldn’t open this page");
 </script>
 
 <svelte:head><title>{title} · Norn</title></svelte:head>
@@ -20,19 +24,18 @@
 		class="flex flex-1 flex-col items-center px-5 pt-8 pb-[calc(--spacing(16)+env(safe-area-inset-bottom))] sm:pb-[calc(--spacing(24)+env(safe-area-inset-bottom))]"
 	>
 		<div class="my-auto flex w-full flex-col items-center gap-4">
-			<div class="notch w-full max-w-form">
-				<div class="flex flex-col gap-4.5 p-6.5 pb-5.5">
-					<div class="flex flex-col gap-1.5">
-						<Eyebrow>Error {page.status}</Eyebrow>
-						<h1 class="text-2xl font-semibold tracking-title text-ink-900">{title}</h1>
-						<p class="text-md leading-normal text-muted-foreground text-pretty">
-							{page.error?.message}
-						</p>
-					</div>
-
-					<Button href="/">Back to Norn</Button>
+			<AccessPanel>
+				<Illustration subject="offline" />
+				<div class="flex flex-col gap-1.5">
+					<Eyebrow>Error {page.status}</Eyebrow>
+					<Heading as="h1" size="title">{title}</Heading>
+					<SupportingText size="body">
+						{page.error?.message}
+					</SupportingText>
 				</div>
-			</div>
+
+				<Button href="/">Back to Norn</Button>
+			</AccessPanel>
 
 			{#if page.error?.reference}
 				<p class="text-center font-mono text-xs break-all text-muted-foreground">

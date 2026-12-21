@@ -1,6 +1,7 @@
 import * as env from "$app/env/public";
 import type { Handle, HandleServerError } from "@sveltejs/kit/hooks";
 import { actingSlot, signedInAccounts } from "#lib/api/acting.server.js";
+import captureListKeys from "#lib/shortcuts/capture-list-keys.js?raw";
 import { apiForEvent, correlationHeader } from "#lib/api/server.js";
 import { isPublicRoadmapRoute, onRoadmapHost } from "#lib/roadmap/host.js";
 
@@ -33,7 +34,12 @@ export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.api = apiForEvent(event, event.locals.acting);
 	event.locals.apiAs = (slot: string) => apiForEvent(event, Promise.resolve(slot));
 
-	return resolve(event);
+	return resolve(event, {
+		transformPageChunk: ({ html }) =>
+			html.includes("data-issue=")
+				? html.replace("</head>", () => `<script>${captureListKeys}</script></head>`)
+				: html,
+	});
 };
 
 export const handleError: HandleServerError = (caught) => {

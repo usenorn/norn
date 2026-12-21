@@ -1,8 +1,9 @@
 <script lang="ts">
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { invalidate } from "$app/navigation";
 	import { page } from "$app/state";
-	import CircleX from "@lucide/svelte/icons/circle-x";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { api } from "#lib/api/index.js";
 	import { keys } from "#lib/api/keys.js";
 	import HoldRule from "./hold-rule.svelte";
@@ -53,27 +54,25 @@
 
 <section class="flex flex-col gap-4" aria-labelledby="agent-doc-holds-heading">
 	<div class="flex flex-col gap-1">
-		<h2 id="agent-doc-holds-heading" class="text-md font-semibold tracking-snug text-ink-900">
+		<Heading id="agent-doc-holds-heading">
 			Docs
-		</h2>
-		<p class="text-sm leading-normal text-muted-foreground text-pretty">
+		</Heading>
+		<SupportingText>
 			Hold what an agent writes in {workspace.name}'s docs until a person agrees to it. Approving
 			applies the change as the agent, so the doc's history still says which one wrote it.
-		</p>
+		</SupportingText>
 	</div>
 
 	{#if failed}
-		<Alert.Root variant="destructive">
-			<CircleX aria-hidden="true" />
-			<Alert.Title>That did not stick</Alert.Title>
-			<Alert.Description>We could not save it. Try again in a moment.</Alert.Description>
-		</Alert.Root>
+		<Notice variant="destructive" title="Couldn’t update agent access">
+			Try again in a moment.
+		</Notice>
 	{/if}
 
 	{#if settings === null}
-		<p class="text-sm leading-normal text-muted-foreground">
+		<SupportingText>
 			We could not read this workspace's agent settings.
-		</p>
+		</SupportingText>
 	{:else}
 		<div class="flex flex-col gap-3 rounded-lg border border-line-default p-4">
 			<HoldRule
@@ -87,21 +86,21 @@
 		</div>
 
 		{#if locked}
-			<p class="text-sm leading-normal text-muted-foreground text-pretty">
+			<SupportingText>
 				Only an administrator of {workspace.name} can change this.
-			</p>
+			</SupportingText>
 		{:else if current.holdDocWrites !== "never"}
-			<p class="text-sm leading-normal text-muted-foreground text-pretty">
+			<SupportingText>
 				Held doc writes wait on the
 				<a href={approvalsPath(workspace.slug)} class="text-ink-900 underline underline-offset-2">
 					approvals screen
 				</a>
 				until somebody decides.
-			</p>
+			</SupportingText>
 		{:else}
-			<p class="text-sm leading-normal text-muted-foreground text-pretty">
+			<SupportingText>
 				Nothing is held. An agent that may edit a doc changes it straight away.
-			</p>
+			</SupportingText>
 		{/if}
 	{/if}
 </section>

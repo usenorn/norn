@@ -16,7 +16,7 @@
 	data-slot="command-item"
 	class={cn(
 		commandItemVariants({ variant }),
-		"aria-selected:bg-accent aria-selected:text-ink-900",
+		"aria-selected:bg-surface-cursor aria-selected:text-ink-900",
 		className
 	)}
 	{...restProps}

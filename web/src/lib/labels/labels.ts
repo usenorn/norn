@@ -1,3 +1,4 @@
+import { retryLine } from "#lib/api/attempt.js";
 import type { components } from "#lib/api/dashboard.gen.js";
 import type { IssueGroupTally } from "#lib/issues/filter.js";
 
@@ -91,7 +92,7 @@ export function labelFailureMessage(failure: LabelFailure): string {
 		case "forbidden":
 			return "Only workspace admins can change labels.";
 		default:
-			return "Nothing changed. Wait a moment and try again.";
+			return retryLine;
 	}
 }
 

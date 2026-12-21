@@ -1,6 +1,7 @@
 <script lang="ts">
 	import RoadmapItemList from "./roadmap-item-list.svelte";
 	import RoadmapItemRow from "./roadmap-item-row.svelte";
+	import { onCalendarDay } from "#lib/time.js";
 	import type { PublicRoadmapItem, TimelineWindow } from "./public-roadmap";
 
 	let {
@@ -17,6 +18,16 @@
 		label?: string;
 	} = $props();
 </script>
+
+{#if window}
+	<div class="flex items-center justify-between gap-2 px-3 text-xs text-muted-foreground tabular-nums">
+		<span>{onCalendarDay(window.startOn)}</span>
+		<span class="h-px flex-1 border-t border-dashed border-line-strong"></span>
+		Schedule
+		<span class="h-px flex-1 border-t border-dashed border-line-strong"></span>
+		<span>{onCalendarDay(window.endOn)}</span>
+	</div>
+{/if}
 
 <ul
 	aria-label={label}

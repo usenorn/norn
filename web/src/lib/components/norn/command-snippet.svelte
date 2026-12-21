@@ -1,4 +1,5 @@
 <script lang="ts">
+	import CodeBlock from "#lib/components/norn/code-block.svelte";
 	import Check from "@lucide/svelte/icons/check";
 	import Copy from "@lucide/svelte/icons/copy";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -22,9 +23,7 @@
 </script>
 
 <div class={cn("flex min-w-0 flex-col gap-2", className)}>
-	<p class="min-w-0 rounded-md bg-paper-2 p-3 font-mono text-xs break-all text-ink-900">
-		{command}
-	</p>
+	<CodeBlock value={command} />
 	<Button {variant} size="sm" class="w-max" onclick={() => oncopy(command)}>
 		{#if copied}
 			<Check aria-hidden="true" />

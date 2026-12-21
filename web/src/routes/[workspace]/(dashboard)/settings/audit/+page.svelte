@@ -1,11 +1,18 @@
 <script lang="ts">
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import LoadingStack from "#lib/components/norn/loading-stack.svelte";
+	import SectionPanel from "#lib/components/norn/section-panel.svelte";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { page } from "$app/state";
-	import CircleAlert from "@lucide/svelte/icons/circle-alert";
 	import Download from "@lucide/svelte/icons/download";
 	import ScrollText from "@lucide/svelte/icons/scroll-text";
-	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Empty from "#lib/components/ui/empty/index.js";
+	import RowGroup from "#lib/components/norn/row-group.svelte";
+	import DirectoryRow from "#lib/settings/directory-row.svelte";
+	import DirectoryBack from "#lib/settings/directory-back.svelte";
+	import { settingsDetailHref } from "#lib/settings/navigation.js";
 	import * as Select from "#lib/components/ui/select/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
@@ -54,6 +61,7 @@
 			: 0
 	);
 	const events = $derived(record.kind === "ready" ? record.events : []);
+	const selected = $derived(events.find((event) => event.id === page.url.searchParams.get("section")));
 	const readable = $derived(record.kind === "ready" || record.kind === "empty");
 
 	function query(cursor?: string) {
@@ -168,10 +176,8 @@
 
 <SettingsPage
 	title="Audit log"
-	description="Security and administrative activity across this workspace."
-	Icon={ScrollText}
-	meta={readable ? `${events.length} events / ${retention}d retention` : record.kind}
-	width="wide"
+	description="Workspace activity and changes"
+	meta={readable ? String(events.length) : record.kind}
 >
 	{#snippet actions()}
 		{#if readable}
@@ -186,210 +192,196 @@
 			</Button>
 		{/if}
 	{/snippet}
-			{#if exportFailed}
-				<Alert.Root variant="destructive">
-					<TriangleAlert aria-hidden="true" />
-					<Alert.Title>The export did not finish</Alert.Title>
-					<Alert.Description>Check your connection and try again.</Alert.Description>
-				</Alert.Root>
-			{/if}
+	{#if exportFailed}
+		<Notice variant="destructive" title="The export did not finish">
+			Check your connection and try again.
+		</Notice>
+	{/if}
 
-			{#if record.kind === "loading"}
-				<div class="flex flex-col gap-3" aria-busy="true" aria-label="Loading audit events">
-					<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-						{#each [0, 1, 2, 3] as field (field)}
-							<Skeleton class="h-14 w-full" />
-						{/each}
+	{#if record.kind === "loading"}
+		<LoadingStack label="Loading audit events">
+			<div class="grid grid-cols-2 gap-3 @min-[46rem]/settings:grid-cols-4">
+				{#each [0, 1, 2, 3] as field (field)}
+					<Skeleton class="h-14 w-full" />
+				{/each}
+			</div>
+			<Skeleton class="h-64 w-full" />
+		</LoadingStack>
+	{:else if record.kind === "unlicensed"}
+		<SectionPanel tone="inset">
+			<div class="flex flex-col gap-1">
+				<Heading>
+					The audit log is not part of this instance's licence
+				</Heading>
+				<SupportingText>
+					Norn is still recording what happens. Reading the record needs a licence that
+					covers the audit log.
+				</SupportingText>
+			</div>
+			<SupportingText>
+				Nothing recorded so far is lost, and nothing is being removed while this is off.
+			</SupportingText>
+		</SectionPanel>
+	{:else if record.kind === "forbidden"}
+		<Notice variant="muted" title="You may not read the audit log">
+			Audit access is granted per person and is separate from administering {workspace.name}.
+			Ask an administrator to grant it on the members screen.
+		</Notice>
+	{:else if record.kind === "unavailable"}
+		<Notice variant="destructive" title="Could not load the audit log">
+			Check your connection and reload.
+		</Notice>
+	{:else if selected}
+		<DirectoryBack label="Audit log" href={settingsDetailHref(page.url)} />
+		<SectionPanel>
+			<Heading>{actionLabel(selected.action)}</Heading>
+			<dl class="flex flex-col divide-y divide-line-default">
+				{#each [
+					["When", occurred(selected)],
+					["Outcome", selected.outcome],
+					["Who", actorLabel(selected.actor)],
+					["Authentication", authLabel(selected.actor)],
+					["Resource", resourceLabel(selected)],
+					["From", selected.sourceIp ?? "—"],
+					...detailPairs(selected),
+				] as [key, value]}
+					<div class="grid grid-cols-[minmax(0,30%)_minmax(0,1fr)] gap-4 py-3 text-md wrap-anywhere">
+						<dt class="text-muted-foreground">{key}</dt>
+						<dd>{value}</dd>
 					</div>
-					<Skeleton class="h-64 w-full" />
+				{/each}
+			</dl>
+		</SectionPanel>
+	{:else}
+		<section class="flex flex-col gap-3">
+			<div class="grid grid-cols-2 gap-3 @min-[46rem]/settings:grid-cols-4">
+				<div class="flex flex-col gap-1.5">
+					<Label for="audit-action">Action</Label>
+					<Select.Root
+						type="single"
+						bind:value={filters.action}
+						onValueChange={() => read()}
+						disabled={busy}
+					>
+						<Select.Trigger id="audit-action">
+							{filters.action ? actionLabel(filters.action) : "Any action"}
+						</Select.Trigger>
+						<Select.Content>
+							<Select.Item value="">Any action</Select.Item>
+							{#each auditActions as action (action)}
+								<Select.Item value={action}>{actionLabel(action)}</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
 				</div>
-			{:else if record.kind === "unlicensed"}
-				<section class="flex flex-col gap-3 rounded-lg border border-line-default bg-paper-0 p-5">
-					<div class="flex flex-col gap-1">
-						<h2 class="text-md font-semibold tracking-snug text-ink-900">
-							The audit log is not part of this instance's licence
-						</h2>
-						<p class="text-sm leading-normal text-muted-foreground text-pretty">
-							Norn is still recording what happens. Reading the record needs a licence that
-							covers the audit log.
-						</p>
-					</div>
-					<p class="text-sm leading-normal text-muted-foreground text-pretty">
-						Nothing recorded so far is lost, and nothing is being removed while this is off.
-					</p>
-				</section>
-			{:else if record.kind === "forbidden"}
-				<Alert.Root variant="muted">
-					<CircleAlert aria-hidden="true" />
-					<Alert.Title>You may not read the audit log</Alert.Title>
-					<Alert.Description>
-						Audit access is granted per person and is separate from administering {workspace.name}.
-						Ask an administrator to grant it on the members screen.
-					</Alert.Description>
-				</Alert.Root>
-			{:else if record.kind === "unavailable"}
-				<Alert.Root variant="destructive">
-					<TriangleAlert aria-hidden="true" />
-					<Alert.Title>Could not load the audit log</Alert.Title>
-					<Alert.Description>Check your connection and reload.</Alert.Description>
-				</Alert.Root>
-			{:else}
-				<section class="flex flex-col gap-3">
-					<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-						<div class="flex flex-col gap-1.5">
-							<Label for="audit-action">Action</Label>
-							<Select.Root
-								type="single"
-								bind:value={filters.action}
-								onValueChange={() => read()}
-								disabled={busy}
-							>
-								<Select.Trigger id="audit-action">
-									{filters.action ? actionLabel(filters.action) : "Any action"}
-								</Select.Trigger>
-								<Select.Content>
-									<Select.Item value="">Any action</Select.Item>
-									{#each auditActions as action (action)}
-										<Select.Item value={action}>{actionLabel(action)}</Select.Item>
-									{/each}
-								</Select.Content>
-							</Select.Root>
-						</div>
 
-						<div class="flex flex-col gap-1.5">
-							<Label for="audit-resource">Resource</Label>
-							<Select.Root
-								type="single"
-								bind:value={filters.resourceKind}
-								onValueChange={() => read()}
-								disabled={busy}
-							>
-								<Select.Trigger id="audit-resource">
-									{filters.resourceKind ? filters.resourceKind.replace(/_/g, " ") : "Any resource"}
-								</Select.Trigger>
-								<Select.Content>
-									<Select.Item value="">Any resource</Select.Item>
-									{#each resourceKinds as kind (kind)}
-										<Select.Item value={kind}>{kind.replace(/_/g, " ")}</Select.Item>
-									{/each}
-								</Select.Content>
-							</Select.Root>
-						</div>
+				<div class="flex flex-col gap-1.5">
+					<Label for="audit-resource">Resource</Label>
+					<Select.Root
+						type="single"
+						bind:value={filters.resourceKind}
+						onValueChange={() => read()}
+						disabled={busy}
+					>
+						<Select.Trigger id="audit-resource">
+							{filters.resourceKind ? filters.resourceKind.replace(/_/g, " ") : "Any resource"}
+						</Select.Trigger>
+						<Select.Content>
+							<Select.Item value="">Any resource</Select.Item>
+							{#each resourceKinds as kind (kind)}
+								<Select.Item value={kind}>{kind.replace(/_/g, " ")}</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+				</div>
 
-						<div class="flex flex-col gap-1.5">
-							<Label for="audit-from">From</Label>
-							<Input
-								id="audit-from"
-								type="date"
-								bind:value={filters.from}
-								onchange={() => read()}
-								disabled={busy}
-							/>
-						</div>
+				<div class="flex flex-col gap-1.5">
+					<Label for="audit-from">From</Label>
+					<Input
+						id="audit-from"
+						type="date"
+						bind:value={filters.from}
+						onchange={() => read()}
+						disabled={busy}
+					/>
+				</div>
 
-						<div class="flex flex-col gap-1.5">
-							<Label for="audit-to">To</Label>
-							<Input
-								id="audit-to"
-								type="date"
-								bind:value={filters.to}
-								onchange={() => read()}
-								disabled={busy}
-							/>
-						</div>
-					</div>
+				<div class="flex flex-col gap-1.5">
+					<Label for="audit-to">To</Label>
+					<Input
+						id="audit-to"
+						type="date"
+						bind:value={filters.to}
+						onchange={() => read()}
+						disabled={busy}
+					/>
+				</div>
+			</div>
 
-					{#if filtersApplied(shown)}
-						<div class="flex items-center gap-3">
-							<Button variant="ghost" size="sm" onclick={clearFilters} disabled={busy}>
-								Clear filters
-							</Button>
-						</div>
-					{/if}
-				</section>
-
-				{#if record.kind === "empty"}
-					<Empty.Root>
-						<Empty.Media variant="icon"><ScrollText aria-hidden="true" /></Empty.Media>
-						<Empty.Header>
-							<Empty.Title>
-							{filtersApplied(shown) ? "Nothing matches those filters" : "Nothing recorded yet"}
-							</Empty.Title>
-							<Empty.Description>
-							{#if filtersApplied(shown)}
-								Widen the date range or clear the filters.
-							{:else}
-								Sign-ins, membership changes, tokens and configuration changes appear here as they
-								happen.
-							{/if}
-							Records are kept for {retention} days.
-							</Empty.Description>
-						</Empty.Header>
-					</Empty.Root>
-				{:else}
-					<div class="overflow-x-auto rounded-lg border border-line-default bg-paper-0">
-						<table class="w-full min-w-160 border-collapse text-left text-sm">
-							<thead>
-								<tr class="border-b border-line-subtle text-xs text-muted-foreground">
-									<th scope="col" class="px-4 py-2 font-medium">When</th>
-									<th scope="col" class="px-4 py-2 font-medium">Action</th>
-									<th scope="col" class="px-4 py-2 font-medium">Who</th>
-									<th scope="col" class="px-4 py-2 font-medium">Resource</th>
-									<th scope="col" class="px-4 py-2 font-medium">From</th>
-								</tr>
-							</thead>
-							<tbody>
-								{#each events as event (event.id)}
-									<tr class="border-b border-line-subtle last:border-0 align-top">
-										<td class="px-4 py-2.5 whitespace-nowrap text-muted-foreground">
-											{occurred(event)}
-										</td>
-										<td class="px-4 py-2.5">
-											<span class="text-ink-900">{actionLabel(event.action)}</span>
-											{#if event.outcome !== "succeeded"}
-												<span
-													class="ml-1.5 rounded px-1.5 py-0.5 text-xs {event.outcome === 'denied'
-														? 'bg-status-blocked/15 text-status-blocked'
-														: 'bg-destructive/15 text-destructive'}"
-												>
-													{event.outcome}
-												</span>
-											{/if}
-											{#if detailPairs(event).length > 0}
-												<div class="mt-0.5 text-xs text-muted-foreground">
-													{#each detailPairs(event) as [key, value], i (key)}
-														{i > 0 ? " · " : ""}{key}: {value}
-													{/each}
-												</div>
-											{/if}
-										</td>
-										<td class="px-4 py-2.5">
-											<span class="text-ink-900">{actorLabel(event.actor)}</span>
-											<div class="text-xs text-muted-foreground">{authLabel(event.actor)}</div>
-										</td>
-										<td class="px-4 py-2.5 text-muted-foreground">{resourceLabel(event)}</td>
-										<td class="px-4 py-2.5 whitespace-nowrap text-muted-foreground">
-											{event.sourceIp ?? "—"}
-										</td>
-									</tr>
-								{/each}
-							</tbody>
-						</table>
-					</div>
-
-					<div class="flex items-center justify-between gap-3">
-						<p class="text-xs text-muted-foreground">Records are kept for {retention} days.</p>
-						{#if record.kind === "ready" && record.nextCursor}
-							<Button
-								variant="secondary"
-								size="sm"
-								disabled={busy}
-								onclick={() => read(record.kind === "ready" ? record.nextCursor : undefined)}
-							>
-								{busy ? "Loading…" : "Load more"}
-							</Button>
-						{/if}
-					</div>
-				{/if}
+			{#if filtersApplied(shown)}
+				<div class="flex items-center gap-3">
+					<Button variant="ghost" size="sm" onclick={clearFilters} disabled={busy}>
+						Clear filters
+					</Button>
+				</div>
 			{/if}
+		</section>
+
+		{#if record.kind === "empty"}
+			<Empty.Root>
+				<Empty.Media variant="icon"><ScrollText aria-hidden="true" /></Empty.Media>
+				<Empty.Header>
+					<Empty.Title>
+						{filtersApplied(shown) ? "Nothing matches those filters" : "Nothing recorded yet"}
+					</Empty.Title>
+					<Empty.Description>
+						{#if filtersApplied(shown)}
+							Widen the date range or clear the filters.
+						{:else}
+							Sign-ins, membership changes, tokens and configuration changes appear here as they
+							happen.
+						{/if}
+						Records are kept for {retention} days.
+					</Empty.Description>
+				</Empty.Header>
+			</Empty.Root>
+		{:else}
+			<RowGroup>
+				{#each events as event (event.id)}
+					<DirectoryRow
+						title={actionLabel(event.action)}
+						description={actorLabel(event.actor) + " · " + resourceLabel(event)}
+						glyph="history"
+						href={settingsDetailHref(page.url, event.id)}
+					>
+						{#snippet trailing()}
+							<Metadata format="number" class="hidden @min-[34rem]/settings:inline">{occurred(event)}</Metadata>
+						{/snippet}
+						{#snippet detail()}
+							<Metadata class="whitespace-normal @min-[34rem]/settings:hidden">
+								{actorLabel(event.actor)} · {occurred(event)}
+							</Metadata>
+							{#if event.outcome !== "succeeded"}
+								<span class="text-xs font-medium text-destructive">{event.outcome}</span>
+							{/if}
+						{/snippet}
+					</DirectoryRow>
+				{/each}
+			</RowGroup>
+
+			<div class="flex items-center justify-between gap-3">
+				<SupportingText size="caption">Records are kept for {retention} days.</SupportingText>
+				{#if record.kind === "ready" && record.nextCursor}
+					<Button
+						variant="secondary"
+						size="sm"
+						disabled={busy}
+						onclick={() => read(record.kind === "ready" ? record.nextCursor : undefined)}
+					>
+						{busy ? "Loading…" : "Load more"}
+					</Button>
+				{/if}
+			</div>
+		{/if}
+	{/if}
 </SettingsPage>

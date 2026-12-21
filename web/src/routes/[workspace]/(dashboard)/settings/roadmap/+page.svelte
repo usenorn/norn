@@ -1,9 +1,10 @@
 <script lang="ts">
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import LoadingStack from "#lib/components/norn/loading-stack.svelte";
 	import { tick, untrack } from "svelte";
 	import { invalidate } from "$app/navigation";
 	import { page } from "$app/state";
 	import CircleAlert from "@lucide/svelte/icons/circle-alert";
-	import CircleX from "@lucide/svelte/icons/circle-x";
 	import MapIcon from "@lucide/svelte/icons/map";
 	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 	import { superForm } from "sveltekit-superforms";
@@ -14,7 +15,6 @@
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Form from "#lib/components/ui/form/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
-	import Retry from "#lib/components/norn/retry.svelte";
 	import RowGroup from "#lib/components/norn/row-group.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
@@ -25,7 +25,7 @@
 	import SettingRow from "#lib/settings/setting-row.svelte";
 	import SettingsSectionHeader from "#lib/settings/settings-section-header.svelte";
 	import SettingsPage from "#lib/settings/settings-page.svelte";
-	import { showToast } from "#lib/toast/toasts.js";
+	import { showSuccess } from "#lib/toast/toasts.js";
 	import { saveBarOf } from "#lib/workspace/settings.js";
 	import RoadmapEntryEditor from "#lib/roadmap/roadmap-entry-editor.svelte";
 	import RoadmapEntryList from "#lib/roadmap/roadmap-entry-list.svelte";
@@ -44,7 +44,6 @@
 		presetKinds,
 		presetOf,
 		presetVisibility,
-		publicationLabels,
 		publicationOf,
 		roadmapSettingsFields,
 		selectedSources,
@@ -140,7 +139,7 @@
 				baseline = updated.data;
 				reset({ data: updated.data });
 				await invalidate(keys.roadmap(workspace.id));
-				showToast("Saved");
+				showSuccess("Saved");
 
 				return;
 			}
@@ -237,7 +236,7 @@
 			)
 		);
 
-		if (refreshed) showToast("Status and date refreshed in the draft");
+		if (refreshed) showSuccess("Status and date refreshed in the draft");
 	}
 
 	async function remove(entry: RoadmapEntry) {
@@ -255,7 +254,7 @@
 
 		removalId = undefined;
 
-		if (removed) showToast(entry.published ? "Removed from the roadmap and the public page" : "Removed from the roadmap");
+		if (removed) showSuccess(entry.published ? "Removed from the roadmap and the public page" : "Removed from the roadmap");
 	}
 
 	async function unpublish() {
@@ -265,7 +264,7 @@
 
 		confirmingUnpublish = false;
 
-		if (unpublished) showToast("The public roadmap is down");
+		if (unpublished) showSuccess("The public roadmap is down");
 	}
 
 	function edit(entry: RoadmapEntry) {
@@ -322,20 +321,19 @@
 	title="Public roadmap"
 	description="Choose what the public sees, write the public copy, preview it and publish."
 	Icon={MapIcon}
-	meta={publication ? publicationLabels[publication.kind] : undefined}
 >
-	{#snippet toolbar()}
+	{#snippet saveBar()}
 		{#if roadmap}
 			<SaveBar {bar} {formId} ondiscard={discardMine} />
 		{/if}
 	{/snippet}
 
 	{#if view.kind === "loading"}
-		<div class="flex flex-col gap-3" aria-busy="true" aria-label="Loading the public roadmap">
+		<LoadingStack label="Loading the public roadmap">
 			<Skeleton class="h-28 w-full" />
 			<Skeleton class="h-20 w-full" />
 			<Skeleton class="h-48 w-full" />
-		</div>
+		</LoadingStack>
 	{:else if view.kind === "forbidden"}
 		<Alert.Root variant="muted">
 			<div class="col-span-full flex flex-col gap-0.5">
@@ -347,12 +345,7 @@
 			</div>
 		</Alert.Root>
 	{:else if view.kind === "unavailable"}
-		<Alert.Root variant="destructive">
-			<CircleX aria-hidden="true" />
-			<Alert.Title>Something went wrong</Alert.Title>
-			<Alert.Description>We could not read the roadmap. Wait a moment and try again.</Alert.Description>
-			<Alert.Action><Retry /></Alert.Action>
-		</Alert.Root>
+		<LoadFailure resource="the roadmap" retry />
 	{:else if roadmap && publication}
 		<RoadmapPublicationHeader
 			{publication}
@@ -373,7 +366,7 @@
 					{:else}
 						<CircleAlert aria-hidden="true" />
 					{/if}
-					<Alert.Title>{failure.kind === "stale" ? "The roadmap changed" : "That did not work"}</Alert.Title>
+					<Alert.Title>{failure.kind === "stale" ? "The roadmap changed" : "Couldn’t update the roadmap"}</Alert.Title>
 					<Alert.Description>
 						{failure.kind === "stale"
 							? "Someone else changed the roadmap at the same moment. It now shows their version; try again if you still want the change."
@@ -495,7 +488,7 @@
 			</RowGroup>
 
 			<div class="flex flex-wrap gap-2">
-				<Button type="submit" disabled={saving}>{saving ? "Saving" : "Save roadmap page"}</Button>
+				<Button type="submit" loading={saving}>{saving ? "Saving" : "Save roadmap page"}</Button>
 			</div>
 		</form>
 
@@ -515,7 +508,7 @@
 						const added = editor.kind === "open" && editor.target.kind === "add";
 
 						editor = { kind: "closed" };
-						showToast(added ? "Added to the draft" : "Saved in the draft");
+						showSuccess(added ? "Added to the draft" : "Saved in the draft");
 					}}
 				/>
 			{/key}
@@ -532,7 +525,7 @@
 				onchange={(next) => (review = next)}
 				onpublished={() => {
 					review = { kind: "closed" };
-					showToast("Published");
+					showSuccess("Published");
 				}}
 				oneditentry={editFromReview}
 				oneditroadmap={editTitleFromReview}

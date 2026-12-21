@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Paperclip from "@lucide/svelte/icons/paperclip";
+	import Chisel from "#lib/components/norn/chisel.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 
 	let {
@@ -31,7 +31,7 @@
 	{disabled}
 	onclick={() => input?.click()}
 >
-	<Paperclip aria-hidden="true" />
+	<Chisel name="attach" />
 	{#if !iconOnly}
 		{label}
 	{/if}

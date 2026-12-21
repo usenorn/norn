@@ -1,4 +1,4 @@
-import { unknownLine } from "#lib/api/attempt.js";
+import { retryLine, unknownLine } from "#lib/api/attempt.js";
 import type { components } from "#lib/api/dashboard.gen.js";
 import { teamSettingsPath } from "#lib/team/teams.js";
 
@@ -39,7 +39,7 @@ const failureMessages: Record<NotificationFailure["kind"], string> = {
 	gone: "That has already left your inbox.",
 	forbidden: "You cannot change this.",
 	uncertain: unknownLine,
-	unavailable: "Nothing changed. Wait a moment and try again.",
+	unavailable: retryLine,
 };
 
 export function notificationFailureMessage(failure: NotificationFailure): string {

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ActionGroup from "#lib/components/norn/action-group.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import Editor from "./editor.svelte";
@@ -45,8 +46,8 @@
 			</div>
 		</div>
 	</div>
-	<div class="flex flex-wrap items-center gap-2">
+	<ActionGroup>
 		<Button type="button" size="sm" disabled={busy} onclick={onkeep}>Keep mine</Button>
 		<Button type="button" variant="secondary" size="sm" disabled={busy} onclick={ontake}>Take theirs</Button>
-	</div>
+	</ActionGroup>
 </div>

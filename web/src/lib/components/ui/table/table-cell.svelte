@@ -5,11 +5,19 @@
 	let {
 		ref = $bindable(null),
 		class: className,
+		field,
 		children,
 		...restProps
-	}: WithElementRef<HTMLTdAttributes> = $props();
+	}: WithElementRef<HTMLTdAttributes> & { field?: string } = $props();
 </script>
 
-<td bind:this={ref} data-slot="table-cell" class={cn("h-7.5 border-b border-line-subtle px-2.5 align-middle tracking-snug whitespace-nowrap data-[align=right]:text-right", className)} {...restProps}>
-	{@render children?.()}
+<td bind:this={ref} data-slot="table-cell" class={cn("h-row border-b border-line-subtle px-row-x align-middle tracking-snug whitespace-nowrap data-[align=right]:text-right", className)} {...restProps}>
+	{#if field}
+		<div class="@max-3xl/records:grid @max-3xl/records:grid-cols-[5rem_minmax(0,1fr)] @max-3xl/records:items-baseline @max-3xl/records:gap-2">
+			<span class="hidden text-xs font-medium text-muted-foreground @max-3xl/records:inline" aria-hidden="true">{field}</span>
+			<div class="min-w-0">{@render children?.()}</div>
+		</div>
+	{:else}
+		{@render children?.()}
+	{/if}
 </td>

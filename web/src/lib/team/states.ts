@@ -1,3 +1,4 @@
+import { retryLine } from "#lib/api/attempt.js";
 import type { components } from "#lib/api/dashboard.gen.js";
 
 export type WorkflowState = components["schemas"]["WorkflowState"];
@@ -64,7 +65,7 @@ export function stateFailureMessage(failure: StateFailure): string {
 		case "forbidden":
 			return "Only workspace admins can change a team's states.";
 		default:
-			return "Nothing changed. Wait a moment and try again.";
+			return retryLine;
 	}
 }
 

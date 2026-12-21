@@ -1,11 +1,11 @@
 <script lang="ts" module>
-	import { type VariantProps, tv } from "tailwind-variants";
+	import { tv, type VariantProps } from "#lib/utils.js";
 
 	export const alertActionVariants = tv({
 		base: "flex flex-wrap items-center gap-2",
 		variants: {
 			placement: {
-				corner: "absolute top-2.5 right-3",
+				corner: "mt-2 group-has-[>svg]/alert:col-start-2 sm:absolute sm:top-2.5 sm:right-3 sm:mt-0",
 				below: "mt-2 group-has-[>svg]/alert:col-start-2",
 			},
 		},

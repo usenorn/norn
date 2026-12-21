@@ -1,3 +1,4 @@
+import { retryLine } from "#lib/api/attempt.js";
 import type { components } from "#lib/api/dashboard.gen.js";
 import type { WorkspaceAgent } from "#lib/agents/agents.js";
 import { elapsed, onDateAndTime } from "#lib/time.js";
@@ -218,7 +219,7 @@ export function failureMessage(failure: RunnerFailure): string {
 		case "already_disconnected":
 			return "That folder was already disconnected.";
 		case "unavailable":
-			return "Something went wrong and nothing changed. Wait a moment and try again.";
+			return retryLine;
 	}
 }
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import CircleX from "@lucide/svelte/icons/circle-x";
 	import Map from "@lucide/svelte/icons/map";
 	import Retry from "#lib/components/norn/retry.svelte";
@@ -19,14 +20,14 @@
 {#if view.kind === "loading"}
 	<PublicRoadmapHead title="Roadmap" />
 	<div class="flex flex-col gap-8" role="status" aria-busy="true">
-		<span class="sr-only">Loading the roadmap</span>
+		<h1 class="sr-only">Loading the roadmap</h1>
 		<div class="flex flex-col gap-2">
-			<div class="h-7 w-2/3 animate-breathe rounded-md bg-paper-2"></div>
-			<div class="h-4 w-full animate-breathe rounded-md bg-paper-2"></div>
+			<Skeleton class="h-7 w-2/3" />
+			<Skeleton class="h-4 w-full" />
 		</div>
 		<ul class="flex flex-col gap-px">
 			{#each [0, 1, 2] as row (row)}
-				<li class="h-20 animate-breathe rounded-md bg-paper-2"></li>
+				<Skeleton as="li" class="h-20" />
 			{/each}
 		</ul>
 	</div>
@@ -49,7 +50,7 @@
 		{/if}
 	</Empty.Root>
 {:else}
-	<PublicRoadmapHead title="Something went wrong" />
+	<PublicRoadmapHead title="Roadmap unavailable" />
 	<div class="my-auto flex flex-col items-start gap-3">
 		<Alert.Root variant="destructive">
 			<CircleX aria-hidden="true" />

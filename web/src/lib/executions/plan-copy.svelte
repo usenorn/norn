@@ -49,7 +49,7 @@
 			readonly
 			value={text}
 			aria-label="Plan for review, select it all and copy"
-			class="max-h-96 overflow-auto font-mono text-xs"
+			variant="code" class="max-h-96 overflow-auto"
 			onfocus={(event) => event.currentTarget.select()}
 		/>
 	{/if}

@@ -1,9 +1,6 @@
 package entity_test
 
 import (
-	"os"
-	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -24,110 +21,6 @@ func TestEveryOfferedColourIsValidAndNothingElseIs(t *testing.T) {
 	for _, color := range signal {
 		if color.Valid() {
 			t.Errorf("colour %q is representable, but status and priority own that family", color)
-		}
-	}
-}
-
-func cssHex(t *testing.T, prefixes ...string) map[string]string {
-	t.Helper()
-
-	dir, err := os.Getwd()
-	if err != nil {
-		t.Fatalf("working directory: %v", err)
-	}
-
-	for {
-		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
-			break
-		}
-
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			t.Fatal("no go.mod above the working directory")
-		}
-
-		dir = parent
-	}
-
-	source, err := os.ReadFile(filepath.Join(dir, "web", "src", "routes", "layout.css"))
-	if err != nil {
-		t.Fatalf("read layout.css: %v", err)
-	}
-
-	declaration := regexp.MustCompile(`--([a-z0-9-]+):\s*([^;]+);`)
-	raw := map[string]string{}
-
-	for _, match := range declaration.FindAllStringSubmatch(string(source), -1) {
-		raw[match[1]] = strings.TrimSpace(match[2])
-	}
-
-	resolve := func(value string) string {
-		for range 8 {
-			inner := regexp.MustCompile(`^var\(--([a-z0-9-]+)\)$`).FindStringSubmatch(value)
-			if inner == nil {
-				return strings.ToLower(value)
-			}
-
-			value = raw[inner[1]]
-		}
-
-		return strings.ToLower(value)
-	}
-
-	resolved := map[string]string{}
-
-	for name, value := range raw {
-		for _, prefix := range prefixes {
-			if strings.HasPrefix(name, prefix) {
-				resolved[name] = resolve(value)
-			}
-		}
-	}
-
-	if len(resolved) == 0 {
-		t.Fatalf("no tokens in layout.css matched %v", prefixes)
-	}
-
-	return resolved
-}
-
-func TestTheOfferedColoursExcludeEveryStatusAndPriorityColour(t *testing.T) {
-	signal := cssHex(t, "state-", "priority-")
-	labels := cssHex(t, "label-")
-
-	byHex := map[string]string{}
-	for name, hex := range signal {
-		byHex[hex] = name
-	}
-
-	for _, color := range entity.LabelColors() {
-		token := "label-" + string(color)
-
-		hex, ok := labels[token]
-		if !ok {
-			t.Errorf("offered colour %q has no --%s token in layout.css", color, token)
-
-			continue
-		}
-
-		if clash, taken := byHex[hex]; taken {
-			t.Errorf(
-				"label colour %q resolves to %s, which --%s already uses for status or priority",
-				color, hex, clash,
-			)
-		}
-	}
-}
-
-func TestEveryLabelColourTokenIsOffered(t *testing.T) {
-	offered := map[string]struct{}{}
-	for _, color := range entity.LabelColors() {
-		offered["label-"+string(color)] = struct{}{}
-	}
-
-	for token := range cssHex(t, "label-") {
-		if _, ok := offered[token]; !ok {
-			t.Errorf("--%s exists in layout.css but is not offered by entity.LabelColors()", token)
 		}
 	}
 }

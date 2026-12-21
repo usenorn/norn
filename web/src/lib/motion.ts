@@ -3,15 +3,15 @@ import type { TransitionConfig } from "svelte/transition";
 
 export const DURATION = {
 	none: 0,
-	hover: 70,
-	fast: 110,
-	base: 160,
-	slow: 240,
-	panel: 320,
+	hover: 100,
+	fast: 80,
+	base: 140,
+	slow: 160,
+	panel: 200,
 } as const;
 
 export const EASING = {
-	out: [0.22, 0.61, 0.36, 1],
+	out: [0.2, 0, 0, 1],
 	inOut: [0.4, 0, 0.2, 1],
 	entrance: [0.16, 1, 0.3, 1],
 	exit: [0.4, 0, 1, 1],

@@ -1,13 +1,14 @@
 <script lang="ts">
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import { indexBody } from "#lib/components/norn/index-body.js";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import Archive from "@lucide/svelte/icons/archive";
-	import CircleX from "@lucide/svelte/icons/circle-x";
-	import Ellipsis from "@lucide/svelte/icons/ellipsis";
 	import FolderInput from "@lucide/svelte/icons/folder-input";
 	import History from "@lucide/svelte/icons/history";
-	import Lock from "@lucide/svelte/icons/lock";
-	import Pencil from "@lucide/svelte/icons/pencil";
-	import Plus from "@lucide/svelte/icons/plus";
-	import Users from "@lucide/svelte/icons/users";
 	import { afterNavigate, invalidate } from "$app/navigation";
 	import { page } from "$app/state";
 	import { superForm } from "sveltekit-superforms";
@@ -41,7 +42,7 @@
 	import PropertyPicker, { type PickerOption } from "#lib/issues/property-picker.svelte";
 	import Markdown from "#lib/issues/markdown.svelte";
 	import { onDateAndTime } from "#lib/time.js";
-	import { showFailure, showToast } from "#lib/toast/toasts.js";
+	import { showFailure, showSuccess } from "#lib/toast/toasts.js";
 	import { docPreviewStates } from "./preview";
 	import type { PageProps } from "./$types";
 
@@ -123,7 +124,7 @@
 		if (outcome.kind === "done") {
 			const parent = known.find((candidate) => candidate.id === parentId);
 
-			showToast(parent ? `Moved under “${parent.title}”` : "Moved to the top level", {
+			showSuccess(parent ? `Moved under “${parent.title}”` : "Moved to the top level", {
 				href: docPath(slug, doc.id),
 			});
 			await Promise.all([invalidate(keys.doc(doc.id)), invalidate(keys.docs(data.workspace.id))]);
@@ -187,7 +188,7 @@
 		{#if doc}
 			{#if editable}
 				<Button size="sm" href={docEditPath(slug, doc.id)}>
-					<Pencil aria-hidden="true" />
+					<Chisel name="edit" />
 					Edit
 				</Button>
 			{/if}
@@ -195,14 +196,14 @@
 				<DropdownMenu.Trigger>
 					{#snippet child({ props })}
 						<Button {...props} variant="outline" size="icon-sm" aria-label="More for this doc">
-							<Ellipsis aria-hidden="true" />
+							<Chisel name="more" />
 						</Button>
 					{/snippet}
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Content align="end">
 					{#if shareable}
 						<DropdownMenu.Item onSelect={() => (sharing = true)}>
-							<Users aria-hidden="true" />
+							<Chisel name="teams" />
 							Share
 						</DropdownMenu.Item>
 					{/if}
@@ -210,7 +211,7 @@
 						<DropdownMenu.Item>
 							{#snippet child({ props })}
 								<a {...props} href={newDocPath(slug, doc.id)}>
-									<Plus aria-hidden="true" />
+									<Chisel name="add" />
 									New doc inside
 								</a>
 							{/snippet}
@@ -219,7 +220,7 @@
 					<DropdownMenu.Item>
 						{#snippet child({ props })}
 							<a {...props} href={docHistoryPath(slug, doc.id)}>
-								<History aria-hidden="true" />
+								<Chisel name="history" />
 								History
 							</a>
 						{/snippet}
@@ -227,7 +228,7 @@
 					{#if editable}
 						<DropdownMenu.Separator />
 						<DropdownMenu.Item variant="destructive" onSelect={() => (archiving = true)}>
-							<Archive aria-hidden="true" />
+							<Chisel name="archive" />
 							Archive
 						</DropdownMenu.Item>
 					{/if}
@@ -239,31 +240,27 @@
 
 <div class="flex-1 overflow-y-auto">
 	<article
-		class="mx-auto flex w-full max-w-180 flex-col gap-5 px-4 py-6 pb-[calc(--spacing(10)+env(safe-area-inset-bottom))]"
+		class={indexBody({ layout: "reader" })}
 	>
 		{#if detail.kind === "loading"}
-			<div class="h-8 w-2/3 animate-breathe rounded-md bg-paper-2" aria-busy="true"></div>
-			<div class="h-40 animate-breathe rounded-lg bg-paper-2" aria-hidden="true"></div>
+			<Skeleton class="h-8 w-2/3" aria-busy="true" />
+			<Skeleton class="h-40" aria-hidden="true" />
 		{:else if detail.kind === "not_found"}
 			<div class="flex flex-col gap-2">
-				<h2 class="text-md font-medium tracking-snug text-ink-900">No doc here</h2>
-				<p class="text-sm leading-normal text-pretty text-muted-foreground">
+				<Heading size="label">No doc here</Heading>
+				<SupportingText>
 					There is no doc at this address in {data.workspace.name}, or it is not shared with you.
-				</p>
+				</SupportingText>
 				<div>
 					<Button variant="secondary" size="sm" href="/{slug}/docs">All docs</Button>
 				</div>
 			</div>
 		{:else if detail.kind === "unavailable" || !ready || !doc}
-			<Alert.Root variant="destructive">
-				<CircleX aria-hidden="true" />
-				<Alert.Title>We could not load this doc</Alert.Title>
-				<Alert.Description>Nothing changed. Wait a moment and try again.</Alert.Description>
-			</Alert.Root>
+			<LoadFailure resource="this doc" retry />
 		{:else}
 			{#if archived}
 				<Alert.Root variant="warning">
-					<Archive aria-hidden="true" />
+					<Chisel name="archive" />
 					<Alert.Title>This doc is archived</Alert.Title>
 					<Alert.Description>
 						It stays readable, and its history is kept. Nothing about it can change any more.
@@ -271,7 +268,7 @@
 				</Alert.Root>
 			{:else if !doc.viewer.canEdit}
 				<Alert.Root>
-					<Lock aria-hidden="true" />
+					<Chisel name="private" />
 					<Alert.Title>You can read this doc</Alert.Title>
 					<Alert.Description>
 						Only its author, the people who have written in it, and its maintainers can change it.
@@ -280,7 +277,7 @@
 			{/if}
 
 			<header class="flex flex-col gap-2.5">
-				<h2 class="text-2xl font-semibold tracking-tight text-pretty break-words text-ink-900">{doc.title}</h2>
+				<Heading size="title">{doc.title}</Heading>
 				<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
 					<Pill>
 						{projectName(doc.audience, data.reachable) ?? docVisibilityLabels[doc.audience.visibility]}
@@ -317,10 +314,10 @@
 				<Markdown source={doc.markdown} />
 			{:else}
 				<div class="flex flex-col items-start gap-2">
-					<p class="text-md text-muted-foreground">Nothing is written here yet.</p>
+					<SupportingText size="body">Nothing is written here yet.</SupportingText>
 					{#if editable}
 						<Button variant="secondary" size="sm" href={docEditPath(slug, doc.id)}>
-							<Pencil aria-hidden="true" />
+							<Chisel name="edit" />
 							Start writing
 						</Button>
 					{/if}
@@ -366,11 +363,9 @@
 				</AlertDialog.Description>
 			</AlertDialog.Header>
 			{#if $archiveMessage}
-				<Alert.Root variant="destructive">
-					<CircleX aria-hidden="true" />
-					<Alert.Title>It was not archived</Alert.Title>
-					<Alert.Description>{docFailureMessage($archiveMessage)}</Alert.Description>
-				</Alert.Root>
+				<Notice variant="destructive" title="It was not archived">
+					{docFailureMessage($archiveMessage)}
+				</Notice>
 			{/if}
 			<form method="POST" action="?/archive" use:archiveEnhance>
 				<input type="hidden" name="workspaceId" value={data.workspace.id} />

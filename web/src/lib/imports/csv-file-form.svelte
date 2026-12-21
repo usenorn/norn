@@ -117,7 +117,7 @@
 				/>
 			{/snippet}
 		</Form.Control>
-		<Form.Description class="text-sm text-muted-foreground">
+		<Form.Description>
 			One row per issue, with the columns named on the first line if the file has them. The file is
 			held only for this run and is read as the rows are staged.
 		</Form.Description>
@@ -145,13 +145,13 @@
 			{/snippet}
 		</Form.Control>
 		{#if chosen}
-			<Form.Description class="text-sm text-muted-foreground">{chosen.note}</Form.Description>
+			<Form.Description>{chosen.note}</Form.Description>
 		{/if}
 		<Form.FieldErrors />
 	</Form.Field>
 
 	<div>
-		<Form.Button disabled={$submitting}>
+		<Form.Button loading={$submitting}>
 			{$submitting ? "Uploading…" : "Upload and read the columns"}
 		</Form.Button>
 	</div>

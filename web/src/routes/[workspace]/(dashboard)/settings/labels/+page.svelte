@@ -1,19 +1,20 @@
 <script lang="ts">
+	import LoadingStack from "#lib/components/norn/loading-stack.svelte";
+	import RowGroup from "#lib/components/norn/row-group.svelte";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { invalidate } from "$app/navigation";
+	import { settingsControlsReady } from "#lib/settings/controls.svelte.js";
 	import { keys } from "#lib/api/keys.js";
 	import { page } from "$app/state";
 	import { superForm } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";
 	import Check from "@lucide/svelte/icons/check";
-	import CircleX from "@lucide/svelte/icons/circle-x";
-	import List from "@lucide/svelte/icons/list";
 	import Merge from "@lucide/svelte/icons/merge";
-	import MoreHorizontal from "@lucide/svelte/icons/more-horizontal";
-	import Pencil from "@lucide/svelte/icons/pencil";
-	import Plus from "@lucide/svelte/icons/plus";
 	import Search from "@lucide/svelte/icons/search";
 	import Tags from "@lucide/svelte/icons/tags";
-	import Trash2 from "@lucide/svelte/icons/trash-2";
 	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 	import Ungroup from "@lucide/svelte/icons/ungroup";
 	import * as Alert from "#lib/components/ui/alert/index.js";
@@ -21,8 +22,9 @@
 	import * as Empty from "#lib/components/ui/empty/index.js";
 	import * as InputGroup from "#lib/components/ui/input-group/index.js";
 	import * as Popover from "#lib/components/ui/popover/index.js";
-	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
-	import Tag from "#lib/components/norn/tag.svelte";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import LabelDot from "#lib/labels/label-dot.svelte";
+	import DirectoryRow from "#lib/settings/directory-row.svelte";
 	import TeamKey from "#lib/components/norn/team-key.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
@@ -55,7 +57,7 @@
 	import { workspacePath } from "#lib/workspace/navigation.js";
 	import { labelsPreviewStates } from "./preview";
 	import type { PageProps } from "./$types";
-	import { showToast } from "#lib/toast/toasts.js";
+	import { showSuccess } from "#lib/toast/toasts.js";
 
 	const labelFormId = "label-form";
 
@@ -70,6 +72,8 @@
 	let directFailure = $state<LabelFailure | null>(null);
 	let editingId = $state("");
 	let editorOpen = $state(false);
+	const editorReady = settingsControlsReady();
+	let nameField = $state<HTMLInputElement | null>(null);
 	let working = $state("");
 	let query = $state("");
 	let createdGroups = $state<LabelGroup[]>([]);
@@ -148,7 +152,7 @@
 		onUpdated: ({ form: result }) => {
 			if (!result.valid || result.message) return;
 
-			showToast(editing ? `${result.data.name} was saved.` : `${result.data.name} was added.`);
+			showSuccess(editing ? `${result.data.name} was saved.` : `${result.data.name} was added.`);
 			closeEditor();
 			createdGroups = [];
 		},
@@ -276,7 +280,7 @@
 				return;
 			}
 
-			showToast(`${label.name} was removed from ${issueCount(counted.issues)}.`);
+			showSuccess(`${label.name} was removed from ${issueCount(counted.issues)}.`);
 			removalOpen = false;
 			removalTarget = null;
 			await refresh();
@@ -310,7 +314,7 @@
 				return;
 			}
 
-			showToast(`${source.name} was merged into ${kept?.name ?? "the other label"}.`);
+			showSuccess(`${source.name} was merged into ${kept?.name ?? "the other label"}.`);
 			mergeOpen = false;
 			mergeSource = null;
 			await refresh();
@@ -359,7 +363,7 @@
 				return;
 			}
 
-			showToast(`${group.name} is now ${name}.`);
+			showSuccess(`${group.name} is now ${name}.`);
 			stopRenamingGroup();
 			await refresh();
 		} catch {
@@ -387,7 +391,7 @@
 				return;
 			}
 
-			showToast(`${group.name} was removed. Its labels are still here, no longer exclusive.`);
+			showSuccess(`${group.name} was removed. Its labels are still here, no longer exclusive.`);
 			await refresh();
 		} catch {
 			directFailure = { kind: "unavailable" };
@@ -401,10 +405,8 @@
 
 <SettingsPage
 	title="Labels"
-	description="Labels cut across teams. They are cool colours only — red, amber and green belong to status, so a label can never be mistaken for one."
-	Icon={Tags}
-	meta={board.kind === "loading" ? "loading" : countLine}
-	width="standard"
+	description="Labels shared across teams"
+	meta={board.kind === "loading" ? "loading" : String(labels.length)}
 >
 	{#snippet actions()}
 		<Popover.Root
@@ -415,15 +417,24 @@
 				if (!next) editingId = "";
 			}}
 		>
-			<Popover.Trigger disabled={busy || board.kind !== "ready"}>
+			<Popover.Trigger disabled={!editorReady() || busy || board.kind !== "ready"}>
 				{#snippet child({ props })}
 					<Button {...props} onclick={openCreate}>
-						<Plus aria-hidden="true" />
+						<Chisel name="add" />
 						New label
 					</Button>
 				{/snippet}
 			</Popover.Trigger>
-			<Popover.Content align="end" size="body" class="w-[min(20rem,calc(100vw-2rem))]">
+			<Popover.Content
+				align="end"
+				size="body"
+				class="w-[min(20rem,calc(100vw-2rem))]"
+				onOpenAutoFocus={(event) => {
+					if (!nameField) return;
+					event.preventDefault();
+					nameField.focus({ preventScroll: true });
+				}}
+			>
 				<Popover.Header class="pb-2">
 					<Popover.Title>{editing ? "Edit label" : "New label"}</Popover.Title>
 				</Popover.Header>
@@ -433,6 +444,7 @@
 					<input type="hidden" name="labelId" value={editingId} />
 
 					<LabelEditor
+						bind:nameField
 						{form}
 						formId={labelFormId}
 						workspaceId={data.workspace.id}
@@ -449,25 +461,21 @@
 	{/snippet}
 
 	{#if failure}
-		<Alert.Root variant="destructive">
-			<CircleX aria-hidden="true" />
-			<Alert.Title>That did not work</Alert.Title>
-			<Alert.Description>{labelFailureMessage(failure)}</Alert.Description>
-		</Alert.Root>
+		<Notice variant="destructive" title="Couldn’t update labels">
+			{labelFailureMessage(failure)}
+		</Notice>
 	{/if}
 
 	{#if board.kind === "loading"}
-		<div class="flex flex-col gap-2" aria-busy="true" aria-label="Loading labels">
+		<LoadingStack label="Loading labels" class="gap-2">
 			{#each [0, 1, 2, 3] as row (row)}
 				<Skeleton class="h-10 w-full" />
 			{/each}
-		</div>
+		</LoadingStack>
 	{:else if board.kind === "unavailable"}
-		<Alert.Root variant="destructive">
-			<CircleX aria-hidden="true" />
-			<Alert.Title>Could not load the labels</Alert.Title>
-			<Alert.Description>Check your connection and reload.</Alert.Description>
-		</Alert.Root>
+		<Notice variant="destructive" title="Could not load the labels">
+			Check your connection and reload.
+		</Notice>
 	{:else if labels.length === 0}
 		<Empty.Root>
 			<Empty.Media variant="icon"><Tags aria-hidden="true" /></Empty.Media>
@@ -479,8 +487,8 @@
 				</Empty.Description>
 			</Empty.Header>
 			<Empty.Content>
-				<Button onclick={openCreate}>
-					<Plus aria-hidden="true" />
+				<Button disabled={!editorReady() || busy} onclick={openCreate}>
+					<Chisel name="add" />
 					New label
 				</Button>
 			</Empty.Content>
@@ -488,9 +496,9 @@
 	{:else}
 		<div class="flex flex-col gap-4">
 			<div class="flex flex-wrap items-center gap-3">
-				<InputGroup.Root class="w-full sm:w-55">
+				<InputGroup.Root class="min-w-0 flex-1">
 					<InputGroup.Addon>
-						<Search aria-hidden="true" />
+						<Chisel name="search" />
 					</InputGroup.Addon>
 					<InputGroup.Input
 						placeholder="Search labels"
@@ -498,8 +506,7 @@
 						bind:value={query}
 					/>
 				</InputGroup.Root>
-				<span class="flex-1"></span>
-				<span class="tabular-nums text-2xs text-muted-foreground">{countLine}</span>
+				<Metadata size="label" format="number">{countLine}</Metadata>
 			</div>
 
 			{#if uncounted}
@@ -515,7 +522,7 @@
 
 			{#if found.length === 0}
 				<Empty.Root>
-					<Empty.Media variant="icon"><Search aria-hidden="true" /></Empty.Media>
+					<Empty.Media variant="icon"><Chisel name="search" /></Empty.Media>
 					<Empty.Header>
 						<Empty.Title>Nothing matches “{query}”</Empty.Title>
 						<Empty.Description>
@@ -532,7 +539,7 @@
 									bind:value={renamedGroup}
 									disabled={busy}
 									aria-label="Group name"
-									class="h-7 w-44"
+									class="w-44"
 								/>
 								<Button
 									size="icon-sm"
@@ -546,7 +553,7 @@
 									Cancel
 								</Button>
 							{:else}
-								<Eyebrow>{section.group ? section.group.name : "Ungrouped"}</Eyebrow>
+								<Heading>{section.group ? section.group.name : "Ungrouped"}</Heading>
 								{#if section.group}
 									<span
 										class="rounded-full border border-line-default px-1.5 text-xs font-medium text-muted-foreground"
@@ -554,10 +561,10 @@
 										one at a time
 									</span>
 								{/if}
-								<span class="h-px flex-1 bg-line-subtle" aria-hidden="true"></span>
-								<span class="tabular-nums text-2xs text-muted-foreground">
+								<span class="flex-1" aria-hidden="true"></span>
+								<Metadata size="micro" format="number">
 									{section.labels.length}
-								</span>
+								</Metadata>
 								{#if section.group}
 									<DropdownMenu.Root>
 										<DropdownMenu.Trigger disabled={busy}>
@@ -568,13 +575,13 @@
 													size="icon-sm"
 													aria-label={`Actions for ${section.group!.name}`}
 												>
-													<MoreHorizontal aria-hidden="true" />
+													<Chisel name="more" />
 												</Button>
 											{/snippet}
 										</DropdownMenu.Trigger>
 										<DropdownMenu.Content align="end">
 											<DropdownMenu.Item onSelect={() => startRenamingGroup(section.group!)}>
-												<Pencil aria-hidden="true" />
+												<Chisel name="edit" />
 												Rename group
 											</DropdownMenu.Item>
 											<DropdownMenu.Item
@@ -591,29 +598,23 @@
 						</div>
 
 						{#if section.labels.length === 0}
-							<p class="text-sm leading-normal text-muted-foreground">Nothing in this group yet.</p>
+							<SupportingText>Nothing in this group yet.</SupportingText>
 						{:else}
-							<ul class="overflow-hidden rounded-lg border border-line-default bg-paper-0">
+							<RowGroup as="ul">
 								{#each section.labels as label (label.id)}
-									<li
-										class="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line-subtle px-3 py-2 last:border-b-0"
-									>
-										<span class="flex w-30 shrink-0 items-center">
-											<Tag name={label.name} color={label.color} />
-										</span>
-
-										<span class="min-w-0 flex-1 truncate text-sm text-muted-foreground">
-											{label.description}
-										</span>
-
-										{#if label.teamId}
-											<TeamKey key={teamKeyOf(label.teamId)} />
-										{/if}
-
-										<span class="shrink-0 tabular-nums text-2xs text-muted-foreground">
-											{usageLabel(usage, label)}
-										</span>
-
+									<li class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1 pr-3">
+										<DirectoryRow
+											title={label.name}
+											description={label.description}
+											onclick={() => openEdit(label)}
+											disabled={busy}
+										>
+											{#snippet mark()}<LabelDot color={label.color} class="size-3" />{/snippet}
+											{#snippet trailing()}
+												{#if label.teamId}<TeamKey key={teamKeyOf(label.teamId)} />{/if}
+												<Metadata size="label" format="number" class="truncate">{usageLabel(usage, label)}</Metadata>
+											{/snippet}
+										</DirectoryRow>
 										<DropdownMenu.Root>
 											<DropdownMenu.Trigger disabled={busy}>
 												{#snippet child({ props })}
@@ -623,19 +624,24 @@
 														size="icon-sm"
 														aria-label={`Actions for ${label.name}`}
 													>
-														<MoreHorizontal aria-hidden="true" />
+														<Chisel name="more" />
 													</Button>
 												{/snippet}
 											</DropdownMenu.Trigger>
-											<DropdownMenu.Content align="end">
+											<DropdownMenu.Content
+												align="end"
+												onCloseAutoFocus={(event) => {
+													if (editorOpen) event.preventDefault();
+												}}
+											>
 												<DropdownMenu.Item onSelect={() => openEdit(label)}>
-													<Pencil aria-hidden="true" />
+													<Chisel name="edit" />
 													Edit label
 												</DropdownMenu.Item>
 												<DropdownMenu.Item>
 													{#snippet child({ props })}
 														<a {...props} href={workspacePath(slug, `/issues?label=${label.id}`)}>
-															<List aria-hidden="true" />
+															<Chisel name="list" />
 															See tagged issues
 														</a>
 													{/snippet}
@@ -651,28 +657,29 @@
 													variant="destructive"
 													onSelect={() => openRemoval(label)}
 												>
-													<Trash2 aria-hidden="true" />
+													<Chisel name="delete" />
 													Delete label
 												</DropdownMenu.Item>
 											</DropdownMenu.Content>
 										</DropdownMenu.Root>
 									</li>
 								{/each}
-							</ul>
+							</RowGroup>
 						{/if}
 					</div>
 				{/each}
 
-				<p class="text-sm leading-normal text-muted-foreground text-pretty">
+				<SupportingText>
 					A group makes its labels mutually exclusive, so picking one clears the other. Everything
 					else stacks freely. Labels appear on every issue in
-					<a
+					<Button
 						href={workspacePath(slug, "/issues")}
-						class="text-link underline-offset-2 hover:text-link-hover hover:underline"
+						variant="link"
+						size="inline"
 					>
 						the issue board
-					</a>.
-				</p>
+					</Button>.
+				</SupportingText>
 			{/if}
 		</div>
 	{/if}

@@ -1,3 +1,4 @@
+import { retryLine } from "#lib/api/attempt.js";
 import type { components, operations } from "#lib/api/dashboard.gen.js";
 import type { Agent } from "./agents";
 
@@ -67,7 +68,7 @@ export function delegationFailureMessage(failure: DelegationFailure): string {
 		case "forbidden":
 			return "You may not hand this issue to an agent.";
 		default:
-			return "Something went wrong and nothing changed. Wait a moment and try again.";
+			return retryLine;
 	}
 }
 

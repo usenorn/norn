@@ -1,12 +1,12 @@
 <script lang="ts" module>
-	import { type VariantProps, tv } from "tailwind-variants";
+	import { tv, type VariantProps } from "#lib/utils.js";
 
 	export const commandListVariants = tv({
 		base: "scroll-py-1 outline-none overflow-x-hidden overflow-y-auto",
 		variants: {
 			variant: {
-				default: "max-h-60 p-0.75",
-				palette: "max-h-[min(390px,calc(100dvh-16rem))] p-1.5",
+				default: "max-h-60 p-1",
+				palette: "min-h-0 flex-1 p-1.5",
 			},
 		},
 		defaultVariants: {

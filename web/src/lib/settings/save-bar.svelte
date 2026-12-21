@@ -6,8 +6,12 @@
 	let {
 		bar,
 		formId,
+		onsave,
 		ondiscard,
-	}: { bar: SaveBar; formId: string; ondiscard: () => void } = $props();
+	}: { bar: SaveBar; ondiscard: () => void } & (
+		| { formId: string; onsave?: never }
+		| { formId?: never; onsave: () => void }
+	) = $props();
 
 	const saving = $derived(bar.kind === "saving");
 	const conflict = $derived(bar.kind === "conflict");
@@ -15,12 +19,12 @@
 
 {#if bar.kind !== "hidden"}
 	<div
-		class="flex flex-none flex-wrap items-center gap-x-3 gap-y-2 border-b border-line-strong bg-paper-2 px-4 py-2 sm:px-5"
+		class="settings-column animate-lift absolute inset-x-0 bottom-[calc(--spacing(3)+env(safe-area-inset-bottom))] z-10 flex flex-col gap-2 rounded-lg border border-line-default bg-popover p-3 shadow-lg sm:flex-row sm:items-center"
 		role="status"
 	>
 		<span
 			class={[
-				"flex min-w-0 flex-1 items-center gap-1.5 text-sm",
+				"flex min-w-0 flex-1 items-center gap-2 text-sm leading-5",
 				conflict ? "text-destructive" : saving ? "text-muted-foreground" : "text-ink-700",
 			]}
 		>
@@ -29,9 +33,18 @@
 			{/if}
 			{saveBarLabel(bar)}
 		</span>
-		<div class="flex items-center gap-2">
-			<Button variant="ghost" size="sm" disabled={saving} onclick={ondiscard}>Discard</Button>
-			<Button type="submit" form={formId} size="sm" disabled={saving || conflict}>
+		<div class="flex items-center justify-end gap-2">
+			<Button variant="ghost" disabled={saving} onclick={ondiscard}>Discard</Button>
+			<Button
+				type={onsave ? "button" : "submit"}
+				onclick={onsave}
+				form={formId}
+				class="min-w-30"
+				loading={saving}
+				disabled={conflict}
+				data-settings-save
+				aria-keyshortcuts="Meta+s Control+s"
+			>
 				{saving ? "Saving" : "Save changes"}
 			</Button>
 		</div>

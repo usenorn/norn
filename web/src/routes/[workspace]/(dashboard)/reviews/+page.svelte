@@ -1,10 +1,15 @@
 <script lang="ts">
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Illustration from "#lib/components/norn/illustration.svelte";
+	import { indexBody } from "#lib/components/norn/index-body.js";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import PageBar from "#lib/components/norn/page-bar.svelte";
 	import { page } from "$app/state";
 	import { invalidate } from "$app/navigation";
 	import CircleAlert from "@lucide/svelte/icons/circle-alert";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
-	import Retry from "#lib/components/norn/retry.svelte";
 	import { api } from "#lib/api/index.js";
 	import { attempt } from "#lib/api/attempt.js";
 	import { keys } from "#lib/api/keys.js";
@@ -63,7 +68,7 @@
 			failure =
 				outcome.kind === "refused"
 					? runFailureMessage(readRunFailure(outcome.problem))
-					: "Something went wrong and nothing changed. Wait a moment and try again.";
+					: "Refresh the review queue to check the latest decision.";
 
 			return;
 		}
@@ -81,35 +86,30 @@
 
 <div class="flex min-h-0 flex-1 flex-col">
 	<div class="flex-none border-b border-line-default">
-		<div class="flex h-11 items-center gap-2 pr-3 pl-4">
-			<h1 class="text-sm text-ink-900">Reviews</h1>
+		<PageBar>
+			<Heading as="h1">Reviews</Heading>
 			{#if queue.kind === "ready" && waitingTotal(queue.waiting) > 0}
-				<span class="text-xs text-muted-foreground">{waitingCount(queue.waiting)}</span>
+				<Metadata>{waitingCount(queue.waiting)}</Metadata>
 			{/if}
-		</div>
+		</PageBar>
 	</div>
 
 	<div class="flex-1 overflow-auto">
 		<div
-			class="mx-auto flex w-full max-w-180 flex-col gap-4 px-4 py-6 pb-[calc(--spacing(10)+env(safe-area-inset-bottom))]"
+			class={indexBody({ layout: "activity" })}
 		>
 			{#if queue.kind === "loading"}
 				<p class="my-auto text-sm text-muted-foreground">Reading what is waiting…</p>
 			{:else if queue.kind === "unavailable"}
 				<div class="my-auto flex flex-col items-start gap-3">
-					<Alert.Root variant="destructive">
-						<CircleAlert aria-hidden="true" class="size-4" />
-						<Alert.Title>We could not load the review queue</Alert.Title>
-						<Alert.Description>
-							Something went wrong and nothing changed. Wait a moment and try again.
-						</Alert.Description>
-					</Alert.Root>
-					<Retry />
+					<LoadFailure resource="the review queue" retry />
 				</div>
 			{:else if waitingTotal(queue.waiting) === 0}
-				<p class="my-auto max-w-prose text-sm text-muted-foreground text-pretty">
-					{noReviewsLine}
-				</p>
+				<div class="flex flex-col items-center gap-3 py-12 text-center">
+					<Illustration subject="review" />
+					<Heading size="title">No reviews waiting</Heading>
+					<p class="max-w-100 text-muted-foreground text-pretty">{noReviewsLine}</p>
+				</div>
 			{:else}
 				{@const planning = planningQuestions(queue.waiting)}
 				{@const implementing = implementationQuestions(queue.waiting)}
@@ -117,13 +117,13 @@
 				{#if failure}
 					<Alert.Root variant="destructive" aria-live="polite">
 						<CircleAlert aria-hidden="true" class="size-4" />
-						<Alert.Title>That did not work</Alert.Title>
+						<Alert.Title>Couldn’t update the review</Alert.Title>
 						<Alert.Description>{failure}</Alert.Description>
 					</Alert.Root>
 				{/if}
 
 				{#if planning.length > 0 || queue.waiting.plans.length > 0}
-					<section class="flex min-w-0 flex-col gap-2" aria-label="Planning">
+					<section class="flex min-w-0 flex-col gap-3 border-b border-line-default pb-5 last:border-0" aria-label="Planning">
 						<Eyebrow rule>Planning</Eyebrow>
 						<div class="flex min-w-0 flex-col">
 							{#each planning as item (item.question.id)}
@@ -148,7 +148,7 @@
 				{/if}
 
 				{#if implementing.length > 0}
-					<section class="flex min-w-0 flex-col gap-2" aria-label="Implementation">
+					<section class="flex min-w-0 flex-col gap-3 border-b border-line-default pb-5 last:border-0" aria-label="Implementation">
 						<Eyebrow rule>Implementation</Eyebrow>
 						<div class="flex min-w-0 flex-col">
 							{#each implementing as item (item.question.id)}
@@ -166,7 +166,7 @@
 				{/if}
 
 				{#if queue.waiting.changes.length > 0}
-					<section class="flex min-w-0 flex-col gap-2" aria-label="Final review">
+					<section class="flex min-w-0 flex-col gap-3 border-b border-line-default pb-5 last:border-0" aria-label="Final review">
 						<Eyebrow rule>Final review</Eyebrow>
 						<div class="flex min-w-0 flex-col">
 							{#each queue.waiting.changes as item (item.run.execution.id)}

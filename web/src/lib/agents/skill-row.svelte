@@ -1,9 +1,7 @@
 <script lang="ts">
-	import MoreHorizontal from "@lucide/svelte/icons/more-horizontal";
-	import Pencil from "@lucide/svelte/icons/pencil";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import ActionGroup from "#lib/components/norn/action-group.svelte";
 	import Puzzle from "@lucide/svelte/icons/puzzle";
-	import RefreshCw from "@lucide/svelte/icons/refresh-cw";
-	import Trash2 from "@lucide/svelte/icons/trash-2";
 	import Unplug from "@lucide/svelte/icons/unplug";
 	import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -34,13 +32,13 @@
 <li class="flex min-w-0 items-start gap-3 p-3" aria-busy={busy}>
 	<Puzzle class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
 	<div class="min-w-0 flex-1">
-		<div class="flex flex-wrap items-center gap-2">
+		<ActionGroup>
 			<p class="text-sm text-ink-900">{skill.name}</p>
 			{#if shared}
 				<Tag name="Library" color="violet" />
 			{/if}
 			<Tag name={skill.source === "github" ? "Imported" : "Written"} />
-		</div>
+		</ActionGroup>
 		<p class="mt-0.5 line-clamp-2 text-xs leading-normal text-muted-foreground text-pretty">{skill.description}</p>
 		<p class="mt-1 font-mono text-2xs break-all text-muted-foreground">{skillSummary(skill)}</p>
 		{#if usedBy}
@@ -54,7 +52,7 @@
 			<DropdownMenu.Trigger disabled={busy}>
 				{#snippet child({ props })}
 					<Button {...props} variant="ghost" size="icon-sm" aria-label={`Actions for ${skill.name}`}>
-						<MoreHorizontal aria-hidden="true" />
+						<Chisel name="more" />
 					</Button>
 				{/snippet}
 			</DropdownMenu.Trigger>
@@ -67,17 +65,17 @@
 				{:else}
 					{#if skill.source === "github"}
 						<DropdownMenu.Item onSelect={() => onaction("pull")}>
-							<RefreshCw aria-hidden="true" />
+							<Chisel name="retry" />
 							Update from source
 						</DropdownMenu.Item>
 					{:else}
 						<DropdownMenu.Item onSelect={() => onaction("edit")}>
-							<Pencil aria-hidden="true" />
+							<Chisel name="edit" />
 							Edit
 						</DropdownMenu.Item>
 					{/if}
 					<DropdownMenu.Item variant="destructive" onSelect={() => onaction("delete")}>
-						<Trash2 aria-hidden="true" />
+						<Chisel name="delete" />
 						Delete
 					</DropdownMenu.Item>
 				{/if}

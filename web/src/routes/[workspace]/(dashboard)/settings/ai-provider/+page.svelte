@@ -1,10 +1,18 @@
 <script lang="ts">
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import LoadingStack from "#lib/components/norn/loading-stack.svelte";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import SectionPanel from "#lib/components/norn/section-panel.svelte";
+	import ActionGroup from "#lib/components/norn/action-group.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { invalidate } from "$app/navigation";
 	import { page } from "$app/state";
 	import { superForm } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";
 	import CircleCheck from "@lucide/svelte/icons/circle-check";
-	import CircleX from "@lucide/svelte/icons/circle-x";
+	import Stitch from "#lib/components/norn/stitch.svelte";
 	import Sparkles from "@lucide/svelte/icons/sparkles";
 	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 	import * as Alert from "#lib/components/ui/alert/index.js";
@@ -14,7 +22,6 @@
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
-	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import SettingsPage from "#lib/settings/settings-page.svelte";
 	import { api } from "#lib/api/index.js";
 	import { keys } from "#lib/api/keys.js";
@@ -156,70 +163,49 @@
 	description="The model provider this workspace brings its own API key for."
 	Icon={Sparkles}
 	meta={provider ? `${label} connected` : "not configured"}
-	width="compact"
 >
 	{#if view.kind === "loading"}
-		<div class="flex flex-col gap-3" aria-busy="true" aria-label="Loading the AI provider">
+		<LoadingStack label="Loading the AI provider">
 			<Skeleton class="h-8 w-56" />
 			<Skeleton class="h-48 w-full" />
-		</div>
+		</LoadingStack>
 	{:else if view.kind === "forbidden"}
-		<Alert.Root variant="destructive">
-			<CircleX aria-hidden="true" />
-			<Alert.Title>You cannot change this</Alert.Title>
-			<Alert.Description>
-				Only an administrator of {workspace.name} can configure the AI provider.
-			</Alert.Description>
-		</Alert.Root>
+		<Notice variant="destructive" title="You cannot change this">
+			Only an administrator of {workspace.name} can configure the AI provider.
+		</Notice>
 	{:else if view.kind === "unavailable"}
-		<Alert.Root variant="destructive">
-			<CircleX aria-hidden="true" />
-			<Alert.Title>Something went wrong</Alert.Title>
-			<Alert.Description>We could not read the AI provider settings. Wait a moment and reload.</Alert.Description>
-		</Alert.Root>
+		<LoadFailure resource="the AI provider settings" retry />
 	{:else}
 		<div aria-live="polite" class="flex flex-col gap-3 empty:hidden">
 			{#if outcome.kind === "saved"}
-				<Alert.Root variant="success">
-					<CircleCheck aria-hidden="true" />
-					<Alert.Title>Saved</Alert.Title>
-					<Alert.Description>
-						{provider?.defaultModel
-							? "Test the connection to confirm the key can reach the model. Saving always clears the last test."
-							: "Choose a default model, then test the connection."}
-					</Alert.Description>
-				</Alert.Root>
+				<Notice variant="success" title="Saved">
+					{provider?.defaultModel
+						? "Test the connection to confirm the key can reach the model. Saving always clears the last test."
+						: "Choose a default model, then test the connection."}
+				</Notice>
 			{:else if outcome.kind === "tested"}
-				<Alert.Root variant="success">
-					<CircleCheck aria-hidden="true" />
-					<Alert.Title>The connection works</Alert.Title>
-					<Alert.Description>
-						{label} answered a request to {provider?.defaultModel} made with this key.
-					</Alert.Description>
-				</Alert.Root>
+				<Notice variant="success" title="The connection works">
+					{label} answered a request to {provider?.defaultModel} made with this key.
+				</Notice>
 			{:else if outcome.kind === "removed"}
 				<Alert.Root>
-					<CircleCheck aria-hidden="true" />
+					<Stitch />
 					<Alert.Title>Key removed</Alert.Title>
 					<Alert.Description>The key is gone from {workspace.name}. Nothing here can use it any more.</Alert.Description>
 				</Alert.Root>
 			{:else if failure}
-				<Alert.Root variant="destructive">
-					<TriangleAlert aria-hidden="true" />
-					<Alert.Title>{failureTitle(failure, kind)}</Alert.Title>
-					<Alert.Description>
-						<span class="block">{failureMessage(failure, kind, selfHosted)}</span>
-						{#if failure.kind === "provider" && failure.detail}
-							<span class="mt-2 block font-mono text-xs break-all">{failure.detail}</span>
-						{/if}
-					</Alert.Description>
-				</Alert.Root>
+				<Notice variant="destructive" title={failureTitle(failure, kind)}>
+					<span class="block">{failureMessage(failure, kind, selfHosted)}</span>
+					{#if failure.kind === "provider" && failure.detail}
+						<span class="mt-2 block font-mono text-xs break-all">{failure.detail}</span>
+					{/if}
+				</Notice>
 			{/if}
 		</div>
 
 		{#if provider}
-			<section class="flex flex-col gap-3 rounded-lg border border-line-subtle p-4" aria-labelledby="ai-provider-status">
-				<h2 id="ai-provider-status" class="text-md font-semibold tracking-snug text-ink-900">Status</h2>
+			<SectionPanel aria-labelledby="ai-provider-status">
+				<Heading id="ai-provider-status">Status</Heading>
 
 				{#if provider.status === "verified"}
 					<p class="flex items-center gap-1.5 text-sm text-muted-foreground">
@@ -240,12 +226,21 @@
 						</span>
 					</p>
 				{:else}
-					<p class="text-sm leading-normal text-muted-foreground text-pretty">
+					<SupportingText>
 						Not tested yet. A test sends one small request to the default model, billed to this key.
-					</p>
+					</SupportingText>
 				{/if}
 
-				<dl class="flex flex-col gap-2 text-sm">
+				<ActionGroup>
+					<Button variant="secondary" onclick={test} disabled={busy || !provider.defaultModel}>
+						{testing ? "Sending a test request…" : "Test connection"}
+					</Button>
+					{#if !provider.defaultModel}
+						<Metadata size="label">Choose a default model to test with.</Metadata>
+					{/if}
+				</ActionGroup>
+
+				<dl class="grid gap-x-5 gap-y-2 text-sm @min-[32rem]/settings:grid-cols-[auto_minmax(0,1fr)] @min-[32rem]/settings:[&>div]:contents">
 					<div class="flex flex-col gap-0.5">
 						<dt class="text-muted-foreground">Provider</dt>
 						<dd class="text-ink-900">{label}</dd>
@@ -269,16 +264,7 @@
 						<dd class="font-mono text-xs break-all text-ink-900">{provider.embeddingModel || "None chosen"}</dd>
 					</div>
 				</dl>
-
-				<div class="flex flex-wrap items-center gap-2">
-					<Button variant="secondary" onclick={test} disabled={busy || !provider.defaultModel}>
-						{testing ? "Sending a test request…" : "Test connection"}
-					</Button>
-					{#if !provider.defaultModel}
-						<span class="text-sm text-muted-foreground">Choose a default model to test with.</span>
-					{/if}
-				</div>
-			</section>
+			</SectionPanel>
 		{/if}
 
 		<form
@@ -296,13 +282,13 @@
 			<input type="hidden" name="keyStored" value={String($formData.keyStored)} />
 
 			<div class="flex flex-col gap-1">
-				<h2 id="ai-provider-key" class="text-md font-semibold tracking-snug text-ink-900">
+				<Heading id="ai-provider-key">
 					{provider ? "Change the key or model" : "Connect a provider"}
-				</h2>
-				<p class="text-sm leading-normal text-muted-foreground text-pretty">
+				</Heading>
+				<SupportingText>
 					The key is proved against the provider before it is stored, and it is stored encrypted. It is
 					never shown again, and only {workspace.name} can use it.
-				</p>
+				</SupportingText>
 			</div>
 
 			<Form.Field {form} name="provider">
@@ -315,7 +301,7 @@
 							disabled={busy}
 							onValueChange={(value) => ($formData.provider = value as AiProviderKind)}
 						>
-							<Select.Trigger {...props} class="w-full">{providerLabels[$formData.provider]}</Select.Trigger>
+							<Select.Trigger {...props}>{providerLabels[$formData.provider]}</Select.Trigger>
 							<Select.Content>
 								{#each aiProviderKinds as option (option)}
 									<Select.Item value={option} label={providerLabels[option]}>{providerLabels[option]}</Select.Item>
@@ -343,7 +329,7 @@
 						/>
 					{/snippet}
 				</Form.Control>
-				<Form.Description class="text-sm text-muted-foreground">
+				<Form.Description>
 					Any endpoint that speaks the {label} API, such as a gateway or your own model server. Changing it
 					needs the key pasted again.
 				</Form.Description>
@@ -386,7 +372,7 @@
 						/>
 					{/snippet}
 				</Form.Control>
-				<Form.Description class="text-sm text-muted-foreground">
+				<Form.Description>
 					{provider
 						? "Paste a new key only to replace the stored one. A key the provider refuses never replaces one that works."
 						: `Create a key in your ${label} account. It needs permission to list models and make requests.`}
@@ -405,7 +391,7 @@
 								disabled={busy || models.length === 0}
 								onValueChange={(value) => ($formData.defaultModel = value)}
 							>
-								<Select.Trigger {...props} class="w-full">
+								<Select.Trigger {...props}>
 									{$formData.defaultModel || "Choose a model"}
 								</Select.Trigger>
 								<Select.Content>
@@ -416,7 +402,7 @@
 							</Select.Root>
 						{/snippet}
 					</Form.Control>
-					<Form.Description class="text-sm text-muted-foreground">
+					<Form.Description>
 						{#if modelsFailure}
 							The models could not be listed. {failureTitle(modelsFailure, kind)}.
 							{failureMessage(modelsFailure, kind, selfHosted)}
@@ -437,7 +423,7 @@
 								disabled={busy || modelsFailure !== null}
 								onValueChange={(value) => ($formData.embeddingModel = value)}
 							>
-								<Select.Trigger {...props} class="w-full">
+								<Select.Trigger {...props}>
 									{$formData.embeddingModel || "None chosen"}
 								</Select.Trigger>
 								<Select.Content>
@@ -449,15 +435,15 @@
 							</Select.Root>
 						{/snippet}
 					</Form.Control>
-					<Form.Description class="text-sm text-muted-foreground">
+					<Form.Description>
 						Used to find memories and docs by meaning. Without one, retrieval matches words only.
 					</Form.Description>
 					<Form.FieldErrors />
 				</Form.Field>
 			{:else}
-				<p class="text-sm leading-normal text-muted-foreground text-pretty">
+				<SupportingText>
 					Once the key is saved, choose a default model from the ones it can use.
-				</p>
+				</SupportingText>
 			{/if}
 
 			<div class="flex flex-wrap gap-2">
@@ -468,12 +454,12 @@
 		</form>
 
 		{#if provider}
-			<section class="flex flex-col gap-3 rounded-lg border border-destructive/40 p-4" aria-labelledby="ai-provider-remove">
-				<h2 id="ai-provider-remove" class="text-md font-semibold tracking-snug text-ink-900">Remove the key</h2>
-				<p class="text-sm leading-normal text-muted-foreground text-pretty">
+			<SectionPanel tone="danger" aria-labelledby="ai-provider-remove">
+				<Heading id="ai-provider-remove">Remove the key</Heading>
+				<SupportingText>
 					The key is deleted from Norn. It is not revoked at {label}; do that in your {label} account if it
 					should stop working everywhere.
-				</p>
+				</SupportingText>
 
 				{#if confirmingRemove}
 					<div class="flex flex-wrap gap-2">
@@ -487,7 +473,7 @@
 						Remove key
 					</Button>
 				{/if}
-			</section>
+			</SectionPanel>
 		{/if}
 	{/if}
 </SettingsPage>

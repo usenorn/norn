@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { sectionPanel } from "#lib/components/norn/section-panel.svelte";
 	import { defaults, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
 	import * as Form from "#lib/components/ui/form/index.js";
@@ -81,7 +82,7 @@
 	id="project-details-form"
 	method="POST"
 	use:enhance
-	class="flex flex-col gap-4 rounded-lg border border-line-strong p-4"
+	class={sectionPanel({ tone: "emphasis" })}
 >
 	<Form.Field {form} name="name">
 		<Form.Control>
@@ -105,8 +106,8 @@
 				/>
 			{/snippet}
 		</Form.Control>
-		<Form.Description class="text-sm text-muted-foreground">
-			This is the shared reference. Two paragraphs beats a wiki nobody opens.
+		<Form.Description>
+			Describe the goal and how your team will know it’s done.
 		</Form.Description>
 		<Form.FieldErrors />
 	</Form.Field>
@@ -123,9 +124,8 @@
 				/>
 			{/snippet}
 		</Form.Control>
-		<Form.Description class="text-sm text-muted-foreground">
-			Saved for now and nothing else: no agent reads them yet. When they are put to work, they
-			will be added to the workspace's instructions rather than replace them.
+		<Form.Description>
+			Norn saves these instructions, but agents don’t read them yet.
 		</Form.Description>
 		<Form.FieldErrors />
 	</Form.Field>
@@ -140,7 +140,7 @@
 						type="date"
 						bind:value={$formData.targetOn}
 						disabled={locked || $submitting}
-						class="font-mono"
+						variant="code"
 					/>
 				{/snippet}
 			</Form.Control>
@@ -158,7 +158,7 @@
 						disabled={locked || $submitting}
 						onValueChange={(value) => ($formData.leadAccountId = value)}
 					>
-						<Select.Trigger {...props} class="w-full">
+						<Select.Trigger {...props}>
 							{leadName ? memberName(leadName) : "Nobody yet"}
 						</Select.Trigger>
 						<Select.Content>
@@ -186,7 +186,7 @@
 						disabled={locked || $submitting}
 						onValueChange={(value) => ($formData.teamIds = value)}
 					>
-						<Select.Trigger {...props} class="w-full">
+						<Select.Trigger {...props}>
 							{teamsChoice($formData.teamIds, teams)}
 						</Select.Trigger>
 						<Select.Content>
@@ -200,9 +200,8 @@
 					</Select.Root>
 				{/snippet}
 			</Form.Control>
-			<Form.Description class="text-sm text-muted-foreground">
-				The teams this project serves. It appears under each of them in the sidebar. Pick none and
-				it stays the whole workspace's.
+			<Form.Description>
+				The project appears under each selected team. Leave this empty for a workspace project.
 			</Form.Description>
 			<Form.FieldErrors />
 		</Form.Field>

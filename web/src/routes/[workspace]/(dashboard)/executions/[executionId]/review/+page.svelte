@@ -1,10 +1,15 @@
 <script lang="ts">
+	import Heading from "#lib/components/norn/heading.svelte";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import PageBar from "#lib/components/norn/page-bar.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { page } from "$app/state";
 	import { invalidate } from "$app/navigation";
 	import ArrowLeft from "@lucide/svelte/icons/arrow-left";
 	import CircleAlert from "@lucide/svelte/icons/circle-alert";
 	import FolderTree from "@lucide/svelte/icons/folder-tree";
-	import GitBranch from "@lucide/svelte/icons/git-branch";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Sheet from "#lib/components/ui/sheet/index.js";
 	import * as ToggleGroup from "#lib/components/ui/toggle-group/index.js";
@@ -316,7 +321,7 @@
 
 <div class="flex min-h-0 flex-1 flex-col">
 	<div class="flex-none border-b border-line-default">
-		<div class="flex h-11 items-center gap-2 pr-3 pl-4">
+		<PageBar>
 			<a
 				href={execution ? runHref : workspacePath(workspace.slug, "/reviews")}
 				class="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
@@ -324,28 +329,29 @@
 				<ArrowLeft aria-hidden="true" class="size-3.5" />
 				{execution ? `Run ${execution.reference}` : "Reviews"}
 			</a>
-		</div>
+		</PageBar>
 	</div>
 
-	<div class="flex-1 overflow-auto [--review-bar:--spacing(13)]">
+	<div class="flex-1 overflow-auto [--review-bar:--spacing(21)] sm:[--review-bar:--spacing(13)]">
 		{#if view.kind === "loading"}
+			<h1 class="sr-only">Review changes</h1>
 			<p class="mx-auto my-10 w-full max-w-180 px-4 text-sm text-muted-foreground">Reading the changes…</p>
 		{:else if view.kind === "not_found"}
 			<div class="mx-auto my-10 flex w-full max-w-180 flex-col gap-2 px-4">
-				<h1 class="text-lg text-ink-900">No such run</h1>
-				<p class="text-sm text-muted-foreground">
+				<Heading as="h1">No such run</Heading>
+				<SupportingText>
 					This run is not here. It may have been on an issue you cannot see.
-				</p>
+				</SupportingText>
 				<a href={workspacePath(workspace.slug, "/reviews")} class="text-sm text-ink-900 underline underline-offset-2">
 					Back to reviews
 				</a>
 			</div>
 		{:else if view.kind === "revision_not_found"}
 			<div class="mx-auto my-10 flex w-full max-w-180 flex-col gap-2 px-4">
-				<h1 class="text-lg text-ink-900">No such revision</h1>
-				<p class="text-sm text-muted-foreground">
+				<Heading as="h1">No such revision</Heading>
+				<SupportingText>
 					This run never finished a pass with that number.
-				</p>
+				</SupportingText>
 				<a
 					href={workspacePath(workspace.slug, `/executions/${view.executionId}/review`)}
 					class="text-sm text-ink-900 underline underline-offset-2"
@@ -354,19 +360,16 @@
 				</a>
 			</div>
 		{:else if view.kind === "unavailable"}
+			<h1 class="sr-only">Review changes</h1>
 			<div class="mx-auto my-10 w-full max-w-180 px-4">
-				<Alert.Root variant="destructive">
-					<CircleAlert aria-hidden="true" class="size-4" />
-					<Alert.Title>We could not load these changes</Alert.Title>
-					<Alert.Description>Something went wrong and nothing changed. Wait a moment and try again.</Alert.Description>
-				</Alert.Root>
+				<LoadFailure resource="these changes" retry />
 			</div>
 		{:else if ready && execution}
 			<div
-				class="sticky top-0 z-20 flex h-(--review-bar) items-center gap-3 border-b border-line-default bg-background px-4"
+				class="sticky top-0 z-20 flex h-(--review-bar) flex-wrap items-center justify-between gap-x-2 py-1 sm:flex-nowrap sm:py-0 border-b border-line-default bg-paper-3 px-3 sm:gap-3 sm:px-4"
 			>
-				<div class="flex min-w-0 flex-1 items-baseline gap-x-3 overflow-hidden">
-					<h1 class="shrink-0 font-mono text-sm text-ink-900">{execution.reference}</h1>
+				<div class="flex min-w-0 basis-full items-baseline gap-x-2 overflow-hidden sm:flex-1 sm:gap-x-3">
+					<Heading as="h1" size="label" class="shrink-0 tabular-nums">{execution.reference}</Heading>
 					<RunState state={execution.state} />
 					{#if ready.review.revision > 0}
 						<span class="shrink-0 font-mono text-2xs text-muted-foreground">
@@ -408,10 +411,10 @@
 			</div>
 
 			<div
-				class="mx-auto grid w-full max-w-360 grid-cols-1 gap-6 px-4 py-4 pb-[calc(--spacing(10)+env(safe-area-inset-bottom))] lg:grid-cols-[15rem_minmax(0,1fr)]"
+				class="mx-auto grid w-full max-w-360 grid-cols-1 gap-4 px-2 py-4 sm:px-4 pb-[calc(--spacing(10)+env(safe-area-inset-bottom))] lg:grid-cols-[15rem_minmax(0,1fr)]"
 			>
 				<aside class="hidden lg:block">
-					<div class="sticky top-[calc(var(--review-bar)+--spacing(4))] max-h-[calc(100dvh-var(--review-bar)-6rem)] overflow-y-auto">
+					<div class="sticky top-[calc(var(--review-bar)+--spacing(4))] max-h-[calc(100dvh-var(--review-bar)-8rem)] overflow-y-auto rounded-lg bg-paper-3 p-3">
 						<ReviewFiles repositories={listed} onmore={showMore} />
 					</div>
 				</aside>
@@ -420,7 +423,7 @@
 					{#if failure}
 						<Alert.Root variant="destructive">
 							<CircleAlert aria-hidden="true" class="size-4" />
-							<Alert.Title>That did not work</Alert.Title>
+							<Alert.Title>Couldn’t update the review</Alert.Title>
 							<Alert.Description>{failure}</Alert.Description>
 						</Alert.Root>
 					{/if}
@@ -491,8 +494,8 @@
 											>
 												{verdictLabel(held.verdict)}
 											</Eyebrow>
-											<span class="font-mono text-2xs text-muted-foreground">{revisionLabel(held.revision)}</span>
-											<time class="font-mono text-2xs text-muted-foreground" datetime={held.submittedAt}>
+											<Metadata size="micro" format="code">{revisionLabel(held.revision)}</Metadata>
+											<time class="tabular-nums text-xs text-muted-foreground" datetime={held.submittedAt}>
 												{onDateAndTime(held.submittedAt, workspace.timezone)}
 											</time>
 										</div>
@@ -514,10 +517,10 @@
 					{#each ready.repositories as repository, repositoryIndex (repository.repository)}
 						<section class="flex min-w-0 flex-col gap-3" aria-label={repository.repository}>
 							<div class="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-								<h2 class="font-mono text-sm text-ink-900">{repository.repository}</h2>
+								<Heading size="label">{repository.repository}</Heading>
 								{#if repository.branch}
 									<span class="inline-flex min-w-0 items-center gap-1 font-mono text-2xs break-all text-muted-foreground">
-										<GitBranch aria-hidden="true" class="size-3 shrink-0" />
+										<Chisel name="branch" aria-hidden="true" class="size-3 shrink-0" />
 										{repository.branch}
 									</span>
 								{/if}
@@ -532,7 +535,7 @@
 							{/if}
 
 							{#if repositoryNote(repository)}
-								<p class="text-xs text-muted-foreground">
+								<SupportingText size="caption">
 									{repositoryNote(repository)}
 									{#if repository.artifactId}
 										<a
@@ -542,7 +545,7 @@
 											Download the full diff
 										</a>
 									{/if}
-								</p>
+								</SupportingText>
 							{/if}
 
 							{#if repository.diff.kind === "ready"}

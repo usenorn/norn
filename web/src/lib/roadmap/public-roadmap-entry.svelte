@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Heading from "#lib/components/norn/heading.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import ArrowLeft from "@lucide/svelte/icons/arrow-left";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import { Progress } from "#lib/components/ui/progress/index.js";
@@ -38,9 +40,9 @@
 			<span class="break-words">{roadmapTitle}</span>
 		</a>
 		<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-			<h1 class="min-w-0 text-2xl font-semibold tracking-title break-words text-ink-900">
+			<Heading as="h1" size="title" class="min-w-0">
 				{item.title}
-			</h1>
+			</Heading>
 			{#if item.status}
 				<RoadmapStatus status={item.status} />
 			{/if}
@@ -75,7 +77,7 @@
 			{#if item.issues.length > 0}
 				<RoadmapItemList items={item.issues} {entryHref} {window} />
 			{:else}
-				<p class="text-sm text-muted-foreground">No issues are shared for this project yet.</p>
+				<SupportingText>No issues are shared for this project yet.</SupportingText>
 			{/if}
 		</section>
 	{/if}

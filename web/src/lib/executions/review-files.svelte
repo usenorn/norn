@@ -1,6 +1,8 @@
 <script lang="ts">
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import Check from "@lucide/svelte/icons/check";
-	import MessageSquare from "@lucide/svelte/icons/message-square";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { moreFilesLabel, type ListedRepository } from "./review";
@@ -31,7 +33,7 @@
 		<div class="flex min-w-0 flex-col gap-1">
 			<Eyebrow>{held.repository}</Eyebrow>
 			{#if held.note}
-				<p class="text-2xs text-muted-foreground">{held.note}</p>
+				<SupportingText size="micro">{held.note}</SupportingText>
 			{/if}
 			<ul class="flex min-w-0 flex-col">
 				{#each held.files as listed (listed.id)}
@@ -40,20 +42,20 @@
 						<a
 							href={`#${listed.id}`}
 							onclick={() => onpick?.()}
-							class="flex min-w-0 items-center gap-2 rounded-xs px-1.5 py-1 text-xs hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+							class="flex min-w-0 items-center gap-2 h-8 rounded-md px-2 text-sm motion-row hover:bg-card focus-visible:outline-2 focus-visible:outline-ring"
 							title={listed.file.path}
 						>
-							<span class="w-3 shrink-0 font-mono text-2xs {tones[listed.file.status]}" aria-hidden="true">
+							<span class="w-3 shrink-0 text-xs font-medium {tones[listed.file.status]}" aria-hidden="true">
 								{letters[listed.file.status]}
 							</span>
 							<span class="min-w-0 flex-1 truncate">
-								<span class="text-muted-foreground">{named.dir}</span><span
+								<Metadata>{named.dir}</Metadata><span
 									class={listed.viewed ? "text-muted-foreground" : "text-ink-900"}>{named.name}</span
 								>
 							</span>
 							{#if listed.threads > 0}
 								<span class="inline-flex items-center gap-0.5 tabular-nums text-2xs text-muted-foreground">
-									<MessageSquare class="size-3" aria-hidden="true" />
+									<Chisel name="comment" class="size-3" aria-hidden="true" />
 									{listed.threads}
 									<span class="sr-only">threads</span>
 								</span>

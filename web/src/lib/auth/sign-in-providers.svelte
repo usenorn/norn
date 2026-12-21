@@ -16,6 +16,7 @@
 			<Button
 				href={ssoEntryPoint(workspace.workspace, returnTo)}
 				variant={preferred ? "default" : "secondary"}
+				size="access"
 				class="w-full"
 			>
 				{providerLabel(workspace, workspaces.length)}

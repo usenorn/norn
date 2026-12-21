@@ -1,17 +1,6 @@
 <script lang="ts">
+	import Chisel from "#lib/components/norn/chisel.svelte";
 	import { page } from "$app/state";
-	import Layers from "@lucide/svelte/icons/layers";
-	import List from "@lucide/svelte/icons/list";
-	import Lock from "@lucide/svelte/icons/lock";
-	import Plus from "@lucide/svelte/icons/plus";
-	import Settings from "@lucide/svelte/icons/settings";
-	import Users from "@lucide/svelte/icons/users";
-	import {
-		Crosshair as CrosshairGlyph,
-		List as ListGlyph,
-		ListChecks as ListChecksGlyph,
-		Target as TargetGlyph,
-	} from "lucide";
 	import AccountSwitcher from "#lib/account/account-switcher.svelte";
 	import { logoSource } from "#lib/workspace/logo.js";
 	import SidebarItem from "#lib/components/norn/sidebar-item.svelte";
@@ -47,18 +36,17 @@
 <svelte:head><title>Menu · {data.workspace.name} · Norn</title></svelte:head>
 
 <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
+	<h1 class="sr-only">Menu</h1>
 	<nav
 		aria-label="Menu"
-		class="mx-auto flex w-full max-w-140 flex-col px-2 py-2 pb-[calc(--spacing(6)+env(safe-area-inset-bottom))]"
+		class="mx-auto flex w-full max-w-140 flex-col gap-1 px-3 py-3 pb-[calc(--spacing(6)+env(safe-area-inset-bottom))]"
 	>
 		{#each nav as entry (entry.href)}
+			{#if entry.thread === "issues"}<SidebarSection label="Workspace" />{/if}
 			<SidebarItem
 				href={entry.href}
 				label={entry.label}
-				icon={entry.icon}
-				iconClass={entry.iconClass}
-				glyph={entry.glyph}
-				glyphEngaged={entry.glyphEngaged}
+				thread={entry.thread}
 				count={entry.count}
 				active={current(entry.href)}
 				size="touch"
@@ -73,7 +61,7 @@
 					href={workspacePath(slug, "/settings/teams?new")}
 					aria-label="New team"
 				>
-					<Plus aria-hidden="true" />
+					<Chisel name="add" />
 				</Button>
 			{/snippet}
 		</SidebarSection>
@@ -82,15 +70,14 @@
 			<SidebarItem
 				href={teamPath(slug, team.key)}
 				label={team.name}
-				icon={team.visibility === "private" ? Lock : Users}
+				thread={team.visibility === "private" ? "private" : "teams"}
 				active={exactly(teamPath(slug, team.key))}
 				size="touch"
 			/>
 			<SidebarItem
 				href={teamIssuesPath(slug, team.key)}
 				label="Issues"
-				glyph={ListGlyph}
-				glyphEngaged={ListChecksGlyph}
+				thread="issues"
 				indent
 				active={current(teamIssuesPath(slug, team.key))}
 				size="touch"
@@ -98,8 +85,7 @@
 			<SidebarItem
 				href={teamProjectsPath(slug, team.key)}
 				label="Projects"
-				glyph={TargetGlyph}
-				glyphEngaged={CrosshairGlyph}
+				thread="projects"
 				indent
 				active={current(teamProjectsPath(slug, team.key))}
 				size="touch"
@@ -108,7 +94,7 @@
 				<SidebarItem
 					href={cyclePath(slug, running.cycle)}
 					label={running.cycle.name}
-					icon={Layers}
+					thread="cycles"
 					indent
 					active={current(cyclePath(slug, running.cycle))}
 					size="touch"
@@ -117,7 +103,7 @@
 			<SidebarItem
 				href={teamSettingsPath(slug, team.key)}
 				label="Team settings"
-				icon={Settings}
+				thread="settings"
 				indent
 				active={current(teamSettingsPath(slug, team.key))}
 				size="touch"
@@ -127,7 +113,7 @@
 			<SidebarItem
 				href={workspacePath(slug, "/settings/teams?new")}
 				label="Create a team"
-				icon={Plus}
+				thread="add"
 				indent
 				active={false}
 				size="touch"
@@ -142,7 +128,7 @@
 					href={viewsPath(slug)}
 					aria-label="Manage saved views"
 				>
-					<Settings aria-hidden="true" />
+					<Chisel name="settings" />
 				</Button>
 			{/snippet}
 		</SidebarSection>
@@ -150,7 +136,7 @@
 			<SidebarItem
 				href={view.href}
 				label={view.label}
-				icon={view.icon}
+				thread={view.thread}
 				indent
 				active={current(view.href)}
 				size="touch"
@@ -159,7 +145,7 @@
 		<SidebarItem
 			href={viewsPath(slug)}
 			label={views.length === 0 ? "Save a view" : "All views"}
-			icon={views.length === 0 ? Plus : List}
+			thread={views.length === 0 ? "add" : "list"}
 			indent
 			active={exactly(viewsPath(slug))}
 			size="touch"
@@ -169,7 +155,7 @@
 		<SidebarItem
 			href={workspacePath(slug, "/settings")}
 			label="Settings"
-			icon={Settings}
+			thread="settings"
 			active={current(workspacePath(slug, "/settings"))}
 			size="touch"
 		/>

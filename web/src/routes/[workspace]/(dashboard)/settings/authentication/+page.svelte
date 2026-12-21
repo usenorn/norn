@@ -1,14 +1,19 @@
 <script lang="ts">
+	import SectionDisclosure from "#lib/components/norn/section-disclosure.svelte";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import LoadingStack from "#lib/components/norn/loading-stack.svelte";
+	import SectionPanel from "#lib/components/norn/section-panel.svelte";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { invalidate } from "$app/navigation";
 	import { keys } from "#lib/api/keys.js";
 	import { page } from "$app/state";
 	import { superForm } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";
-	import CircleCheck from "@lucide/svelte/icons/circle-check";
-	import CircleX from "@lucide/svelte/icons/circle-x";
+	import Stitch from "#lib/components/norn/stitch.svelte";
 	import KeyRound from "@lucide/svelte/icons/key-round";
 	import ShieldCheck from "@lucide/svelte/icons/shield-check";
-	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Form from "#lib/components/ui/form/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -234,29 +239,18 @@
 	description="How members prove who they are when they enter this workspace."
 	Icon={KeyRound}
 	meta={anyConnection ? "provider connected" : "password sign-in"}
-	width="compact"
 >
 			{#if configuration.kind === "loading"}
-				<div class="flex flex-col gap-3" aria-busy="true" aria-label="Loading authentication settings">
+				<LoadingStack label="Loading authentication settings">
 					<Skeleton class="h-8 w-56" />
 					<Skeleton class="h-48 w-full" />
-				</div>
+				</LoadingStack>
 			{:else if configuration.kind === "forbidden"}
-				<Alert.Root variant="destructive">
-					<CircleX aria-hidden="true" />
-					<Alert.Title>You cannot change this</Alert.Title>
-					<Alert.Description>
-						Only an administrator of {workspace.name} can set up single sign-on.
-					</Alert.Description>
-				</Alert.Root>
+				<Notice variant="destructive" title="You cannot change this">
+					Only an administrator of {workspace.name} can set up single sign-on.
+				</Notice>
 			{:else if configuration.kind === "unavailable"}
-				<Alert.Root variant="destructive">
-					<CircleX aria-hidden="true" />
-					<Alert.Title>Something went wrong</Alert.Title>
-					<Alert.Description>
-						We could not read the single sign-on settings. Wait a moment and reload.
-					</Alert.Description>
-				</Alert.Root>
+				<LoadFailure resource="the single sign-on settings" retry />
 			{:else}
 				{#if outcome.kind === "verified"}
 					<Alert.Root variant="success">
@@ -269,19 +263,15 @@
 				{/if}
 
 				{#if outcome.kind === "saved"}
-					<Alert.Root variant="success">
-						<CircleCheck aria-hidden="true" />
-						<Alert.Title>Provider saved</Alert.Title>
-						<Alert.Description>
-							Test the connection to confirm it works end to end. Saving always clears the last
-							test, because a changed setting can break a connection that worked a moment ago.
-						</Alert.Description>
-					</Alert.Root>
+					<Notice variant="success" title="Provider saved">
+						Test the connection to confirm it works end to end. Saving always clears the last
+						test, because a changed setting can break a connection that worked a moment ago.
+					</Notice>
 				{/if}
 
 				{#if outcome.kind === "removed"}
 					<Alert.Root>
-						<CircleCheck aria-hidden="true" />
+						<Stitch />
 						<Alert.Title>Provider removed</Alert.Title>
 						<Alert.Description>
 							Nobody can sign into {workspace.name} through single sign-on any more. Existing
@@ -291,385 +281,17 @@
 				{/if}
 
 				{#if failure}
-					<Alert.Root variant="destructive">
-						<TriangleAlert aria-hidden="true" />
-						<Alert.Title>{failureTitle(failure)}</Alert.Title>
-						<Alert.Description>
-							<span class="block">{failureMessage(failure)}</span>
-							{#if failure.kind === "stage"}
-								<span class="mt-1 block">{stageAdvice[failure.stage]}</span>
-								{#if failure.providerMessage}
-									<span class="mt-2 block font-mono text-xs break-all">
-										{failure.providerMessage}
-									</span>
-								{/if}
+					<Notice variant="destructive" title={failureTitle(failure)}>
+						<span class="block">{failureMessage(failure)}</span>
+						{#if failure.kind === "stage"}
+							<span class="mt-1 block">{stageAdvice[failure.stage]}</span>
+							{#if failure.providerMessage}
+								<span class="mt-2 block font-mono text-xs break-all">
+									{failure.providerMessage}
+								</span>
 							{/if}
-						</Alert.Description>
-					</Alert.Root>
-				{/if}
-
-				<section class="flex flex-col gap-2">
-					<div class="flex flex-col gap-1">
-						<h2 class="text-md font-semibold tracking-snug text-ink-900">Protocol</h2>
-						<p class="text-sm leading-normal text-muted-foreground text-pretty">
-							A workspace uses one provider. Choosing the other protocol replaces the one
-							configured now.
-						</p>
-					</div>
-
-					<div class="flex flex-wrap gap-2">
-						{#each [["oidc", "OpenID Connect"], ["saml", "SAML 2.0"]] as [value, label] (value)}
-							<Button
-								variant={protocol === value ? "default" : "secondary"}
-								size="sm"
-								disabled={busy}
-								onclick={() => (chosen = value as SsoProtocol)}
-							>
-								{label}
-							</Button>
-						{/each}
-					</div>
-
-					{#if replacing}
-						<Alert.Root variant="warning">
-							<TriangleAlert aria-hidden="true" />
-							<Alert.Title>This replaces your current provider</Alert.Title>
-							<Alert.Description>
-								Saving {protocol === "saml" ? "a SAML" : "an OpenID Connect"} provider removes the
-								{configured === "saml" ? "SAML" : "OpenID Connect"} one. People already signed in
-								stay signed in.
-							</Alert.Description>
-						</Alert.Root>
-					{/if}
-				</section>
-
-				<section class="flex flex-col gap-2">
-					<div class="flex flex-col gap-1">
-						<h2 class="text-md font-semibold tracking-snug text-ink-900">
-							{protocol === "saml"
-								? "Single sign-on with SAML 2.0"
-								: "Single sign-on with OpenID Connect"}
-						</h2>
-						<p class="text-sm leading-normal text-muted-foreground text-pretty">
-							Members of {workspace.name} sign in through your identity provider instead of a Norn
-							password. This is available on every Norn instance, including self-hosted, at no
-							cost.
-						</p>
-					</div>
-
-					<div class="flex flex-col gap-1 rounded-lg border border-line-subtle p-3">
-						<Eyebrow class="text-ink-600">Redirect URI</Eyebrow>
-						<span class="font-mono text-sm break-all text-ink-900">{redirectUri}</span>
-						<p class="text-sm leading-normal text-muted-foreground text-pretty">
-							Register this exactly, in your provider's app configuration, before testing.
-						</p>
-					</div>
-
-					{#if connection}
-						<div class="flex flex-col gap-1 rounded-lg border border-line-subtle p-3">
-							<Eyebrow class="text-ink-600">Sign-in address</Eyebrow>
-							<span class="font-mono text-sm break-all text-ink-900">{entryPoint}</span>
-							<p class="text-sm leading-normal text-muted-foreground text-pretty">
-								Send members here to sign in through your provider.
-							</p>
-						</div>
-					{/if}
-				</section>
-
-				{#if protocol === "saml"}
-					<SamlPanel
-						{workspace}
-						connection={samlConnection}
-						form={data.samlForm}
-						{busy}
-						onoutcome={(next) => (liveOutcome = next)}
-						onbusy={(working) => (samlBusy = working)}
-					/>
-				{:else}
-					<form
-						id={formId}
-						method="POST"
-						action="?/oidc"
-						use:enhance
-						class="flex flex-col gap-4"
-					>
-						<Form.Field {form} name="issuer">
-							<Form.Control>
-								{#snippet children({ props })}
-									<Form.Label>Issuer URL</Form.Label>
-									<div class="flex gap-2">
-										<Input
-											{...props}
-											class="flex-1"
-											placeholder="https://login.example.com"
-											autocapitalize="none"
-											spellcheck="false"
-											disabled={busy}
-											bind:value={$formData.issuer}
-										/>
-										<Button
-											type="button"
-											variant="secondary"
-											disabled={busy}
-											onclick={discover}
-										>
-											{discovering || preview?.discovering ? "Reading" : "Discover"}
-										</Button>
-									</div>
-								{/snippet}
-							</Form.Control>
-							<Form.Description class="text-sm text-muted-foreground">
-								Discover reads /.well-known/openid-configuration and fills in the endpoints below.
-							</Form.Description>
-							<Form.FieldErrors />
-						</Form.Field>
-
-						<Form.Field {form} name="manual">
-							<Form.Control>
-								{#snippet children({ props })}
-									<div class="flex items-start gap-2">
-										<Checkbox
-											{...props}
-											disabled={busy}
-											bind:checked={$formData.manual}
-										/>
-										<div class="flex flex-col gap-0.5">
-											<Form.Label>Enter the endpoints by hand</Form.Label>
-											<span class="text-sm leading-normal text-muted-foreground text-pretty">
-												For a provider that does not publish a discovery document.
-											</span>
-										</div>
-									</div>
-								{/snippet}
-							</Form.Control>
-						</Form.Field>
-
-						{#if $formData.manual}
-							<Form.Field {form} name="authorizationEndpoint">
-								<Form.Control>
-									{#snippet children({ props })}
-										<Form.Label>Authorization endpoint</Form.Label>
-										<Input
-											{...props}
-											autocapitalize="none"
-											spellcheck="false"
-											disabled={busy}
-											bind:value={$formData.authorizationEndpoint}
-										/>
-									{/snippet}
-								</Form.Control>
-								<Form.FieldErrors />
-							</Form.Field>
-
-							<Form.Field {form} name="tokenEndpoint">
-								<Form.Control>
-									{#snippet children({ props })}
-										<Form.Label>Token endpoint</Form.Label>
-										<Input
-											{...props}
-											autocapitalize="none"
-											spellcheck="false"
-											disabled={busy}
-											bind:value={$formData.tokenEndpoint}
-										/>
-									{/snippet}
-								</Form.Control>
-								<Form.FieldErrors />
-							</Form.Field>
-
-							<Form.Field {form} name="jwksUri">
-								<Form.Control>
-									{#snippet children({ props })}
-										<Form.Label>JWKS URI</Form.Label>
-										<Input
-											{...props}
-											autocapitalize="none"
-											spellcheck="false"
-											disabled={busy}
-											bind:value={$formData.jwksUri}
-										/>
-									{/snippet}
-								</Form.Control>
-								<Form.FieldErrors />
-							</Form.Field>
-
-							<Form.Field {form} name="userinfoEndpoint">
-								<Form.Control>
-									{#snippet children({ props })}
-										<Form.Label>Userinfo endpoint</Form.Label>
-										<Input
-											{...props}
-											autocapitalize="none"
-											spellcheck="false"
-											disabled={busy}
-											bind:value={$formData.userinfoEndpoint}
-										/>
-									{/snippet}
-								</Form.Control>
-								<Form.Description class="text-sm text-muted-foreground">
-									Optional. Norn reads identities from the ID token.
-								</Form.Description>
-								<Form.FieldErrors />
-							</Form.Field>
-						{:else if connection}
-							<div class="flex flex-col gap-1 rounded-lg border border-line-subtle p-3">
-								<Eyebrow class="text-ink-600">Discovered endpoints</Eyebrow>
-								<dl class="flex flex-col gap-1">
-									<div class="flex flex-col">
-										<dt class="text-sm text-muted-foreground">Authorization</dt>
-										<dd class="font-mono text-xs break-all text-ink-900">
-											{connection.endpoints.authorizationEndpoint}
-										</dd>
-									</div>
-									<div class="flex flex-col">
-										<dt class="text-sm text-muted-foreground">Token</dt>
-										<dd class="font-mono text-xs break-all text-ink-900">
-											{connection.endpoints.tokenEndpoint}
-										</dd>
-									</div>
-									<div class="flex flex-col">
-										<dt class="text-sm text-muted-foreground">JWKS</dt>
-										<dd class="font-mono text-xs break-all text-ink-900">
-											{connection.endpoints.jwksUri}
-										</dd>
-									</div>
-								</dl>
-							</div>
 						{/if}
-
-						<Form.Field {form} name="clientId">
-							<Form.Control>
-								{#snippet children({ props })}
-									<Form.Label>Client ID</Form.Label>
-									<Input
-										{...props}
-										autocapitalize="none"
-										spellcheck="false"
-										disabled={busy}
-										bind:value={$formData.clientId}
-									/>
-								{/snippet}
-							</Form.Control>
-							<Form.FieldErrors />
-						</Form.Field>
-
-						<Form.Field {form} name="clientSecret">
-							<Form.Control>
-								{#snippet children({ props })}
-									<Form.Label>Client secret</Form.Label>
-									<Input
-										{...props}
-										type="password"
-										autocomplete="off"
-										placeholder={connection?.secretSet ? "Stored — leave blank to keep it" : ""}
-										disabled={busy}
-										bind:value={$formData.clientSecret}
-									/>
-								{/snippet}
-							</Form.Control>
-							<Form.Description class="text-sm text-muted-foreground">
-								{connection?.secretSet
-									? "The stored secret is never shown again. Leave this blank unless you are replacing it."
-									: "Stored encrypted. It is never returned by the API."}
-							</Form.Description>
-							<Form.FieldErrors />
-						</Form.Field>
-
-						<Form.Field {form} name="scopes">
-							<Form.Control>
-								{#snippet children({ props })}
-									<Form.Label>Scopes</Form.Label>
-									<Input
-										{...props}
-										autocapitalize="none"
-										spellcheck="false"
-										disabled={busy}
-										bind:value={$formData.scopes}
-									/>
-								{/snippet}
-							</Form.Control>
-							<Form.Description class="text-sm text-muted-foreground">
-								Space separated. openid is always requested whether or not you list it.
-							</Form.Description>
-							<Form.FieldErrors />
-						</Form.Field>
-
-						<Form.Field {form} name="groupsClaim">
-							<Form.Control>
-								{#snippet children({ props })}
-									<Form.Label>Groups claim</Form.Label>
-									<Input
-										{...props}
-										autocapitalize="none"
-										spellcheck="false"
-										placeholder="groups"
-										disabled={busy}
-										bind:value={$formData.groupsClaim}
-									/>
-								{/snippet}
-							</Form.Control>
-							<Form.Description class="text-sm text-muted-foreground">
-								Optional. Which claim your provider releases group names under.
-							</Form.Description>
-							<Form.FieldErrors />
-						</Form.Field>
-
-						<Form.Field {form} name="adminGroup">
-							<Form.Control>
-								{#snippet children({ props })}
-									<Form.Label>Administrator group</Form.Label>
-									<Input
-										{...props}
-										autocapitalize="none"
-										spellcheck="false"
-										placeholder="norn-admins"
-										disabled={busy}
-										bind:value={$formData.adminGroup}
-									/>
-								{/snippet}
-							</Form.Control>
-							<Form.Description class="text-sm text-muted-foreground">
-								Optional. Members of this group become administrators on every sign-in, and
-								everyone else becomes a member. Norn will not demote the last administrator.
-							</Form.Description>
-							<Form.FieldErrors />
-						</Form.Field>
-
-
-						<Form.Field {form} name="provisioning">
-							<Form.Control>
-								{#snippet children({ props })}
-									<div class="flex items-start gap-2">
-										<Checkbox
-											{...props}
-											disabled={busy}
-											bind:checked={$formData.provisioning}
-										/>
-										<div class="flex flex-col gap-0.5">
-											<Form.Label>Create accounts on first sign-in</Form.Label>
-											<span class="text-sm leading-normal text-muted-foreground text-pretty">
-												Anyone your provider vouches for gets a Norn account and joins {workspace.name}
-												as a member. With this off, only people already invited can sign in.
-											</span>
-										</div>
-									</div>
-								{/snippet}
-							</Form.Control>
-						</Form.Field>
-					</form>
-
-					<div class="flex flex-wrap gap-2">
-						<Button type="submit" form={formId} disabled={busy}>
-							{$submitting ? "Saving" : connection ? "Save changes" : "Save provider"}
-						</Button>
-
-						{#if connection}
-							<Button type="button" variant="secondary" disabled={busy} onclick={test}>
-								{testing ? "Opening your provider" : "Test connection"}
-							</Button>
-						{/if}
-					</div>
-
+					</Notice>
 				{/if}
 
 				{#if anyConnection}
@@ -681,22 +303,12 @@
 							</p>
 						{:else}
 							<p class="text-md leading-normal text-ink-900">Not tested yet.</p>
-							<p class="text-sm leading-normal text-muted-foreground text-pretty">
+							<SupportingText>
 								Test the connection before you tell anyone to use it. A test is a real round trip
 								through your provider and back.
-							</p>
+							</SupportingText>
 						{/if}
 					</div>
-				{/if}
-
-				{#if anyConnection}
-					<DomainsPanel
-						{workspace}
-						domains={preview?.domains ?? data.domains}
-						tested={Boolean(connection?.verifiedAt ?? samlConnection?.verifiedAt)}
-						{busy}
-						onbusy={(working) => (domainsBusy = working)}
-					/>
 				{/if}
 
 				{#if anyConnection}
@@ -709,14 +321,387 @@
 					/>
 				{/if}
 
-				{#if anyConnection}
-					<section class="flex flex-col gap-4 rounded-lg border border-destructive/40 p-4">
+				<SectionDisclosure title="Provider configuration" expanded={!anyConnection || Boolean(failure) || replacing}>
+					<section class="flex flex-col gap-2">
 						<div class="flex flex-col gap-1">
-							<h2 class="text-md font-semibold tracking-snug text-ink-900">Remove this provider</h2>
-							<p class="text-sm leading-normal text-muted-foreground text-pretty">
+							<Heading>Protocol</Heading>
+							<SupportingText>
+								A workspace uses one provider. Choosing the other protocol replaces the one
+								configured now.
+							</SupportingText>
+						</div>
+
+						<div class="flex flex-wrap gap-2">
+							{#each [["oidc", "OpenID Connect"], ["saml", "SAML 2.0"]] as [value, label] (value)}
+								<Button
+									variant={protocol === value ? "default" : "secondary"}
+									size="sm"
+									disabled={busy}
+									onclick={() => (chosen = value as SsoProtocol)}
+								>
+									{label}
+								</Button>
+							{/each}
+						</div>
+
+						{#if replacing}
+							<Notice variant="warning" title="This replaces your current provider">
+								Saving {protocol === "saml" ? "a SAML" : "an OpenID Connect"} provider removes the
+								{configured === "saml" ? "SAML" : "OpenID Connect"} one. People already signed in
+								stay signed in.
+							</Notice>
+						{/if}
+					</section>
+
+					<section class="flex flex-col gap-2">
+						<div class="flex flex-col gap-1">
+							<Heading>
+								{protocol === "saml"
+									? "Single sign-on with SAML 2.0"
+									: "Single sign-on with OpenID Connect"}
+							</Heading>
+							<SupportingText>
+								Members of {workspace.name} sign in through your identity provider instead of a Norn
+								password. This is available on every Norn instance, including self-hosted, at no
+								cost.
+							</SupportingText>
+						</div>
+
+						<div class="flex flex-col gap-1 rounded-lg border border-line-subtle p-3">
+							<Eyebrow class="text-ink-600">Redirect URI</Eyebrow>
+							<span class="font-mono text-sm break-all text-ink-900">{redirectUri}</span>
+							<SupportingText>
+								Register this exactly, in your provider's app configuration, before testing.
+							</SupportingText>
+						</div>
+
+						{#if connection}
+							<div class="flex flex-col gap-1 rounded-lg border border-line-subtle p-3">
+								<Eyebrow class="text-ink-600">Sign-in address</Eyebrow>
+								<span class="font-mono text-sm break-all text-ink-900">{entryPoint}</span>
+								<SupportingText>
+									Send members here to sign in through your provider.
+								</SupportingText>
+							</div>
+						{/if}
+					</section>
+
+					{#if protocol === "saml"}
+						<SamlPanel
+							{workspace}
+							connection={samlConnection}
+							form={data.samlForm}
+							{busy}
+							onoutcome={(next) => (liveOutcome = next)}
+							onbusy={(working) => (samlBusy = working)}
+						/>
+					{:else}
+						<form
+							id={formId}
+							method="POST"
+							action="?/oidc"
+							use:enhance
+							class="flex flex-col gap-4"
+						>
+							<Form.Field {form} name="issuer">
+								<Form.Control>
+									{#snippet children({ props })}
+										<Form.Label>Issuer URL</Form.Label>
+										<div class="flex gap-2">
+											<Input
+												{...props}
+												class="flex-1"
+												placeholder="https://login.example.com"
+												autocapitalize="none"
+												spellcheck="false"
+												disabled={busy}
+												bind:value={$formData.issuer}
+											/>
+											<Button
+												type="button"
+												variant="secondary"
+												disabled={busy}
+												onclick={discover}
+											>
+												{discovering || preview?.discovering ? "Reading" : "Discover"}
+											</Button>
+										</div>
+									{/snippet}
+								</Form.Control>
+								<Form.Description>
+									Discover reads /.well-known/openid-configuration and fills in the endpoints below.
+								</Form.Description>
+								<Form.FieldErrors />
+							</Form.Field>
+
+							<Form.Field {form} name="manual">
+								<Form.Control>
+									{#snippet children({ props })}
+										<div class="flex items-start gap-2">
+											<Checkbox
+												{...props}
+												disabled={busy}
+												bind:checked={$formData.manual}
+											/>
+											<div class="flex flex-col gap-0.5">
+												<Form.Label>Enter the endpoints by hand</Form.Label>
+												<span class="text-sm leading-normal text-muted-foreground text-pretty">
+													For a provider that does not publish a discovery document.
+												</span>
+											</div>
+										</div>
+									{/snippet}
+								</Form.Control>
+							</Form.Field>
+
+							{#if $formData.manual}
+								<Form.Field {form} name="authorizationEndpoint">
+									<Form.Control>
+										{#snippet children({ props })}
+											<Form.Label>Authorization endpoint</Form.Label>
+											<Input
+												{...props}
+												autocapitalize="none"
+												spellcheck="false"
+												disabled={busy}
+												bind:value={$formData.authorizationEndpoint}
+											/>
+										{/snippet}
+									</Form.Control>
+									<Form.FieldErrors />
+								</Form.Field>
+
+								<Form.Field {form} name="tokenEndpoint">
+									<Form.Control>
+										{#snippet children({ props })}
+											<Form.Label>Token endpoint</Form.Label>
+											<Input
+												{...props}
+												autocapitalize="none"
+												spellcheck="false"
+												disabled={busy}
+												bind:value={$formData.tokenEndpoint}
+											/>
+										{/snippet}
+									</Form.Control>
+									<Form.FieldErrors />
+								</Form.Field>
+
+								<Form.Field {form} name="jwksUri">
+									<Form.Control>
+										{#snippet children({ props })}
+											<Form.Label>JWKS URI</Form.Label>
+											<Input
+												{...props}
+												autocapitalize="none"
+												spellcheck="false"
+												disabled={busy}
+												bind:value={$formData.jwksUri}
+											/>
+										{/snippet}
+									</Form.Control>
+									<Form.FieldErrors />
+								</Form.Field>
+
+								<Form.Field {form} name="userinfoEndpoint">
+									<Form.Control>
+										{#snippet children({ props })}
+											<Form.Label>Userinfo endpoint</Form.Label>
+											<Input
+												{...props}
+												autocapitalize="none"
+												spellcheck="false"
+												disabled={busy}
+												bind:value={$formData.userinfoEndpoint}
+											/>
+										{/snippet}
+									</Form.Control>
+									<Form.Description>
+										Optional. Norn reads identities from the ID token.
+									</Form.Description>
+									<Form.FieldErrors />
+								</Form.Field>
+							{:else if connection}
+								<div class="flex flex-col gap-1 rounded-lg border border-line-subtle p-3">
+									<Eyebrow class="text-ink-600">Discovered endpoints</Eyebrow>
+									<dl class="flex flex-col gap-1">
+										<div class="flex flex-col">
+											<dt class="text-sm text-muted-foreground">Authorization</dt>
+											<dd class="font-mono text-xs break-all text-ink-900">
+												{connection.endpoints.authorizationEndpoint}
+											</dd>
+										</div>
+										<div class="flex flex-col">
+											<dt class="text-sm text-muted-foreground">Token</dt>
+											<dd class="font-mono text-xs break-all text-ink-900">
+												{connection.endpoints.tokenEndpoint}
+											</dd>
+										</div>
+										<div class="flex flex-col">
+											<dt class="text-sm text-muted-foreground">JWKS</dt>
+											<dd class="font-mono text-xs break-all text-ink-900">
+												{connection.endpoints.jwksUri}
+											</dd>
+										</div>
+									</dl>
+								</div>
+							{/if}
+
+							<Form.Field {form} name="clientId">
+								<Form.Control>
+									{#snippet children({ props })}
+										<Form.Label>Client ID</Form.Label>
+										<Input
+											{...props}
+											autocapitalize="none"
+											spellcheck="false"
+											disabled={busy}
+											bind:value={$formData.clientId}
+										/>
+									{/snippet}
+								</Form.Control>
+								<Form.FieldErrors />
+							</Form.Field>
+
+							<Form.Field {form} name="clientSecret">
+								<Form.Control>
+									{#snippet children({ props })}
+										<Form.Label>Client secret</Form.Label>
+										<Input
+											{...props}
+											type="password"
+											autocomplete="off"
+											placeholder={connection?.secretSet ? "Stored — leave blank to keep it" : ""}
+											disabled={busy}
+											bind:value={$formData.clientSecret}
+										/>
+									{/snippet}
+								</Form.Control>
+								<Form.Description>
+									{connection?.secretSet
+										? "The stored secret is never shown again. Leave this blank unless you are replacing it."
+										: "Stored encrypted. It is never returned by the API."}
+								</Form.Description>
+								<Form.FieldErrors />
+							</Form.Field>
+
+							<SectionDisclosure title="Scopes and group mapping" expanded={Boolean($errors.scopes || $errors.groupsClaim || $errors.adminGroup)}>
+								<Form.Field {form} name="scopes">
+									<Form.Control>
+										{#snippet children({ props })}
+											<Form.Label>Scopes</Form.Label>
+											<Input
+												{...props}
+												autocapitalize="none"
+												spellcheck="false"
+												disabled={busy}
+												bind:value={$formData.scopes}
+											/>
+										{/snippet}
+									</Form.Control>
+									<Form.Description>
+										Space separated. openid is always requested whether or not you list it.
+									</Form.Description>
+									<Form.FieldErrors />
+								</Form.Field>
+
+								<Form.Field {form} name="groupsClaim">
+									<Form.Control>
+										{#snippet children({ props })}
+											<Form.Label>Groups claim</Form.Label>
+											<Input
+												{...props}
+												autocapitalize="none"
+												spellcheck="false"
+												placeholder="groups"
+												disabled={busy}
+												bind:value={$formData.groupsClaim}
+											/>
+										{/snippet}
+									</Form.Control>
+									<Form.Description>
+										Optional. Which claim your provider releases group names under.
+									</Form.Description>
+									<Form.FieldErrors />
+								</Form.Field>
+
+								<Form.Field {form} name="adminGroup">
+									<Form.Control>
+										{#snippet children({ props })}
+											<Form.Label>Administrator group</Form.Label>
+											<Input
+												{...props}
+												autocapitalize="none"
+												spellcheck="false"
+												placeholder="norn-admins"
+												disabled={busy}
+												bind:value={$formData.adminGroup}
+											/>
+										{/snippet}
+									</Form.Control>
+									<Form.Description>
+										Optional. Members of this group become administrators on every sign-in, and
+										everyone else becomes a member. Norn will not demote the last administrator.
+									</Form.Description>
+									<Form.FieldErrors />
+								</Form.Field>
+							</SectionDisclosure>
+
+							<Form.Field {form} name="provisioning">
+								<Form.Control>
+									{#snippet children({ props })}
+										<div class="flex items-start gap-2">
+											<Checkbox
+												{...props}
+												disabled={busy}
+												bind:checked={$formData.provisioning}
+											/>
+											<div class="flex flex-col gap-0.5">
+												<Form.Label>Create accounts on first sign-in</Form.Label>
+												<span class="text-sm leading-normal text-muted-foreground text-pretty">
+													Anyone your provider vouches for gets a Norn account and joins {workspace.name}
+													as a member. With this off, only people already invited can sign in.
+												</span>
+											</div>
+										</div>
+									{/snippet}
+								</Form.Control>
+							</Form.Field>
+						</form>
+
+						<div class="flex flex-wrap gap-2">
+							<Button type="submit" form={formId} disabled={busy}>
+								{$submitting ? "Saving" : connection ? "Save changes" : "Save provider"}
+							</Button>
+
+							{#if connection}
+								<Button type="button" variant="secondary" disabled={busy} onclick={test}>
+									{testing ? "Opening your provider" : "Test connection"}
+								</Button>
+							{/if}
+						</div>
+
+					{/if}
+				</SectionDisclosure>
+
+				{#if anyConnection}
+					<DomainsPanel
+						{workspace}
+						domains={preview?.domains ?? data.domains}
+						tested={Boolean(connection?.verifiedAt ?? samlConnection?.verifiedAt)}
+						{busy}
+						onbusy={(working) => (domainsBusy = working)}
+					/>
+				{/if}
+
+				{#if anyConnection}
+					<SectionPanel tone="danger">
+						<div class="flex flex-col gap-1">
+							<Heading>Remove this provider</Heading>
+							<SupportingText>
 								Single sign-on stops working for {workspace.name} immediately. Anyone who has no
 								password will need one before they can sign in again.
-							</p>
+							</SupportingText>
 						</div>
 
 						<div>
@@ -724,7 +709,7 @@
 								{removing ? "Removing" : "Remove provider"}
 							</Button>
 						</div>
-					</section>
+					</SectionPanel>
 				{/if}
 			{/if}
 </SettingsPage>

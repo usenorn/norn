@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { sectionPanel } from "#lib/components/norn/section-panel.svelte";
 	import { defaults, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
 	import * as Form from "#lib/components/ui/form/index.js";
@@ -49,7 +50,7 @@
 	id="agent-execution-form"
 	method="POST"
 	use:enhance
-	class="flex flex-col gap-4 rounded-lg border border-line-strong p-4"
+	class={sectionPanel({ tone: "emphasis" })}
 >
 	<Form.Fieldset {form} name="execution">
 		<Form.Legend>Where it works</Form.Legend>

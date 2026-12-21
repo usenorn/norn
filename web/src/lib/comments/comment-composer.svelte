@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ActionGroup from "#lib/components/norn/action-group.svelte";
 	import { untrack } from "svelte";
 	import AttachmentPicker from "#lib/attachments/attachment-picker.svelte";
 	import Kbd from "#lib/components/norn/kbd.svelte";
@@ -110,7 +111,7 @@
 </script>
 
 <div
-	class="flex flex-col gap-2 rounded-lg {dropping ? 'border border-dashed border-ring p-2' : ''}"
+	class="flex flex-col gap-2 rounded-lg {dropping ? 'outline-2 outline-dashed outline-offset-2 outline-ring' : ''}"
 	role="group"
 	ondragover={(event) => {
 		if (!onfiles) return;
@@ -158,7 +159,7 @@
 		/>
 	{/if}
 
-	<div class="flex flex-wrap items-center gap-2">
+	<ActionGroup>
 		{#if onfiles}
 			<AttachmentPicker disabled={working || sending} onfiles={take} iconOnly />
 		{/if}
@@ -178,5 +179,5 @@
 		<Button size="sm" disabled={working || sending || empty || inFlight} onclick={() => void send()}>
 			{working || sending ? "Working" : inFlight ? "Uploading" : submitLabel}
 		</Button>
-	</div>
+	</ActionGroup>
 </div>

@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import { tv, type VariantProps } from "tailwind-variants";
+	import { tv, type VariantProps } from "#lib/utils.js";
 
 	export const labelChipsVariants = tv({
 		slots: {
@@ -41,7 +41,9 @@
 
 <span class={styles.root()}>
 	{#each visible as label (label.id ?? label.name)}
-		<Tag name={label.name} color={label.color} class={styles.tag()} />
+		<span data-row-label={place === "row" ? "" : undefined} class={place === "row" ? "hidden min-w-0 truncate lg:inline-flex" : "contents"}>
+			<Tag name={label.name} color={label.color} class={styles.tag()} />
+		</span>
 	{/each}
 	{#if hidden > 0}
 		<span class={styles.more()}>+{hidden}</span>

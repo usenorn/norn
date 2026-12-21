@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Bot from "@lucide/svelte/icons/bot";
+	import Chisel from "#lib/components/norn/chisel.svelte";
 	import Pill from "#lib/components/norn/pill.svelte";
 	import { revisionAuthor, type DocRevisionSummary } from "./docs";
 	import type { Agent } from "#lib/agents/agents.js";
@@ -19,7 +19,7 @@
 	<span class="min-w-0 truncate">{revisionAuthor(revision, agents)}</span>
 	{#if byAgent}
 		<Pill tone="active">
-			<Bot aria-hidden="true" />
+			<Chisel name="agents" />
 			<span>Agent</span>
 			<span class="sr-only">made this change</span>
 		</Pill>

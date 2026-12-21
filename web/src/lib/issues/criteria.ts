@@ -6,7 +6,6 @@ export type CriterionEvidence = components["schemas"]["CriterionEvidence"];
 export type EvidenceKind = components["schemas"]["EvidenceKind"];
 
 export type CriteriaPanel =
-	| { kind: "loading" }
 	| { kind: "empty" }
 	| { kind: "ready"; criteria: AcceptanceCriterion[] }
 	| { kind: "unavailable" };
@@ -35,22 +34,6 @@ export function provenLine(criteria: AcceptanceCriterion[]): string {
 	if (criteria.length === 0) return "";
 
 	return `${proven} of ${criteria.length} proven`;
-}
-
-export async function readCriteria(
-	workspaceId: string,
-	issueId: string
-): Promise<AcceptanceCriterion[] | undefined> {
-	try {
-		const { data, error } = await api.GET(
-			"/workspaces/{workspaceId}/issues/{issueId}/criteria",
-			{ params: { path: { workspaceId, issueId } } }
-		);
-
-		return error || !data ? undefined : data.criteria;
-	} catch {
-		return undefined;
-	}
 }
 
 export async function fileEvidence(

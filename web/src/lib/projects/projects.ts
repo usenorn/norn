@@ -1,3 +1,4 @@
+import { retryLine } from "#lib/api/attempt.js";
 import type { components } from "#lib/api/dashboard.gen.js";
 import type { ActivityFeed } from "#lib/activity/activity.js";
 import type { Listed } from "#lib/api/listed.js";
@@ -120,7 +121,7 @@ const failureMessages: Record<ProjectFailure["kind"], string> = {
 		"Memories are shared with this project or apply to it, so deleting it would leave them without one. Share or supersede them first.",
 	invalid: "Check the highlighted fields and try again.",
 	forbidden: "Only the project lead or a workspace administrator can change this project.",
-	unavailable: "Something went wrong and nothing changed. Wait a moment and try again.",
+	unavailable: retryLine,
 };
 
 export function projectFailureMessage(failure: ProjectFailure): string {
@@ -223,10 +224,10 @@ export type ScopeSegment = { label: string; count: number; token: string };
 
 export function scopeSegments(progress: IssueProgress): ScopeSegment[] {
 	return [
-		{ label: "Done", count: progress.complete, token: "status-complete" },
-		{ label: "In progress", count: progress.active, token: "status-active" },
-		{ label: "Not started", count: progress.notStarted, token: "status-not-started" },
-		{ label: "Cancelled", count: progress.abandoned, token: "status-abandoned" },
+		{ label: "Done", count: progress.complete, token: "state-complete" },
+		{ label: "In progress", count: progress.active, token: "state-active" },
+		{ label: "Not started", count: progress.notStarted, token: "state-not-started" },
+		{ label: "Cancelled", count: progress.abandoned, token: "state-abandoned" },
 	].filter((segment) => segment.count > 0);
 }
 

@@ -1,17 +1,19 @@
 <script lang="ts">
-	import { cn, type WithElementRef, type WithoutChildren } from "#lib/utils.js";
+	import { cn, type WithoutChildren } from "#lib/utils.js";
 	import type { HTMLAttributes } from "svelte/elements";
 
 	let {
+		as = "div",
 		ref = $bindable(null),
 		class: className,
 		...restProps
-	}: WithoutChildren<WithElementRef<HTMLAttributes<HTMLDivElement>>> = $props();
+	}: WithoutChildren<HTMLAttributes<HTMLElement>> & { as?: "div" | "span" | "li"; ref?: HTMLElement | null } = $props();
 </script>
 
-<div
+<svelte:element
+	this={as}
 	bind:this={ref}
 	data-slot="skeleton"
-	class={cn("rounded-md bg-muted animate-pulse", className)}
+	class={cn("rounded-skeleton bg-paper-4 animate-breathe", className)}
 	{...restProps}
-></div>
+/>

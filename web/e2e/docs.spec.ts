@@ -25,6 +25,7 @@ async function sideways(page: Page): Promise<boolean> {
 }
 
 async function more(page: Page, item: string) {
+	await page.locator("#svelte-announcer").waitFor({ state: "attached" });
 	await page.getByRole("button", { name: "More for this doc" }).click();
 	await page.getByRole("menuitem", { name: item }).click();
 }
@@ -48,7 +49,9 @@ test("a person creates, writes, nests, shares, restores and archives docs on a p
 
 	await page.getByRole("textbox", { name: "Doc text" }).click();
 	await page.keyboard.type("Drain the worker before restarting it.");
-	await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+	const saved = page.getByText("Saved", { exact: true });
+	await expect(saved).toBeVisible();
+	await expect(saved.locator('[data-slot="stitch"]')).toBeVisible();
 
 	await page.getByRole("link", { name: "Done" }).click();
 	await expect(page).toHaveURL(/\/docs\/[0-9a-f-]+$/);
@@ -68,6 +71,7 @@ test("a person creates, writes, nests, shares, restores and archives docs on a p
 	const childPath = new URL(page.url()).pathname;
 
 	await page.goto(at("/docs"));
+	await page.locator("#svelte-announcer").waitFor({ state: "attached" });
 	await page.getByRole("button", { name: `Expand ${parent}` }).last().click();
 	await expect(page.getByRole("link", { name: child }).last()).toBeVisible();
 	expect(await sideways(page), "the docs list at 360px").toBe(false);
@@ -128,11 +132,15 @@ test("a save against a doc somebody else changed shows both versions", async ({ 
 	await page.getByRole("textbox", { name: "Doc text" }).click();
 	await page.keyboard.type(" My words.");
 
-	await expect(page.getByText("Somebody else saved first")).toBeVisible();
+	const conflict = page.getByText("Somebody else saved first");
+	await expect(conflict).toBeVisible();
+	await expect(conflict.locator('[data-slot="stitch"]')).toHaveCount(0);
 	await expect(page.getByRole("group", { name: "Conflicting saves" })).toBeVisible();
 
 	await page.getByRole("button", { name: "Keep mine" }).click();
-	await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+	const saved = page.getByText("Saved", { exact: true });
+	await expect(saved).toBeVisible();
+	await expect(saved.locator('[data-slot="stitch"]')).toBeVisible();
 });
 
 test.describe("a member who did not write a doc", () => {

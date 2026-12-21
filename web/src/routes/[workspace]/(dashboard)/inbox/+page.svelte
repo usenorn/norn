@@ -1,14 +1,21 @@
 <script lang="ts">
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import PageBar from "#lib/components/norn/page-bar.svelte";
+	import Illustration from "#lib/components/norn/illustration.svelte";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import * as Empty from "#lib/components/ui/empty/index.js";
 	import { invalidate } from "$app/navigation";
 	import { keys } from "#lib/api/keys.js";
 	import { page } from "$app/state";
 	import Bot from "@lucide/svelte/icons/bot";
-	import CircleX from "@lucide/svelte/icons/circle-x";
-	import Clock from "@lucide/svelte/icons/clock";
 	import Cog from "@lucide/svelte/icons/cog";
+	import ListFilter from "@lucide/svelte/icons/list-filter";
 	import Inbox from "@lucide/svelte/icons/inbox";
 	import Plug from "@lucide/svelte/icons/plug";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { api } from "#lib/api/index.js";
@@ -30,8 +37,7 @@
 	import { workspacePath } from "#lib/workspace/navigation.js";
 	import { inboxPreviewStates } from "./preview";
 	import type { PageProps } from "./$types";
-	import { showToast } from "#lib/toast/toasts.js";
-	import Retry from "#lib/components/norn/retry.svelte";
+	import { showSuccess } from "#lib/toast/toasts.js";
 	import { attempt, type Outcome } from "#lib/api/attempt.js";
 
 	let { data }: PageProps = $props();
@@ -131,7 +137,7 @@
 			return;
 		}
 
-		showToast(`${notification.title} is marked read.`);
+		showSuccess(`${notification.title} is marked read.`);
 		await reload();
 	}
 
@@ -154,7 +160,7 @@
 			return;
 		}
 
-		showToast("Marked everything as read");
+		showSuccess("Marked everything as read");
 		await reload();
 	}
 
@@ -186,7 +192,7 @@
 			return;
 		}
 
-		showToast(`${notification.title} is hidden for now.`);
+		showSuccess(`${notification.title} is hidden for now.`);
 		await reload();
 	}
 
@@ -231,102 +237,111 @@
 
 <div class="flex min-h-0 flex-1 flex-col">
 	<div class="flex-none border-b border-line-default">
-		<div class="flex h-11 flex-wrap items-center gap-2 pr-3 pl-4">
-			<Inbox class="size-icon-toolbar shrink-0 text-muted-foreground" aria-hidden="true" />
-			<h1 class="text-md font-semibold tracking-snug whitespace-nowrap text-ink-900">Inbox</h1>
+		<PageBar>
+			<Chisel name="inbox" class="size-icon-toolbar shrink-0 text-muted-foreground" aria-hidden="true" />
+			<Heading as="h1" class="shrink-0">Inbox</Heading>
 			{#if unread}
-				<span class="tabular-nums text-sm text-muted-foreground">{unread} unread</span>
+				<Metadata size="label" format="number" class="min-w-0 truncate">{unread} unread</Metadata>
 			{/if}
-			<div class="ml-auto flex shrink-0 items-center gap-1">
-				<Button
-					href={workspacePath(slug, `/inbox?filter=${filter === "unread" ? "all" : "unread"}`)}
-					variant="ghost"
-					size="sm"
-				>
-					{filter === "unread" ? "Show read notifications" : "Show unread only"}
-				</Button>
-				<Button
-					variant="secondary"
-					size="sm"
-					disabled={busy || !unread}
-					onclick={markAllRead}
-				>
-					Mark all read
-				</Button>
-			</div>
-		</div>
+			{#if listing.kind !== "caught_up"}
+				<div class="ml-auto flex shrink-0 items-center gap-1">
+					<Button
+						href={workspacePath(slug, `/inbox?filter=${filter === "unread" ? "all" : "unread"}`)}
+						variant="ghost"
+						size="toolbar"
+						title={filter === "unread" ? "Show read notifications" : "Show unread only"}
+						aria-current={filter === "unread" ? "true" : undefined}
+					>
+						<ListFilter class="sm:hidden" aria-hidden="true" />
+						<span class="max-sm:sr-only">{filter === "unread" ? "Show read notifications" : "Show unread only"}</span>
+					</Button>
+					<Button
+						variant="secondary"
+						size="sm"
+						disabled={busy || !unread}
+						onclick={markAllRead}
+					>
+						Mark all read
+					</Button>
+				</div>
+			{/if}
+		</PageBar>
 	</div>
 
 	<div class="flex-1 overflow-auto">
-		<div class="pb-[calc(--spacing(10)+env(safe-area-inset-bottom))]">
+		<div class="mx-auto max-w-page px-2 py-2 pb-[calc(--spacing(10)+env(safe-area-inset-bottom))]">
 
 			{#if failure}
 				<div class="px-4 pt-3">
-					<Alert.Root variant="destructive">
-						<CircleX aria-hidden="true" />
-						<Alert.Title>That did not stick</Alert.Title>
-						<Alert.Description>{notificationFailureMessage(failure)}</Alert.Description>
-					</Alert.Root>
+					<Notice variant="destructive" title="Couldn’t update your inbox">
+						{notificationFailureMessage(failure)}
+					</Notice>
 				</div>
 			{/if}
 
 			{#if listing.kind === "loading"}
-				<div class="m-4 h-40 animate-breathe rounded-lg bg-paper-2" aria-busy="true"></div>
+				<Skeleton class="m-4 h-40" aria-busy="true" />
 			{:else if listing.kind === "unavailable"}
 				<div class="flex flex-col items-start gap-3 p-6">
-					<p class="text-md leading-normal text-muted-foreground">
-						We could not load your inbox. Nothing changed &mdash; wait a moment and try again.
-					</p>
-					<Retry />
+					<LoadFailure resource="your inbox" retry />
 				</div>
 			{:else if listing.kind === "caught_up"}
-				<div class="flex flex-col items-center gap-3 px-6 py-16 text-center">
-					<p class="text-md font-medium tracking-snug text-ink-900">You are caught up</p>
-					<p class="max-w-90 text-md leading-normal text-muted-foreground text-pretty">
-						Notifications you have read are hidden. Several changes to one issue are grouped into a
-						single line.
-					</p>
-					<Button href={workspacePath(slug, "/inbox?filter=all")} variant="secondary" size="sm">
-						Show read notifications
-					</Button>
-				</div>
+				<Empty.Root>
+					<Illustration subject="complete" />
+					<Empty.Header>
+						<Empty.Title>You’re caught up</Empty.Title>
+						<Empty.Description>
+							You have no unread notifications.
+						</Empty.Description>
+					</Empty.Header>
+					<Empty.Content>
+						<Button href={workspacePath(slug, "/inbox?filter=all")} variant="secondary" size="sm">
+							Show read notifications
+						</Button>
+					</Empty.Content>
+				</Empty.Root>
 			{:else if listing.kind === "empty"}
-				<div class="flex flex-col items-center gap-3 px-6 py-16 text-center">
-					<p class="text-md font-medium tracking-snug text-ink-900">Your inbox is empty</p>
-					<p class="max-w-90 text-md leading-normal text-muted-foreground text-pretty">
-						Issues assigned to you, mentions of you and changes to issues you follow arrive here.
-					</p>
-					<Button href={workspacePath(slug, "/my-tasks")} variant="secondary" size="sm">
-						Open My tasks
-					</Button>
-				</div>
+				<Empty.Root>
+					<Illustration subject="inbox" />
+					<Empty.Header>
+						<Empty.Title>Your inbox is empty</Empty.Title>
+						<Empty.Description>
+							Assignments, mentions and updates to issues you follow appear here.
+						</Empty.Description>
+					</Empty.Header>
+					<Empty.Content>
+						<Button href={workspacePath(slug, "/my-tasks")} variant="secondary" size="sm">
+							Open My tasks
+						</Button>
+					</Empty.Content>
+				</Empty.Root>
 			{:else}
 				<ul>
 					{#each listing.notifications as notification (key(notification))}
 						{@const Marker = marker(notification)}
 						{@const path = subjectPath(slug, notification)}
 						{@const snoozed = notification.snoozedUntil}
-						<li class="cursor-row border-b border-line-subtle" {...cursor.props(notification)}>
-							<div class="flex flex-wrap items-center gap-2 pr-3">
+						<li class="cursor-row rounded-md px-2 py-1 motion-row hover:bg-surface-hover" {...cursor.props(notification)}>
+							<div class="flex items-center gap-2 py-1 sm:pr-2">
 								<a
 									href={path ?? undefined}
-									class="flex min-w-0 flex-[1_1_240px] items-center gap-2 py-2 pl-4 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+									class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5 py-1.5 pl-1 max-sm:grid max-sm:grid-cols-[6px_minmax(0,1fr)] max-sm:[&_time]:col-start-2 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
 								>
 									<span
 										class="size-1.5 shrink-0 rounded-full {notification.unreadCount > 0
-											? 'bg-status-active'
+											? 'bg-thread'
 											: 'bg-transparent'}"
 										aria-hidden="true"
 									></span>
-									<span class="min-w-0 flex-1">
+									<span class="flex min-w-0 flex-1 flex-col gap-0.5">
 										<span class="flex min-w-0 items-center gap-2">
 											{#if notification.reference}
-												<span class="shrink-0 font-mono text-2xs text-muted-foreground">
+												<span class="shrink-0 tabular-nums text-sm text-muted-foreground">
 													{notification.reference}
 												</span>
 											{/if}
 											<span
-												class="min-w-0 truncate text-md tracking-snug {notification.unreadCount >
+												class="min-w-0 truncate text-issue {notification.unreadCount >
 												0
 													? 'font-medium text-ink-900'
 													: 'text-ink-600'}"
@@ -343,47 +358,31 @@
 											{/if}
 											<span class="min-w-0 truncate">{summary(notification)}</span>
 										</span>
+										<span class="sr-only">{reasonLabels[notification.reason]}</span>
 									</span>
+									<time class="shrink-0 text-xs tabular-nums text-muted-foreground" datetime={snoozed ?? notification.lastEventAt}>
+										{#if snoozed}
+											Until {onDateAndTime(snoozed, data.workspace.timezone)}
+										{:else}
+											{onDateAndTime(notification.lastEventAt, data.workspace.timezone)}
+										{/if}
+									</time>
 								</a>
-
-								<span
-									class="shrink-0 rounded-sm border border-line-default px-1.5 py-0.5 text-sm whitespace-nowrap text-muted-foreground"
-								>
-									{reasonLabels[notification.reason]}
-								</span>
-
-								<time
-									class="shrink-0 text-sm whitespace-nowrap text-muted-foreground"
-									datetime={notification.lastEventAt}
-								>
-									{onDateAndTime(notification.lastEventAt, data.workspace.timezone)}
-								</time>
-
-								{#if snoozed}
-									<span
-										class="flex shrink-0 items-center gap-1 text-sm whitespace-nowrap text-muted-foreground"
-									>
-										<Clock class="size-3" aria-hidden="true" />
-										Until {onDateAndTime(snoozed, data.workspace.timezone)}
-									</span>
-								{/if}
-
-								<div class="flex shrink-0 items-center gap-1">
-									<Button
-										size="sm"
-										variant="secondary"
-										disabled={busy || notification.unreadCount === 0}
-										onclick={() => markRead(notification)}
-									>
-										Mark read
-									</Button>
-									<DropdownMenu.Root>
-										<DropdownMenu.Trigger disabled={busy}>
-											{#snippet child({ props })}
-												<Button {...props} size="sm" variant="ghost">Snooze</Button>
-											{/snippet}
-										</DropdownMenu.Trigger>
-										<DropdownMenu.Content align="end">
+								<DropdownMenu.Root>
+									<DropdownMenu.Trigger disabled={busy}>
+										{#snippet child({ props })}
+											<Button {...props} variant="ghost" size="icon-sm" aria-label="Actions for {notification.title}">
+												<Chisel name="more" />
+											</Button>
+										{/snippet}
+									</DropdownMenu.Trigger>
+									<DropdownMenu.Content align="end">
+										<DropdownMenu.Item disabled={notification.unreadCount === 0} onSelect={() => markRead(notification)}>
+											Mark read
+										</DropdownMenu.Item>
+										<DropdownMenu.Separator />
+										<DropdownMenu.Group>
+											<DropdownMenu.GroupHeading>Snooze</DropdownMenu.GroupHeading>
 											<DropdownMenu.Item onSelect={() => snooze(notification, 1)}>
 												For an hour
 											</DropdownMenu.Item>
@@ -396,9 +395,9 @@
 											<DropdownMenu.Item onSelect={() => snooze(notification, 168)}>
 												Until next week
 											</DropdownMenu.Item>
-										</DropdownMenu.Content>
-									</DropdownMenu.Root>
-								</div>
+										</DropdownMenu.Group>
+									</DropdownMenu.Content>
+								</DropdownMenu.Root>
 							</div>
 						</li>
 					{/each}

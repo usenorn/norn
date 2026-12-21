@@ -47,8 +47,10 @@ export function decided(status: number): boolean {
 	return status >= 400 && status < 500;
 }
 
+export const retryLine = "Try again in a moment.";
+
 export const unknownLine =
-	"We could not tell whether that went through. Nothing was lost — reload to see where it stands.";
+	"We could not tell whether that went through. Reload to check before trying again.";
 
 export function outcomeLine(outcome: Outcome<unknown>, refused: string): string {
 	return outcome.kind === "unknown" ? unknownLine : refused;

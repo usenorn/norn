@@ -1,15 +1,15 @@
 <script lang="ts" module>
-	import { type VariantProps, tv } from "tailwind-variants";
+	import { tv, type VariantProps } from "#lib/utils.js";
 
 	export const pillVariants = tv({
-		base: "inline-flex shrink-0 items-center gap-1 rounded-xs border px-1.5 py-0.5 text-xs font-medium [&_svg]:size-3 [&_svg]:shrink-0",
+		base: "inline-flex shrink-0 items-center h-5 gap-1 rounded-sm border border-transparent px-1.5 whitespace-nowrap text-xs font-medium [&_svg]:size-3 [&_svg]:shrink-0",
 		variants: {
 			tone: {
-				success: "border-success/40 text-success",
-				warning: "border-warning/40 text-warning",
-				danger: "border-destructive/40 text-destructive",
-				active: "border-status-active/40 text-status-active",
-				muted: "border-line-strong text-muted-foreground",
+				success: "bg-success-quiet text-success",
+				warning: "bg-warning-quiet text-warning",
+				danger: "bg-danger-quiet text-destructive",
+				active: "bg-warning-quiet text-status-active",
+				muted: "bg-surface-hover text-muted-foreground",
 			},
 		},
 		defaultVariants: {

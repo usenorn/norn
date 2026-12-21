@@ -1,3 +1,4 @@
+import { retryLine } from "#lib/api/attempt.js";
 import type { components, operations } from "#lib/api/dashboard.gen.js";
 
 export { joinedOn, lastActive } from "#lib/time.js";
@@ -214,7 +215,7 @@ export function membershipFailureTitle(failure: MembershipFailure): string {
 		case "forbidden":
 			return "Only admins can manage members";
 		default:
-			return "Something went wrong";
+			return "Couldn’t update workspace membership";
 	}
 }
 
@@ -231,7 +232,7 @@ export function membershipFailureMessage(failure: MembershipFailure): string {
 		case "forbidden":
 			return "Ask a workspace administrator to make this change.";
 		default:
-			return "Nothing changed. Wait a moment and try again.";
+			return retryLine;
 	}
 }
 

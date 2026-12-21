@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Heading from "#lib/components/norn/heading.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import type { Snippet } from "svelte";
 
 	let {
@@ -18,9 +20,9 @@
 	} = $props();
 </script>
 
-<section class="grid gap-3 border-b border-line-subtle p-4 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_auto]">
+<section class="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
 	<div class="min-w-0">
-		<h3 class="text-sm font-medium tracking-snug text-ink-900">{title}</h3>
+		<Heading size="small">{title}</Heading>
 		<p class="mt-0.5 text-xs leading-normal text-muted-foreground text-pretty">{description}</p>
 	</div>
 	{#if actions}
@@ -32,7 +34,7 @@
 		{#if !empty && children}
 			{@render children()}
 		{:else}
-			<p class="text-xs text-muted-foreground">{emptyLine}</p>
+			<SupportingText size="caption">{emptyLine}</SupportingText>
 		{/if}
 	</div>
 </section>

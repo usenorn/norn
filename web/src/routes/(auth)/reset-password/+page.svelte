@@ -1,8 +1,14 @@
 <script lang="ts">
+	import { authStep } from "#lib/auth/auth-step.svelte.js";
+	import SignInPanel from "#lib/auth/sign-in-panel.svelte";
+	import MailStitch from "#lib/auth/mail-stitch.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { page } from "$app/state";
 	import { superForm } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";
 	import CircleCheck from "@lucide/svelte/icons/circle-check";
+	import Stitch from "#lib/components/norn/stitch.svelte";
 	import CircleDashed from "@lucide/svelte/icons/circle-dashed";
 	import Info from "@lucide/svelte/icons/info";
 	import { authPath } from "#lib/auth/return-to.js";
@@ -80,6 +86,8 @@
 	);
 	const showPasswordForm = $derived(!ssoOnly && reset.kind === "form");
 
+	authStep(() => reset.kind);
+
 	const title = $derived.by(() => {
 		if (ssoOnly) return "Passwords aren't used here";
 		switch (reset.kind) {
@@ -96,7 +104,7 @@
 			case "changed":
 				return "Password changed";
 			case "unavailable":
-				return "Something went wrong";
+				return "Password reset unavailable";
 		}
 	});
 
@@ -134,7 +142,7 @@
 		if (reset.kind === "changed") {
 			return {
 				variant: "success" as const,
-				icon: CircleCheck,
+				icon: Stitch,
 				title: "Signed out everywhere else",
 				body: "Sessions on your other devices ended just now.",
 			};
@@ -178,134 +186,119 @@
 		}
 	});
 
-	const footer = $derived(
+	const footerText = $derived(
 		reset.kind === "sent" ? "Nothing about your account changes until you open the link." : null
 	);
 </script>
 
 <svelte:head><title>{title} · Norn</title></svelte:head>
 
-<div class="my-auto flex w-full flex-col items-center gap-4">
-	<div class="notch w-full max-w-form">
-		<div class="flex flex-col gap-4.5 p-6.5 pb-5.5">
-			<div class="flex flex-col gap-1.5">
-				<h1 class="text-2xl font-semibold tracking-title text-ink-900">{title}</h1>
-				{#if lede}
-					<p class="text-md leading-normal text-muted-foreground text-pretty">{lede}</p>
-				{/if}
-			</div>
+<SignInPanel {title} description={lede}>
+	{#snippet content()}
+		{#if notice}
+			{@const NoticeIcon = notice.icon}
+			<Alert.Root variant={notice.variant}>
+				<NoticeIcon aria-hidden="true" />
+				<Alert.Title>{notice.title}</Alert.Title>
+				<Alert.Description>{notice.body}</Alert.Description>
+			</Alert.Root>
+		{/if}
 
-			{#if notice}
-				{@const NoticeIcon = notice.icon}
-				<Alert.Root variant={notice.variant}>
-					<NoticeIcon aria-hidden="true" />
-					<Alert.Title>{notice.title}</Alert.Title>
-					<Alert.Description>{notice.body}</Alert.Description>
-				</Alert.Root>
-			{/if}
-
-			{#if showRequestForm}
-				<form id={requestFormId} method="POST" action="?/request" use:requestEnhance>
-					{#if reset.kind === "sent"}
-						<div class="flex flex-col gap-2.5 rounded-lg border border-line-default bg-paper-1 p-3">
-							<div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-								<span class="tabular-nums text-xs break-all text-ink-900">{reset.email}</span>
-								<span class="tabular-nums text-xs text-muted-foreground">
-									expires in {reset.expiresIn}
-								</span>
-							</div>
-							<p class="text-sm leading-normal text-muted-foreground text-pretty">
-								Check spam before asking an admin. The link works once and only on this instance.
-							</p>
-						</div>
-					{:else}
-						<Form.Field form={requestForm} name="email">
-							<Form.Control>
-								{#snippet children({ props })}
-									<Form.Label>Email</Form.Label>
-									<Input
-										{...props}
-										type="email"
-										inputmode="email"
-										autocomplete="email"
-										autocapitalize="none"
-										spellcheck="false"
-										placeholder="you@example.com"
-										disabled={busy}
-										bind:value={$requestData.email}
-									/>
-								{/snippet}
-							</Form.Control>
-							<Form.FieldErrors />
-						</Form.Field>
-					{/if}
-				</form>
-			{/if}
-
-			{#if showPasswordForm}
-				<form
-					id={passwordFormId}
-					method="POST"
-					action="?/reset"
-					use:passwordEnhance
-					class="flex flex-col gap-4"
-				>
-					<input type="hidden" name="token" value={data.token ?? ""} />
-					<Form.Field form={passwordForm} name="password">
+		{#if showRequestForm}
+			<form id={requestFormId} method="POST" action="?/request" use:requestEnhance>
+				{#if reset.kind === "sent"}
+					<input type="hidden" name="email" value={reset.email} />
+					<div class="flex flex-col items-center gap-2">
+						<MailStitch />
+						<Metadata format="number">Link expires in {reset.expiresIn}</Metadata>
+						<SupportingText align="center">
+							Check spam before asking an admin. The link works once and only on this instance.
+						</SupportingText>
+					</div>
+				{:else}
+					<Form.Field form={requestForm} name="email">
 						<Form.Control>
 							{#snippet children({ props })}
-								<Form.Label>New password</Form.Label>
+								<Form.Label>Email</Form.Label>
 								<Input
 									{...props}
-									type="password"
-									autocomplete="new-password"
+									variant="access"
+									type="email"
+									inputmode="email"
+									autocomplete="email"
+									autocapitalize="none"
+									spellcheck="false"
+									placeholder="you@example.com"
 									disabled={busy}
-									bind:value={$passwordData.password}
+									bind:value={$requestData.email}
 								/>
 							{/snippet}
 						</Form.Control>
 						<Form.FieldErrors />
 					</Form.Field>
-					<ul class="flex flex-col gap-1.5">
-						{#each passwordRules as rule (rule.label)}
-							{@const RuleIcon = rule.met ? CircleCheck : CircleDashed}
-							<li
-								class="flex items-center gap-2 font-mono text-xs {rule.met
-									? 'text-ink-600'
-									: 'text-muted-foreground'}"
-							>
-								<RuleIcon
-									class="size-icon-row shrink-0 {rule.met ? 'text-success' : 'text-muted-foreground'}"
-									aria-hidden="true"
-								/>
-								{rule.label}
-							</li>
-						{/each}
-					</ul>
-				</form>
-			{/if}
-
-			<div class="flex flex-col gap-2.5">
-				{#if action.href}
-					<Button href={action.href} class="w-full">{action.label}</Button>
-				{:else}
-					<Button type="submit" form={action.form} class="w-full" disabled={busy}>
-						{action.label}
-					</Button>
 				{/if}
-				{#if action.href !== "/sign-in"}
-					<Button href={authPath(page.url, "/sign-in")} variant="ghost" class="w-full">
-						Back to sign in
-					</Button>
-				{/if}
-			</div>
-		</div>
-	</div>
+			</form>
+		{/if}
 
-	<div class="flex w-full max-w-form flex-col items-center gap-2">
-		{#if footer}
-			<p class="text-center text-sm leading-normal text-muted-foreground text-pretty">{footer}</p>
+		{#if showPasswordForm}
+			<form
+				id={passwordFormId}
+				method="POST"
+				action="?/reset"
+				use:passwordEnhance
+				class="flex flex-col gap-4"
+			>
+				<input type="hidden" name="token" value={data.token ?? ""} />
+				<Form.Field form={passwordForm} name="password">
+					<Form.Control>
+						{#snippet children({ props })}
+							<Form.Label>New password</Form.Label>
+							<Input
+								{...props}
+								variant="access"
+								type="password"
+								autocomplete="new-password"
+								disabled={busy}
+								bind:value={$passwordData.password}
+							/>
+						{/snippet}
+					</Form.Control>
+					<Form.FieldErrors />
+				</Form.Field>
+				<ul class="flex flex-col gap-1.5">
+					{#each passwordRules as rule (rule.label)}
+						{@const RuleIcon = rule.met ? CircleCheck : CircleDashed}
+						<li
+							class="flex items-center gap-2 font-mono text-xs {rule.met
+								? 'text-ink-600'
+								: 'text-muted-foreground'}"
+						>
+							<RuleIcon
+								class="size-icon-row shrink-0 {rule.met ? 'text-success' : 'text-muted-foreground'}"
+								aria-hidden="true"
+							/>
+							{rule.label}
+						</li>
+					{/each}
+				</ul>
+			</form>
+		{/if}
+
+		{#if action.href}
+			<Button href={action.href} size="access" class="w-full">{action.label}</Button>
+		{:else}
+			<Button type="submit" form={action.form} size="access" class="w-full" loading={busy}>
+				{action.label}
+			</Button>
+		{/if}
+	{/snippet}
+	{#snippet footer()}
+		{#if footerText}
+			<SupportingText align="center">{footerText}</SupportingText>
+		{/if}
+		{#if action.href !== "/sign-in"}
+			<Button href={authPath(page.url, "/sign-in")} variant="link" size="inline">Back to sign in</Button>
 		{/if}
 		<InstanceLine instance={auth} />
-	</div>
-</div>
+	{/snippet}
+</SignInPanel>

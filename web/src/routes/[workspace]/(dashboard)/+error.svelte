@@ -1,29 +1,27 @@
 <script lang="ts">
+	import Heading from "#lib/components/norn/heading.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { page } from "$app/state";
 	import { refreshAll } from "$app/navigation";
-	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
+	import Illustration from "#lib/components/norn/illustration.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 
-	const title = $derived(page.status === 404 ? "Not found" : "Something went wrong");
+	const title = $derived(page.status === 404 ? "Not found" : "Couldn’t open this page");
 </script>
 
 <svelte:head><title>{title} · Norn</title></svelte:head>
 
 <div class="flex min-h-0 flex-1 flex-col overflow-auto">
 	<div class="my-auto flex flex-col items-center gap-4 px-6 py-12 text-center">
-		<span
-			class="flex size-8 items-center justify-center border-b-2 border-line-strong text-ink-300"
-		>
-			<TriangleAlert class="size-5" aria-hidden="true" />
-		</span>
+		<Illustration subject="offline" />
 
 		<div class="flex max-w-form flex-col items-center gap-1.5">
 			<Eyebrow>Error {page.status}</Eyebrow>
-			<h1 class="text-lg font-medium tracking-snug text-ink-900">{title}</h1>
-			<p class="text-sm leading-normal text-muted-foreground text-pretty">
+			<Heading as="h1">{title}</Heading>
+			<SupportingText>
 				{page.error?.message}
-			</p>
+			</SupportingText>
 		</div>
 
 		<Button variant="outline" size="sm" onclick={() => refreshAll()}>Try again</Button>

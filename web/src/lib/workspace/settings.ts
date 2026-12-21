@@ -76,7 +76,7 @@ export function slugMessage(code: string): string {
 		case "taken":
 			return "Taken by another workspace on this instance.";
 		case "pinned":
-			return "Single sign-on is set up on this address. Turn it off before changing the identifier.";
+			return "Turn off single sign-on before changing the identifier.";
 		case "required":
 		case "too_short":
 			return "Use at least 2 characters.";

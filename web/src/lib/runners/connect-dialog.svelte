@@ -1,5 +1,8 @@
 <script lang="ts">
-	import Bot from "@lucide/svelte/icons/bot";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import ActionGroup from "#lib/components/norn/action-group.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { api } from "#lib/api/index.js";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
@@ -85,10 +88,10 @@
 		</Dialog.Header>
 
 		{#if agents.length === 0}
-			<p class="text-md leading-normal text-muted-foreground text-pretty">
+			<SupportingText size="body">
 				No agents are registered in this workspace yet. Register one first, and a machine can act
 				as it.
-			</p>
+			</SupportingText>
 		{:else}
 			<div class="flex min-w-0 flex-col gap-2">
 				<Eyebrow class="text-ink-600">Which agent this machine acts as</Eyebrow>
@@ -97,16 +100,16 @@
 					<Select.Content>
 						{#each agents as entry (entry.agent.id)}
 							<Select.Item value={entry.agent.id} label={entry.agent.name}>
-								<Bot class="size-3.5 text-muted-foreground" aria-hidden="true" />
+								<Chisel name="agents" class="size-3.5 text-muted-foreground" aria-hidden="true" />
 								{entry.agent.name}
 							</Select.Item>
 						{/each}
 					</Select.Content>
 				</Select.Root>
-				<p class="text-sm leading-normal text-muted-foreground text-pretty">
+				<SupportingText>
 					Everything this machine does arrives as that agent, bounded by the permissions it
 					already has.
-				</p>
+				</SupportingText>
 			</div>
 
 			<div class="flex min-w-0 flex-col gap-2 border-t border-line-subtle pt-4">
@@ -121,12 +124,12 @@
 
 			<div class="flex min-w-0 flex-col gap-2 border-t border-line-subtle pt-4">
 				<Eyebrow class="text-ink-600">2 · Bind it to {chosen?.agent.name ?? "the agent"}</Eyebrow>
-				<p class="text-sm leading-normal text-muted-foreground text-pretty">
+				<SupportingText>
 					The token is the agent's ordinary API token — the same one that goes into an MCP config.
 					There is nothing else to mint. It is read once and thrown away: what the machine keeps
 					afterwards is a credential of its own, bound to a key it generated, which never leaves
 					that computer.
-				</p>
+				</SupportingText>
 				<CommandSnippet
 					{command}
 					label="Copy command"
@@ -140,14 +143,14 @@
 						already using it needs the new one.
 					</p>
 				{:else}
-					<div class="flex flex-wrap items-center gap-2">
+					<ActionGroup>
 						<Button variant="ghost" size="sm" disabled={!chosen || issuing} onclick={issue}>
 							{issuing ? "Issuing" : "Issue a new token"}
 						</Button>
-						<span class="text-sm text-muted-foreground">
+						<Metadata size="label">
 							Only if you no longer have it — a new one stops the old one working.
-						</span>
-					</div>
+						</Metadata>
+					</ActionGroup>
 				{/if}
 				{#if refused}
 					<p class="text-sm leading-normal text-destructive text-pretty" role="alert">
@@ -156,11 +159,11 @@
 				{/if}
 			</div>
 
-			<p class="text-sm leading-normal text-muted-foreground text-pretty">
+			<SupportingText>
 				The machine appears here within a few seconds of connecting. Connect a folder to it
 				separately, by running <span class="font-mono text-xs text-ink-900">norn runner inspect</span>
 				inside the folder you want it to work in.
-			</p>
+			</SupportingText>
 		{/if}
 
 		<Dialog.Footer>

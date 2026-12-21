@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -46,10 +47,10 @@
 		</AlertDialog.Header>
 
 		{#if nested > 0}
-			<p class="text-sm leading-normal text-muted-foreground text-pretty">
+			<SupportingText>
 				{nested === 1 ? "The issue" : `The ${nested} issues`} selected under it stay on the roadmap, listed under Other
 				planned work.
-			</p>
+			</SupportingText>
 		{/if}
 
 		<AlertDialog.Footer>

@@ -1,17 +1,17 @@
 :root {
 	--duration-none: 0ms;
-	--duration-hover: 70ms;
-	--duration-fast: 110ms;
-	--duration-base: 160ms;
-	--duration-slow: 240ms;
-	--duration-panel: 320ms;
+	--duration-hover: 100ms;
+	--duration-fast: 80ms;
+	--duration-base: 140ms;
+	--duration-slow: 160ms;
+	--duration-panel: 200ms;
 
 	--transition-control:
 		background-color var(--duration-hover) var(--ease-out),
 		border-color var(--duration-hover) var(--ease-out),
 		color var(--duration-hover) var(--ease-out),
 		box-shadow var(--duration-hover) var(--ease-out);
-	--transition-row: background-color var(--duration-hover) var(--ease-out);
+	--transition-row: background-color var(--duration-hover) var(--ease-out), opacity var(--duration-hover) var(--ease-out);
 }
 
 @layer base {
@@ -43,6 +43,15 @@
 	to {
 		opacity: 1;
 		transform: translateY(0);
+	}
+}
+
+@keyframes confirm-mark {
+	from {
+		clip-path: inset(0 100% 0 0);
+	}
+	to {
+		clip-path: inset(0);
 	}
 }
 
@@ -101,8 +110,8 @@
 	}
 }
 
-@theme inline {
-	--ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
+@theme static inline {
+	--ease-out: cubic-bezier(0.2, 0, 0, 1);
 	--ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
 	--ease-entrance: cubic-bezier(0.16, 1, 0.3, 1);
 	--ease-exit: cubic-bezier(0.4, 0, 1, 1);
@@ -118,15 +127,25 @@
 }
 
 @utility motion-row {
-	transition: none;
+	transition: var(--transition-row);
+}
 
-	&:hover {
-		transition: var(--transition-row);
+@utility motion-reveal {
+	animation: mark var(--duration-slow) var(--ease-entrance) backwards;
+}
+
+@layer components {
+	[data-slot='checkbox-indicator'] > svg {
+		animation: confirm-mark var(--duration-base) var(--ease-entrance) backwards;
 	}
 
-	&[data-cursor='true'],
-	&[data-selected='true'] {
-		transition: none;
+	[data-slot='tabs-content'][data-state='active'],
+	details[open] > summary + div {
+		animation: mark var(--duration-base) var(--ease-entrance) backwards;
+	}
+
+	[data-slot='button']:enabled:active:not([aria-haspopup], [role='tab']) {
+		scale: 0.98;
 	}
 }
 
@@ -134,7 +153,10 @@
 	transition:
 		var(--transition-control),
 		opacity var(--duration-hover) var(--ease-out),
-		transform var(--duration-hover) var(--ease-out);
+		transform var(--duration-hover) var(--ease-out),
+		scale var(--duration-hover) var(--ease-out),
+		translate var(--duration-base) var(--ease-entrance),
+		rotate var(--duration-base) var(--ease-out);
 }
 
 @utility motion-drag {
@@ -152,8 +174,8 @@
 
 @utility motion-fill {
 	transition:
-		width var(--duration-slow) var(--ease-in-out),
-		transform var(--duration-slow) var(--ease-in-out);
+		width var(--duration-slow) var(--ease-out),
+		transform var(--duration-slow) var(--ease-out);
 }
 
 @utility motion-panel {
@@ -186,46 +208,51 @@
 	}
 }
 
+@keyframes reveal-command {
+	from {
+		clip-path: inset(0 0 calc(100% - 56px) round var(--radius-3xl));
+		opacity: 0;
+		transform: translateY(-8px);
+	}
+	to {
+		clip-path: inset(0 round var(--radius-3xl));
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+@layer components {
+	.command-surface {
+		--rim: light-dark(#ffffffec, #fff9ee96);
+		background: var(--popover);
+		border: 1.25px solid var(--rim);
+		border-radius: var(--radius-3xl);
+		box-shadow: 0 13px 26px -5px #19140f63, 0 2px 4px #14131219;
+	}
+
+	.command-surface[data-state='open'] {
+		animation: reveal-command var(--duration-panel) var(--ease-entrance) both;
+	}
+
+	@supports (backdrop-filter: blur(15px)) {
+		@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+			.command-surface {
+				background: #fffdf81f;
+				backdrop-filter: blur(15px);
+			}
+
+			.command-face {
+				background: linear-gradient(130deg, light-dark(#fffdf9ec, #36342efa), light-dark(#fffdfade, #25231fed) 32%, light-dark(#fffdf8cf, #1c1b18e6) 55%, light-dark(#fef9f4db, #272622ee) 88%, light-dark(#ffffffe6, #35322dfa));
+				box-shadow: inset 0 0 0 0.75px var(--rim);
+			}
+		}
+	}
+}
+
 @media (prefers-reduced-motion: reduce) {
-	@keyframes pop {
-		from {
-			opacity: 0;
-		}
-		to {
-			opacity: 1;
-		}
-	}
-
-	@keyframes lift {
-		from {
-			opacity: 0;
-		}
-		to {
-			opacity: 1;
-		}
-	}
-
-	*,
-	*::before,
-	*::after {
-		animation-delay: 0ms !important;
-		transition-delay: 0ms !important;
-		scroll-behavior: auto !important;
-	}
-
-	.motion-drag,
-	.motion-slot,
-	.motion-fill,
-	.motion-panel {
-		transition: none !important;
-	}
-
-	.motion-control {
-		transition: var(--transition-control), opacity var(--duration-hover) var(--ease-out) !important;
-	}
-
-	.animate-breathe,
-	.animate-sweep {
+	*, *::before, *::after {
 		animation: none !important;
+		transition: none !important;
+		scroll-behavior: auto !important;
 	}
 }

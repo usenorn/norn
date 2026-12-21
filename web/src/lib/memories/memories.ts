@@ -1,3 +1,4 @@
+import { retryLine } from "#lib/api/attempt.js";
 import type { components } from "#lib/api/dashboard.gen.js";
 import type { PillTone } from "#lib/components/norn/pill.svelte";
 import { docVisibilities, docVisibilityLabels, type DocVisibility } from "#lib/docs/docs.js";
@@ -530,7 +531,7 @@ const failureMessages: Record<MemoryFailure["kind"], string> = {
 	redaction_forbidden: "Only a person can share a memory wider than the docs it cites.",
 	not_found: "That memory is gone, or it is not shared with you.",
 	invalid: "That choice no longer fits these memories. Reload and pick again.",
-	unavailable: "Something went wrong and nothing changed. Wait a moment and try again.",
+	unavailable: retryLine,
 };
 
 export function memoryFailureMessage(failure: MemoryFailure): string {

@@ -1,10 +1,10 @@
 <script lang="ts">
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
 	import Calendar from "@lucide/svelte/icons/calendar";
-	import Clock from "@lucide/svelte/icons/clock";
 	import Folder from "@lucide/svelte/icons/folder";
 	import UserRound from "@lucide/svelte/icons/user-round";
-	import Users from "@lucide/svelte/icons/users";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import StatusIcon from "#lib/components/norn/status-icon.svelte";
 	import { categoryLabels, type StateCategory } from "#lib/team/states.js";
@@ -14,8 +14,6 @@
 	import { projectStanding, teamsLine, type Project, type ProjectLink, type ProjectMember } from "./projects";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
-	import Link2 from "@lucide/svelte/icons/link-2";
-	import Plus from "@lucide/svelte/icons/plus";
 	import X from "@lucide/svelte/icons/x";
 
 	let {
@@ -89,7 +87,7 @@
 			</div>
 			<div class="flex items-baseline justify-between gap-3">
 				<dt class="flex items-center gap-1.5 text-muted-foreground">
-					<Users class="size-icon-row" aria-hidden="true" />
+					<Chisel name="teams" class="size-icon-row" aria-hidden="true" />
 					Members
 				</dt>
 				<dd class="text-ink-900 tabular-nums">
@@ -118,7 +116,7 @@
 			</div>
 			<div class="flex items-baseline justify-between gap-3">
 				<dt class="flex items-center gap-1.5 text-muted-foreground">
-					<Clock class="size-icon-row" aria-hidden="true" />
+					<Chisel name="schedule" class="size-icon-row" aria-hidden="true" />
 					Started
 				</dt>
 				<dd class="text-ink-900 tabular-nums">
@@ -161,15 +159,17 @@
 			<ul class="flex flex-col gap-1.5">
 				{#each links as link (link.id)}
 					<li class="group flex items-center gap-1.5">
-						<Link2 class="size-icon-row shrink-0 text-muted-foreground" aria-hidden="true" />
-						<a
+						<Chisel name="link" class="size-icon-row shrink-0 text-muted-foreground" aria-hidden="true" />
+						<Button
 							href={link.url}
 							target="_blank"
 							rel="noreferrer noopener"
-							class="min-w-0 flex-1 truncate text-sm text-link motion-control hover:underline"
+							variant="link"
+							size="inline"
+							class="min-w-0 flex-1 truncate whitespace-nowrap"
 						>
 							{link.label}
-						</a>
+						</Button>
 						{#if !locked}
 							<Button
 								variant="ghost"
@@ -185,9 +185,9 @@
 				{/each}
 			</ul>
 		{:else if locked}
-			<p class="text-sm leading-normal text-muted-foreground text-pretty">
+			<SupportingText>
 				Nothing pinned here yet.
-			</p>
+			</SupportingText>
 		{/if}
 
 		{#if !locked}
@@ -219,7 +219,7 @@
 			{:else}
 				<div>
 					<Button variant="ghost" size="sm" class="-ml-2" onclick={() => (adding = true)}>
-						<Plus aria-hidden="true" />
+						<Chisel name="add" />
 						Pin a link
 					</Button>
 				</div>

@@ -2,6 +2,7 @@ import { fail, redirect } from "@sveltejs/kit";
 import { message, superValidate, type Infer } from "sveltekit-superforms";
 import { zod4 } from "sveltekit-superforms/adapters";
 import { signInCodeSchema } from "#lib/auth/sign-in-code-schema.js";
+import { codeDelivery, forgetDelivery } from "#lib/auth/code-delivery.server.js";
 import { signInCodeFailure } from "#lib/auth/sign-in-code.js";
 import { safeReturn } from "#lib/auth/return-to.js";
 import { withSlot } from "#lib/account/accounts.js";
@@ -11,7 +12,7 @@ import type { Actions, PageServerLoad } from "./$types";
 
 type CodeForm = Infer<typeof signInCodeSchema>;
 
-export const load: PageServerLoad = async ({ locals, url }) => {
+export const load: PageServerLoad = async ({ cookies, locals, url }) => {
 	await leaveIfSignedIn(locals, url);
 
 	const challengeId = url.searchParams.get("challenge") ?? "";
@@ -22,27 +23,29 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 
 	form.data.challengeId = challengeId;
 
-	return { form };
+	return { form, delivery: codeDelivery(cookies, challengeId) };
 };
 
 export const actions: Actions = {
-	default: async ({ locals, request, url }) => {
+	default: async ({ cookies, locals, request, url }) => {
 		const form = await superValidate<CodeForm, SignInCodeFailure>(request, zod4(signInCodeSchema));
+
+		const { challengeId, code } = form.data;
+		form.data.code = "";
 
 		if (!form.valid) return fail(400, { form });
 
 		const { data, error } = await locals.api.POST("/auth/login/verify", {
-			body: { challengeId: form.data.challengeId, code: form.data.code },
+			body: { challengeId, code },
 		});
 
 		if (error || !data) {
-			form.data.code = "";
-
 			return message(form, error ? signInCodeFailure(error) : { kind: "unavailable" }, {
 				status: 401,
 			});
 		}
 
+		forgetDelivery(cookies, challengeId);
 		redirect(303, withSlot(safeReturn(url.searchParams.get("return")), data.slot));
 	},
 };

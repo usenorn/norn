@@ -1,13 +1,4 @@
-import type { Listed } from "#lib/api/listed.js";
-import type { Issue } from "#lib/issues/issues.js";
-import type { ColumnPaging } from "#lib/issues/paging.js";
-import type { TaskBucket } from "#lib/tasks/types.js";
-
-export type MyTasksPreview = {
-	rows?: Listed<Issue>;
-	buckets?: TaskBucket[];
-	paging?: ColumnPaging;
-};
+import type { MyTasksPreview } from "#lib/tasks/types.js";
 
 export const myTasksPreviewStates: Record<string, MyTasksPreview> = import.meta.env.DEV
 	? {

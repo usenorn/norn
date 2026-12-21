@@ -1,0 +1,135 @@
+.issue-workspace {
+	display: flex;
+	flex: 1;
+	min-height: 0;
+	min-width: 0;
+	container: workspace / inline-size;
+	position: relative;
+	isolation: isolate;
+	overflow-x: clip;
+	background: var(--background);
+	gap: 6px;
+}
+
+.issue-queue:not([hidden]), .issue-detail, .issue-workspace > .issue-register {
+	display: flex;
+	flex: 1;
+	min-width: 0;
+	flex-direction: column;
+	background: var(--card);
+	border-radius: var(--radius-lg);
+	overflow: clip;
+}
+
+.issue-detail {
+	& .issue-toolbar {
+		height: 46px;
+		gap: 4px;
+		padding-inline: 10px;
+	}
+
+	& #issue-properties {
+		background: color-mix(in srgb, var(--paper-3) 50%, var(--card));
+	}
+}
+
+.issue-register [data-slot="console-bar"] {
+	scroll-padding-inline: 12px;
+}
+
+@container register (width < 440px) {
+	.issue-register [data-slot="console-bar"] {
+		padding-inline: 10px;
+		gap: 2px;
+	}
+}
+
+.issue-shade {
+	display: none;
+}
+
+.issue-workspace[data-docked="true"] > .issue-detail, .issue-preview {
+	animation: open-dock var(--duration-panel) var(--ease-out) backwards;
+}
+
+@container workspace (width >= 615px) {
+	.issue-workspace[data-docked="true"] > .issue-detail, .issue-preview {
+		flex: 0 0 clamp(312px, 49cqw, 500px);
+		--dock-travel: 24%;
+		animation-name: open-dock, mark;
+	}
+}
+
+@container workspace (width < 615px) {
+	.issue-shade {
+		position: absolute;
+		inset: 0;
+		display: block;
+		background: var(--surface-scrim);
+		animation: scrim var(--duration-base) var(--ease-out) both;
+		cursor: default;
+		z-index: 3;
+	}
+
+	.issue-workspace[data-docked="true"] > .issue-detail, .issue-preview {
+		position: absolute;
+		inset: 0 0 0 auto;
+		width: min(414px, 100% - 16px);
+		box-shadow: var(--shadow-lg);
+		--dock-travel: 100%;
+		z-index: 4;
+	}
+}
+
+@keyframes open-dock {
+	from {
+		transform: translateX(var(--dock-travel));
+	}
+}
+
+@media (width < 40rem) {
+	.issue-detail .issue-toolbar {
+		height: 52px;
+		padding-inline: 6px;
+		gap: 2px;
+	}
+}
+
+@container issue (width < 760px) {
+	.issue-detail h1 {
+		font-size: var(--text-heading);
+		line-height: 26px;
+	}
+
+	.issue-crumbs > a, .issue-crumbs > span[aria-hidden] {
+		display: none;
+	}
+}
+
+@container (width < 620px) {
+	.issue-register [data-slot="page-bar"] {
+		padding-inline: 10px;
+	}
+
+	.issue-register .row-properties {
+		max-width: 35%;
+	}
+}
+
+@container register (width < 810px) {
+	.issue-register .row-properties [data-row-label] {
+		max-width: 7ch;
+	}
+}
+
+@container register (width < 560px) {
+	.issue-register .row-properties {
+		display: none;
+	}
+}
+
+@container register (width < 355px) {
+	.issue-register [role="tab"] > span {
+		display: none;
+	}
+}

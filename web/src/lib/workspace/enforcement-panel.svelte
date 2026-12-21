@@ -1,10 +1,11 @@
 <script lang="ts">
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { refreshAll } from "$app/navigation";
 	import Copy from "@lucide/svelte/icons/copy";
-	import KeyRound from "@lucide/svelte/icons/key-round";
 	import ShieldCheck from "@lucide/svelte/icons/shield-check";
-	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import { api } from "#lib/api/index.js";
@@ -85,27 +86,23 @@
 
 <section class="flex flex-col gap-4">
 	<div class="flex flex-col gap-1">
-		<h2 class="text-md font-semibold tracking-snug text-ink-900">Require single sign-on</h2>
-		<p class="text-sm leading-normal text-muted-foreground text-pretty">
+		<Heading>Require single sign-on</Heading>
+		<SupportingText>
 			With this on, a Norn password no longer opens {workspace.name}. People stay signed in to
 			any other workspace they belong to, and automation keeps working through API tokens.
-		</p>
+		</SupportingText>
 	</div>
 
 	{#if failed}
-		<Alert.Root variant="destructive">
-			<TriangleAlert aria-hidden="true" />
-			<Alert.Title>Something went wrong</Alert.Title>
-			<Alert.Description>Nothing changed. Wait a moment and try again.</Alert.Description>
-		</Alert.Root>
+		<Notice variant="destructive" title="Couldn’t save the sign-in policy">
+			Try again in a moment.
+		</Notice>
 	{/if}
 
 	{#if policy.kind === "blocked"}
-		<Alert.Root variant="warning">
-			<TriangleAlert aria-hidden="true" />
-			<Alert.Title>Not yet</Alert.Title>
-			<Alert.Description>{blockerCopy[policy.blocker]}</Alert.Description>
-		</Alert.Root>
+		<Notice variant="warning" title="Not yet">
+			{blockerCopy[policy.blocker]}
+		</Notice>
 	{/if}
 
 	{#if shown.kind === "issued"}
@@ -122,11 +119,11 @@
 					<li class="font-mono text-sm break-all text-ink-900">{code}</li>
 				{/each}
 			</ul>
-			<p class="text-sm leading-normal text-muted-foreground text-pretty">
+			<SupportingText>
 				Keep these somewhere that does not depend on signing in. If your provider becomes
 				permanently unavailable, one of these lifts the requirement so passwords work again.
 				Each one can be used once.
-			</p>
+			</SupportingText>
 		</div>
 	{/if}
 
@@ -141,7 +138,7 @@
 			</p>
 		{:else}
 			<p class="flex items-center gap-1.5 text-md text-ink-900">
-				<KeyRound class="size-icon-toolbar shrink-0 text-muted-foreground" aria-hidden="true" />
+				<Chisel name="api-key" class="size-icon-toolbar shrink-0 text-muted-foreground" aria-hidden="true" />
 				A Norn password still works here.
 			</p>
 		{/if}

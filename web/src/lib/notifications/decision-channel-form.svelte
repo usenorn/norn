@@ -1,8 +1,9 @@
 <script lang="ts">
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { superForm, type SuperValidated } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";
-	import CircleX from "@lucide/svelte/icons/circle-x";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Form from "#lib/components/ui/form/index.js";
 	import * as RadioGroup from "#lib/components/ui/radio-group/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -43,21 +44,19 @@
 	<input type="hidden" name="workspaceId" value={workspaceId} />
 
 	<div class="flex flex-col gap-1">
-		<h2 id="decision-channel-heading" class="text-md font-semibold tracking-snug text-ink-900">
+		<Heading id="decision-channel-heading">
 			Decision requests
-		</h2>
-		<p class="text-sm leading-normal text-muted-foreground text-pretty">
+		</Heading>
+		<SupportingText>
 			When a coding agent needs you to answer a question, approve a plan, or review its changes on
 			an issue assigned to you.
-		</p>
+		</SupportingText>
 	</div>
 
 	{#if $message?.kind === "failed"}
-		<Alert.Root variant="destructive">
-			<CircleX aria-hidden="true" />
-			<Alert.Title>That did not save</Alert.Title>
-			<Alert.Description>Nothing changed. Wait a moment and try again.</Alert.Description>
-		</Alert.Root>
+		<Notice variant="destructive" title="Couldn’t save the delivery channel">
+			Try again in a moment.
+		</Notice>
 	{/if}
 
 	<Form.Fieldset {form} name="channel">

@@ -1,15 +1,17 @@
 <script lang="ts" module>
-	import { type VariantProps, tv } from "tailwind-variants";
+	import { tv, type VariantProps } from "#lib/utils.js";
 
 	export const dialogContentVariants = tv({
-		base: "notch grid max-w-[calc(100%-3rem)] gap-6 p-6 text-md text-popover-foreground sm:max-w-md data-open:animate-lift data-closed:animate-dismiss fixed top-[12vh] left-1/2 z-50 w-full -translate-x-1/2 outline-none",
+		base: "grid max-w-[calc(100%-2rem)] text-md text-popover-foreground sm:max-w-md data-closed:animate-dismiss fixed top-[12vh] left-1/2 z-50 w-full -translate-x-1/2 outline-none",
 		variants: {
 			variant: {
-				default: "",
+				default: "rounded-2xl border border-line-default bg-card shadow-lg gap-6 p-6 max-h-[76dvh] overflow-y-auto data-open:animate-lift",
 				scrollable:
-					"top-[max(1rem,env(safe-area-inset-top))] grid-rows-[minmax(0,1fr)] max-h-[calc(100dvh-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:top-[12vh] sm:max-h-[76dvh] sm:pb-6",
+					"rounded-2xl border border-line-default bg-card shadow-lg gap-6 px-4 pt-6 sm:px-6 data-open:animate-lift top-[max(1rem,env(safe-area-inset-top))] grid-rows-[minmax(0,1fr)] max-h-[calc(100dvh-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:top-[12vh] sm:max-h-[76dvh] sm:pb-6",
+				composer:
+					"top-[clamp(1rem,10dvh,5rem)] h-[min(512px,80dvh)] sm:h-[min(488px,80dvh)] grid-rows-[minmax(0,1fr)] overflow-hidden rounded-2xl border border-line-default bg-card shadow-lg sm:max-w-176 data-open:animate-lift",
 				palette:
-					"top-22 gap-0 overflow-hidden p-0 sm:max-w-160",
+					"command-surface top-[clamp(1rem,12dvh,8rem)] h-[min(480px,76dvh)] overflow-hidden p-1 sm:max-w-144",
 			},
 		},
 		defaultVariants: {
@@ -47,7 +49,7 @@
 </script>
 
 <DialogPortal {...portalProps}>
-	<Dialog.Overlay blur={variant !== "palette"} />
+	<Dialog.Overlay blur={variant === "scrollable"} />
 	<DialogPrimitive.Content
 		bind:ref
 		data-slot="dialog-content"
@@ -58,7 +60,11 @@
 		{...restProps}
 	>
 		{#if variant === "scrollable"}
-			<div class="grid min-h-0 gap-6 overflow-y-auto overscroll-contain">
+			<div class="-m-1.5 grid min-h-0 gap-6 overflow-y-auto overscroll-contain p-1.5">
+				{@render children?.()}
+			</div>
+		{:else if variant === "palette"}
+			<div class="command-face min-h-0 overflow-hidden rounded-xl">
 				{@render children?.()}
 			</div>
 		{:else}

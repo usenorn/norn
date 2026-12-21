@@ -1,11 +1,11 @@
 <script lang="ts">
+	import LoadingStack from "#lib/components/norn/loading-stack.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { onMount } from "svelte";
 	import { invalidate } from "$app/navigation";
-	import CircleAlert from "@lucide/svelte/icons/circle-alert";
-	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 	import { api } from "#lib/api/index.js";
 	import { keys } from "#lib/api/keys.js";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
 	import ReviewList from "#lib/components/norn/review-list.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -170,74 +170,58 @@
 			</Dialog.Header>
 
 			{#if dialog.kind === "loading"}
-				<div class="flex flex-col gap-3" aria-busy="true" aria-label="Working out what publishing changes">
+				<LoadingStack label="Checking publication changes">
 					<Skeleton class="h-5 w-40" />
 					<Skeleton class="h-24 w-full" />
 					<Skeleton class="h-24 w-full" />
-				</div>
+				</LoadingStack>
 			{:else if dialog.kind === "unreadable"}
-				<Alert.Root variant="destructive">
-					<CircleAlert aria-hidden="true" />
-					<Alert.Title>The review could not be worked out</Alert.Title>
-					<Alert.Description>
-						<span class="block">{failureMessage(dialog.failure)}</span>
-						<span class="mt-2 block"><Button size="sm" variant="secondary" onclick={read}>Try again</Button></span>
-					</Alert.Description>
-				</Alert.Root>
+				<Notice variant="destructive" title="The review could not be worked out">
+					<span class="block">{failureMessage(dialog.failure)}</span>
+					<span class="mt-2 block"><Button size="sm" variant="secondary" onclick={read}>Try again</Button></span>
+				</Notice>
 			{:else if frozen && sections}
 				<div aria-live="polite" class="flex flex-col gap-3 empty:hidden">
 					{#if dialog.kind === "stale"}
-						<Alert.Root variant="warning">
-							<TriangleAlert aria-hidden="true" />
-							<Alert.Title>This review is out of date</Alert.Title>
-							<Alert.Description>
-								<span class="block">{failureMessage(dialog.failure)}</span>
-								<span class="mt-2 block">
-									<Button size="sm" variant="secondary" onclick={read}>Review the new version</Button>
-								</span>
-							</Alert.Description>
-						</Alert.Root>
+						<Notice variant="warning" title="This review is out of date">
+							<span class="block">{failureMessage(dialog.failure)}</span>
+							<span class="mt-2 block">
+								<Button size="sm" variant="secondary" onclick={read}>Review the new version</Button>
+							</span>
+						</Notice>
 					{:else if dialog.kind === "failed"}
-						<Alert.Root variant="destructive">
-							<CircleAlert aria-hidden="true" />
-							<Alert.Title>Nothing was published</Alert.Title>
-							<Alert.Description>
-								<span class="block">{failureMessage(dialog.failure)}</span>
-								<span class="mt-2 block">
-									<Button size="sm" variant="secondary" onclick={read}>Review again</Button>
-								</span>
-							</Alert.Description>
-						</Alert.Root>
+						<Notice variant="destructive" title="Nothing was published">
+							<span class="block">{failureMessage(dialog.failure)}</span>
+							<span class="mt-2 block">
+								<Button size="sm" variant="secondary" onclick={read}>Review again</Button>
+							</span>
+						</Notice>
 					{/if}
 
 					{#if blockers.length > 0}
-						<Alert.Root variant="destructive">
-							<CircleAlert aria-hidden="true" />
-							<Alert.Title>Fix these before you publish</Alert.Title>
-							<Alert.Description>
-								<ul class="flex flex-col gap-2">
-									{#each blockers as blocker, index (index)}
-										<li class="flex flex-col items-start gap-1">
-											<span>{blockerMessage(blocker, entries)}</span>
-											{#if blocker.entryId && entries.some((entry) => entry.id === blocker.entryId)}
-												<Button size="xs" variant="secondary" onclick={() => blocker.entryId && oneditentry(blocker.entryId)}>
-													Edit the entry
-												</Button>
-											{:else if blocker.code === "roadmap_title_required" || blocker.code === "roadmap_title_too_long"}
-												<Button size="xs" variant="secondary" onclick={oneditroadmap}>Edit the public title</Button>
-											{/if}
-										</li>
-									{/each}
-								</ul>
-							</Alert.Description>
-						</Alert.Root>
+						<Notice variant="destructive" title="Fix these before you publish">
+							<ul class="flex flex-col gap-2">
+								{#each blockers as blocker, index (index)}
+									<li class="flex flex-col items-start gap-1">
+										<span>{blockerMessage(blocker, entries)}</span>
+										{#if blocker.entryId && entries.some((entry) => entry.id === blocker.entryId)}
+											<Button size="xs" variant="secondary" onclick={() => blocker.entryId && oneditentry(blocker.entryId)}>
+												Edit the entry
+											</Button>
+										{:else if blocker.code === "roadmap_title_required" || blocker.code === "roadmap_title_too_long"}
+											<Button size="xs" variant="secondary" onclick={oneditroadmap}>Edit the public title</Button>
+										{/if}
+									</li>
+								{/each}
+							</ul>
+						</Notice>
 					{/if}
 				</div>
 
 				{#if nothingToPublish}
-					<p class="text-sm leading-normal text-muted-foreground text-pretty">
+					<SupportingText>
 						Nothing to publish. The public roadmap already shows exactly this draft.
-					</p>
+					</SupportingText>
 				{:else}
 					<div class="flex flex-col gap-5">
 						{#if sections.added.length > 0}
@@ -283,14 +267,10 @@
 					</div>
 				{/if}
 
-				<Alert.Root variant="warning">
-					<TriangleAlert aria-hidden="true" />
-					<Alert.Title>Anyone can read and copy what you publish</Alert.Title>
-					<Alert.Description>
-						The public roadmap needs no sign-in. Unpublishing takes the page down, but it cannot take back copies
-						people already made.
-					</Alert.Description>
-				</Alert.Root>
+				<Notice variant="warning" title="Anyone can read and copy what you publish">
+					The public roadmap needs no sign-in. Unpublishing takes the page down, but it cannot take back copies
+					people already made.
+				</Notice>
 			{/if}
 
 			<Dialog.Footer class="items-stretch sm:items-center">

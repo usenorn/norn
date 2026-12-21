@@ -18,18 +18,18 @@
 	{value}
 	data-slot="select-item"
 	class={cn(
-		"relative flex h-6.5 w-full cursor-default items-center gap-2 rounded-xs pr-8 pl-2 text-md text-foreground outline-hidden transition-none select-none focus:rule-inset focus:bg-accent focus:text-ink-900 data-highlighted:rule-inset data-highlighted:bg-accent data-highlighted:text-ink-900 data-[disabled]:pointer-events-none data-[disabled]:text-ink-300 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-icon-row",
+		"relative flex h-8.5 pointer-coarse:h-11 w-full cursor-default items-center gap-2 rounded-option pr-9 pl-3 text-md text-foreground outline-hidden transition-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus:bg-surface-cursor focus:text-ink-900 data-highlighted:bg-surface-cursor data-highlighted:text-ink-900 data-[disabled]:pointer-events-none data-[disabled]:text-ink-300 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-icon-row",
 		className
 	)}
 	{...restProps}
 >
 	{#snippet children({ selected, highlighted })}
-		<span class="absolute end-2 flex size-3.5 items-center justify-center">
+		<span class="absolute end-3 flex size-3.5 items-center justify-center">
 			{#if selected}
 				<CheckIcon class="size-3.5 text-ink-600" aria-hidden="true" />
 			{/if}
 		</span>
-		<span class="flex flex-1 gap-2 shrink-0 whitespace-nowrap">
+		<span class="flex min-w-0 flex-1 gap-2 overflow-hidden whitespace-nowrap">
 			{#if childrenProp}
 				{@render childrenProp({ selected, highlighted })}
 			{:else}

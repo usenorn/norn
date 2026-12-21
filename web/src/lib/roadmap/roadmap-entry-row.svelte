@@ -1,10 +1,7 @@
 <script lang="ts">
+	import Chisel from "#lib/components/norn/chisel.svelte";
 	import CircleDot from "@lucide/svelte/icons/circle-dot";
 	import Folder from "@lucide/svelte/icons/folder";
-	import MoreHorizontal from "@lucide/svelte/icons/more-horizontal";
-	import Pencil from "@lucide/svelte/icons/pencil";
-	import RefreshCw from "@lucide/svelte/icons/refresh-cw";
-	import Trash2 from "@lucide/svelte/icons/trash-2";
 	import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
 	import Pill, { type PillTone } from "#lib/components/norn/pill.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -50,7 +47,9 @@
 	const removing = $derived(activity.kind === "removing" && activity.entryId === entry.id);
 	const badges = $derived(entryBadges(entry));
 	const fields = $derived(
-		entryFields(entry.kind).map((field) => ({ field, effect: effectiveFlag(visibility, entry.visibility, field) }))
+		entryFields(entry.kind)
+			.filter((field) => entry.visibility[field] !== visibility[field])
+			.map((field) => ({ field, effect: effectiveFlag(visibility, entry.visibility, field) }))
 	);
 	const datesShown = $derived(effectiveFlag(visibility, entry.visibility, "timeline") === "shown");
 	const dates = $derived(timelineLabel(entry.timeline));
@@ -87,7 +86,7 @@
 
 		<div class="flex shrink-0 items-center gap-1">
 			<Button size="sm" variant="ghost" disabled={busy} onclick={() => onedit(entry)}>
-				<Pencil aria-hidden="true" />
+				<Chisel name="edit" />
 				<span class="sr-only sm:not-sr-only">Edit</span>
 				<span class="sr-only">{entry.publicTitle}</span>
 			</Button>
@@ -95,17 +94,17 @@
 				<DropdownMenu.Trigger>
 					{#snippet child({ props })}
 						<Button {...props} size="icon-sm" variant="ghost" disabled={busy} aria-label="More for {entry.publicTitle}">
-							<MoreHorizontal aria-hidden="true" />
+							<Chisel name="more" />
 						</Button>
 					{/snippet}
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Content align="end">
 					<DropdownMenu.Item disabled={!entry.reachable} onSelect={() => onrefresh(entry)}>
-						<RefreshCw aria-hidden="true" />
+						<Chisel name="retry" />
 						Refresh status and date
 					</DropdownMenu.Item>
 					<DropdownMenu.Item variant="destructive" onSelect={() => onremove(entry)}>
-						<Trash2 aria-hidden="true" />
+						<Chisel name="delete" />
 						Remove from roadmap
 					</DropdownMenu.Item>
 				</DropdownMenu.Content>
@@ -113,7 +112,7 @@
 		</div>
 	</div>
 
-	<div class="flex flex-wrap items-center gap-1.5">
+	<div class="flex flex-wrap items-center gap-1.5 empty:hidden">
 		{#each fields as { field, effect } (field)}
 			<RoadmapFieldChip
 				label={visibilityLabels[field]}

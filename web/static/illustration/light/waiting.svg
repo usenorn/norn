@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="400px" height="280px" viewBox="0 0 400 280" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+    <title>waiting</title>
+    <g id="05-·-waiting" stroke="none" fill="none" fill-rule="evenodd" stroke-width="1">
+        <g id="Group" transform="translate(30, 29)">
+            <polygon id="Path" fill="#D7D1C4" fill-rule="nonzero" points="24 220 317 208 305 220 109 235"></polygon>
+            <path d="M0,143 C35.3333333,94.3333333 92,84.3333333 170,113 C248,141.666667 303.333333,134.333333 336,91" id="Path" stroke="#EE3724" stroke-width="6"></path>
+            <path d="M70,19 L70,0 L270,0 L270,19 L256,27 L84,27 L70,19 Z M70,197 L270,197 L270,221 L70,221 L70,197 Z M80,24 L92,24 L92,204 L80,204 L80,24 Z M248,24 L260,24 L260,204 L248,204 L248,24 Z" id="Shape" fill="#141312" fill-rule="nonzero"></path>
+            <path d="M102,21 L238,21 C238,85 186,93 186,112 C186,134 238,134 238,198 L102,198 C102,134 154,134 154,112 C154,93 102,85 102,21 Z" id="Path" fill="#2649A7" fill-rule="nonzero"></path>
+            <path d="M121,28 L230,28 C230,84 175,90 175,111 C175,132 230,140 230,190 L121,190 C121,145 165,128 165,111 C165,90 121,84 121,28 Z" id="Path" fill="#F9F5EB" fill-rule="nonzero"></path>
+            <polygon id="Path" fill="#141312" fill-rule="nonzero" points="95 20 245 20 245 29 95 29"></polygon>
+            <path d="M79,8 L214,8 L202,12 L79,12 L79,8 Z M83,204 L245,204 L224,208 L83,208 L83,204 Z" id="Shape" fill="#F9F5EB" fill-rule="nonzero"></path>
+            <path d="M124,50 L219,55 C212.333333,66.3333333 199.666667,77 181,87 C173,93.6666667 168.333333,99.3333333 167,104 C155,81 137,80 124,50 Z M129,189 C144.333333,181.666667 158.333333,171.333333 171,158 L195,178 L214,189 L129,189 Z" id="Shape" fill="#EE3724" fill-rule="nonzero"></path>
+            <rect id="Rectangle" fill="#EE3724" fill-rule="nonzero" x="168" y="105" width="5" height="16"></rect>
+            <rect id="Rectangle" fill="#EE3724" fill-rule="nonzero" x="168" y="127" width="5" height="9"></rect>
+            <rect id="Rectangle" fill="#EE3724" fill-rule="nonzero" x="168" y="142" width="5" height="6"></rect>
+            <path d="M51,105 C87,94 131,99 170,113 C217,130 258,136 286,125" id="Path" stroke="#EE3724" stroke-width="6"></path>
+            <path d="M302,40 C302,52 308,58 320,58 C308,58 302,64 302,76 C302,64 296,58 284,58 C296,58 302,52 302,40 Z" id="Path" fill="#141312" fill-rule="nonzero"></path>
+            <path d="M40,12 C40,26 47,33 61,33 C47,33 40,40 40,54 C40,40 33,33 19,33 C33,33 40,26 40,12 Z" id="Path" fill="#2649A7" fill-rule="nonzero"></path>
+            <path d="M19,66 C19,70.6666667 21.3333333,73 26,73 C21.3333333,73 19,75.3333333 19,80 C19,75.3333333 16.6666667,73 12,73 C16.6666667,73 19,70.6666667 19,66 Z" id="Path" fill="#2649A7" fill-rule="nonzero"></path>
+        </g>
+    </g>
+</svg>

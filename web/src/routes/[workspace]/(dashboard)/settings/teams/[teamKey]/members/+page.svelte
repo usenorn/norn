@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { page } from "$app/state";
 	import TeamMembers from "#lib/team/team-members.svelte";
 	import { useTeamSettings } from "#lib/team/team-settings-context.js";
@@ -17,9 +18,9 @@
 </script>
 
 <section class="flex flex-col gap-4">
-	<p class="text-sm leading-normal text-muted-foreground text-pretty">
+	<SupportingText>
 		Belonging to {data.workspace.name} does not put someone on this team.
-	</p>
+	</SupportingText>
 
 	<TeamMembers
 		workspace={{ id: data.workspace.id, name: data.workspace.name, slug: data.workspace.slug }}

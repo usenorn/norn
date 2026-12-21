@@ -1,4 +1,7 @@
 <script lang="ts">
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { defaults, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
 	import * as Form from "#lib/components/ui/form/index.js";
@@ -109,66 +112,62 @@
 
 <form method="POST" id={formId} use:enhance class="flex flex-col gap-5">
 	<div class="flex flex-col gap-1">
-		<h2 class="text-md font-semibold tracking-snug text-ink-900">Which teams to read</h2>
-		<p class="text-sm leading-normal text-muted-foreground text-pretty">
+		<Heading>Which teams to read</Heading>
+		<SupportingText>
 			Everything is narrowed by this: only issues, projects, cycles and labels belonging to the
 			teams you pick are read. A team you leave out costs nothing and can be brought across by a
 			later run.
-		</p>
+		</SupportingText>
 	</div>
 
 	{#if catalogue.scopes.length === 0}
-		<p class="text-sm leading-normal text-muted-foreground text-pretty">
+		<SupportingText>
 			This key can see no teams. Check that it belongs to an account with access to the workspace
 			you meant, then replace it above.
-		</p>
+		</SupportingText>
 	{:else}
-		<Form.Field {form} name="teamIds">
-			<Form.Control>
-				{#snippet children({ props })}
-					<Form.Label>Teams</Form.Label>
-					<div {...props} class="flex flex-col gap-1.5 rounded-md border border-line-subtle p-3">
-						<div class="flex items-center gap-2 border-b border-line-subtle pb-2">
-							<Checkbox
-								id={`scope-all-${run.id}`}
-								disabled={$submitting}
-								checked={every}
-								onCheckedChange={(checked) => all(checked === true)}
-							/>
-							<label
-								for={`scope-all-${run.id}`}
-								class="text-sm leading-normal font-medium tracking-snug text-ink-900"
-							>
-								Every team this key can see
-							</label>
-						</div>
+		<Form.Fieldset {form} name="teamIds">
+			<Form.Legend>Teams</Form.Legend>
+			<div class="flex flex-col gap-1.5 rounded-md border border-line-subtle p-3">
+				<div class="flex items-center gap-2 border-b border-line-subtle pb-2">
+					<Checkbox
+						id={`scope-all-${run.id}`}
+						disabled={$submitting}
+						checked={every}
+						onCheckedChange={(checked) => all(checked === true)}
+					/>
+					<label
+						for={`scope-all-${run.id}`}
+						class="text-sm leading-normal font-medium tracking-snug text-ink-900"
+					>
+						Every team this key can see
+					</label>
+				</div>
 
-						{#each catalogue.scopes as scope (scope.key)}
-							<div class="flex items-start gap-2">
-								<Checkbox
-									id={`scope-${scope.key}`}
-									disabled={$submitting}
-									checked={$formData.teamIds.includes(scope.key)}
-									onCheckedChange={(checked) => toggle(scope.key, checked === true)}
-								/>
-								<label for={`scope-${scope.key}`} class="text-sm leading-normal text-ink-600">
-									{scope.name}
-									{#if scope.detail}
-										<span class="font-mono text-xs text-muted-foreground">{scope.detail}</span>
-									{/if}
-								</label>
-							</div>
-						{/each}
+				{#each catalogue.scopes as scope (scope.key)}
+					<div class="flex items-start gap-2">
+						<Checkbox
+							id={`scope-${scope.key}`}
+							disabled={$submitting}
+							checked={$formData.teamIds.includes(scope.key)}
+							onCheckedChange={(checked) => toggle(scope.key, checked === true)}
+						/>
+						<label for={`scope-${scope.key}`} class="text-sm leading-normal text-ink-600">
+							{scope.name}
+							{#if scope.detail}
+								<Metadata format="code">{scope.detail}</Metadata>
+							{/if}
+						</label>
 					</div>
-				{/snippet}
-			</Form.Control>
+				{/each}
+			</div>
 			<Form.FieldErrors />
-		</Form.Field>
+		</Form.Fieldset>
 	{/if}
 
 	{#if catalogue.notes.length > 0}
 		<div class="flex flex-col gap-2 rounded-md border border-line-subtle bg-paper-0 p-3">
-			<h3 class="text-sm font-medium tracking-snug text-ink-900">What will not come across whole</h3>
+			<Heading as="h3" size="small">Import limitations</Heading>
 			<ul class="flex flex-col gap-1.5">
 				{#each catalogue.notes as note, index (index)}
 					<li class="text-sm leading-normal text-muted-foreground text-pretty">{note}</li>
@@ -178,7 +177,7 @@
 	{/if}
 
 	<div>
-		<Form.Button disabled={$submitting || catalogue.scopes.length === 0}>
+		<Form.Button loading={$submitting} disabled={catalogue.scopes.length === 0}>
 			{$submitting ? "Starting the read…" : "Read these teams into Norn"}
 		</Form.Button>
 	</div>

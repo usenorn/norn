@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollFocus } from "#lib/shortcuts/scroll-focus.js";
 	import ChevronDown from "@lucide/svelte/icons/chevron-down";
 	import ChevronRight from "@lucide/svelte/icons/chevron-right";
 	import MessageSquarePlus from "@lucide/svelte/icons/message-square-plus";
@@ -133,15 +134,15 @@
 
 {#snippet commentButton(line: DiffLine)}
 	{#if open}
-		<button
-			type="button"
-			class="absolute top-0 left-0.5 inline-flex size-4 items-center justify-center rounded-xs bg-primary text-primary-foreground opacity-0 group-hover/line:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-ring [@media(hover:none)]:opacity-60"
+		<Button
+			size="annotation"
+			class="absolute top-0 left-0.5"
 			aria-label={`Comment on ${anchorOf(line).side === "old" ? "old" : "new"} line ${numberOf(line)}`}
 			disabled={working}
 			onclick={() => (composing = anchorOf(line))}
 		>
 			<MessageSquarePlus class="size-3" aria-hidden="true" />
-		</button>
+		</Button>
 	{/if}
 {/snippet}
 
@@ -191,15 +192,15 @@
 
 <section
 	{id}
-	class="flex min-w-0 scroll-mt-(--review-bar) flex-col rounded-sm border border-line-default bg-card"
+	class="flex min-w-0 scroll-mt-(--review-bar) flex-col rounded-lg border border-line-default bg-card"
 	aria-label={file.path}
 >
 	<header
-		class="sticky top-(--review-bar) z-10 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-t-sm border-b border-line-default bg-card px-2 py-1.5"
+		class="sticky top-(--review-bar) z-10 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 min-h-11 rounded-t-lg border-b border-line-default bg-paper-3 px-3 py-1.5"
 	>
-		<button
-			type="button"
-			class="inline-flex min-w-0 flex-1 items-center gap-1.5 rounded-xs text-left focus-visible:outline-2 focus-visible:outline-ring"
+		<Button
+			variant="row"
+			size="field"
 			aria-expanded={!hidden}
 			aria-controls={`${id}-diff`}
 			onclick={() => (collapsed = !hidden)}
@@ -210,7 +211,7 @@
 				<ChevronDown class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
 			{/if}
 			<span class="min-w-0 font-mono text-xs break-all text-ink-900">{file.path}</span>
-		</button>
+		</Button>
 
 		{#if status}
 			<Eyebrow>{status}</Eyebrow>
@@ -238,7 +239,7 @@
 	</header>
 
 	{#if !hidden}
-		<div id={`${id}-diff`} class="overflow-hidden rounded-b-sm">
+		<div id={`${id}-diff`} class="overflow-hidden rounded-b-lg">
 			{#if outdated.length > 0}
 				<div class="flex min-w-0 flex-col gap-2.5 border-b border-line-subtle bg-paper-1 px-3 py-2.5">
 					{#each outdated as thread (thread.root.id)}
@@ -283,8 +284,8 @@
 					{file.status === "renamed" ? "Moved without changing a line." : "No lines changed."}
 				</p>
 			{:else if layout === "unified"}
-				<div class="overflow-x-auto overflow-y-hidden">
-					<table class="w-full border-collapse font-mono text-2xs leading-relaxed">
+				<div {@attach scrollFocus} role="group" aria-label="Changes in {file.path}" class="overflow-x-auto overflow-y-hidden focus-visible:-outline-offset-2">
+					<table class="w-full border-collapse font-mono text-xs leading-relaxed">
 						<tbody>
 							{#each shown.hunks as hunk, hunkIndex (hunkIndex)}
 								<tr>
@@ -312,8 +313,8 @@
 					</table>
 				</div>
 			{:else}
-				<div class="overflow-x-auto overflow-y-hidden">
-					<table class="w-full table-fixed border-collapse font-mono text-2xs leading-relaxed">
+				<div {@attach scrollFocus} role="group" aria-label="Changes in {file.path}" class="overflow-x-auto overflow-y-hidden focus-visible:-outline-offset-2">
+					<table class="w-full table-fixed border-collapse font-mono text-xs leading-relaxed">
 						<colgroup>
 							<col class="w-10" />
 							<col />

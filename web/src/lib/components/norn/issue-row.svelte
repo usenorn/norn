@@ -1,14 +1,15 @@
 <script lang="ts">
+	import Chisel from "#lib/components/norn/chisel.svelte";
 	import type { Snippet } from "svelte";
-	import Check from "@lucide/svelte/icons/check";
-	import Link2 from "@lucide/svelte/icons/link-2";
+	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
 	import UnassignedAvatar from "./unassigned-avatar.svelte";
 	import PersonAvatar from "./person-avatar.svelte";
 	import PriorityIcon from "./priority-icon.svelte";
 	import StatusIcon from "./status-icon.svelte";
 	import ProgressBar from "./progress-bar.svelte";
 	import LabelChips from "#lib/labels/label-chips.svelte";
-	import { cn } from "#lib/utils.js";
+	import RowSummary from "./row-summary.svelte";
+	import { workRow } from "./work-row.js";
 	import { dueLabel, overdue } from "#lib/time.js";
 	import { finished } from "#lib/team/states.js";
 	import { totalIssues } from "#lib/issues/board.js";
@@ -19,6 +20,8 @@
 
 	let {
 		issue,
+		nested = false,
+		showCycle = true,
 		href,
 		assignee = "",
 		now = "",
@@ -41,6 +44,8 @@
 		class: className,
 	}: {
 		issue: Issue;
+		nested?: boolean;
+		showCycle?: boolean;
 		href: string;
 		assignee?: string;
 		now?: string;
@@ -72,10 +77,11 @@
 
 	const dueLine = $derived(due ? dueLabel(due, now, timezone, done) : "");
 	const firstName = $derived(assignee.split(" ")[0] ?? "");
+	const styles = $derived(workRow({ interactive: true, draggable: draggable && !pending, finished: done, late }));
 </script>
 
 <div
-	role="listitem"
+	role={nested ? undefined : "listitem"}
 	{@attach rovingControls(cursor)}
 	{@attach touchDrag(draggable && !pending ? touchdrag : undefined)}
 	onfocusin={onarrive}
@@ -89,32 +95,19 @@
 	draggable={draggable && !pending}
 	{ondragstart}
 	{ondragend}
-	class={cn(
-		"group/row relative flex min-h-12 items-center pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none] has-[[data-row-anchor]:focus-visible]:outline-2 has-[[data-row-anchor]:focus-visible]:-outline-offset-2 has-[[data-row-anchor]:focus-visible]:outline-ring gap-3 border-b border-line-subtle bg-card px-4 py-1.5 motion-row sm:h-row sm:min-h-0 sm:gap-2 sm:px-row-x sm:py-0 cursor-row hover:bg-accent data-[selected=true]:rule-lead data-[selected=true]:bg-surface-selected data-[dragging=true]:opacity-40 data-[pending=true]:opacity-60",
-		draggable && !pending && "cursor-grab active:cursor-grabbing",
-		className
-	)}
+	class={styles.root({ class: className })}
 >
 	{#if onselect}
-		<button
-			type="button"
-			role="checkbox"
-			aria-checked={selected}
+		<Checkbox
+			checked={selected}
 			aria-label="Select {issue.reference}"
 			disabled={pending}
-			onclick={(event) => onselect(event.shiftKey)}
-			data-on={selected}
-			class="relative z-1 -mr-0.5 hidden h-row w-4 flex-none cursor-pointer items-center justify-center opacity-0 sm:flex motion-control group-hover/row:opacity-100 focus-visible:opacity-100 data-[on=true]:opacity-100"
-		>
-			<span
-				data-on={selected}
-				class="flex size-3.25 items-center justify-center rounded-xs border border-line-strong text-primary-foreground motion-control data-[on=true]:border-primary data-[on=true]:bg-primary"
-			>
-				{#if selected}
-					<Check class="size-2.5" aria-hidden="true" />
-				{/if}
-			</span>
-		</button>
+			onclick={(event) => {
+				event.preventDefault();
+				onselect(event.shiftKey);
+			}}
+			class="relative z-1 -mr-0.5 hidden sm:flex opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 data-checked:opacity-100"
+		/>
 	{/if}
 
 	{#if priorityControl}
@@ -125,10 +118,7 @@
 		<PriorityIcon priority={issue.priority} class="size-icon-row order-last sm:order-none" />
 	{/if}
 
-	<span
-		class="hidden w-[var(--reference-width,7ch)] flex-none font-mono text-xs text-muted-foreground data-[strong=true]:text-ink-900 sm:block"
-		data-strong={cursor || selected}
-	>
+	<span class={styles.reference()} data-strong={cursor || selected}>
 		{issue.reference}
 	</span>
 
@@ -142,15 +132,16 @@
 		</span>
 	{/if}
 
-	<span class="flex min-w-0 flex-1 flex-col gap-0.5 sm:block">
+	<RowSummary reference={issue.reference} due={dueLine} {late} assignee={firstName}>
 		{#if pending}
-			<span class="block truncate text-base font-medium tracking-snug text-ink-900 sm:text-md sm:font-normal">
+			<span class={styles.title({ interactive: false })}>
 				{issue.title}
 			</span>
 		{:else}
 			<a
 				data-row-anchor
 				{href}
+				title={issue.title}
 				draggable="false"
 				onclick={(event) => {
 					if (!onselect || !(event.metaKey || event.ctrlKey || event.shiftKey)) return;
@@ -158,25 +149,15 @@
 					event.preventDefault();
 					onselect(event.shiftKey);
 				}}
-				class="block truncate text-base font-medium tracking-snug outline-none after:absolute after:inset-0 sm:text-md sm:font-normal {done
-					? 'text-muted-foreground'
-					: 'text-ink-900'}"
+				class={styles.title()}
 			>
 				{issue.title}
 			</a>
 		{/if}
-		<span class="truncate tabular-nums text-2xs text-muted-foreground sm:hidden">
-			<span class="font-mono">{issue.reference}</span>{#if dueLine}{" · "}<span
-					class={late ? "text-priority-urgent" : ""}>{dueLine}</span
-				>{/if}{#if firstName}{" · "}{firstName}{/if}
-		</span>
-	</span>
-
-	<span
-		class="relative z-1 hidden flex-none items-center justify-end gap-2.5 text-xs text-muted-foreground sm:flex"
-	>
+	</RowSummary>
+	<span class={styles.properties()}>
 		{#if issue.blocked}
-			<Link2 class="size-icon-row shrink-0 text-priority-urgent" aria-label="Blocked" />
+			<Chisel name="link" class="size-icon-row shrink-0 text-priority-urgent" aria-label="Blocked" />
 		{/if}
 		{#if hasChildren && children}
 			<ProgressBar progress={children} label={false} class="hidden md:inline-flex" />
@@ -191,19 +172,13 @@
 				{issue.estimate}
 			</span>
 		{/if}
-		{#if issue.cycleNumber}
+		{#if showCycle && issue.cycleNumber}
 			<span class="hidden tabular-nums text-2xs whitespace-nowrap text-muted-foreground lg:inline">
 				Cycle {issue.cycleNumber}
 			</span>
 		{/if}
-		{#if due}
-			<span
-				class="hidden tabular-nums text-xs whitespace-nowrap sm:inline {late
-					? 'text-priority-urgent'
-					: 'text-muted-foreground'}"
-			>
-				{dueLabel(due, now, timezone, done)}
-			</span>
+		{#if shown.includes("due")}
+			<span class={styles.due()}>{dueLine}</span>
 		{/if}
 		{#if assigneeControl}
 			{@render assigneeControl(issue)}

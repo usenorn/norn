@@ -1,5 +1,8 @@
 <script lang="ts">
-	import Bot from "@lucide/svelte/icons/bot";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import ActionGroup from "#lib/components/norn/action-group.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import Tag from "#lib/components/norn/tag.svelte";
@@ -98,19 +101,19 @@
 <li
 	data-cursor={cursor}
 	aria-current={cursor ? "true" : undefined}
-	class="cursor-row flex flex-col gap-3 rounded-lg border border-line-subtle bg-paper-0 p-4"
+	class="flex min-w-0 flex-col gap-4 rounded-lg border border-line-subtle bg-card p-4 motion-control data-[cursor=true]:border-line-strong sm:p-5"
 >
 	<div class="flex flex-col gap-1.5">
-		<div class="flex flex-wrap items-center gap-2">
-			<Bot class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+		<ActionGroup>
+			<Chisel name="agents" class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
 			<span class="text-sm font-medium text-ink-900">{proposal.agentName}</span>
 			<Tag name="Agent" />
-			<span class="text-xs text-muted-foreground">
+			<Metadata>
 				{onDateAndTime(proposal.createdAt, timezone)}
-			</span>
-		</div>
+			</Metadata>
+		</ActionGroup>
 
-		<p class="text-sm leading-normal text-ink-600 text-pretty">
+		<p class="text-md font-medium leading-normal wrap-anywhere text-ink-900 text-pretty">
 			{actionLabels[proposal.action]} — {proposalSummary(proposal)}
 		</p>
 
@@ -119,7 +122,7 @@
 				href={workspacePath(slug, `/issues/${proposal.issueReference}`)}
 				class="min-w-0 text-xs text-muted-foreground underline-offset-2 motion-control hover:text-ink-900 hover:underline"
 			>
-				<span class="font-mono">{proposal.issueReference}</span>
+				<span class="tabular-nums">{proposal.issueReference}</span>
 				{#if proposal.issueTitle}
 					· {proposal.issueTitle}
 				{/if}
@@ -142,10 +145,10 @@
 					</li>
 				{/each}
 			</ol>
-			<p class="text-xs leading-normal text-muted-foreground text-pretty">
+			<SupportingText size="caption">
 				Approving this also ratifies {questions.length === 1 ? "that default" : "those defaults"}, and
 				Norn records that you did.
-			</p>
+			</SupportingText>
 		</div>
 	{/if}
 
@@ -158,9 +161,9 @@
 				empty={proposal.action === "doc_create" ? "No doc yet." : "Nothing written."}
 			/>
 			{#if proposal.docAudience}
-				<p class="text-xs leading-normal text-muted-foreground text-pretty">
+				<SupportingText size="caption">
 					{docAudienceLabels[proposal.docAudience.visibility]}
-				</p>
+				</SupportingText>
 			{/if}
 		</div>
 	{/if}
@@ -170,7 +173,7 @@
 			<Eyebrow class="text-ink-600">What it would change</Eyebrow>
 			<ul class="flex flex-col gap-2">
 				{#each parts as part (part)}
-					<li class="flex flex-col gap-1 rounded-md border border-line-subtle p-2.5">
+					<li class="flex flex-col gap-2 rounded-md border border-line-default bg-card p-3">
 						<div class="flex items-center gap-1.5">
 							<Checkbox
 								id="{id}-{part}"
@@ -202,7 +205,7 @@
 		</div>
 	{/if}
 
-	<div class="flex flex-wrap gap-2">
+	<div class="flex flex-wrap items-center justify-end gap-2 border-t border-line-default pt-3">
 		<Button
 			size="sm"
 			disabled={busy || (parts.length > 0 && accepted.length === 0)}

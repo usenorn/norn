@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import ArrowRight from "@lucide/svelte/icons/arrow-right";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
@@ -45,19 +47,19 @@
 
 		{#if source}
 			{#if targets.length === 0}
-				<p class="text-sm leading-normal text-muted-foreground text-pretty">
+				<SupportingText>
 					Nothing can absorb {source.name}. A target has to be in the same group and cover this
 					label's scope, so a workspace label cannot merge into a team one.
-				</p>
+				</SupportingText>
 			{:else}
 				<div class="flex flex-col gap-4">
 					<div class="flex flex-col gap-3 sm:flex-row sm:items-start">
 						<div class="flex min-w-0 flex-1 flex-col gap-1.5">
 							<Eyebrow>Disappears</Eyebrow>
 							<Tag name={source.name} color={source.color} />
-							<span class="tabular-nums text-2xs text-muted-foreground">
+							<Metadata size="micro" format="number">
 								{usageLabel(usage, source)}
-							</span>
+							</Metadata>
 						</div>
 
 						<span
@@ -71,21 +73,21 @@
 							<Eyebrow>Survives</Eyebrow>
 							{#if target}
 								<Tag name={target.name} color={target.color} />
-								<span class="tabular-nums text-2xs text-muted-foreground">
+								<Metadata size="micro" format="number">
 									{usageLabel(usage, target)}
-								</span>
+								</Metadata>
 							{:else}
-								<span class="text-sm text-muted-foreground">Choose a label below.</span>
+								<Metadata size="label">Choose a label below.</Metadata>
 							{/if}
 						</div>
 					</div>
 
 					<span class="h-px bg-line-subtle" aria-hidden="true"></span>
 
-					<p class="text-sm leading-normal text-muted-foreground text-pretty">
+					<SupportingText>
 						Every issue carrying {source.name} moves to the label you choose, and {source.name} is
 						removed. Issues already carrying both keep one. The merge cannot be undone.
-					</p>
+					</SupportingText>
 
 					<div class="max-w-60">
 						<Select.Root

@@ -124,9 +124,9 @@ export const agentScopeLabels: Record<AgentScope, string> = {
 };
 
 export const agentScopeHints: Record<AgentScope, string> = {
-	member: "Nobody but you can hand this agent an issue.",
-	project: "Everybody on that project can hand it issues belonging to that project.",
-	workspace: "Everybody in the workspace can hand it work.",
+	member: "Only you can assign issues to this agent.",
+	project: "Project members can assign issues from that project.",
+	workspace: "Anyone in this workspace can assign issues.",
 };
 
 export const agentExecutions = ["hosted", "runner"] as const satisfies readonly AgentExecution[];

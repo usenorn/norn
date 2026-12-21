@@ -1,6 +1,7 @@
 <script lang="ts" generics="T extends AgentAuthorityInput">
 	import type { FormPath, SuperForm } from "sveltekit-superforms";
 	import * as Form from "#lib/components/ui/form/index.js";
+	import { Input } from "#lib/components/ui/input/index.js";
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
 	import { cn } from "#lib/utils.js";
 	import type { AgentAuthorityInput } from "./agent-authority-schema";
@@ -57,7 +58,8 @@
 				{#each group.permissions as scope (scope)}
 					<div class="flex items-start gap-2">
 						{#if inline}
-							<input
+							<Input
+								variant="choice"
 								id={`agent-scope-${scope}`}
 								type="checkbox"
 								name="scopes"
@@ -66,7 +68,6 @@
 								checked={$formData.scopes.includes(scope)}
 								onchange={(event) => toggleScope(scope, event.currentTarget.checked)}
 								aria-describedby={withheld.has(scope) ? withheldId : undefined}
-								class="mt-0.5 size-3.5 accent-ink-900"
 							/>
 						{:else}
 							<Checkbox

@@ -1,4 +1,7 @@
 <script lang="ts">
+	import SectionDisclosure from "#lib/components/norn/section-disclosure.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import StepList, { type Step, type StepState } from "#lib/components/norn/step-list.svelte";
 	import { Progress } from "#lib/components/ui/progress/index.js";
 	import { counted, statusLabel, type ImportRun, type ImportStatus } from "./imports";
@@ -38,21 +41,23 @@
 	);
 </script>
 
-<div class="flex flex-col gap-3 rounded-lg border border-line-subtle bg-paper-0 p-4">
+<div class="flex flex-col gap-3">
 	<div class="flex flex-wrap items-baseline justify-between gap-2">
 		<span class="text-sm font-medium tracking-snug text-ink-900">{statusLabel(run.status)}</span>
-		<span class="text-xs text-muted-foreground tabular-nums">
+		<Metadata format="number">
 			{counted(run.staged, "read", "read")} · {counted(run.processed, "handled", "handled")}
-		</span>
+		</Metadata>
 	</div>
 
 	{#if busy}
 		<Progress indeterminate aria-label="{statusLabel(run.status)}, still going" />
-		<p class="text-sm leading-normal text-muted-foreground text-pretty">
+		<SupportingText>
 			The source is asked for a page at a time and is never asked how much it holds, so there is no
 			total to count towards. The numbers above only go up.
-		</p>
+		</SupportingText>
 	{/if}
 
-	<StepList {steps} />
+	<SectionDisclosure title="Import steps · {reached(run.status) + 1} of {steps.length}">
+		<StepList {steps} />
+	</SectionDisclosure>
 </div>

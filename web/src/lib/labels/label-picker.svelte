@@ -1,24 +1,19 @@
 <script lang="ts" module>
-	import { tv, type VariantProps } from "tailwind-variants";
-	import { fieldTrigger } from "#lib/issues/issue-field.svelte";
+	import { tv, type VariantProps } from "#lib/utils.js";
 
 	export const labelPickerVariants = tv({
 		slots: {
-			trigger: "",
 			blank: "",
 			content: "",
 		},
 		variants: {
 			place: {
-				field: { trigger: fieldTrigger({ class: "items-start" }), blank: "text-muted-foreground" },
+				field: { blank: "text-muted-foreground" },
 				row: {
-					trigger:
-						"relative inline-flex h-6 min-w-5 cursor-pointer items-center gap-1.5 rounded-sm px-1 hover:bg-paper-2 pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5",
 					blank: "size-3.5 text-muted-foreground",
 					content: "w-49",
 				},
 				dialog: {
-					trigger: "",
 					content: "w-49",
 				},
 			},
@@ -52,7 +47,7 @@
 </script>
 
 <script lang="ts">
-	import Plus from "@lucide/svelte/icons/plus";
+	import Chisel from "#lib/components/norn/chisel.svelte";
 	import Tags from "@lucide/svelte/icons/tags";
 	import * as Command from "#lib/components/ui/command/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -162,7 +157,7 @@
 	{#if creatable}
 		<Command.Item value="create-{typed}" disabled={creating} onSelect={create}>
 			<span class="inline-flex w-3.75 flex-none justify-center">
-				<Plus class="text-muted-foreground" aria-hidden="true" />
+				<Chisel name="add" class="text-muted-foreground" aria-hidden="true" />
 			</span>
 			<span class="min-w-0 flex-1 truncate">
 				{creating ? "Creating" : "Create"} “{wanted}”
@@ -198,13 +193,14 @@
 				{/if}
 			</Button>
 		{:else}
-			<button
+			<Button
 				{...props}
-				type="button"
+				variant="row"
+				size={place === "row" ? "labels" : "field"}
 				aria-label={triggerLabel}
 				data-property={place === "field" ? "Labels" : undefined}
 				{disabled}
-				class={styles.trigger()}
+				class={place === "field" ? "items-start" : undefined}
 			>
 				{#if place === "field" && shownChips.length === 0}
 					<Tags class="size-icon-row text-muted-foreground" aria-hidden="true" />
@@ -219,7 +215,7 @@
 						<Tags class={styles.blank()} aria-hidden="true" />
 					{/if}
 				{/if}
-			</button>
+			</Button>
 		{/if}
 	{/snippet}
 	{#snippet mark(option)}

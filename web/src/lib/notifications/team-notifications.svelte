@@ -1,10 +1,15 @@
 <script lang="ts">
+	import Heading from "#lib/components/norn/heading.svelte";
+	import SectionPanel from "#lib/components/norn/section-panel.svelte";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import SaveBar from "#lib/settings/save-bar.svelte";
+	import { saveBarOf } from "#lib/workspace/settings.js";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { invalidate } from "$app/navigation";
 	import { page } from "$app/state";
 	import { keys } from "#lib/api/keys.js";
-	import Bell from "@lucide/svelte/icons/bell";
-	import CircleX from "@lucide/svelte/icons/circle-x";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { api } from "#lib/api/index.js";
 	import PreferenceGrid from "./preference-grid.svelte";
@@ -77,33 +82,31 @@
 	}
 </script>
 
-<section class="flex flex-col gap-4 rounded-lg border border-line-default p-4">
+<SectionPanel>
 	<div class="flex flex-col gap-1">
-		<h2 class="flex items-center gap-1.5 text-md font-medium tracking-snug text-ink-900">
-			<Bell class="size-icon-row shrink-0 text-muted-foreground" aria-hidden="true" />
+		<Heading size="label" class="flex items-center gap-1.5">
+			<Chisel name="notifications" class="size-icon-row shrink-0 text-muted-foreground" aria-hidden="true" />
 			Your notifications from {team.name}
-		</h2>
-		<p class="text-sm leading-normal text-muted-foreground text-pretty">
+		</Heading>
+		<SupportingText>
 			{overridden
 				? `These settings apply to ${team.key} alone. Drop them to go back to your workspace settings.`
 				: `${team.key} currently follows your workspace settings. Change anything below to make it differ.`}
-		</p>
+		</SupportingText>
 	</div>
 
 	{#if failed}
-		<Alert.Root variant="destructive">
-			<CircleX aria-hidden="true" />
-			<Alert.Title>That did not save</Alert.Title>
-			<Alert.Description>Nothing changed. Wait a moment and try again.</Alert.Description>
-		</Alert.Root>
+		<Notice variant="destructive" title="Couldn’t save team notifications">
+			Try again in a moment.
+		</Notice>
 	{/if}
 
 	{#if setting.kind === "loading"}
-		<div class="h-40 animate-breathe rounded-lg bg-paper-2" aria-busy="true"></div>
+		<Skeleton class="h-40" aria-busy="true" />
 	{:else if setting.kind === "unavailable"}
-		<p class="text-sm leading-normal text-muted-foreground">
+		<SupportingText>
 			We could not load these settings. Nothing changed &mdash; wait a moment and try again.
-		</p>
+		</SupportingText>
 	{:else if preferences}
 		<PreferenceGrid
 			{preferences}
@@ -112,19 +115,15 @@
 			onchange={(next) => (draft = next)}
 		/>
 
-		<div class="flex flex-wrap items-center gap-2">
-			<Button size="sm" disabled={!dirty || busy} onclick={save}>
-				{working ? "Saving…" : "Save for this team"}
-			</Button>
-			{#if overridden}
+		{#if overridden}
+			<div>
 				<Button size="sm" variant="ghost" disabled={busy} onclick={clear}>
 					Use my workspace settings
 				</Button>
-			{:else if dirty}
-				<Button size="sm" variant="ghost" disabled={busy} onclick={() => (draft = null)}>
-					Discard
-				</Button>
-			{/if}
-		</div>
+			</div>
+		{/if}
+		{#if !locked}
+			<SaveBar bar={saveBarOf(dirty, dirty && working, false)} onsave={save} ondiscard={() => (draft = null)} />
+		{/if}
 	{/if}
-</section>
+</SectionPanel>

@@ -1,9 +1,10 @@
 <script lang="ts">
-	import CircleX from "@lucide/svelte/icons/circle-x";
+	import * as NativeSelect from "#lib/components/ui/native-select/index.js";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 
 	import { api } from "#lib/api/index.js";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Label } from "#lib/components/ui/label/index.js";
@@ -108,32 +109,32 @@
 </script>
 
 <div class="flex flex-col gap-3">
-	<p class="text-sm leading-normal text-muted-foreground text-pretty">
+	<SupportingText>
 		When a change linked to one of this team's issues reaches a state on the platform, the issue
 		moves to the state you name here. An issue somebody is editing at that moment, or one that
 		still has open sub-issues, is left where it is and the link is recorded either way.
-	</p>
+	</SupportingText>
 
-	<div class="flex flex-col gap-3">
+	<div class="flex flex-col divide-y divide-line-subtle">
 		{#each changeStateOrder as trigger (trigger)}
 			{@const rule = ruleFor(trigger)}
-			<div class="flex flex-col gap-1">
+			<div class="grid gap-1 py-2.5 @min-[32rem]/settings:grid-cols-2 @min-[32rem]/settings:items-center @min-[32rem]/settings:gap-x-5">
 				<Label for="scm-rule-{trigger}">{changeStateLabel(trigger)}</Label>
-				<select
+				<NativeSelect.Root
 					id="scm-rule-{trigger}"
 					{disabled}
 					value={rule?.stateId ?? ""}
 					onchange={(event) => choose(trigger, event.currentTarget.value)}
-					class="h-9 max-w-sm rounded-md border border-line-subtle bg-transparent px-3 text-sm text-ink-900"
+					class="w-full"
 				>
-					<option value="">Leave the issue alone</option>
+					<NativeSelect.Option value="">Leave the issue alone</NativeSelect.Option>
 					{#each states as state (state.id)}
-						<option value={state.id}>{state.name}</option>
+						<NativeSelect.Option value={state.id}>{state.name}</NativeSelect.Option>
 					{/each}
-				</select>
+				</NativeSelect.Root>
 
 				{#if rule && !rule.stateName}
-					<p class="flex items-start gap-1.5 pt-1 text-sm text-destructive">
+					<p class="col-span-full flex items-start gap-1.5 pt-1 text-sm text-destructive">
 						<TriangleAlert class="mt-0.5 size-icon-row shrink-0" aria-hidden="true" />
 						The state this pointed at no longer exists, so nothing is being moved. Choose another.
 					</p>
@@ -144,11 +145,11 @@
 
 	<div class="flex flex-col gap-1 border-t border-line-subtle pt-3">
 		<Label for="branch-template">Branch name</Label>
-		<p class="text-sm leading-normal text-muted-foreground text-pretty">
+		<SupportingText>
 			What Norn offers on an issue for somebody to copy before starting work. Use
 			<code>{"{handle}"}</code>, <code>{"{reference}"}</code> and <code>{"{title}"}</code>.
 			The reference is what creates the link, so a template without it is refused.
-		</p>
+		</SupportingText>
 		<div class="flex flex-wrap items-start gap-2">
 			<Input
 				id="branch-template"
@@ -171,10 +172,8 @@
 	</div>
 
 	{#if failure}
-		<Alert.Root variant="destructive">
-			<CircleX aria-hidden="true" />
-			<Alert.Title>That did not stick</Alert.Title>
-			<Alert.Description>{failureMessage(failure)}</Alert.Description>
-		</Alert.Root>
+		<Notice variant="destructive" title="Couldn’t update the repository connection">
+			{failureMessage(failure)}
+		</Notice>
 	{/if}
 </div>

@@ -1,4 +1,17 @@
 <script lang="ts">
+	import { referenceColumns } from "#lib/components/norn/work-row.js";
+	import MemberRow from "#lib/components/norn/member-row.svelte";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import Illustration from "#lib/components/norn/illustration.svelte";
+	import { indexBody } from "#lib/components/norn/index-body.js";
+	import SectionPanel from "#lib/components/norn/section-panel.svelte";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import PageBar from "#lib/components/norn/page-bar.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import ActivityFeedView from "#lib/activity/activity-feed.svelte";
 	import type { ActivityFeed } from "#lib/activity/activity.js";
 	import { goto, invalidate } from "$app/navigation";
@@ -6,14 +19,10 @@
 	import { page } from "$app/state";
 	import CircleCheck from "@lucide/svelte/icons/circle-check";
 	import CircleX from "@lucide/svelte/icons/circle-x";
-	import Ellipsis from "@lucide/svelte/icons/ellipsis";
-	import Link2 from "@lucide/svelte/icons/link-2";
-	import Pencil from "@lucide/svelte/icons/pencil";
-	import Plus from "@lucide/svelte/icons/plus";
 	import EyeOff from "@lucide/svelte/icons/eye-off";
+	import ArrowLeft from "@lucide/svelte/icons/arrow-left";
 	import Target from "@lucide/svelte/icons/target";
 	import X from "@lucide/svelte/icons/x";
-	import List from "@lucide/svelte/icons/list";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import PersonAvatar from "#lib/components/norn/person-avatar.svelte";
 	import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
@@ -25,13 +34,13 @@
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import LinkedDocs from "#lib/docs/linked-docs.svelte";
 	import { docsPath, type DocBacklinks } from "#lib/docs/docs.js";
-	import RowGroup from "#lib/components/norn/row-group.svelte";
 	import MemoryRow from "#lib/memories/memory-row.svelte";
 	import { memoriesPath, type ProjectMemories } from "#lib/memories/memories.js";
 	import IssueRow from "#lib/components/norn/issue-row.svelte";
 	import { cn } from "#lib/utils.js";
 	import ProjectDetailsForm from "#lib/projects/project-details-form.svelte";
 	import ProjectPanel from "#lib/projects/project-panel.svelte";
+	import RowGroup from "#lib/components/norn/row-group.svelte";
 	import ScopeBar from "#lib/projects/scope-bar.svelte";
 	import StandingBadge from "#lib/projects/standing-badge.svelte";
 	import StatusIcon from "#lib/components/norn/status-icon.svelte";
@@ -40,7 +49,7 @@
 	import { listCursor } from "#lib/shortcuts/list-cursor.svelte.js";
 	import { bindShortcuts } from "#lib/shortcuts/registry.svelte.js";
 	import { nthState, setStatus, statusIndexOf, statusMessage } from "#lib/issues/set-status.js";
-	import { showFailure, showToast } from "#lib/toast/toasts.js";
+	import { showFailure, showSuccess } from "#lib/toast/toasts.js";
 	import ShortcutBar from "#lib/shortcuts/shortcut-bar.svelte";
 	import { issuePageSize } from "#lib/issues/filter.js";
 	import type { Issue } from "#lib/issues/issues.js";
@@ -55,7 +64,6 @@
 		readProjectFailure,
 		stateLabel,
 		targetLine,
-		teamsLine,
 		type ProjectFailure,
 		type ProjectHealth,
 		type ProjectState,
@@ -71,7 +79,6 @@
 	import { Pending } from "#lib/api/pending.svelte.js";
 	import { copyText } from "#lib/clipboard.js";
 	import type { ColumnPaging } from "#lib/issues/paging.js";
-	import Retry from "#lib/components/norn/retry.svelte";
 
 	let { data }: PageProps = $props();
 
@@ -126,7 +133,7 @@
 		const href = workspacePath(slug, `/issues/${issue.reference}`);
 
 		if (outcome.kind === "changed") {
-			showToast(statusMessage(outcome, issue.reference), { href });
+			showSuccess(statusMessage(outcome, issue.reference), { href });
 
 			await Promise.all([
 				invalidate(keys.page(page.route.id)),
@@ -365,7 +372,7 @@
 
 		await setState(next);
 
-		if (!failure) showToast(`${said} ${name}`);
+		if (!failure) showSuccess(`${said} ${name}`);
 	}
 
 	async function copyLink() {
@@ -474,26 +481,26 @@
 	<title>{project ? project.name : "Project"} · {data.workspace.name} · Norn</title>
 </svelte:head>
 
-<div class="flex min-h-0 flex-1 flex-col">
+<div class="@container/project flex min-h-0 min-w-0 flex-1 flex-col">
 	<div class="flex-none border-b border-line-default">
-		<div class="flex h-11 items-center gap-2 pr-3 pl-4">
-			<Target class="size-icon-toolbar shrink-0 text-muted-foreground" aria-hidden="true" />
-			<a
-				href={projectsPath(slug)}
-				class="relative text-md font-medium tracking-snug whitespace-nowrap text-muted-foreground motion-control hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:after:absolute pointer-coarse:after:-inset-3"
-			>
-				Projects
-			</a>
-			{#if project}
-				<span class="text-md text-muted-foreground" aria-hidden="true">/</span>
-				<h1 class="min-w-0 truncate text-md font-semibold tracking-snug text-ink-900">
+		<PageBar>
+			<Target class="hidden size-icon-toolbar shrink-0 text-muted-foreground @min-[46rem]/project:block" aria-hidden="true" />
+			<Button href={projectsPath(slug)} variant="ghost" size="toolbar" title="Projects">
+				<ArrowLeft class="@min-[46rem]/project:hidden" aria-hidden="true" />
+				<span class="@max-[46rem]/project:sr-only">Projects</span>
+			</Button>
+			{#if !project}
+				<h1 class="sr-only">Project details</h1>
+			{:else}
+				<span class="hidden text-md text-muted-foreground @min-[46rem]/project:block" aria-hidden="true">/</span>
+				<Heading as="h1" class="min-w-0 truncate">
 					{project.name}
-				</h1>
-				<StandingBadge standing={projectStanding(project)} />
-				<span class="hidden h-3.5 w-px bg-line-default sm:block" aria-hidden="true"></span>
+				</Heading>
+				<StandingBadge standing={projectStanding(project)} class="hidden @min-[46rem]/project:inline-flex" />
+				<span class="hidden h-3.5 w-px bg-line-default @min-[46rem]/project:block" aria-hidden="true"></span>
 				<span
 					class={cn(
-						"hidden tabular-nums text-xs whitespace-nowrap sm:block",
+						"hidden tabular-nums text-xs whitespace-nowrap @min-[46rem]/project:block",
 						projectStanding(project) === "at_risk" ? "text-warning" : "text-muted-foreground"
 					)}
 				>
@@ -502,7 +509,7 @@
 				<span class="ml-auto flex shrink-0 items-center gap-2">
 					{#if editing}
 						{#if unsaved}
-							<span class="caption text-warning">Unsaved</span>
+							<span class="caption text-warning @max-[46rem]/project:sr-only">Unsaved</span>
 						{/if}
 						<Button
 							variant="ghost"
@@ -522,7 +529,7 @@
 							disabled={working || settled}
 							onclick={() => (editing = true)}
 						>
-							<Pencil aria-hidden="true" />
+							<Chisel name="edit" />
 							Edit
 						</Button>
 						<DropdownMenu.Root>
@@ -534,7 +541,7 @@
 										size="icon-sm"
 										aria-label="Project actions"
 									>
-										<Ellipsis aria-hidden="true" />
+										<Chisel name="more" />
 									</Button>
 								{/snippet}
 							</DropdownMenu.Trigger>
@@ -543,17 +550,17 @@
 									disabled={working || settled}
 									onSelect={() => (editing = true)}
 								>
-									<Pencil aria-hidden="true" />
+									<Chisel name="edit" />
 									Edit details
 								</DropdownMenu.Item>
 								<DropdownMenu.Item
 									onSelect={() => goto(workspacePath(slug, `/issues?project=${project.id}`))}
 								>
-									<Plus aria-hidden="true" />
+									<Chisel name="add" />
 									Add issues
 								</DropdownMenu.Item>
 								<DropdownMenu.Item onSelect={copyLink}>
-									<Link2 aria-hidden="true" />
+									<Chisel name="link" />
 									Copy project link
 								</DropdownMenu.Item>
 								<DropdownMenu.Separator />
@@ -577,78 +584,50 @@
 					{/if}
 				</span>
 			{/if}
-		</div>
+		</PageBar>
 	</div>
 
 	{#if project && progress}
 		<div
 			class="flex flex-none flex-wrap items-center gap-x-4 gap-y-2 border-b border-line-subtle px-4 py-2"
 		>
-			<ScopeBar {progress} class="w-full max-w-105 sm:w-auto sm:flex-1" />
-			<span class="flex items-center gap-2">
-				<span class="caption text-muted-foreground">Lead</span>
-				{#if project.leadName}
-					<PersonAvatar
-						accountId={project.leadAccountId ?? ""}
-						name={project.leadName}
-						size="sm"
-					/>
-					<span class="text-xs text-ink-600">{project.leadName}</span>
-				{:else}
-					<span class="text-xs text-muted-foreground">Nobody yet</span>
-				{/if}
-			</span>
-			<span class="hidden h-3.5 w-px bg-line-default sm:block" aria-hidden="true"></span>
-			<span class="flex min-w-0 items-center gap-2">
-				<span class="caption text-muted-foreground">Team</span>
-				<span class="truncate font-mono text-xs text-muted-foreground">
-					{teamsLine(project, data.teams ?? [])}
-				</span>
-			</span>
+			<ScopeBar {progress} class="w-full max-w-105 @min-[46rem]/project:w-auto @min-[46rem]/project:flex-1" />
+			<Metadata class="@min-[46rem]/project:hidden">{targetLine(project, data.now, data.workspace.timezone)}</Metadata>
+			<StandingBadge standing={projectStanding(project)} class="@min-[46rem]/project:hidden" />
 		</div>
 	{/if}
 
 	<div class="flex-1 overflow-auto">
 		<div
-			class="mx-auto flex w-full max-w-260 flex-col gap-6 px-4 py-6 pb-[calc(--spacing(10)+env(safe-area-inset-bottom))] lg:flex-row lg:items-start lg:gap-10"
+			class={indexBody({ layout: "overview" })}
 		>
 			<div class="flex min-w-0 flex-1 flex-col gap-6">
 			{#if detail.kind === "loading"}
-				<div class="h-40 animate-breathe rounded-lg bg-paper-2" aria-busy="true"></div>
+				<Skeleton class="h-40" aria-busy="true" />
 			{:else if detail.kind === "not_found"}
 				<div class="flex flex-col gap-2">
-					<h2 class="text-md font-medium tracking-snug text-ink-900">No project here</h2>
-					<p class="text-sm leading-normal text-muted-foreground text-pretty">
+					<Heading size="label">Project unavailable</Heading>
+					<SupportingText>
 						There is no project at this address in {data.workspace.name}.
-					</p>
+					</SupportingText>
 					<div>
 						<Button variant="secondary" size="sm" href={projectsPath(slug)}>All projects</Button>
 					</div>
 				</div>
 			{:else if detail.kind === "unavailable" || !project}
-				<Alert.Root variant="destructive">
-					<CircleX aria-hidden="true" />
-					<Alert.Title>We could not load this project</Alert.Title>
-					<Alert.Description>Nothing changed. Wait a moment and try again.</Alert.Description>
-				</Alert.Root>
+				<LoadFailure resource="this project" retry />
 			{:else}
 				{#if failure}
-					<Alert.Root variant="destructive">
-						<CircleX aria-hidden="true" />
-						<Alert.Title>That did not go through</Alert.Title>
-						<Alert.Description>{projectFailureMessage(failure)}</Alert.Description>
-					</Alert.Root>
+					<Notice variant="destructive" title="Couldn’t update the project">
+						{projectFailureMessage(failure)}
+					</Notice>
 				{/if}
 
 				{#if project.archived}
-					<Alert.Root variant="warning">
-						<CircleX aria-hidden="true" />
-						<Alert.Title>This project is archived</Alert.Title>
-						<Alert.Description>
-							It stays readable and its issues are untouched. Nothing about it can change until it
-							is brought back.
-						</Alert.Description>
-						<Alert.Action>
+					<Notice variant="warning" title="This project is archived">
+						It stays readable and its issues are untouched. Nothing about it can change until it
+						is brought back.
+						{#snippet actions()}
 							<Button
 								variant="secondary"
 								size="sm"
@@ -657,8 +636,8 @@
 							>
 								Bring it back
 							</Button>
-						</Alert.Action>
-					</Alert.Root>
+						{/snippet}
+					</Notice>
 				{/if}
 
 				{#if editing}
@@ -709,7 +688,7 @@
 									onValueChange={(value) => (health = value as ProjectHealth)}
 									disabled={working}
 								>
-									<Select.Trigger class="w-full" aria-labelledby="project-health-label">
+									<Select.Trigger aria-labelledby="project-health-label">
 										{healthLabel(health)}
 									</Select.Trigger>
 									<Select.Content>
@@ -747,159 +726,45 @@
 									name={healthLabel(latest.health)}
 									color={latest.health === "on_track" ? "cyan" : "orchid"}
 								/>
-								<span class="text-sm text-muted-foreground">
+								<Metadata size="label">
 									{latest.authorName || "Someone"} · {onDate(
 										latest.createdAt,
 										data.workspace.timezone
 									)}
-								</span>
+								</Metadata>
 							</div>
 							<p class="text-md leading-normal text-ink-900 text-pretty">{latest.body}</p>
 						</div>
 					{:else if !posting}
-						<p class="text-sm leading-normal text-muted-foreground text-pretty">
+						<SupportingText>
 							Nobody has said how this is going yet. A percentage never says whether something is
 							in trouble.
-						</p>
+						</SupportingText>
 					{/if}
 
 					{#if earlier.length > 0}
-						<ul class="flex flex-col gap-2">
+						<RowGroup as="ul">
 							{#each earlier as update (update.id)}
-								<li class="flex flex-col gap-1 border-l-2 border-line-subtle pl-3">
+								<li class="flex flex-col gap-1 p-3">
 									<div class="flex items-center gap-2">
-										<span class="text-xs text-muted-foreground">{healthLabel(update.health)}</span>
-										<span class="text-xs text-muted-foreground">
+										<Metadata>{healthLabel(update.health)}</Metadata>
+										<Metadata>
 											{update.authorName || "Someone"} · {onDate(
 												update.createdAt,
 												data.workspace.timezone
 											)}
-										</span>
+										</Metadata>
 									</div>
-									<p class="text-sm leading-normal text-muted-foreground text-pretty">
+									<SupportingText>
 										{update.body}
-									</p>
+									</SupportingText>
 								</li>
 							{/each}
-						</ul>
+						</RowGroup>
 					{/if}
 				</section>
 
-				<section class="flex flex-col gap-2">
-					<Eyebrow class="text-ink-600">Where it stands</Eyebrow>
-					<div class="flex flex-col gap-1.5">
-						<span class="text-sm text-ink-900" id="project-state-label">State</span>
-						<Select.Root
-							type="single"
-							value={project.state}
-							onValueChange={(value) => setState(value as ProjectState)}
-							disabled={working || project.archived}
-						>
-							<Select.Trigger class="w-full" aria-labelledby="project-state-label">
-								{stateLabel(project.state)}
-							</Select.Trigger>
-							<Select.Content>
-								{#each projectStates as option (option)}
-									<Select.Item value={option}>{stateLabel(option)}</Select.Item>
-								{/each}
-							</Select.Content>
-						</Select.Root>
-					</div>
-				</section>
-
-				<section class="flex flex-col gap-2">
-					<Eyebrow class="text-ink-600">Members</Eyebrow>
-					{#if members.length === 0}
-						<p class="text-sm leading-normal text-muted-foreground text-pretty">
-							Nobody is on this project yet. Project members are separate from the teams the work
-							comes from.
-						</p>
-					{:else}
-						<ul class="flex flex-col rounded-lg border border-line-default">
-							{#each members as member (member.accountId)}
-								<li
-									class="flex flex-wrap items-center gap-2 border-b border-line-subtle px-3 py-2 last:border-b-0"
-								>
-									<PersonAvatar
-										accountId={member.accountId}
-										name={member.displayName}
-										size="sm"
-									/>
-									<span class="min-w-0 flex-[1_1_120px] truncate text-md text-ink-900">
-										{member.displayName}
-									</span>
-									<span class="min-w-0 truncate text-sm text-muted-foreground">{member.email}</span>
-									<Button
-										variant="ghost"
-										size="icon-sm"
-										disabled={working || project.archived}
-										aria-label="Take {member.displayName} off {project.name}"
-										onclick={() => removeMember(member.accountId)}
-									>
-										<X aria-hidden="true" />
-									</Button>
-								</li>
-							{/each}
-						</ul>
-					{/if}
-
-					{#if !project.archived}
-						<div class="flex flex-col gap-2" role="search">
-							<label for="project-member-search" class="text-sm font-medium text-ink-900">
-								Add someone
-							</label>
-							<Input
-								id="project-member-search"
-								type="search"
-								enterkeyhint="search"
-								autocapitalize="none"
-								spellcheck="false"
-								placeholder="Search {data.workspace.name} by name or email"
-								disabled={working}
-								value={candidateQuery}
-								oninput={(event) => searchCandidates(event.currentTarget.value)}
-							/>
-							{#if candidates.kind === "loading"}
-								<p class="text-sm text-muted-foreground">Looking…</p>
-							{:else if candidates.kind === "unavailable"}
-								<p class="text-sm text-muted-foreground">
-									We could not search just now. Nothing changed &mdash; try again.
-								</p>
-							{:else if candidates.kind === "no_matches"}
-								<p class="text-sm text-muted-foreground">
-									Nobody in {data.workspace.name} matches that, or they are already here.
-								</p>
-							{:else if candidates.kind === "ready"}
-								<ul class="flex flex-col rounded-lg border border-line-default">
-									{#each offered as candidate (candidate.accountId)}
-										<li class="border-b border-line-subtle last:border-b-0">
-											<Button
-												variant="ghost"
-												class="h-auto w-full justify-start gap-2 rounded-none px-3 py-2"
-												disabled={working}
-												onclick={() => addMember(candidate.accountId)}
-											>
-												<PersonAvatar
-													accountId={candidate.accountId}
-													name={memberName(candidate)}
-													size="sm"
-												/>
-												<span class="min-w-0 flex-1 truncate text-left text-md text-ink-900">
-													{memberName(candidate)}
-												</span>
-												<span class="shrink-0 text-sm text-muted-foreground">
-													{adding === candidate.accountId ? "Adding" : "Add"}
-												</span>
-											</Button>
-										</li>
-									{/each}
-								</ul>
-							{/if}
-						</div>
-					{/if}
-				</section>
-
-				<section class="flex flex-col gap-2">
+				<section class="flex flex-col gap-2" style="--reference-width: {referenceColumns(rows)}ch">
 					<div class="flex items-baseline justify-between gap-2">
 						<Eyebrow class="text-ink-600">Issues</Eyebrow>
 						{#if groups.length > 0}
@@ -914,16 +779,11 @@
 					</div>
 					{#if listing.kind === "unavailable"}
 						<div class="flex flex-col items-start gap-3">
-							<Alert.Root variant="destructive">
-								<CircleX aria-hidden="true" />
-								<Alert.Title>We could not load this project's issues</Alert.Title>
-								<Alert.Description>Nothing changed. Wait a moment and try again.</Alert.Description>
-							</Alert.Root>
-							<Retry />
+							<LoadFailure resource="this project's issues" retry />
 						</div>
 					{:else if groups.length === 0}
 						<Empty.Root>
-							<Empty.Media variant="icon"><List aria-hidden="true" /></Empty.Media>
+							<Illustration subject="waiting" />
 							<Empty.Header>
 								<Empty.Title>No issues in this project</Empty.Title>
 								<Empty.Description>
@@ -947,14 +807,15 @@
 								<div class="flex items-center gap-2 py-1.5">
 									<StatusIcon category={group.category} decorative />
 									<span class="text-sm text-ink-900">{categoryLabels[group.category]}</span>
-									<span class="text-xs text-muted-foreground tabular-nums">
+									<Metadata format="number">
 										{group.issues.length}
-									</span>
+									</Metadata>
 								</div>
 								<ul class="flex flex-col">
 									{#each group.issues as issue (issue.id)}
 										<li>
 											<IssueRow
+												nested
 												{issue}
 												href={workspacePath(slug, `/issues/${issue.reference}`)}
 												now={data.now}
@@ -986,6 +847,109 @@
 						</div>
 					{/if}
 				</section>
+				<section class="flex flex-col gap-2">
+					<Eyebrow class="text-ink-600">Where it stands</Eyebrow>
+					<div class="flex flex-col gap-1.5">
+						<span class="text-sm text-ink-900" id="project-state-label">State</span>
+						<Select.Root
+							type="single"
+							value={project.state}
+							onValueChange={(value) => setState(value as ProjectState)}
+							disabled={working || project.archived}
+						>
+							<Select.Trigger aria-labelledby="project-state-label">
+								{stateLabel(project.state)}
+							</Select.Trigger>
+							<Select.Content>
+								{#each projectStates as option (option)}
+									<Select.Item value={option}>{stateLabel(option)}</Select.Item>
+								{/each}
+							</Select.Content>
+						</Select.Root>
+					</div>
+				</section>
+
+				<section class="flex flex-col gap-2">
+					<Eyebrow class="text-ink-600">Members</Eyebrow>
+					{#if members.length === 0}
+						<SupportingText>
+							Nobody is on this project yet. Project members are separate from the teams the work
+							comes from.
+						</SupportingText>
+					{:else}
+						<RowGroup as="ul">
+							{#each members as member (member.accountId)}
+								<MemberRow accountId={member.accountId} name={member.displayName} email={member.email}>
+									<Button
+										variant="ghost"
+										size="icon-sm"
+										disabled={working || project.archived}
+										aria-label="Take {member.displayName} off {project.name}"
+										onclick={() => removeMember(member.accountId)}
+									>
+										<X aria-hidden="true" />
+									</Button>
+								</MemberRow>
+							{/each}
+						</RowGroup>
+					{/if}
+
+					{#if !project.archived}
+						<div class="flex flex-col gap-2" role="search">
+							<label for="project-member-search" class="text-sm font-medium text-ink-900">
+								Add someone
+							</label>
+							<Input
+								id="project-member-search"
+								type="search"
+								enterkeyhint="search"
+								autocapitalize="none"
+								spellcheck="false"
+								placeholder="Search {data.workspace.name} by name or email"
+								disabled={working}
+								value={candidateQuery}
+								oninput={(event) => searchCandidates(event.currentTarget.value)}
+							/>
+							{#if candidates.kind === "loading"}
+								<SupportingText>Looking…</SupportingText>
+							{:else if candidates.kind === "unavailable"}
+								<SupportingText>
+									We could not search just now. Nothing changed &mdash; try again.
+								</SupportingText>
+							{:else if candidates.kind === "no_matches"}
+								<SupportingText>
+									Nobody in {data.workspace.name} matches that, or they are already here.
+								</SupportingText>
+							{:else if candidates.kind === "ready"}
+								<RowGroup as="ul">
+									{#each offered as candidate (candidate.accountId)}
+										<li>
+											<Button
+												variant="ghost"
+												size="option"
+												disabled={working}
+												onclick={() => addMember(candidate.accountId)}
+											>
+												<PersonAvatar
+													accountId={candidate.accountId}
+													name={memberName(candidate)}
+													size="sm"
+												/>
+												<span class="min-w-0 flex-1 truncate text-left text-md text-ink-900">
+													{memberName(candidate)}
+												</span>
+												<span class="shrink-0 text-sm text-muted-foreground">
+													{adding === candidate.accountId ? "Adding" : "Add"}
+												</span>
+											</Button>
+										</li>
+									{/each}
+								</RowGroup>
+							{/if}
+						</div>
+					{/if}
+				</section>
+
 
 				<section class="flex flex-col gap-2">
 					<div class="flex items-baseline justify-between gap-2">
@@ -993,9 +957,9 @@
 						<Button variant="ghost" size="sm" href={docsPath(slug)}>All docs</Button>
 					</div>
 					{#if linkedDocs.kind === "ready" && linkedDocs.docs.length === 0}
-						<p class="text-sm leading-normal text-muted-foreground text-pretty">
+						<SupportingText>
 							No docs link to {project.name} yet. Link one from the doc itself.
-						</p>
+						</SupportingText>
 					{:else}
 						<LinkedDocs docs={linkedDocs} workspace={slug} projects={data.projects} />
 					{/if}
@@ -1009,22 +973,23 @@
 						</Button>
 					</div>
 					{#if projectMemories.kind === "unavailable"}
-						<p class="text-sm leading-normal text-muted-foreground text-pretty">
+						<SupportingText>
 							We could not load the memories for {project.name}. Wait a moment and try again.
-						</p>
+						</SupportingText>
 					{:else}
 						{#if projectMemories.awaiting}
-							<a
+							<Button
 								href={memoriesPath(slug, { tab: "review", project: project.id })}
-								class="text-sm text-link underline-offset-2 hover:text-link-hover hover:underline"
+								variant="link"
+								size="inline"
 							>
 								Proposals for {project.name} wait for your decision
-							</a>
+							</Button>
 						{/if}
 						{#if projectMemories.memories.length === 0}
-							<p class="text-sm leading-normal text-muted-foreground text-pretty">
+							<SupportingText>
 								No accepted memory applies to {project.name} yet. Agents record them as they work.
-							</p>
+							</SupportingText>
 						{:else}
 							<RowGroup as="ul">
 								{#each projectMemories.memories as memory (memory.id)}
@@ -1035,12 +1000,12 @@
 					{/if}
 				</section>
 
-				<section class="flex flex-col gap-4 rounded-lg border border-destructive/40 p-4">
+				<SectionPanel tone="danger">
 					<div class="flex flex-col gap-1">
-						<h2 class="text-md font-medium tracking-snug text-ink-900">
+						<Heading size="label">
 							{project.archived ? "Delete this project" : "Archive or delete"}
-						</h2>
-						<p class="text-sm leading-normal text-muted-foreground text-pretty">
+						</Heading>
+						<SupportingText>
 							{#if project.archived}
 								Deleting {project.name} is permanent. Its issues are not deleted — they carry on
 								without a project.
@@ -1049,7 +1014,7 @@
 								completed or cancelled project can be archived, and it can be brought back at any
 								time. Deleting is permanent, and its issues carry on without a project.
 							{/if}
-						</p>
+						</SupportingText>
 					</div>
 					<div class="flex flex-wrap gap-2">
 						{#if !project.archived}
@@ -1061,7 +1026,7 @@
 							{working ? "Deleting" : "Delete project"}
 						</Button>
 					</div>
-				</section>
+				</SectionPanel>
 			{/if}
 			</div>
 

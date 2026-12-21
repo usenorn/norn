@@ -1,12 +1,20 @@
 <script lang="ts">
+	import { referenceColumns } from "#lib/components/norn/work-row.js";
+	import ScopeBar from "#lib/projects/scope-bar.svelte";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import { indexBody } from "#lib/components/norn/index-body.js";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import CreateAction from "#lib/components/norn/create-action.svelte";
+	import ActionGroup from "#lib/components/norn/action-group.svelte";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { goto, invalidate } from "$app/navigation";
 	import { keys } from "#lib/api/keys.js";
 	import { page } from "$app/state";
 	import ChevronDown from "@lucide/svelte/icons/chevron-down";
-	import CircleX from "@lucide/svelte/icons/circle-x";
 	import Info from "@lucide/svelte/icons/info";
 	import Layers from "@lucide/svelte/icons/layers";
-	import Plus from "@lucide/svelte/icons/plus";
 	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
@@ -24,7 +32,7 @@
 	import { listCursor } from "#lib/shortcuts/list-cursor.svelte.js";
 	import { bindShortcuts, holdShortcuts } from "#lib/shortcuts/registry.svelte.js";
 	import { nthState, setStatus, statusIndexOf, statusMessage } from "#lib/issues/set-status.js";
-	import { showFailure, showToast } from "#lib/toast/toasts.js";
+	import { showFailure, showSuccess } from "#lib/toast/toasts.js";
 	import ShortcutBar from "#lib/shortcuts/shortcut-bar.svelte";
 	import { registerNewIssue, useNewIssue } from "#lib/issues/new-issue.svelte.js";
 	import { memberName } from "#lib/workspace/members.js";
@@ -61,7 +69,6 @@
 	import { workspacePath } from "#lib/workspace/navigation.js";
 	import { cyclePreviewStates } from "./preview";
 	import type { PageProps } from "./$types";
-	import Retry from "#lib/components/norn/retry.svelte";
 	import { attempt } from "#lib/api/attempt.js";
 
 	let { data }: PageProps = $props();
@@ -151,7 +158,7 @@
 		const href = workspacePath(slug, `/issues/${issue.reference}`);
 
 		if (outcome.kind === "changed") {
-			showToast(statusMessage(outcome, issue.reference), { href });
+			showSuccess(statusMessage(outcome, issue.reference), { href });
 
 			await Promise.all([
 				invalidate(keys.page(page.route.id)),
@@ -482,7 +489,7 @@
 
 <div class="flex min-h-0 flex-1 flex-col">
 	<div class="flex-none border-b border-line-default">
-		<div class="flex min-h-11 flex-wrap items-center gap-2 py-1.5 pr-3 pl-4">
+		<div class="flex min-h-13 flex-wrap items-center gap-2 px-4 py-2">
 			<Layers class="size-icon-toolbar shrink-0 text-muted-foreground" aria-hidden="true" />
 			<a
 				href={teamCyclesPath(slug, page.params.teamKey ?? "")}
@@ -490,11 +497,13 @@
 			>
 				Cycles
 			</a>
-			{#if cycle && standing}
+			{#if !cycle || !standing}
+				<h1 class="sr-only">Cycle details</h1>
+			{:else}
 				<span class="text-md text-muted-foreground" aria-hidden="true">/</span>
-				<h1 class="min-w-0 truncate text-md font-semibold tracking-snug text-ink-900">
+				<Heading as="h1" class="min-w-0 truncate">
 					{cycle.name}
-				</h1>
+				</Heading>
 				<span
 					class="shrink-0 rounded-full bg-paper-2 px-2 py-0.5 text-xs text-ink-700"
 					data-standing={standing.kind}
@@ -505,7 +514,7 @@
 				<span class="hidden text-xs text-muted-foreground tabular-nums sm:inline">
 					{cycleWindow(cycle.startsOn, cycle.endsOn)}
 				</span>
-				<span class="text-xs text-muted-foreground">
+				<Metadata>
 					{#if standing.kind === "running"}
 						day {standing.day} of {standing.of}
 					{:else if standing.kind === "ending"}
@@ -526,7 +535,7 @@
 					{:else}
 						closed {cycle.closedAt ? onDate(cycle.closedAt, zone) : ""}
 					{/if}
-				</span>
+				</Metadata>
 
 				<div class="ml-auto flex items-center gap-2">
 					{#if progress && results?.kind === "live"}
@@ -567,15 +576,11 @@
 							</DropdownMenu.Content>
 						</DropdownMenu.Root>
 					{/if}
-					<Button
-						size="sm"
+					<CreateAction
 						disabled={readOnly || !cycle}
 						onclick={() => raising.raise()}
 						title={readOnly ? "This cycle is closed" : undefined}
-					>
-						<Plus class="size-3.5" aria-hidden="true" />
-						New issue
-					</Button>
+					>New issue</CreateAction>
 				</div>
 			{/if}
 		</div>
@@ -587,17 +592,17 @@
 				</p>
 			{/if}
 			<div
-				class="flex flex-wrap gap-x-6 gap-y-2 px-4 py-2 {results?.kind === 'unrecorded'
+				class="flex flex-wrap gap-x-8 gap-y-3 border-t bg-paper-3 px-5 py-3 {results?.kind === 'unrecorded'
 					? ''
 					: 'border-t border-line-default'}"
 			>
 				{#each stats as stat (stat.key)}
 					<div class="flex flex-col gap-0.5">
-						<span class="text-xs text-muted-foreground">{stat.key}</span>
+						<Metadata>{stat.key}</Metadata>
 						<span class="flex items-baseline gap-1.5">
-							<span class="text-md text-ink-900 tabular-nums">{stat.value}</span>
+							<span class="text-heading font-semibold text-foreground tabular-nums">{stat.value}</span>
 							{#if stat.sub}
-								<span class="text-xs text-muted-foreground">{stat.sub}</span>
+								<Metadata>{stat.sub}</Metadata>
 							{/if}
 						</span>
 					</div>
@@ -608,16 +613,16 @@
 
 	<div class="flex-1 overflow-auto">
 		<div
-			class="mx-auto flex w-full max-w-260 flex-col gap-4 px-4 py-4 pb-[calc(--spacing(10)+env(safe-area-inset-bottom))] lg:flex-row lg:items-start"
+			class={indexBody({ layout: "overview" })}
 		>
 			{#if detail.kind === "loading"}
-				<div class="h-40 flex-1 animate-breathe rounded-lg bg-paper-2" aria-busy="true"></div>
+				<Skeleton class="h-40 flex-1" aria-busy="true" />
 			{:else if detail.kind === "not_found"}
 				<div class="flex flex-1 flex-col gap-2">
-					<h2 class="text-md font-medium tracking-snug text-ink-900">No cycle here</h2>
-					<p class="text-sm leading-normal text-muted-foreground text-pretty">
+					<Heading size="label">Cycle unavailable</Heading>
+					<SupportingText>
 						There is no cycle at this address, or it belongs to a team you cannot see.
-					</p>
+					</SupportingText>
 					<div>
 						<Button
 							variant="secondary"
@@ -630,12 +635,7 @@
 				</div>
 			{:else if detail.kind === "unavailable"}
 				<div class="flex flex-1 flex-col items-start gap-3">
-					<Alert.Root variant="destructive">
-						<CircleX aria-hidden="true" />
-						<Alert.Title>We could not load this cycle</Alert.Title>
-						<Alert.Description>Wait a moment and try again.</Alert.Description>
-					</Alert.Root>
-					<Retry />
+					<LoadFailure resource="this cycle" retry />
 				</div>
 			{:else if ready && cycle && counts && results}
 				<div class="flex min-w-0 flex-1 flex-col gap-4">
@@ -645,7 +645,7 @@
 							<Alert.Title>
 								{failure.kind === "uncertain"
 									? "We could not confirm the result"
-									: "That did not go through"}
+									: "Couldn’t update the cycle"}
 							</Alert.Title>
 							<Alert.Description>{cycleFailureMessage(failure)}</Alert.Description>
 						</Alert.Root>
@@ -682,10 +682,10 @@
 							class="flex flex-col gap-3 rounded-lg border border-line-strong bg-paper-1 p-3"
 							aria-labelledby="closing-heading"
 						>
-							<div class="flex flex-wrap items-center gap-2">
-								<h2 id="closing-heading" class="text-sm text-ink-900">
+							<ActionGroup>
+								<Heading id="closing-heading" size="small">
 									Unfinished · decide before closing
-								</h2>
+								</Heading>
 								{#if unfinished.length > 0}
 									<Button
 										type="button"
@@ -699,12 +699,12 @@
 										Move all to {nextLabel}
 									</Button>
 								{/if}
-							</div>
+							</ActionGroup>
 
 							{#if unfinished.length === 0}
-								<p class="text-sm leading-normal text-muted-foreground text-pretty">
+								<SupportingText>
 									Nothing is unfinished, so there is nothing to move.
-								</p>
+								</SupportingText>
 							{:else}
 								<ul class="flex flex-col gap-1.5">
 									{#each unfinished as issue (issue.id)}
@@ -715,9 +715,9 @@
 													name={stateNameOf(results, issue)}
 													decorative
 												/>
-												<span class="font-mono text-xs text-muted-foreground tabular-nums">
+												<Metadata format="number">
 													{issue.reference}
-												</span>
+												</Metadata>
 												<span class="min-w-0 truncate text-sm text-ink-900">{issue.title}</span>
 											</span>
 											<RadioGroup.Root
@@ -752,7 +752,7 @@
 								</ul>
 							{/if}
 
-							<div class="flex flex-wrap items-center gap-2">
+							<ActionGroup>
 								<span class="text-xs text-muted-foreground" aria-live="polite">
 									{settled} of {unfinished.length} decided
 								</span>
@@ -761,7 +761,7 @@
 										{working ? "Closing" : `Close ${cycle.name}`}
 									</Button>
 								</div>
-							</div>
+							</ActionGroup>
 						</form>
 					{/if}
 
@@ -770,7 +770,7 @@
 						aria-labelledby="burndown-heading"
 					>
 						<div class="flex flex-wrap items-baseline gap-2">
-							<h2 id="burndown-heading" class="text-sm text-ink-900">Remaining work</h2>
+							<Heading id="burndown-heading" size="small">Remaining work</Heading>
 							<span class="ml-auto flex items-center gap-3 text-xs text-muted-foreground">
 								<span class="flex items-center gap-1.5">
 									<span class="h-px w-3 bg-primary" aria-hidden="true"></span>actual
@@ -792,27 +792,27 @@
 								{/each}
 							</div>
 							{#if chart.missing > 0}
-								<p class="text-xs leading-normal text-muted-foreground text-pretty">
+								<SupportingText size="caption">
 									The first {chart.missing}
 									{chart.missing === 1 ? "day is" : "days are"} not drawn. They are before Norn began
 									recording what cycles contained.
-								</p>
+								</SupportingText>
 							{/if}
 							{#if chart.uncertain > 0}
-								<p class="text-xs leading-normal text-muted-foreground text-pretty">
+								<SupportingText size="caption">
 									{chart.uncertain}
 									{chart.uncertain === 1 ? "day is" : "days are"} not drawn because some issues' standing
 									that day is not in the record.
-								</p>
+								</SupportingText>
 							{/if}
 							{#if !chart.hasIdeal}
-								<p class="text-xs leading-normal text-muted-foreground text-pretty">
+								<SupportingText size="caption">
 									The ideal line needs the scope this cycle started with, and that day is not in the
 									record.
-								</p>
+								</SupportingText>
 							{/if}
 						{:else}
-							<p class="text-sm leading-normal text-muted-foreground text-pretty">
+							<SupportingText>
 								{#if standing?.kind === "upcoming"}
 									Nothing is drawn until {cycle.name} starts.
 								{:else if counts.scope === 0}
@@ -820,45 +820,27 @@
 								{:else}
 									There is no recorded history to draw for {cycle.name}.
 								{/if}
-							</p>
+							</SupportingText>
 						{/if}
 
 						<div class="flex items-center gap-2">
-							<span class="text-xs text-muted-foreground">Scope</span>
-							<span
-								class="flex h-1.5 flex-1 overflow-hidden rounded-full bg-paper-3"
-								role="img"
-								aria-label="{counts.done} of {counts.scope} done"
-							>
-								{#if counts.scope > 0}
-									<span
-										class="bg-status-complete"
-										style="width: {(counts.done / counts.scope) * 100}%"
-									></span>
-									<span
-										class="bg-status-active"
-										style="width: {(counts.inFlight / counts.scope) * 100}%"
-									></span>
-									<span
-										class="bg-status-not-started"
-										style="width: {(counts.notStarted / counts.scope) * 100}%"
-									></span>
-								{/if}
-							</span>
-							<span class="text-xs text-muted-foreground tabular-nums">
-								{counts.done}/{counts.scope} done{results.kind === "unrecorded" ? " today" : ""}
-							</span>
+							<Metadata>Scope</Metadata>
+							<ScopeBar
+								class="flex-1"
+								progress={{ complete: counts.done, active: counts.inFlight, notStarted: counts.notStarted, abandoned: counts.dropped }}
+								label="{counts.done}/{counts.scope} done{results.kind === 'unrecorded' ? ' today' : ''}"
+							/>
 						</div>
 					</section>
 
 					{#if counts.scope === 0}
 						<div class="flex flex-col gap-2 rounded-lg border border-line-default p-4">
-							<h2 class="text-md font-medium tracking-snug text-ink-900">
+							<Heading size="label">
 								Nothing in {cycle.name} yet
-							</h2>
-							<p class="text-sm leading-normal text-muted-foreground text-pretty">
+							</Heading>
+							<SupportingText>
 								Add issues from the list, or start one here. Scope is easiest to judge on day one.
-							</p>
+							</SupportingText>
 							<div>
 								<Button
 									variant="secondary"
@@ -871,20 +853,22 @@
 							</div>
 						</div>
 					{:else}
-						<section class="flex flex-col gap-2">
+						<section class="flex flex-col gap-2" style="--reference-width: {referenceColumns(rows)}ch">
 							{#each groups as group (group.category)}
 								<div class="flex flex-col">
 									<div class="flex items-center gap-2 py-1.5">
 										<StatusIcon category={group.category} name={group.label} decorative />
 										<span class="text-sm text-ink-900">{group.label}</span>
-										<span class="text-xs text-muted-foreground tabular-nums">
+										<Metadata format="number">
 											{group.issues.length}
-										</span>
+										</Metadata>
 									</div>
 									<ul class="flex flex-col">
 										{#each group.issues as issue (issue.id)}
 											<li class="flex items-center gap-2">
 												<IssueRow
+													showCycle={false}
+													nested
 													issue={issueAsRecorded(results, issue)}
 													assignee={names.get(issue.assigneeAccountId ?? "") ?? ""}
 													href={workspacePath(slug, `/issues/${issue.reference}`)}
@@ -915,9 +899,9 @@
 							<ul class="flex flex-col gap-1">
 								{#each removed as change (change.id)}
 									<li class="flex min-w-0 items-center gap-2">
-										<span class="font-mono text-xs text-muted-foreground tabular-nums">
+										<Metadata format="number">
 											{change.issueReference}
-										</span>
+										</Metadata>
 										<a
 											href={workspacePath(slug, `/issues/${change.issueReference}`)}
 											class="min-w-0 truncate text-sm text-ink-900 motion-control hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
@@ -936,9 +920,9 @@
 							<ul class="flex flex-col gap-1">
 								{#each movedOn as change (change.id)}
 									<li class="flex min-w-0 items-center gap-2">
-										<span class="font-mono text-xs text-muted-foreground tabular-nums">
+										<Metadata format="number">
 											{change.issueReference}
-										</span>
+										</Metadata>
 										<a
 											href={workspacePath(slug, `/issues/${change.issueReference}`)}
 											class="min-w-0 truncate text-sm text-ink-900 motion-control hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
@@ -958,18 +942,18 @@
 				<aside class="flex w-full shrink-0 flex-col gap-4 lg:w-70">
 					{#if risks.length > 0}
 						<section class="flex flex-col gap-2" aria-labelledby="risk-heading">
-							<h2 id="risk-heading" class="text-xs text-muted-foreground">
+							<Heading id="risk-heading" size="caption">
 								At risk · {risks.length}
-							</h2>
+							</Heading>
 							{#each risks as risk (risk.issue.id)}
 								<a
 									href={workspacePath(slug, `/issues/${risk.issue.reference}`)}
 									class="flex flex-col gap-1 rounded-lg border border-line-default p-2 motion-control hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 								>
 									<span class="flex items-center gap-2">
-										<span class="font-mono text-xs text-muted-foreground tabular-nums">
+										<Metadata format="number">
 											{risk.issue.reference}
-										</span>
+										</Metadata>
 										<StatusIcon
 											category={categoryOf(results, risk.issue)}
 											name={stateNameOf(results, risk.issue)}
@@ -1000,7 +984,7 @@
 						class="flex flex-col gap-2 rounded-lg border border-line-default p-3"
 						aria-labelledby="facts-heading"
 					>
-						<h2 id="facts-heading" class="text-xs text-muted-foreground">Cycle</h2>
+						<Heading id="facts-heading" size="caption">Cycle</Heading>
 						<dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
 							{#each facts as fact (fact.key)}
 								<dt class="text-xs text-muted-foreground">{fact.key}</dt>
@@ -1024,7 +1008,7 @@
 									onValueChange={(value) => void setOwner(value)}
 									disabled={owning}
 								>
-									<Select.Trigger class="w-full" aria-labelledby="owner-label">
+									<Select.Trigger aria-labelledby="owner-label">
 										{ownerName}
 									</Select.Trigger>
 									<Select.Content>
@@ -1040,7 +1024,7 @@
 
 					{#if ready.others.length > 0}
 						<section class="flex flex-col gap-1" aria-labelledby="others-heading">
-							<h2 id="others-heading" class="text-xs text-muted-foreground">Other cycles</h2>
+							<Heading id="others-heading" size="caption">Other cycles</Heading>
 							{#each ready.others as other (other.id)}
 								<a
 									href={cyclePath(slug, other)}

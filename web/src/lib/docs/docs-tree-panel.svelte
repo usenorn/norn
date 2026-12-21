@@ -1,8 +1,9 @@
 <script lang="ts">
-	import CircleX from "@lucide/svelte/icons/circle-x";
-	import FileText from "@lucide/svelte/icons/file-text";
-	import Plus from "@lucide/svelte/icons/plus";
-	import * as Alert from "#lib/components/ui/alert/index.js";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import LoadingStack from "#lib/components/norn/loading-stack.svelte";
+	import Illustration from "#lib/components/norn/illustration.svelte";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import Chisel from "#lib/components/norn/chisel.svelte";
 	import * as Empty from "#lib/components/ui/empty/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import DocTree from "./doc-tree.svelte";
@@ -24,22 +25,18 @@
 </script>
 
 {#if tree.kind === "loading"}
-	<div class="flex flex-col gap-1.5" aria-busy="true" aria-label="Loading docs">
+	<LoadingStack label="Loading docs" class="gap-1.5">
 		{#each [0, 1, 2, 3] as row (row)}
-			<div class="h-6.75 animate-breathe rounded-xs bg-paper-2"></div>
+			<Skeleton class="h-6.75" />
 		{/each}
-	</div>
+	</LoadingStack>
 {:else if tree.kind === "unavailable"}
-	<Alert.Root variant="destructive">
-		<CircleX aria-hidden="true" />
-		<Alert.Title>We could not load the docs</Alert.Title>
-		<Alert.Description>Nothing changed. Wait a moment and try again.</Alert.Description>
-	</Alert.Root>
+	<LoadFailure resource="docs" />
 {:else if tree.kind === "empty" && placement === "sidebar"}
 	<p class="px-2 text-xs text-muted-foreground">No docs yet.</p>
 {:else if tree.kind === "empty"}
 	<Empty.Root>
-		<Empty.Media variant="icon"><FileText aria-hidden="true" /></Empty.Media>
+		<Illustration subject="spool" />
 		<Empty.Header>
 			<Empty.Title>No docs yet</Empty.Title>
 			<Empty.Description>
@@ -48,7 +45,7 @@
 		</Empty.Header>
 		<Empty.Content>
 			<Button href={newDocPath(workspace)}>
-				<Plus aria-hidden="true" />
+				<Chisel name="add" />
 				New doc
 			</Button>
 		</Empty.Content>

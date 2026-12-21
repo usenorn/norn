@@ -1,9 +1,11 @@
 <script lang="ts">
+	import { authStep } from "#lib/auth/auth-step.svelte.js";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import SignInPanel from "#lib/auth/sign-in-panel.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { page } from "$app/state";
 	import { superForm } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";
-	import CircleAlert from "@lucide/svelte/icons/circle-alert";
-	import UserPlus from "@lucide/svelte/icons/user-plus";
 	import CircleDashed from "@lucide/svelte/icons/circle-dashed";
 	import CircleX from "@lucide/svelte/icons/circle-x";
 	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
@@ -70,6 +72,8 @@
 		$passwordMessage ?? $identifyMessage ?? preview?.outcome ?? { step: data.step }
 	);
 	const step = $derived(outcome.step);
+
+	authStep(() => step.kind);
 	const failure = $derived(outcome.failure ?? null);
 
 	$effect(() => {
@@ -158,7 +162,7 @@
 
 	const diagnostics = $derived(failure?.kind === "sso_unavailable" ? failure.diagnostics : null);
 
-	const footer = $derived.by(() => {
+	const footerText = $derived.by(() => {
 		if (failure?.kind === "invalid_credentials") {
 			return `${failure.attemptsLeft} tries left. After that the account locks for 15 minutes.`;
 		}
@@ -179,211 +183,205 @@
 
 <svelte:head><title>Sign in · Norn</title></svelte:head>
 
-<div class="my-auto flex w-full flex-col items-center gap-4">
-	<div class="notch w-full max-w-form">
-		<div class="flex flex-col gap-4.5 p-6.5 pb-5.5">
-			<div class="flex flex-col gap-1.5">
-				<h1 class="text-2xl font-semibold tracking-title text-ink-900">Sign in</h1>
-				<p class="text-md leading-normal text-muted-foreground text-pretty">{lede}</p>
-			</div>
+<SignInPanel title="Sign in" description={lede}>
+	{#snippet identity()}
+		{#if knownEmail}
+			<p class="flex flex-wrap items-baseline justify-between gap-x-2 text-md leading-5 text-ink-900">
+				<span data-auth-identity class="min-w-0 break-all">{knownEmail}</span>
+				<Button href={authPath(page.url, "/sign-in")} variant="link" size="inline">
+					Not you?
+				</Button>
+			</p>
+		{/if}
+	{/snippet}
 
-			{#if data.adding}
-				<Alert.Root variant="muted">
-					<UserPlus aria-hidden="true" />
-					<Alert.Title>You're already signed in</Alert.Title>
-					<Alert.Description>
-						Signing in adds a second account to this browser. You can switch between them at any
-						time, and sign out of either on its own.
-					</Alert.Description>
-					<Alert.Action>
-						<Button href={data.cancelTo} variant="secondary" size="sm">Cancel</Button>
-					</Alert.Action>
-				</Alert.Root>
-			{/if}
+	{#snippet content()}
+		{#if data.adding}
+			<Alert.Root variant="muted">
+				<Chisel name="invite" />
+				<Alert.Title>You're already signed in</Alert.Title>
+				<Alert.Description>
+					Signing in adds a second account to this browser. You can switch between them at any
+					time, and sign out of either on its own.
+				</Alert.Description>
+				<Alert.Action>
+					<Button href={data.cancelTo} variant="secondary" size="sm">Cancel</Button>
+				</Alert.Action>
+			</Alert.Root>
+		{/if}
 
-			{#if notice}
-				{@const NoticeIcon = notice.icon}
-				<Alert.Root variant={notice.variant}>
-					<NoticeIcon aria-hidden="true" />
-					<Alert.Title>{notice.title}</Alert.Title>
-					<Alert.Description>{notice.body}</Alert.Description>
-				</Alert.Root>
-			{/if}
+		{#if notice}
+			{@const NoticeIcon = notice.icon}
+			<Alert.Root variant={notice.variant}>
+				<NoticeIcon aria-hidden="true" />
+				<Alert.Title>{notice.title}</Alert.Title>
+				<Alert.Description>{notice.body}</Alert.Description>
+			</Alert.Root>
+		{/if}
 
-			{#if entry.kind === "unknown"}
-				<Alert.Root variant="muted">
-					<CircleDashed aria-hidden="true" />
-					<Alert.Title>No workspace at that address</Alert.Title>
-					<Alert.Description>
-						Check the address with whoever invited you. It is the last part of the link your team
-						signs in at.
-					</Alert.Description>
-				</Alert.Root>
-			{/if}
+		{#if entry.kind === "unknown"}
+			<Alert.Root variant="muted">
+				<CircleDashed aria-hidden="true" />
+				<Alert.Title>No workspace at that address</Alert.Title>
+				<Alert.Description>
+					Check the address with whoever invited you. It is the last part of the link your team
+					signs in at.
+				</Alert.Description>
+			</Alert.Root>
+		{/if}
 
-			{#if diagnostics}
-				<Diagnostics label="Provider response" entries={diagnostics} keyWidth="w-16 sm:w-21" />
-			{/if}
+		{#if diagnostics}
+			<Diagnostics label="Provider response" entries={diagnostics} keyWidth="w-16 sm:w-21" />
+		{/if}
 
-			{#if step.kind === "identify"}
-				<form
-					id={identifyFormId}
-					method="POST"
-					action={actionPath(page.url, "identify")}
-					use:identifyEnhance
-					class="flex flex-col gap-4"
-				>
-					<input type="hidden" name="add" value={carried.add} />
-					<input type="hidden" name="return" value={carried.return} />
+		{#if step.kind === "identify"}
+			<form
+				id={identifyFormId}
+				method="POST"
+				action={actionPath(page.url, "identify")}
+				use:identifyEnhance
+				class="flex flex-col gap-1"
+			>
+				<input type="hidden" name="add" value={carried.add} />
+				<input type="hidden" name="return" value={carried.return} />
 
-					<Form.Field form={identifyForm} name="email">
-						<Form.Control>
-							{#snippet children({ props })}
-								<Form.Label>Email</Form.Label>
-								<Input
-									{...props}
-									type="email"
-									inputmode="email"
-									autocomplete="username"
-									autocapitalize="none"
-									spellcheck="false"
-									placeholder="you@example.com"
-									disabled={busy || locked}
-									bind:value={$identifyData.email}
-								/>
-							{/snippet}
-						</Form.Control>
-						<Form.FieldErrors />
-					</Form.Field>
+				<Form.Field form={identifyForm} name="email" class="gap-1.5">
+					<Form.Control>
+						{#snippet children({ props })}
+							<Form.Label>Email</Form.Label>
+							<Input
+								{...props}
+								variant="access"
+								type="email"
+								inputmode="email"
+								autocomplete="username"
+								autocapitalize="none"
+								spellcheck="false"
+								placeholder="you@example.com"
+								disabled={busy || locked}
+								bind:value={$identifyData.email}
+							/>
+						{/snippet}
+					</Form.Control>
+					<Form.FieldErrors />
+				</Form.Field>
 
-					<Form.Button class="w-full" disabled={busy || locked}>
-						{$identifying ? "Checking" : "Continue"}
-					</Form.Button>
-				</form>
+				<Form.Button size="access" class="w-full" loading={$identifying} disabled={busy || locked}>
+					{$identifying ? "Checking" : "Continue"}
+				</Form.Button>
+			</form>
 
-				<a
-					href={authPath(page.url, "/sign-in/sso")}
-					class="text-center text-sm text-link hover:text-link-hover hover:underline"
-				>
-					Sign in with your workspace address
-				</a>
-			{:else}
-				{#if knownEmail}
-					<p class="flex flex-wrap items-baseline justify-between gap-x-2 text-md text-ink-900">
-						<span class="min-w-0 break-all">{knownEmail}</span>
-						<a href={authPath(page.url, "/sign-in")} class="text-sm text-link hover:text-link-hover hover:underline">
-							Not you?
-						</a>
-					</p>
+			<Button
+				href={authPath(page.url, "/sign-in/sso")}
+				variant="link"
+				size="inline"
+			>
+				Sign in with your workspace address
+			</Button>
+		{:else}
+			{#each groups as group, index (group.method)}
+				{#if index > 0}
+					<div class="flex items-center gap-2.5">
+						<span class="h-px flex-1 bg-line-subtle"></span>
+						<Eyebrow>or</Eyebrow>
+						<span class="h-px flex-1 bg-line-subtle"></span>
+					</div>
 				{/if}
 
-				{#each groups as group, index (group.method)}
-					{#if index > 0}
-						<div class="flex items-center gap-2.5">
-							<span class="h-px flex-1 bg-line-subtle"></span>
-							<Eyebrow>or</Eyebrow>
-							<span class="h-px flex-1 bg-line-subtle"></span>
-						</div>
-					{/if}
+				{#if group.method === "sso"}
+					<SignInProviders workspaces={group.workspaces} {returnTo} preferred={index === 0} />
+				{:else}
+					<form
+						id={passwordFormId}
+						method="POST"
+						action={actionPath(page.url, "password")}
+						use:passwordEnhance
+						class="flex flex-col gap-1"
+					>
+						<input type="hidden" name="add" value={carried.add} />
+						<input type="hidden" name="return" value={carried.return} />
+						<input type="hidden" name="workspace" value={step.kind === "methods" ? step.workspace : ""} />
 
-					{#if group.method === "sso"}
-						<SignInProviders workspaces={group.workspaces} {returnTo} preferred={index === 0} />
-					{:else}
-						<form
-							id={passwordFormId}
-							method="POST"
-							action={actionPath(page.url, "password")}
-							use:passwordEnhance
-							class="flex flex-col gap-4"
-						>
-							<input type="hidden" name="add" value={carried.add} />
-							<input type="hidden" name="return" value={carried.return} />
-							<input type="hidden" name="workspace" value={step.kind === "methods" ? step.workspace : ""} />
-
-							{#if knownEmail}
-								<input type="hidden" name="email" value={knownEmail} />
-							{:else}
-								<Form.Field form={passwordForm} name="email">
-									<Form.Control>
-										{#snippet children({ props })}
-											<Form.Label>Email</Form.Label>
-											<Input
-												{...props}
-												type="email"
-												inputmode="email"
-												autocomplete="username"
-												autocapitalize="none"
-												spellcheck="false"
-												placeholder="you@example.com"
-												disabled={busy || locked}
-												aria-invalid={credentialError ? "true" : undefined}
-												bind:value={$passwordData.email}
-											/>
-										{/snippet}
-									</Form.Control>
-									<Form.FieldErrors />
-								</Form.Field>
-							{/if}
-
-							<Form.Field form={passwordForm} name="password">
+						{#if knownEmail}
+							<input type="hidden" name="email" value={knownEmail} />
+						{:else}
+							<Form.Field form={passwordForm} name="email" class="gap-1.5">
 								<Form.Control>
 									{#snippet children({ props })}
-										<div class="flex flex-wrap items-baseline justify-between gap-x-2">
-											<Form.Label>Password</Form.Label>
-											<a
-												href={authPath(page.url, "/reset-password")}
-												class="text-sm text-link hover:text-link-hover hover:underline"
-											>
-												Forgot password?
-											</a>
-										</div>
+										<Form.Label>Email</Form.Label>
 										<Input
 											{...props}
-											type="password"
-											autocomplete="current-password"
+											variant="access"
+											type="email"
+											inputmode="email"
+											autocomplete="username"
+											autocapitalize="none"
+											spellcheck="false"
+											placeholder="you@example.com"
 											disabled={busy || locked}
 											aria-invalid={credentialError ? "true" : undefined}
-											bind:value={$passwordData.password}
+											bind:value={$passwordData.email}
 										/>
 									{/snippet}
 								</Form.Control>
 								<Form.FieldErrors />
-								{#if credentialError}
-									<p class="flex items-center gap-1.5 text-sm text-destructive" role="alert">
-										<CircleAlert class="size-icon-row shrink-0" aria-hidden="true" />
-										{credentialError}
-									</p>
-								{/if}
 							</Form.Field>
+						{/if}
 
-							<Form.Button class="w-full" disabled={busy || locked}>
-								{$signingIn ? "Signing in" : "Sign in"}
-							</Form.Button>
-						</form>
-					{/if}
-				{/each}
+						<Form.Field form={passwordForm} name="password" class="gap-1.5">
+							<Form.Control>
+								{#snippet children({ props })}
+									<div class="flex flex-wrap items-baseline justify-between gap-x-2">
+										<Form.Label>Password</Form.Label>
+										<Button
+											href={authPath(page.url, "/reset-password")}
+											variant="link"
+											size="inline"
+										>
+											Forgot password?
+										</Button>
+									</div>
+									<Input
+										{...props}
+										variant="access"
+										type="password"
+										autocomplete="current-password"
+										disabled={busy || locked}
+										aria-invalid={credentialError ? "true" : undefined}
+										bind:value={$passwordData.password}
+									/>
+								{/snippet}
+							</Form.Control>
+							<Form.FieldErrors message={credentialError || undefined} />
+						</Form.Field>
 
-				{#if ssoOnly && !knownEmail}
-					<p class="text-center text-sm leading-normal text-muted-foreground">
-						Wrong workspace?
-						<a href={authPath(page.url, "/sign-in")} class="text-link hover:text-link-hover hover:underline">
-							Sign in somewhere else
-						</a>
-					</p>
+						<Form.Button size="access" class="w-full" loading={$signingIn} disabled={busy || locked}>
+							{$signingIn ? "Signing in" : "Sign in"}
+						</Form.Button>
+					</form>
 				{/if}
-			{/if}
-		</div>
-	</div>
+			{/each}
 
-	<div class="flex w-full max-w-form flex-col items-center gap-2">
-		<p class="text-center text-sm leading-normal text-muted-foreground text-pretty">
-			{footer}
-		</p>
+			{#if ssoOnly && !knownEmail}
+				<SupportingText align="center">
+					Wrong workspace?
+					<Button href={authPath(page.url, "/sign-in")} variant="link" size="inline">
+						Sign in somewhere else
+					</Button>
+				</SupportingText>
+			{/if}
+		{/if}
+	{/snippet}
+
+	{#snippet footer()}
+		<SupportingText align="center">
+			{footerText}
+		</SupportingText>
 		{#if showSignupLink}
-			<a href={authPath(page.url, "/sign-up")} class="text-sm text-link hover:text-link-hover hover:underline">
+			<Button href={authPath(page.url, "/sign-up")} variant="link" size="inline">
 				Create an account
-			</a>
+			</Button>
 		{/if}
 		<InstanceLine instance={auth} />
-	</div>
-</div>
+	{/snippet}
+</SignInPanel>

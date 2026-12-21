@@ -1,4 +1,7 @@
 <script lang="ts">
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { defaults, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
 	import * as Form from "#lib/components/ui/form/index.js";
@@ -163,11 +166,11 @@
 
 <form method="POST" id={formId} use:enhance class="flex flex-col gap-5">
 	<div class="flex flex-col gap-1">
-		<h2 class="text-md font-semibold tracking-snug text-ink-900">What the columns hold</h2>
-		<p class="text-sm leading-normal text-muted-foreground text-pretty">
+		<Heading>What the columns hold</Heading>
+		<SupportingText>
 			Norn read the head of the file and proposed a meaning for each column. Correct anything it
 			got wrong. A column left as not imported is read and thrown away.
-		</p>
+		</SupportingText>
 	</div>
 
 	{#if catalogue.notes.length > 0}
@@ -197,7 +200,7 @@
 				</Select.Root>
 			{/snippet}
 		</Form.Control>
-		<Form.Description class="text-sm text-muted-foreground">
+		<Form.Description>
 			Change this and re-read the file: with the wrong separator every row arrives as one column.
 		</Form.Description>
 		<Form.FieldErrors />
@@ -217,73 +220,69 @@
 				</div>
 			{/snippet}
 		</Form.Control>
-		<Form.Description class="text-sm text-muted-foreground">
+		<Form.Description>
 			Leave this off and the first row is imported as an issue like any other, and the columns are
 			chosen by position instead.
 		</Form.Description>
 		<Form.FieldErrors />
 	</Form.Field>
 
-	<Form.Field {form} name="columns">
-		<Form.Control>
-			{#snippet children({ props })}
-				<Form.Label>Columns</Form.Label>
-				<div {...props} class="flex flex-col gap-2">
-					{#each catalogue.columns as column (column.index)}
-						{@const note = confidenceNote(column.confidence)}
-						<div
-							class="flex flex-wrap items-center gap-2 rounded-md border border-line-subtle px-3 py-2"
-						>
-							<div class="flex min-w-40 flex-1 flex-col gap-0.5">
-								<span class="text-sm text-ink-900">
-									{column.header || `Column ${column.index + 1}`}
-								</span>
-								{#if note}
-									<span class="text-xs text-muted-foreground">{note}</span>
-								{/if}
-							</div>
-							<Select.Root
-								type="single"
-								value={targetAt(column.index)}
-								disabled={$submitting}
-								onValueChange={(value) => retarget(column.index, value)}
-							>
-								<Select.Trigger class="w-56" aria-label="What column {column.index + 1} holds">
-									{csvColumnTargetLabel(targetAt(column.index))}
-								</Select.Trigger>
-								<Select.Content>
-									{#each csvColumnTargets as target (target.value)}
-										<Select.Item value={target.value} label={target.label}>
-											{target.label}
-										</Select.Item>
-									{/each}
-								</Select.Content>
-							</Select.Root>
-						</div>
-					{:else}
-						<p class="text-sm leading-normal text-muted-foreground text-pretty">
-							Nothing readable came back from the head of this file. Check the separator above and
-							re-read it.
-						</p>
-					{/each}
+	<Form.Fieldset {form} name="columns">
+		<Form.Legend>Columns</Form.Legend>
+		<div class="flex flex-col gap-2">
+			{#each catalogue.columns as column (column.index)}
+				{@const note = confidenceNote(column.confidence)}
+				<div
+					class="flex flex-wrap items-center gap-2 rounded-md border border-line-subtle px-3 py-2"
+				>
+					<div class="flex min-w-40 flex-1 flex-col gap-0.5">
+						<span class="text-sm text-ink-900">
+							{column.header || `Column ${column.index + 1}`}
+						</span>
+						{#if note}
+							<Metadata>{note}</Metadata>
+						{/if}
+					</div>
+					<Select.Root
+						type="single"
+						value={targetAt(column.index)}
+						disabled={$submitting}
+						onValueChange={(value) => retarget(column.index, value)}
+					>
+						<Select.Trigger class="w-56" aria-label="What column {column.index + 1} holds">
+							{csvColumnTargetLabel(targetAt(column.index))}
+						</Select.Trigger>
+						<Select.Content>
+							{#each csvColumnTargets as target (target.value)}
+								<Select.Item value={target.value} label={target.label}>
+									{target.label}
+								</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
 				</div>
-			{/snippet}
-		</Form.Control>
+			{:else}
+				<SupportingText>
+					Nothing readable came back from the head of this file. Check the separator above and
+					re-read it.
+				</SupportingText>
+			{/each}
+		</div>
 		{#if !importable}
-			<Form.Description class="text-sm text-muted-foreground">
+			<Form.Description>
 				Nothing is set to be the title yet. An issue with no title is an issue that is skipped.
 			</Form.Description>
 		{/if}
 		<Form.FieldErrors />
-	</Form.Field>
+	</Form.Fieldset>
 
 	<div class="flex flex-col gap-4 rounded-md border border-line-subtle p-3">
 		<div class="flex flex-col gap-1">
-			<h3 class="text-sm font-medium tracking-snug text-ink-900">The team these rows stand for</h3>
-			<p class="text-sm leading-normal text-muted-foreground text-pretty">
+			<Heading as="h3" size="small">The team these rows stand for</Heading>
+			<SupportingText>
 				A file of rows names no team of its own. One team stands in for the whole file, and you map
 				it onto a real team in the next step.
-			</p>
+			</SupportingText>
 		</div>
 
 		<Form.Field {form} name="teamKey">
@@ -320,13 +319,14 @@
 	</div>
 
 	<div class="flex flex-wrap gap-2">
-		<Form.Button disabled={$submitting} onclick={() => submitAs("stage")}>
+		<Form.Button loading={$submitting && intent === "stage"} disabled={$submitting} onclick={() => submitAs("stage")}>
 			{$submitting && intent === "stage" ? "Starting the read…" : "Read this file into Norn"}
 		</Form.Button>
 		<Button
 			type="submit"
 			form={formId}
 			variant="secondary"
+			loading={$submitting && intent === "reread"}
 			disabled={$submitting}
 			onclick={() => submitAs("reread")}
 		>

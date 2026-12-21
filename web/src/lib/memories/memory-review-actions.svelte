@@ -3,7 +3,7 @@
 	import CircleX from "@lucide/svelte/icons/circle-x";
 	import { unknownLine } from "#lib/api/attempt.js";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { showToast } from "#lib/toast/toasts.js";
+	import { showSuccess } from "#lib/toast/toasts.js";
 	import { memoryFailureMessage, readMemoryFailure, type Memory, type MemoryFailure } from "./memories";
 	import { acceptMemory, refreshMemory } from "./memory-writes";
 
@@ -31,7 +31,7 @@
 		accepting = false;
 
 		if (outcome.kind === "done") {
-			showToast(`“${memory.statement}” is accepted`, { detail: "Agents recall it from now on." });
+			showSuccess(`“${memory.statement}” is accepted`, { detail: "Agents recall it from now on." });
 			await refreshMemory(workspaceId, memory.id);
 
 			return;

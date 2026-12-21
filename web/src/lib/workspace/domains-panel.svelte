@@ -1,4 +1,7 @@
 <script lang="ts">
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { invalidate } from "$app/navigation";
 	import { page } from "$app/state";
 	import { defaults, superForm } from "sveltekit-superforms";
@@ -124,42 +127,36 @@
 
 <section class="flex flex-col gap-4">
 	<div class="flex flex-col gap-1">
-		<h2 class="text-md font-semibold tracking-snug text-ink-900">Email domains</h2>
-		<p class="text-sm leading-normal text-muted-foreground text-pretty">
+		<Heading>Email domains</Heading>
+		<SupportingText>
 			People whose email is at a verified domain go straight to {workspace.name}'s provider when
 			they sign in. Prove you own a domain by publishing a DNS TXT record on it.
-		</p>
+		</SupportingText>
 	</div>
 
 	{#if routing.kind === "unrouted"}
-		<Alert.Root variant="warning">
-			<TriangleAlert aria-hidden="true" />
-			<Alert.Title>Email sign-in won't offer single sign-on yet</Alert.Title>
-			<Alert.Description>
-				Until a domain below is verified, people who enter their email on the sign-in page are asked
-				for a password instead of being sent to {workspace.name}'s provider.
-			</Alert.Description>
-		</Alert.Root>
+		<Notice variant="warning" title="Email sign-in won't offer single sign-on yet">
+			Until a domain below is verified, people who enter their email on the sign-in page are asked
+			for a password instead of being sent to {workspace.name}'s provider.
+		</Notice>
 	{/if}
 
 	{#if failure}
 		<Alert.Root variant={failure === "unavailable" || failure === "lookup_failed" ? "destructive" : "warning"}>
 			<TriangleAlert aria-hidden="true" />
 			<Alert.Title>
-				{failure === "unavailable" || failure === "lookup_failed" ? "Something went wrong" : "Not added"}
+				{failure === "unavailable" || failure === "lookup_failed" ? "Couldn’t verify the domain" : "Not added"}
 			</Alert.Title>
 			<Alert.Description>{domainFailureCopy[failure]}</Alert.Description>
 		</Alert.Root>
 	{/if}
 
 	{#if domains.kind === "unavailable"}
-		<Alert.Root variant="destructive">
-			<TriangleAlert aria-hidden="true" />
-			<Alert.Title>Domains couldn't be loaded</Alert.Title>
-			<Alert.Description>Reload the page to try again.</Alert.Description>
-		</Alert.Root>
+		<Notice variant="destructive" title="Domains couldn't be loaded">
+			Reload the page to try again.
+		</Notice>
 	{:else if domains.domains.length === 0}
-		<p class="text-sm leading-normal text-muted-foreground">No domains yet.</p>
+		<SupportingText>No domains yet.</SupportingText>
 	{:else}
 		<ul class="flex flex-col gap-3">
 			{#each domains.domains as domain (domain.id)}
@@ -167,7 +164,7 @@
 				<li class="flex flex-col gap-2 rounded-lg border border-line-subtle p-3">
 					<div class="flex flex-wrap items-baseline justify-between gap-2">
 						<p class="min-w-0 break-all text-md font-medium text-ink-900">{domain.domain}</p>
-						<p class="text-sm text-muted-foreground">
+						<SupportingText>
 							{#if status.kind === "verified"}
 								Verified on {onDate(status.at, workspace.timezone)}
 							{:else if status.kind === "not_found"}
@@ -175,7 +172,7 @@
 							{:else}
 								Waiting for the record
 							{/if}
-						</p>
+						</SupportingText>
 					</div>
 
 					{#if status.kind !== "verified"}

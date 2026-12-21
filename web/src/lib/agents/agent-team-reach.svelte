@@ -1,6 +1,8 @@
 <script lang="ts" generics="T extends AgentAuthorityInput">
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import type { FormPath, SuperForm } from "sveltekit-superforms";
 	import * as Form from "#lib/components/ui/form/index.js";
+	import { Input } from "#lib/components/ui/input/index.js";
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
 	import type { Team } from "#lib/team/teams.js";
 	import type { AgentAuthorityInput } from "./agent-authority-schema";
@@ -39,7 +41,8 @@
 	<div class="flex flex-col gap-2">
 		<div class="flex items-center gap-2">
 			{#if inline}
-				<input
+				<Input
+					variant="choice"
 					id="agent-all-teams"
 					type="checkbox"
 					name="allTeams"
@@ -47,7 +50,6 @@
 					disabled={busy}
 					checked={$formData.allTeams}
 					onchange={(event) => reachEveryTeam(event.currentTarget.checked)}
-					class="size-3.5 accent-ink-900"
 				/>
 			{:else}
 				<Checkbox
@@ -64,13 +66,14 @@
 
 		{#if inline || !$formData.allTeams}
 			{#if teams.length === 0}
-				<p class="text-xs text-muted-foreground">No teams are available.</p>
+				<SupportingText size="caption">No teams are available.</SupportingText>
 			{:else}
 				<div class="grid gap-1.5 pl-6 sm:grid-cols-2">
 					{#each teams as team (team.id)}
 						<div class="flex items-center gap-2">
 							{#if inline}
-								<input
+								<Input
+									variant="choice"
 									id={`agent-team-${team.id}`}
 									type="checkbox"
 									name="teamIds"
@@ -78,7 +81,6 @@
 									disabled={busy}
 									checked={$formData.teamIds.includes(team.id)}
 									onchange={(event) => toggleTeam(team.id, event.currentTarget.checked)}
-									class="size-3.5 accent-ink-900"
 								/>
 							{:else}
 								<Checkbox

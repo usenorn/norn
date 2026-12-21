@@ -3,6 +3,7 @@ import { message, setError, superValidate, type Infer } from "sveltekit-superfor
 import { zod4 } from "sveltekit-superforms/adapters";
 import { identifySchema, signInSchema } from "#lib/auth/sign-in-schema.js";
 import { signInFailure } from "#lib/auth/sign-in.js";
+import { rememberDelivery } from "#lib/auth/code-delivery.server.js";
 import { codeEntry } from "#lib/auth/sign-in-code.js";
 import { carriedURL, safeReturn } from "#lib/auth/return-to.js";
 import { addingAccount, leaveIfSignedIn } from "#lib/auth/signed-in.js";
@@ -100,7 +101,7 @@ export const actions: Actions = {
 		return { form, passwordForm };
 	},
 
-	password: async ({ locals, request, url }) => {
+	password: async ({ cookies, locals, request, url }) => {
 		const body = await request.formData();
 		const form = await superValidate<PasswordForm, SignInOutcome>(body, zod4(signInSchema), {
 			id: passwordFormId,
@@ -121,7 +122,10 @@ export const actions: Actions = {
 			body: { email: form.data.email, password },
 		});
 
-		if (data) redirect(303, codeEntry(data.challengeId, carriedURL(url, body)));
+		if (data) {
+			rememberDelivery(cookies, data);
+			redirect(303, codeEntry(data.challengeId, carriedURL(url, body)));
+		}
 
 		return message(
 			form,

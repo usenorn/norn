@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import type { AgentReasoning } from "./agents";
 
@@ -51,7 +52,7 @@
 		{/if}
 	</div>
 {:else}
-	<p class="text-xs leading-normal text-muted-foreground text-pretty">
+	<SupportingText size="caption">
 		This agent gave no reasoning, so deciding means going and looking for yourself.
-	</p>
+	</SupportingText>
 {/if}

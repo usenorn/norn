@@ -113,7 +113,7 @@ export function failureTitle(failure: AiProviderFailure, provider: AiProviderKin
 		case "forbidden":
 			return "You cannot change this";
 		case "unavailable":
-			return "Something went wrong";
+			return "Couldn’t update the AI provider";
 	}
 }
 

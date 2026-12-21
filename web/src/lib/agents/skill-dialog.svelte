@@ -1,9 +1,8 @@
 <script lang="ts">
-	import CircleAlert from "@lucide/svelte/icons/circle-alert";
+	import Notice from "#lib/components/norn/notice.svelte";
 	import { defaults, setError, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
 	import { api } from "#lib/api/index.js";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
 	import * as Form from "#lib/components/ui/form/index.js";
 	import * as RadioGroup from "#lib/components/ui/radio-group/index.js";
@@ -216,11 +215,9 @@
 		</Dialog.Header>
 
 		{#if failure}
-			<Alert.Root variant="destructive">
-				<CircleAlert aria-hidden="true" />
-				<Alert.Title>The skill was not saved</Alert.Title>
-				<Alert.Description>{capabilityFailureMessage(failure)}</Alert.Description>
-			</Alert.Root>
+			<Notice variant="destructive" title="The skill was not saved">
+				{capabilityFailureMessage(failure)}
+			</Notice>
 		{/if}
 
 		<Tabs.Root bind:value={tab} class="gap-4">
@@ -290,7 +287,7 @@
 
 					<Dialog.Footer>
 						<Button type="button" variant="secondary" disabled={busy} onclick={() => (open = false)}>Cancel</Button>
-						<Form.Button disabled={busy}>
+						<Form.Button loading={$importing || discovery.kind === "resolving"} disabled={busy}>
 							{discovery.kind === "resolving"
 								? "Looking…"
 								: $importing
@@ -320,7 +317,7 @@
 									bind:value={$writeData.instructions}
 									disabled={busy || $writeData.archive !== undefined}
 									rows={12}
-									class="font-mono text-xs"
+									variant="code"
 									spellcheck="false"
 									placeholder={"---\nname: release-notes\ndescription: Writes release notes from merged pull requests.\n---\n\nRead the merged pull requests since the last tag…"}
 								/>
@@ -356,7 +353,7 @@
 
 					<Dialog.Footer>
 						<Button type="button" variant="secondary" disabled={busy} onclick={() => (open = false)}>Cancel</Button>
-						<Form.Button disabled={busy}>
+						<Form.Button loading={$writing} disabled={busy}>
 							{$writing ? "Saving…" : mode.kind === "rewrite" ? "Save skill" : "Add skill"}
 						</Form.Button>
 					</Dialog.Footer>

@@ -1,10 +1,13 @@
 <script lang="ts">
+	import MemberRow from "#lib/components/norn/member-row.svelte";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import RowGroup from "#lib/components/norn/row-group.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { invalidate } from "$app/navigation";
 	import { page } from "$app/state";
-	import CircleX from "@lucide/svelte/icons/circle-x";
-	import UserPlus from "@lucide/svelte/icons/user-plus";
 	import X from "@lucide/svelte/icons/x";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
 	import PersonAvatar from "#lib/components/norn/person-avatar.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -165,32 +168,23 @@
 
 <div class="flex flex-col gap-4">
 	{#if shown && !choosing}
-		<Alert.Root variant="destructive">
-			<CircleX aria-hidden="true" />
-			<Alert.Title>That did not work</Alert.Title>
-			<Alert.Description>{memberFailureMessage(shown)}</Alert.Description>
-		</Alert.Root>
+		<Notice variant="destructive" title="Couldn’t update team membership">
+			{memberFailureMessage(shown)}
+		</Notice>
 	{/if}
 
 	{#if standing.kind === "loading"}
-		<div class="h-20 animate-breathe rounded-lg bg-paper-2" aria-busy="true"></div>
+		<Skeleton class="h-20" aria-busy="true" />
 	{:else if standing.kind === "unavailable"}
-		<p class="text-sm leading-normal text-muted-foreground">
+		<SupportingText>
 			We could not load who is on this team.
-		</p>
+		</SupportingText>
 	{:else if members.length === 0}
-		<p class="text-sm leading-normal text-muted-foreground">Nobody is on this team yet.</p>
+		<SupportingText>Nobody is on this team yet.</SupportingText>
 	{:else}
 		<ul class="flex flex-col rounded-lg border border-line-default" aria-live="polite">
 			{#each members as member (member.accountId)}
-				<li
-					class="flex flex-wrap items-center gap-2 border-b border-line-subtle px-3 py-2 last:border-b-0"
-				>
-					<PersonAvatar accountId={member.accountId} name={member.displayName} size="sm" />
-					<span class="min-w-0 flex-[1_1_120px] truncate text-md text-ink-900">
-						{member.displayName}
-					</span>
-					<span class="min-w-0 truncate text-sm text-muted-foreground">{member.email}</span>
+				<MemberRow accountId={member.accountId} name={member.displayName} email={member.email}>
 					{#if !archived && !readOnly}
 						<Button
 							variant="ghost"
@@ -202,7 +196,7 @@
 							<X aria-hidden="true" />
 						</Button>
 					{/if}
-				</li>
+				</MemberRow>
 			{/each}
 		</ul>
 	{/if}
@@ -210,7 +204,7 @@
 	{#if !archived && !readOnly}
 		<div>
 			<Button variant="secondary" disabled={busy || removing !== ""} onclick={openChoosing}>
-				<UserPlus aria-hidden="true" />
+				<Chisel name="invite" />
 				Add someone
 			</Button>
 		</div>
@@ -227,11 +221,9 @@
 		</Dialog.Header>
 
 		{#if refused}
-			<Alert.Root variant="destructive">
-				<CircleX aria-hidden="true" />
-				<Alert.Title>That did not work</Alert.Title>
-				<Alert.Description>{memberFailureMessage(refused)}</Alert.Description>
-			</Alert.Root>
+			<Notice variant="destructive" title="Couldn’t update team membership">
+				{memberFailureMessage(refused)}
+			</Notice>
 		{/if}
 
 		<div class="flex flex-col gap-2" role="search">
@@ -251,23 +243,24 @@
 			/>
 
 			{#if candidateQuery && candidates.length === 0 && !searching}
-				<p class="text-sm leading-normal text-muted-foreground text-pretty">
+				<SupportingText>
 					Nobody in {workspace.name} matches “{candidateQuery}”.
-					<a
+					<Button
 						href="/invite-teammates?workspace={workspace.slug}"
-						class="text-link underline-offset-2 hover:text-link-hover hover:underline"
+						variant="link"
+						size="inline"
 					>
 						Invite them to {workspace.name}
-					</a>
+					</Button>
 					first.
-				</p>
+				</SupportingText>
 			{:else if candidates.length > 0}
-				<ul class="flex flex-col rounded-lg border border-line-default">
+				<RowGroup as="ul">
 					{#each candidates as candidate (candidate.accountId)}
-						<li class="border-b border-line-subtle last:border-b-0">
+						<li>
 							<Button
 								variant="ghost"
-								class="h-auto w-full justify-start gap-2 rounded-none px-3 py-2"
+								size="option"
 								disabled={working}
 								onclick={() => void addMember(candidate.accountId)}
 							>
@@ -285,7 +278,7 @@
 							</Button>
 						</li>
 					{/each}
-				</ul>
+				</RowGroup>
 			{/if}
 		</div>
 

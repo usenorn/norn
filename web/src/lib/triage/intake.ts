@@ -1,3 +1,4 @@
+import { retryLine } from "#lib/api/attempt.js";
 import type { components } from "#lib/api/dashboard.gen.js";
 
 export type TeamIntakeAddress = components["schemas"]["TeamIntakeAddress"];
@@ -19,7 +20,7 @@ const failureMessages: Record<IntakeFailure["kind"], string> = {
 	unconfigured: "This instance has no domain for incoming mail yet. An administrator sets one.",
 	forbidden: "You cannot change this team's settings.",
 	taken: "That address was taken while we were writing it. Try again.",
-	unavailable: "Nothing changed. Wait a moment and try again.",
+	unavailable: retryLine,
 };
 
 export function intakeFailureMessage(failure: IntakeFailure): string {

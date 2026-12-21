@@ -1,9 +1,12 @@
 <script lang="ts">
-	import CircleX from "@lucide/svelte/icons/circle-x";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import { indexBody } from "#lib/components/norn/index-body.js";
+	import ActionGroup from "#lib/components/norn/action-group.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { page } from "$app/state";
 	import { superForm } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Form from "#lib/components/ui/form/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
@@ -43,24 +46,22 @@
 <DocsHeader workspace={slug} {trail} title="New doc" />
 
 <div class="flex-1 overflow-y-auto">
-	<div class="mx-auto flex w-full max-w-120 flex-col gap-5 px-4 py-6 pb-[calc(--spacing(10)+env(safe-area-inset-bottom))]">
+	<div class={indexBody({ layout: "editor" })}>
 		<div class="flex flex-col gap-1">
-			<h2 class="text-lg font-semibold tracking-snug text-ink-900">New doc</h2>
-			<p class="text-sm text-pretty text-muted-foreground">
+			<Heading>Name your document</Heading>
+			<SupportingText>
 				{#if data.parentDoc}
 					It is filed under “{data.parentDoc.title}”. You write the rest once it exists.
 				{:else}
-					Name it and decide who reads it. You write the rest once it exists.
+					Choose who can read it. You can start writing after you create it.
 				{/if}
-			</p>
+			</SupportingText>
 		</div>
 
 		{#if failure}
-			<Alert.Root variant="destructive">
-				<CircleX aria-hidden="true" />
-				<Alert.Title>The doc was not created</Alert.Title>
-				<Alert.Description>{docFailureMessage(failure)}</Alert.Description>
-			</Alert.Root>
+			<Notice variant="destructive" title="The doc was not created">
+				{docFailureMessage(failure)}
+			</Notice>
 		{/if}
 
 		<form method="POST" use:enhance class="flex flex-col gap-4">
@@ -71,7 +72,7 @@
 				<Form.Control>
 					{#snippet children({ props })}
 						<Form.Label>Title</Form.Label>
-						<Input {...props} bind:value={$formData.title} disabled={busy} autocomplete="off" />
+						<Input {...props} {@attach (node: HTMLInputElement) => node.focus({ preventScroll: true })} bind:value={$formData.title} disabled={busy} autocomplete="off" />
 					{/snippet}
 				</Form.Control>
 				<Form.FieldErrors />
@@ -79,7 +80,7 @@
 
 			<AudienceFields {form} projects={data.reachable} disabled={busy} />
 
-			<div class="flex flex-wrap items-center gap-2">
+			<ActionGroup>
 				<Button type="submit" disabled={busy}>
 					{busy ? "Creating" : "Create doc"}
 				</Button>
@@ -90,7 +91,7 @@
 				>
 					Cancel
 				</Button>
-			</div>
+			</ActionGroup>
 		</form>
 	</div>
 </div>

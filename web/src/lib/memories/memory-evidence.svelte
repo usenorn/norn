@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { Button } from "#lib/components/ui/button/index.js";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
 	import Pill from "#lib/components/norn/pill.svelte";
 	import { evidenceLink, evidenceStateLabels, type MemoryEvidence } from "./memories";
@@ -20,13 +22,15 @@
 				{#if link.quote !== undefined}
 					<blockquote class="text-sm leading-normal text-pretty break-words text-ink-900">“{link.quote}”</blockquote>
 				{:else if link.href}
-					<a
+					<Button
 						href={link.href}
-						class="inline-flex min-w-0 items-center gap-1 text-sm text-link underline-offset-2 hover:text-link-hover hover:underline"
+						variant="link"
+						size="inline"
+						class="inline-flex min-w-0 items-center gap-1"
 					>
 						<span class="min-w-0 truncate">{link.label}</span>
 						<ArrowUpRight class="size-3 shrink-0" aria-hidden="true" />
-					</a>
+					</Button>
 				{:else}
 					<span class="text-sm text-ink-900">{link.label}</span>
 				{/if}
@@ -34,5 +38,5 @@
 		{/each}
 	</ul>
 {:else}
-	<p class="text-xs text-muted-foreground">It cites no evidence.</p>
+	<SupportingText size="caption">It cites no evidence.</SupportingText>
 {/if}

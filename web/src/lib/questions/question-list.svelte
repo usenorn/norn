@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import CircleHelp from "@lucide/svelte/icons/circle-help";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
@@ -50,7 +52,7 @@
 
 				<div class="flex min-w-0 flex-1 flex-col gap-1">
 					<div class="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
-						<span class="min-w-0 flex-1 text-sm leading-normal text-ink-900 text-pretty">
+						<span class="min-w-0 basis-full text-sm leading-normal font-medium text-ink-900 text-pretty sm:flex-1">
 							{question.question}
 						</span>
 						<span
@@ -62,9 +64,9 @@
 						</span>
 					</div>
 
-					<p class="text-sm leading-normal text-muted-foreground text-pretty">
+					<SupportingText>
 						{standingLine(question)}
-					</p>
+					</SupportingText>
 
 					<div class="flex flex-wrap items-center gap-1.5">
 						{#if question.askedByName}
@@ -73,15 +75,15 @@
 						{#if question.executionId}
 							<Tag name="while running" />
 						{/if}
-						<span class="tabular-nums text-xs text-muted-foreground">
+						<Metadata format="number">
 							{question.answered && question.answeredAt
 								? onDateAndTime(question.answeredAt, timezone)
 								: onDateAndTime(question.deadline, timezone)}
-						</span>
+						</Metadata>
 					</div>
 
 					{#if !canAnswer && open_ && refusal}
-						<p class="text-xs text-muted-foreground text-pretty">{refusal}</p>
+						<SupportingText size="caption">{refusal}</SupportingText>
 					{/if}
 
 					{#if canAnswer && open_}

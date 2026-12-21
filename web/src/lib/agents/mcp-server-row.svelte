@@ -1,10 +1,8 @@
 <script lang="ts">
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import ActionGroup from "#lib/components/norn/action-group.svelte";
 	import Cable from "@lucide/svelte/icons/cable";
 	import LogIn from "@lucide/svelte/icons/log-in";
-	import LogOut from "@lucide/svelte/icons/log-out";
-	import MoreHorizontal from "@lucide/svelte/icons/more-horizontal";
-	import Pencil from "@lucide/svelte/icons/pencil";
-	import Trash2 from "@lucide/svelte/icons/trash-2";
 	import Unplug from "@lucide/svelte/icons/unplug";
 	import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -52,7 +50,7 @@
 	<div class="flex min-w-0 flex-1 items-start gap-3">
 		<Cable class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
 		<div class="min-w-0 flex-1">
-			<div class="flex flex-wrap items-center gap-2">
+			<ActionGroup>
 				<p class="text-sm text-ink-900">{server.name}</p>
 				{#if shared}
 					<Tag name="Library" color="violet" />
@@ -64,7 +62,7 @@
 				{:else if signIn.kind === "expired" || signIn.kind === "failed"}
 					<Tag name="Sign in again" color="magenta" />
 				{/if}
-			</div>
+			</ActionGroup>
 			<p class="mt-0.5 font-mono text-2xs break-all text-muted-foreground">{mcpServerTarget(server)}</p>
 			<p class="mt-0.5 text-xs text-muted-foreground">{summary}</p>
 			{#if signIn.kind === "failed"}
@@ -104,19 +102,19 @@
 				<DropdownMenu.Trigger disabled={busy}>
 					{#snippet child({ props })}
 						<Button {...props} variant="ghost" size="icon-sm" aria-label={`Actions for ${server.name}`}>
-							<MoreHorizontal aria-hidden="true" />
+							<Chisel name="more" />
 						</Button>
 					{/snippet}
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Content align="end">
 					{#if canManage}
 						<DropdownMenu.Item onSelect={() => onaction("edit")}>
-							<Pencil aria-hidden="true" />
+							<Chisel name="edit" />
 							Edit
 						</DropdownMenu.Item>
 						{#if signIn.kind === "connected" || signIn.kind === "expired" || signIn.kind === "failed"}
 							<DropdownMenu.Item onSelect={() => onaction("disconnect")}>
-								<LogOut aria-hidden="true" />
+								<Chisel name="sign-out" />
 								Sign out
 							</DropdownMenu.Item>
 						{/if}
@@ -128,7 +126,7 @@
 						</DropdownMenu.Item>
 					{:else if canManage}
 						<DropdownMenu.Item variant="destructive" onSelect={() => onaction("delete")}>
-							<Trash2 aria-hidden="true" />
+							<Chisel name="delete" />
 							Delete
 						</DropdownMenu.Item>
 					{/if}

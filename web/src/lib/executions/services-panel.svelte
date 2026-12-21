@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Metadata from "#lib/components/norn/metadata.svelte";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import { cn } from "#lib/utils.js";
 	import {
@@ -40,9 +41,9 @@
 							{serviceStateLabel(running.state)}
 						</span>
 						{#if running.port > 0}
-							<span class="font-mono text-2xs text-muted-foreground">port {running.port}</span>
+							<Metadata size="micro" format="code">port {running.port}</Metadata>
 						{/if}
-						<span class="text-2xs text-muted-foreground">{probeLine(running.probe)}</span>
+						<Metadata size="micro">{probeLine(running.probe)}</Metadata>
 					</div>
 
 					{#if running.reason}

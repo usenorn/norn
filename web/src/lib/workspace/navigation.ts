@@ -1,36 +1,10 @@
-import CircleDot from "@lucide/svelte/icons/circle-dot";
-import Inbox from "@lucide/svelte/icons/inbox";
-import List from "@lucide/svelte/icons/list";
-import Menu from "@lucide/svelte/icons/menu";
-import Zap from "@lucide/svelte/icons/zap";
-import {
-	Brain as BrainGlyph,
-	BrainCircuit as BrainCircuitGlyph,
-	CircleDot as CircleDotGlyph,
-	Crosshair as CrosshairGlyph,
-	Eye as EyeGlyph,
-	FileText as FileTextGlyph,
-	FilePen as FilePenGlyph,
-	Filter as FilterGlyph,
-	Inbox as InboxGlyph,
-	List as ListGlyph,
-	ListChecks as ListChecksGlyph,
-	MailOpen as MailOpenGlyph,
-	Target as TargetGlyph,
-	Zap as ZapGlyph,
-} from "lucide";
 import type { ReadonlyURLSearchParams } from "$app/state";
-import type { IconNode } from "morphicons/svelte";
-import type { IconComponent } from "#lib/utils.js";
+import type { ThreadIconName } from "#lib/components/norn/thread-icons.js";
 
 export type NavEntry = {
+	thread: ThreadIconName;
 	label: string;
 	href: string;
-	icon?: IconComponent;
-	iconClass?: string;
-	glyph?: IconNode;
-	glyphEngaged?: IconNode;
-	dot?: string;
 	count?: number;
 };
 
@@ -43,54 +17,45 @@ export function primaryNav(workspace: string, waiting = 0, unread = 0): NavEntry
 	return [
 		{
 			label: "Inbox",
+			thread: "inbox",
 			href: at("/inbox"),
-			glyph: InboxGlyph,
-			glyphEngaged: MailOpenGlyph,
 			count: unread || undefined,
 		},
 		{
 			label: "My tasks",
+			thread: "my-issues",
 			href: at("/my-tasks"),
-			glyph: CircleDotGlyph,
-			glyphEngaged: TargetGlyph,
 		},
 		{
 			label: "Issues",
+			thread: "issues",
 			href: at("/issues"),
-			glyph: ListGlyph,
-			glyphEngaged: ListChecksGlyph,
 		},
 		{
 			label: "Reviews",
+			thread: "review",
 			href: at("/reviews"),
-			glyph: CircleDotGlyph,
-			glyphEngaged: EyeGlyph,
-			iconClass: "text-status-active",
 		},
 		{
 			label: "Triage",
+			thread: "filter",
 			href: at("/triage"),
-			glyph: ZapGlyph,
-			glyphEngaged: FilterGlyph,
 			count: waiting || undefined,
 		},
 		{
 			label: "Projects",
+			thread: "projects",
 			href: at("/projects"),
-			glyph: TargetGlyph,
-			glyphEngaged: CrosshairGlyph,
 		},
 		{
 			label: "Docs",
+			thread: "logs",
 			href: at("/docs"),
-			glyph: FileTextGlyph,
-			glyphEngaged: FilePenGlyph,
 		},
 		{
 			label: "Memories",
+			thread: "history",
 			href: at("/memories"),
-			glyph: BrainGlyph,
-			glyphEngaged: BrainCircuitGlyph,
 		},
 	];
 }
@@ -98,10 +63,10 @@ export function primaryNav(workspace: string, waiting = 0, unread = 0): NavEntry
 export function mobileNav(workspace: string): NavEntry[] {
 	const at = (path: string) => workspacePath(workspace, path);
 	return [
-		{ label: "Inbox", href: at("/inbox"), icon: Inbox },
-		{ label: "My tasks", href: at("/my-tasks"), icon: CircleDot },
-		{ label: "Issues", href: at("/issues"), icon: List },
-		{ label: "Menu", href: at("/menu"), icon: Menu },
+		{ label: "Inbox", href: at("/inbox"), thread: "inbox" },
+		{ label: "My tasks", href: at("/my-tasks"), thread: "my-issues" },
+		{ label: "Issues", href: at("/issues"), thread: "issues" },
+		{ label: "Menu", href: at("/menu"), thread: "more" },
 	];
 }
 

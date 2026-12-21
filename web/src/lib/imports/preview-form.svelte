@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Heading from "#lib/components/norn/heading.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { defaults, setError, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
 	import * as Form from "#lib/components/ui/form/index.js";
@@ -106,10 +108,10 @@
 
 <form method="POST" id={formId} use:enhance class="flex flex-col gap-6">
 	<div class="flex flex-col gap-1">
-		<h2 class="text-md font-semibold tracking-snug text-ink-900">
+		<Heading>
 			{stale ? "Read again, because this workspace changed" : "What this import would do"}
-		</h2>
-		<p class="text-sm leading-normal text-muted-foreground text-pretty">
+		</Heading>
+		<SupportingText>
 			{#if stale}
 				Somebody changed {run.sourceLabel || "this workspace"}'s teams, labels or states while you
 				were reading, so the plan below is not the one you approved. This is the current one. Read
@@ -119,7 +121,7 @@
 				records that were read and the decisions you made. Importing applies exactly this and nothing
 				else.
 			{/if}
-		</p>
+		</SupportingText>
 	</div>
 
 	<div class="flex flex-col gap-5">
@@ -153,16 +155,16 @@
 	{#if teams.length > 0}
 		<div class="flex flex-col gap-3 rounded-lg border border-warning/40 p-4">
 			<div class="flex flex-col gap-1">
-				<h3 class="text-sm font-medium tracking-snug text-ink-900">
+				<Heading as="h3" size="small">
 					{listed(teams)}
 					{teams.length === 1 ? "puts" : "put"} new issues in triage
-				</h3>
-				<p class="text-sm leading-normal text-muted-foreground text-pretty">
+				</Heading>
+				<SupportingText>
 					Everything this import creates on {teams.length === 1 ? "that team" : "those teams"} lands
 					in triage rather than the backlog, and somebody has to accept each one before it appears
 					on the board. On a backlog this size that is a lot of accepting. Turn triage off on
 					{teams.length === 1 ? "that team" : "those teams"} first if that is not what you want.
-				</p>
+				</SupportingText>
 			</div>
 
 			<Form.Field {form} name="acknowledgeTriage">
@@ -187,7 +189,7 @@
 	{/if}
 
 	<div>
-		<Form.Button disabled={$submitting}>
+		<Form.Button loading={$submitting}>
 			{#if $submitting}
 				Starting the import…
 			{:else if stale}

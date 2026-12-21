@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Heading from "#lib/components/norn/heading.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -41,17 +43,20 @@
 		{ label: "Host", value: machine.host.hostname },
 		{ label: "Platform", value: hostLine(machine.host) },
 		{ label: "Version", value: versionLine(machine.host) },
-		{ label: "Slots", value: slotLine(machine) },
 	]);
 </script>
 
 <li class="flex min-w-0 flex-col gap-3 border-b border-line-subtle p-4 last:border-b-0">
 	<div class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-		<h4 class="min-w-0 truncate text-sm font-medium text-ink-900">{machine.name}</h4>
+		<Heading as="h3" size="small" class="min-w-0 truncate">{machine.name}</Heading>
 		<MachineState {machine} class="flex-none" />
+		<SupportingText size="caption">Slots · {slotLine(machine)}</SupportingText>
+		<SupportingText size="caption">
+			{seenLine(machine, now, timezone)}{detail ? ` · ${detail}` : ""}
+		</SupportingText>
 	</div>
 
-	<dl class="grid grid-cols-2 gap-x-4 gap-y-2.5 sm:grid-cols-4">
+	<dl class="grid grid-cols-2 gap-x-4 gap-y-2.5 sm:grid-cols-3">
 		{#each facts as fact (fact.label)}
 			<div class="flex min-w-0 flex-col gap-0.5">
 				<dt><Eyebrow>{fact.label}</Eyebrow></dt>
@@ -59,10 +64,6 @@
 			</div>
 		{/each}
 	</dl>
-
-	<p class="text-xs leading-normal text-muted-foreground text-pretty">
-		{seenLine(machine, now, timezone)}{detail ? ` · ${detail}` : ""}
-	</p>
 
 	{#if !revoked}
 		<div class="flex flex-wrap gap-2">

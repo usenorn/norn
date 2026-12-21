@@ -1,4 +1,4 @@
-import { unknownLine } from "#lib/api/attempt.js";
+import { retryLine, unknownLine } from "#lib/api/attempt.js";
 import type { components } from "#lib/api/dashboard.gen.js";
 import type { Issue } from "#lib/issues/issues.js";
 import type { Team } from "#lib/team/teams.js";
@@ -98,7 +98,7 @@ const failureMessages: Record<TriageFailure["kind"], string> = {
 	label_loss: "Some of its labels belong to this team and cannot travel with it.",
 	forbidden: "You cannot decide about issues on this team.",
 	uncertain: unknownLine,
-	unavailable: "Nothing changed. Wait a moment and try again.",
+	unavailable: retryLine,
 };
 
 export function triageFailureMessage(failure: TriageFailure): string {

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import CircleX from "@lucide/svelte/icons/circle-x";
+	import Notice from "#lib/components/norn/notice.svelte";
 	import EyeOff from "@lucide/svelte/icons/eye-off";
 	import Hourglass from "@lucide/svelte/icons/hourglass";
 	import { defaults, setError, superForm } from "sveltekit-superforms";
@@ -13,7 +13,7 @@
 	import AudienceFields from "#lib/docs/audience-fields.svelte";
 	import { audienceLine, sameAudience, type DocAudience } from "#lib/docs/docs.js";
 	import type { Project } from "#lib/projects/projects.js";
-	import { showToast } from "#lib/toast/toasts.js";
+	import { showSuccess } from "#lib/toast/toasts.js";
 	import { memoryFailureMessage, readMemoryFailure, type Memory } from "./memories";
 	import { shareMemoryFormId, shareMemorySchema } from "./memory-schema";
 	import { refreshMemory, shareMemory } from "./memory-writes";
@@ -62,7 +62,7 @@
 
 			if (outcome.kind === "done") {
 				open = false;
-				showToast("The memory is shared differently now", {
+				showSuccess("The memory is shared differently now", {
 					detail: audienceLine(audience, projects, workspaceName),
 				});
 				await refreshMemory(workspaceId, memory.id);
@@ -124,11 +124,9 @@
 
 		<form method="POST" use:enhance class="flex flex-col gap-4">
 			{#if failure}
-				<Alert.Root variant="destructive">
-					<CircleX aria-hidden="true" />
-					<Alert.Title>It was not shared differently</Alert.Title>
-					<Alert.Description>{failure}</Alert.Description>
-				</Alert.Root>
+				<Notice variant="destructive" title="It was not shared differently">
+					{failure}
+				</Notice>
 			{/if}
 
 			{#if backToReview}

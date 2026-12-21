@@ -1,6 +1,8 @@
 <script lang="ts">
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import Folder from "@lucide/svelte/icons/folder";
-	import Link2 from "@lucide/svelte/icons/link-2";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import StatusIcon from "#lib/components/norn/status-icon.svelte";
 	import PropertyPicker, { type PickerOption } from "#lib/issues/property-picker.svelte";
@@ -66,7 +68,7 @@
 						onremove={editable ? () => onunlink(link.id) : undefined}
 					>
 						<StatusIcon category={link.issue.state.category} name={link.issue.state.name} />
-						<span class="font-mono text-xs text-muted-foreground">{link.issue.reference}</span>
+						<Metadata format="code">{link.issue.reference}</Metadata>
 						<span class="min-w-0 flex-1 truncate text-md text-ink-900">{link.issue.title}</span>
 					</LinkRow>
 				{:else if link.project}
@@ -86,9 +88,9 @@
 			{/each}
 		</ul>
 	{:else if !editable}
-		<p class="text-sm leading-normal text-muted-foreground text-pretty">
+		<SupportingText>
 			This doc does not link to any issue or project.
-		</p>
+		</SupportingText>
 	{/if}
 
 	{#if editable && links.kind === "ready"}
@@ -102,7 +104,7 @@
 			>
 				{#snippet trigger(props)}
 					<Button {...props} variant="ghost" size="sm" disabled={working}>
-						<Link2 aria-hidden="true" />
+						<Chisel name="link" />
 						Link an issue
 					</Button>
 				{/snippet}

@@ -1,30 +1,5 @@
 <script lang="ts" module>
-	import { tv, type VariantProps } from "tailwind-variants";
-	import { fieldTrigger } from "#lib/issues/issue-field.svelte";
-
-	export const priorityPickerVariants = tv({
-		slots: {
-			trigger: "",
-			content: "w-49",
-		},
-		variants: {
-			place: {
-				field: { trigger: fieldTrigger() },
-				row: {
-					trigger:
-						"relative inline-flex h-6 w-5 cursor-pointer items-center justify-center rounded-sm hover:bg-paper-2 pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5",
-				},
-				dialog: {
-					trigger: "",
-				},
-			},
-		},
-		defaultVariants: { place: "field" },
-	});
-
-	export type PriorityPickerPlace = NonNullable<
-		VariantProps<typeof priorityPickerVariants>["place"]
-	>;
+	export type PriorityPickerPlace = "field" | "row" | "dialog";
 </script>
 
 <script lang="ts">
@@ -49,7 +24,6 @@
 		onchange: (priority: IssuePriority) => void;
 	} = $props();
 
-	const styles = $derived(priorityPickerVariants({ place }));
 	const options = $derived<PickerOption[]>(
 		priorities.map((entry) => ({
 			value: entry.value,
@@ -65,7 +39,7 @@
 <PropertyPicker
 	{options}
 	placeholder="Set priority…"
-	class={styles.content()}
+	class="w-49"
 	bind:open
 	onpick={(value) => onchange(value as IssuePriority)}
 >
@@ -76,19 +50,19 @@
 				{chosen === "none" ? "Priority" : priorityLabel(chosen)}
 			</Button>
 		{:else}
-			<button
+			<Button
 				{...props}
-				type="button"
+				variant="row"
+				size={place}
 				aria-label={triggerLabel}
 				data-property={place === "field" ? "Priority" : undefined}
 				{disabled}
-				class={styles.trigger()}
 			>
 				<PriorityIcon priority={chosen} class={place === "row" ? "size-icon-row" : undefined} />
 				{#if place === "field"}
 					<span class="min-w-0 flex-1 truncate">{priorityLabel(chosen)}</span>
 				{/if}
-			</button>
+			</Button>
 		{/if}
 	{/snippet}
 	{#snippet mark(option)}

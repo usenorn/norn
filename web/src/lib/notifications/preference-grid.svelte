@@ -1,7 +1,17 @@
 <script lang="ts">
-	import Bot from "@lucide/svelte/icons/bot";
-	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
+	import { page } from "$app/state";
+	import { settingsControlsReady } from "#lib/settings/controls.svelte.js";
+	import Mail from "@lucide/svelte/icons/mail";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import SectionPanel from "#lib/components/norn/section-panel.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
+	import { Switch } from "#lib/components/ui/switch/index.js";
 	import { Label } from "#lib/components/ui/label/index.js";
+	import DirectoryBack from "#lib/settings/directory-back.svelte";
+	import DirectoryGroup from "#lib/settings/directory-group.svelte";
+	import DirectoryRow from "#lib/settings/directory-row.svelte";
+	import { settingsDetailHref } from "#lib/settings/navigation.js";
 	import { preferenceRows, type NotificationPreferences } from "./notifications";
 
 	let {
@@ -16,90 +26,71 @@
 		onchange: (next: NotificationPreferences) => void;
 	} = $props();
 
+	const ready = settingsControlsReady();
+
 	function toggle(key: keyof NotificationPreferences, channel: "inbox" | "email", on: boolean) {
 		onchange({
 			...preferences,
 			[key]: { ...preferences[key], [channel]: on },
 		});
 	}
+
+	const channels = ["inbox", "email"] as const;
+	const selected = $derived(channels.find((key) => key === page.url.searchParams.get("section")));
+	const titles = { inbox: "Inbox", email: "Email" };
+	const rows = [
+		...preferenceRows,
+		{
+			key: "agents",
+			label: "Agent activity",
+			description: "Turn this off to stop hearing about changes an agent made, without silencing anyone else.",
+		},
+	] as const;
+
+	function enabled(channel: (typeof channels)[number]) {
+		return rows.filter((row) => preferences[row.key][channel]);
+	}
 </script>
 
-<div class="overflow-x-auto">
-	<table class="w-full min-w-90 border-collapse">
-		<thead>
-			<tr class="border-b border-line-default">
-				<th class="py-2 pr-3 text-left caption text-ink-600">
-					Event
-				</th>
-				<th class="w-16 py-2 text-center caption text-ink-600">
-					Inbox
-				</th>
-				<th class="w-16 py-2 text-center caption text-ink-600">
-					Email
-				</th>
-			</tr>
-		</thead>
-		<tbody>
-			{#each preferenceRows as row (row.key)}
-				<tr class="border-b border-line-subtle">
-					<td class="py-2.5 pr-3">
-						<Label for="{idPrefix}-{row.key}-inbox" class="text-md font-medium tracking-snug text-ink-900">
-							{row.label}
-						</Label>
-						<p class="text-sm leading-normal text-muted-foreground text-pretty">{row.description}</p>
-					</td>
-					<td class="py-2.5 text-center">
-						<Checkbox
-							id="{idPrefix}-{row.key}-inbox"
-							{disabled}
-							checked={preferences[row.key].inbox}
-							onCheckedChange={(on) => toggle(row.key, "inbox", on === true)}
-							aria-label="{row.label} in your inbox"
-						/>
-					</td>
-					<td class="py-2.5 text-center">
-						<Checkbox
-							id="{idPrefix}-{row.key}-email"
-							{disabled}
-							checked={preferences[row.key].email}
-							onCheckedChange={(on) => toggle(row.key, "email", on === true)}
-							aria-label="{row.label} by email"
-						/>
-					</td>
-				</tr>
+{#if selected}
+	<DirectoryBack label="Delivery channels" href={settingsDetailHref(page.url)} />
+	<SectionPanel>
+		<div class="flex items-center justify-between gap-2">
+			<Heading>{titles[selected]}</Heading>
+			<Metadata size="label" format="number">{enabled(selected).length} of {rows.length}</Metadata>
+		</div>
+		<div class="flex flex-col divide-y divide-line-default border-t border-line-default">
+			{#each rows as row (row.key)}
+				{@const id = `${idPrefix}-${row.key}-${selected}`}
+				<div class="flex min-h-14 items-center justify-between gap-5 py-3 last:pb-0">
+					<div class="flex min-w-0 flex-col gap-1">
+						<Label for={id}>{row.label}</Label>
+						<SupportingText id={id + "-help"}>{row.description}</SupportingText>
+					</div>
+					<Switch
+						{id}
+						disabled={!ready() || disabled}
+						checked={preferences[row.key][selected]}
+						onCheckedChange={(on) => toggle(row.key, selected, on)}
+						aria-describedby={id + "-help"}
+						aria-label="{row.label} {selected === 'inbox' ? 'in your inbox' : 'by email'}"
+					/>
+				</div>
 			{/each}
-			<tr>
-				<td class="py-2.5 pr-3">
-					<Label
-						for="{idPrefix}-agents-inbox"
-						class="flex items-center gap-1.5 text-md font-medium tracking-snug text-ink-900"
-					>
-						<Bot class="size-icon-row shrink-0" aria-hidden="true" />
-						Agent activity
-					</Label>
-					<p class="text-sm leading-normal text-muted-foreground text-pretty">
-						Turn this off to stop hearing about changes an agent made, without silencing anyone else.
-					</p>
-				</td>
-				<td class="py-2.5 text-center">
-					<Checkbox
-						id="{idPrefix}-agents-inbox"
-						{disabled}
-						checked={preferences.agents.inbox}
-						onCheckedChange={(on) => toggle("agents", "inbox", on === true)}
-						aria-label="Agent activity in your inbox"
-					/>
-				</td>
-				<td class="py-2.5 text-center">
-					<Checkbox
-						id="{idPrefix}-agents-email"
-						{disabled}
-						checked={preferences.agents.email}
-						onCheckedChange={(on) => toggle("agents", "email", on === true)}
-						aria-label="Agent activity by email"
-					/>
-				</td>
-			</tr>
-		</tbody>
-	</table>
-</div>
+		</div>
+	</SectionPanel>
+{:else}
+	<DirectoryGroup title="Delivery channels">
+		{#each channels as channel (channel)}
+			{@const active = enabled(channel)}
+			<DirectoryRow
+				title={titles[channel]}
+				icon={channel === "email" ? Mail : undefined}
+				glyph={channel === "inbox" ? "inbox" : undefined}
+				description={active.slice(0, 2).map((row) => row.label).join(", ") || "No events"}
+				value={`${active.length} of ${rows.length}`}
+				href={settingsDetailHref(page.url, channel)}
+			/>
+		{/each}
+	</DirectoryGroup>
+{/if}

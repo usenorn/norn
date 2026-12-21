@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Metadata from "#lib/components/norn/metadata.svelte";
 	import { Grid, LineChart, Points, Spline } from "layerchart";
 	import * as Chart from "#lib/components/ui/chart/index.js";
 	import type { BurndownDay, BurndownSeries } from "#lib/cycles/cycles.js";
@@ -7,8 +8,8 @@
 	let { series, label }: { series: BurndownSeries; label: string } = $props();
 
 	const config = {
-		remaining: { label: "Remaining", color: "var(--color-primary)" },
-		ideal: { label: "Ideal", color: "var(--color-line-strong)" },
+		remaining: { label: "Remaining", color: "var(--primary)" },
+		ideal: { label: "Ideal", color: "var(--line-strong)" },
 	} satisfies Chart.ChartConfig;
 
 	const gridlines = $derived([0.25, 0.5, 0.75].map((share) => series.ceiling * share));
@@ -26,7 +27,7 @@
 
 {#snippet amount({ value, name, item }: { value: unknown; name: string; item: { key: string } })}
 	<span class="flex flex-1 items-center justify-between gap-4 leading-none">
-		<span class="text-muted-foreground">{name}</span>
+		<Metadata>{name}</Metadata>
 		<span class="font-medium text-foreground tabular-nums">
 			{#if value === null || value === undefined}
 				—

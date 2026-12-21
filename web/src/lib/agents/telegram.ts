@@ -88,7 +88,7 @@ export function telegramFailureTitle(failure: TelegramFailure): string {
 		case "missing":
 			return "That is already gone";
 		case "unavailable":
-			return "Something went wrong";
+			return "Couldn’t update Telegram";
 	}
 }
 

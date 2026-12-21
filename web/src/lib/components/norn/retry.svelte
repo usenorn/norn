@@ -22,6 +22,6 @@
 	}
 </script>
 
-<Button {variant} size="sm" onclick={again} disabled={asking}>
-	{asking ? "Trying" : label}
+<Button {variant} size="sm" onclick={again} loading={asking}>
+	{label}
 </Button>

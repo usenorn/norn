@@ -1,4 +1,9 @@
 <script lang="ts">
+	import SectionPanel from "#lib/components/norn/section-panel.svelte";
+	import ActionGroup from "#lib/components/norn/action-group.svelte";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import * as Table from "#lib/components/ui/table/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { api } from "#lib/api/index.js";
@@ -82,27 +87,27 @@
 <div class="flex flex-col gap-6">
 	<section class="flex flex-col gap-3">
 		<div class="flex flex-col gap-1">
-			<h2 class="text-md font-semibold tracking-snug text-ink-900">What this import made</h2>
-			<p class="text-sm leading-normal text-muted-foreground text-pretty">
+			<Heading>What this import made</Heading>
+			<SupportingText>
 				Every record below was created by this run and is held against it, which is what makes
 				taking the run back possible at all.
-			</p>
+			</SupportingText>
 		</div>
 
 		{#if report.created.length === 0}
-			<p class="text-sm text-muted-foreground">Nothing was created.</p>
+			<SupportingText>Nothing was created.</SupportingText>
 		{:else}
 			<ul class="flex flex-wrap gap-x-4 gap-y-1 rounded-md border border-line-subtle bg-paper-0 p-3">
 				{#each [...madeByResource] as [resource, made] (resource)}
 					<li class="text-sm text-ink-900">
-						<span class="tabular-nums text-xs text-muted-foreground">{resourceLabel(resource)}</span>
+						<Metadata format="number">{resourceLabel(resource)}</Metadata>
 						{made.toLocaleString("en-GB")}
 					</li>
 				{/each}
 			</ul>
 
 			{#if run.status === "reverted" || run.status === "reverting"}
-				<p class="text-sm leading-normal text-muted-foreground text-pretty">
+				<SupportingText>
 					{counted(takenBack, "record has been removed", "records have been removed")}.
 					{#if kept > 0}
 						{counted(kept, "was kept", "were kept")} because somebody has touched
@@ -111,53 +116,53 @@
 					{#if stillHere > 0}
 						{counted(stillHere, "is still here", "are still here")}.
 					{/if}
-				</p>
+				</SupportingText>
 			{/if}
 
 			{#if report.nextCreatedCursor}
-				<p class="text-xs text-muted-foreground">
+				<SupportingText size="caption">
 					This page shows the most recent {report.created.length}. The rest are still recorded
 					against the run.
-				</p>
+				</SupportingText>
 			{/if}
 		{/if}
 	</section>
 
 	<section class="flex flex-col gap-3">
 		<div class="flex flex-col gap-1">
-			<h2 class="text-md font-semibold tracking-snug text-ink-900">Line by line</h2>
-			<p class="text-sm leading-normal text-muted-foreground text-pretty">
+			<Heading>Line by line</Heading>
+			<SupportingText>
 				What the run did with each record it handled, including what it could not carry across.
-			</p>
+			</SupportingText>
 		</div>
 
 		{#if report.lines.length === 0}
-			<p class="text-sm text-muted-foreground">Nothing recorded yet.</p>
+			<SupportingText>Nothing recorded yet.</SupportingText>
 		{:else}
-			<Table.Root class="min-w-160">
+			<Table.Root layout="records">
 				<Table.Header>
 					<Table.Row>
-						<Table.Head>Phase</Table.Head>
-						<Table.Head>What</Table.Head>
-						<Table.Head>Subject</Table.Head>
-						<Table.Head>Outcome</Table.Head>
-						<Table.Head>Why</Table.Head>
-						<Table.Head>When</Table.Head>
+						<Table.Head scope="col">Phase</Table.Head>
+						<Table.Head scope="col">What</Table.Head>
+						<Table.Head scope="col">Subject</Table.Head>
+						<Table.Head scope="col">Outcome</Table.Head>
+						<Table.Head scope="col">Why</Table.Head>
+						<Table.Head scope="col">When</Table.Head>
 					</Table.Row>
 				</Table.Header>
 				<Table.Body>
 					{#each report.lines as line (line.id)}
 						<Table.Row>
-							<Table.Cell class="text-muted-foreground">{phaseLabel(line.phase)}</Table.Cell>
-							<Table.Cell class="text-muted-foreground">{resourceLabel(line.resource)}</Table.Cell>
-							<Table.Cell class="text-ink-900">
+							<Table.Cell field="Phase" class="text-muted-foreground">{phaseLabel(line.phase)}</Table.Cell>
+							<Table.Cell field="What" class="text-muted-foreground">{resourceLabel(line.resource)}</Table.Cell>
+							<Table.Cell field="Subject" class="text-ink-900">
 								{line.subject ?? line.externalId ?? "—"}
 							</Table.Cell>
-							<Table.Cell class="text-muted-foreground">{outcomeLabel(line.outcome)}</Table.Cell>
-							<Table.Cell class="text-muted-foreground">
+							<Table.Cell field="Outcome" class="text-muted-foreground">{outcomeLabel(line.outcome)}</Table.Cell>
+							<Table.Cell field="Why" class="text-muted-foreground">
 								{Object.values(line.detail ?? {}).join(" · ") || "—"}
 							</Table.Cell>
-							<Table.Cell class="text-muted-foreground">
+							<Table.Cell field="When" class="text-muted-foreground">
 								{onDateAndTime(line.recordedAt, timezone)}
 							</Table.Cell>
 						</Table.Row>
@@ -166,27 +171,27 @@
 			</Table.Root>
 
 			{#if report.nextLineCursor}
-				<p class="text-xs text-muted-foreground">
+				<SupportingText size="caption">
 					More lines were recorded than are shown here.
-				</p>
+				</SupportingText>
 			{/if}
 		{/if}
 	</section>
 
 	{#if revertible(run.status)}
-		<section class="flex flex-col gap-4 rounded-lg border border-destructive/40 p-4">
+		<SectionPanel tone="danger">
 			<div class="flex flex-col gap-1">
-				<h2 class="text-md font-semibold tracking-snug text-ink-900">Take this import back</h2>
-				<p class="text-sm leading-normal text-muted-foreground text-pretty">
+				<Heading>Take this import back</Heading>
+				<SupportingText>
 					This removes what the import created, in the reverse of the order it created it. Anything
 					a person has commented on, edited or moved since is kept and listed rather than removed.
 					Nothing that was here before the import is touched. It cannot be undone: importing again
 					means reading the source again.
-				</p>
+				</SupportingText>
 			</div>
 
 			{#if confirming}
-				<div class="flex flex-wrap items-center gap-2">
+				<ActionGroup>
 					<p class="text-sm text-ink-900">
 						Remove the {counted(stillHere, "record", "records")} this import created?
 					</p>
@@ -201,7 +206,7 @@
 					>
 						Keep it
 					</Button>
-				</div>
+				</ActionGroup>
 			{:else}
 				<div>
 					<Button
@@ -214,6 +219,6 @@
 					</Button>
 				</div>
 			{/if}
-		</section>
+		</SectionPanel>
 	{/if}
 </div>

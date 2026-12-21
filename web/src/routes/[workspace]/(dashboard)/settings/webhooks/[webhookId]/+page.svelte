@@ -1,17 +1,26 @@
 <script lang="ts">
+	import FormActions from "#lib/components/norn/form-actions.svelte";
+	import CodeBlock from "#lib/components/norn/code-block.svelte";
+	import Pill from "#lib/components/norn/pill.svelte";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import SectionPanel from "#lib/components/norn/section-panel.svelte";
+	import ActionGroup from "#lib/components/norn/action-group.svelte";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { defaults, setError, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
 	import ChevronDown from "@lucide/svelte/icons/chevron-down";
 	import ChevronRight from "@lucide/svelte/icons/chevron-right";
-	import CircleAlert from "@lucide/svelte/icons/circle-alert";
 	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Form from "#lib/components/ui/form/index.js";
 	import * as Table from "#lib/components/ui/table/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
+	import EventPicker from "#lib/webhooks/event-picker.svelte";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import Tag from "#lib/components/norn/tag.svelte";
 	import { api } from "#lib/api/index.js";
@@ -21,7 +30,6 @@
 		deliverySummary,
 		disableReasonLabel,
 		eventCatalog,
-		eventGroups,
 		eventLabel,
 		failureMessage,
 		outcomeLabel,
@@ -127,32 +135,6 @@
 	});
 
 	const pending = $derived(busy || $submitting || replaying !== null);
-
-	function toggleEvent(event: string, checked: boolean) {
-		const next = new Set($formData.events);
-
-		if (checked) {
-			next.add(event);
-		} else {
-			next.delete(event);
-		}
-
-		formData.update((entered) => ({ ...entered, events: [...next] }));
-	}
-
-	function toggleGroup(events: string[], checked: boolean) {
-		const next = new Set($formData.events);
-
-		for (const event of events) {
-			if (checked) {
-				next.add(event);
-			} else {
-				next.delete(event);
-			}
-		}
-
-		formData.update((entered) => ({ ...entered, events: [...next] }));
-	}
 
 	async function setEnabled(enabled: boolean) {
 		if (!live) return;
@@ -376,56 +358,48 @@
 </svelte:head>
 
 <div class="flex min-h-0 flex-1 flex-col">
-	<SettingsBackBar href={webhooksPath(workspace.slug)} label="Webhooks" />
-
-	<SettingsBody width="wide">
+	<SettingsBody>
+		{#snippet header()}
+			<SettingsBackBar href={webhooksPath(workspace.slug)} label="Webhooks" />
+			{#if !live}<h1 class="sr-only">Webhook subscription</h1>{/if}
+		{/snippet}
 		{#if failure}
-			<Alert.Root variant="destructive">
-				<TriangleAlert aria-hidden="true" />
-				<Alert.Title>That did not work</Alert.Title>
-				<Alert.Description>{failureMessage(failure)}</Alert.Description>
-			</Alert.Root>
+			<Notice variant="destructive" title="Couldn’t update the subscription">
+				{failureMessage(failure)}
+			</Notice>
 		{/if}
 
 		{#if view.kind === "not_found"}
-			<Alert.Root variant="destructive">
-				<TriangleAlert aria-hidden="true" />
-				<Alert.Title>That subscription is not here</Alert.Title>
-				<Alert.Description>It may already have been removed.</Alert.Description>
-			</Alert.Root>
+			<Notice variant="destructive" title="Subscription unavailable">
+				It may already have been removed.
+			</Notice>
 		{:else if view.kind === "forbidden"}
-			<Alert.Root variant="muted">
-				<CircleAlert aria-hidden="true" />
-				<Alert.Title>You may not manage webhooks here</Alert.Title>
-				<Alert.Description>Ask an administrator of {workspace.name}.</Alert.Description>
-			</Alert.Root>
+			<Notice variant="muted" title="You may not manage webhooks here">
+				Ask an administrator of {workspace.name}.
+			</Notice>
 		{:else if view.kind === "unavailable"}
-			<Alert.Root variant="destructive">
-				<TriangleAlert aria-hidden="true" />
-				<Alert.Title>Could not load this subscription</Alert.Title>
-				<Alert.Description>Check your connection and reload.</Alert.Description>
-			</Alert.Root>
+			<LoadFailure resource="this subscription" retry />
 		{:else if view.kind === "loading"}
-			<p class="text-sm text-muted-foreground">Loading this subscription…</p>
+			<SupportingText>Loading this subscription…</SupportingText>
 		{:else if live}
 			<section class="flex flex-col gap-2">
-				<div class="flex flex-wrap items-center gap-2">
-					<h1 class="text-lg font-medium tracking-snug text-ink-900">{live.webhook.name}</h1>
+				<ActionGroup>
+					<Heading as="h1">{live.webhook.name}</Heading>
 					{#if live.webhook.enabled}
 						<Tag name="On" />
 					{:else}
 						<Tag name="Off" color="magenta" />
 					{/if}
-				</div>
+				</ActionGroup>
 				<p class="font-mono text-xs break-all text-muted-foreground">{live.webhook.url}</p>
-				<p class="text-sm text-muted-foreground">
+				<SupportingText>
 					Signing secret {live.webhook.secretHint}
 					{#if live.webhook.lastDeliveredAt}
 						· last delivered {onDateAndTime(live.webhook.lastDeliveredAt, workspace.timezone)}
 					{:else}
 						· nothing delivered yet
 					{/if}
-				</p>
+				</SupportingText>
 			</section>
 
 			{#if !live.webhook.enabled}
@@ -461,34 +435,32 @@
 			{/if}
 
 			{#if live.secret}
-				<section class="flex flex-col gap-3 rounded-lg border border-success/40 bg-paper-0 p-4">
+				<SectionPanel tone="success">
 					<div class="flex flex-col gap-1">
-						<h2 class="text-md font-semibold tracking-snug text-ink-900">
+						<Heading>
 							Copy the new signing secret now
-						</h2>
-						<p class="text-sm leading-normal text-muted-foreground text-pretty">
+						</Heading>
+						<SupportingText>
 							This is the only time it is shown. The old secret stops working immediately, so
 							update your endpoint before the next event arrives.
-						</p>
+						</SupportingText>
 					</div>
-					<p class="rounded-md bg-paper-100 p-3 font-mono text-xs break-all text-ink-900">
-						{live.secret}
-					</p>
+					<CodeBlock value={live.secret} />
 					<div>
 						<Button variant="secondary" size="sm" onclick={copySecret}>
 							{copied ? "Copied" : "Copy secret"}
 						</Button>
 					</div>
-				</section>
+				</SectionPanel>
 			{/if}
 
 			<form method="POST" id={formId} use:enhance class="flex flex-col gap-5">
 				<div class="flex flex-col gap-1">
-					<h2 class="text-md font-semibold tracking-snug text-ink-900">What is sent, and where</h2>
-					<p class="text-sm leading-normal text-muted-foreground text-pretty">
+					<Heading>What is sent, and where</Heading>
+					<SupportingText>
 						Changing the destination or the events takes effect on the next event raised.
 						Deliveries already queued keep the address they were queued with.
-					</p>
+					</SupportingText>
 				</div>
 
 				<Form.Field {form} name="url">
@@ -508,70 +480,26 @@
 					<Form.FieldErrors />
 				</Form.Field>
 
-				<Form.Field {form} name="events">
-					<Form.Control>
-						{#snippet children({ props })}
-							<Form.Label>Events</Form.Label>
-							<div {...props} class="flex flex-col gap-3">
-								{#each eventGroups as group (group.subject)}
-									{@const all = group.events.every((event) => $formData.events.includes(event))}
-									<div class="rounded-md border border-line-subtle p-3">
-										<div class="flex items-center gap-2">
-											<Checkbox
-												id={`event-group-${group.subject}`}
-												disabled={pending}
-												checked={all}
-												onCheckedChange={(checked) => toggleGroup(group.events, checked === true)}
-											/>
-											<label
-												for={`event-group-${group.subject}`}
-												class="text-sm font-medium leading-normal tracking-snug text-ink-900"
-											>
-												{group.label}
-											</label>
-										</div>
-
-										<div class="mt-3 flex flex-col gap-1.5 pl-6">
-											{#each group.events as event (event)}
-												<div class="flex items-start gap-2">
-													<Checkbox
-														id={`event-${event}`}
-														disabled={pending}
-														checked={$formData.events.includes(event)}
-														onCheckedChange={(checked) => toggleEvent(event, checked === true)}
-													/>
-													<label
-														for={`event-${event}`}
-														class="text-sm leading-normal text-pretty text-ink-600"
-													>
-														{eventLabel(event)}
-														<span class="font-mono text-xs text-muted-foreground">{event}</span>
-													</label>
-												</div>
-											{/each}
-										</div>
-									</div>
-								{/each}
-							</div>
-						{/snippet}
-					</Form.Control>
+				<Form.Fieldset {form} name="events">
+					<Form.Legend>Events</Form.Legend>
+					<EventPicker bind:events={$formData.events} disabled={pending} />
 					<Form.FieldErrors />
-				</Form.Field>
+				</Form.Fieldset>
 
-				<div>
-					<Form.Button disabled={pending}>
+				<FormActions>
+					<Form.Button loading={$submitting} disabled={pending}>
 						{$submitting ? "Saving…" : "Save changes"}
 					</Form.Button>
-				</div>
+				</FormActions>
 			</form>
 
-			<section class="flex flex-col gap-4 rounded-lg border border-line-subtle p-4">
+			<SectionPanel>
 				<div class="flex flex-col gap-1">
-					<h2 class="text-md font-semibold tracking-snug text-ink-900">Secret and state</h2>
-					<p class="text-sm leading-normal text-muted-foreground text-pretty">
+					<Heading>Secret and state</Heading>
+					<SupportingText>
 						Replacing the secret shows it once and invalidates the old one straight away. Turning
 						the subscription off stops delivery without losing what is already recorded.
-					</p>
+					</SupportingText>
 				</div>
 
 				<div class="flex flex-wrap gap-2">
@@ -595,19 +523,19 @@
 						{live.webhook.enabled ? "Turn off" : "Resume"}
 					</Button>
 				</div>
-			</section>
+			</SectionPanel>
 
-			<section class="flex flex-col gap-4 rounded-lg border border-destructive/40 p-4">
+			<SectionPanel tone="danger">
 				<div class="flex flex-col gap-1">
-					<h2 class="text-md font-semibold tracking-snug text-ink-900">Remove this subscription</h2>
-					<p class="text-sm leading-normal text-muted-foreground text-pretty">
+					<Heading>Remove this subscription</Heading>
+					<SupportingText>
 						Removing it stops delivery at once and takes its delivery log with it. Turning it off
 						instead keeps the record.
-					</p>
+					</SupportingText>
 				</div>
 
 				{#if confirming}
-					<div class="flex flex-wrap items-center gap-2">
+					<ActionGroup>
 						<p class="text-sm text-ink-900">Remove {live.webhook.name} and its delivery log?</p>
 						<Button variant="destructive" size="sm" disabled={pending} onclick={remove}>
 							{working ? "Removing…" : "Yes, remove it"}
@@ -620,7 +548,7 @@
 						>
 							Keep it
 						</Button>
-					</div>
+					</ActionGroup>
 				{:else}
 					<div>
 						<Button
@@ -633,15 +561,15 @@
 						</Button>
 					</div>
 				{/if}
-			</section>
+			</SectionPanel>
 
 			<section class="flex flex-col gap-3">
 				<div class="flex flex-col gap-1">
-					<h2 class="text-md font-semibold tracking-snug text-ink-900">Delivery log</h2>
-					<p class="text-sm leading-normal text-muted-foreground text-pretty">
+					<Heading>Delivery log</Heading>
+					<SupportingText>
 						Every attempt Norn made, newest first. Open one to see the exact request, what came
 						back, and the payload that was sent.
-					</p>
+					</SupportingText>
 				</div>
 
 				{#if live.deliveries.length === 0}
@@ -654,16 +582,16 @@
 						</p>
 					</div>
 				{:else}
-					<Table.Root class="min-w-160">
+					<Table.Root layout="records">
 						<Table.Header>
 							<Table.Row>
-								<Table.Head>Event</Table.Head>
-								<Table.Head>When</Table.Head>
-								<Table.Head>State</Table.Head>
-								<Table.Head>Attempt</Table.Head>
-								<Table.Head>Outcome</Table.Head>
-								<Table.Head>Status</Table.Head>
-								<Table.Head>Duration</Table.Head>
+								<Table.Head scope="col">Event</Table.Head>
+								<Table.Head scope="col">When</Table.Head>
+								<Table.Head scope="col">State</Table.Head>
+								<Table.Head scope="col">Attempt</Table.Head>
+								<Table.Head scope="col">Outcome</Table.Head>
+								<Table.Head scope="col">Status</Table.Head>
+								<Table.Head scope="col">Duration</Table.Head>
 							</Table.Row>
 						</Table.Header>
 						<Table.Body>
@@ -671,10 +599,10 @@
 								{@const attempt = lastAttemptOf(delivery.id)}
 								{@const open = expanded === delivery.id}
 								<Table.Row>
-									<Table.Cell>
-										<button
-											type="button"
-											class="flex items-center gap-1.5 text-left text-ink-900"
+									<Table.Cell field="Event">
+										<Button
+											variant="row"
+											size="sm"
 											onclick={() => inspect(delivery.id)}
 											aria-expanded={open}
 											aria-controls={`delivery-${delivery.id}`}
@@ -685,30 +613,24 @@
 												<ChevronRight class="size-3.5 text-muted-foreground" aria-hidden="true" />
 											{/if}
 											{eventLabel(delivery.event)}
-										</button>
+										</Button>
 									</Table.Cell>
-									<Table.Cell class="text-muted-foreground">
+									<Table.Cell field="When" class="text-muted-foreground">
 										{onDateAndTime(delivery.createdAt, workspace.timezone)}
 									</Table.Cell>
-									<Table.Cell>
-										<span
-											class="rounded px-1.5 py-0.5 text-xs {delivery.state === 'succeeded'
-												? 'bg-success/15 text-success'
-												: delivery.state === 'pending'
-													? 'bg-status-blocked/15 text-status-blocked'
-													: 'bg-destructive/15 text-destructive'}"
-										>
+									<Table.Cell field="State">
+										<Pill tone={delivery.state === "succeeded" ? "success" : delivery.state === "pending" ? "warning" : "danger"}>
 											{stateLabel(delivery.state)}
-										</span>
+										</Pill>
 									</Table.Cell>
-									<Table.Cell class="text-muted-foreground">{delivery.attempt}</Table.Cell>
-									<Table.Cell class="text-muted-foreground">
+									<Table.Cell field="Attempt" class="text-muted-foreground">{delivery.attempt}</Table.Cell>
+									<Table.Cell field="Outcome" class="text-muted-foreground">
 										{attempt ? outcomeLabel(attempt.outcome) : "—"}
 									</Table.Cell>
-									<Table.Cell class="text-muted-foreground">
+									<Table.Cell field="Status" class="text-muted-foreground">
 										{attempt?.statusCode ?? "—"}
 									</Table.Cell>
-									<Table.Cell class="text-muted-foreground">
+									<Table.Cell field="Duration" class="text-muted-foreground">
 										{attempt ? duration(attempt.elapsedMs) : "—"}
 									</Table.Cell>
 								</Table.Row>
@@ -720,18 +642,18 @@
 												<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
 													<span class="text-sm text-ink-900">{deliverySummary(delivery)}</span>
 													{#if delivery.subjectKind}
-														<span class="text-xs text-muted-foreground">
+														<Metadata>
 															{delivery.subjectKind}
 															{delivery.subjectId ?? ""}
-														</span>
+														</Metadata>
 													{/if}
 													{#if delivery.nextAttemptAt}
-														<span class="text-xs text-muted-foreground">
+														<Metadata>
 															Next attempt {onDateAndTime(
 																delivery.nextAttemptAt,
 																workspace.timezone
 															)}
-														</span>
+														</Metadata>
 													{/if}
 													<Button
 														variant="secondary"
@@ -745,7 +667,7 @@
 												</div>
 
 												{#if !details[delivery.id]}
-													<p class="text-xs text-muted-foreground">Loading this delivery…</p>
+													<SupportingText size="caption">Loading this delivery…</SupportingText>
 												{:else}
 													<ul class="flex flex-col gap-2">
 														{#each details[delivery.id].attempts as tried (tried.attempt)}
@@ -754,12 +676,12 @@
 																	<span class="text-sm text-ink-900">
 																		Attempt {tried.attempt}
 																	</span>
-																	<span class="text-xs text-muted-foreground">
+																	<Metadata>
 																		{outcomeLabel(tried.outcome)}
 																		{#if tried.statusCode}· {tried.statusCode}{/if}
 																		· {duration(tried.elapsedMs)}
 																		· {onDateAndTime(tried.startedAt, workspace.timezone)}
-																	</span>
+																	</Metadata>
 																</div>
 																<p class="font-mono text-xs break-all text-muted-foreground">
 																	{tried.requestUrl}
@@ -769,8 +691,7 @@
 																	<p class="text-xs text-destructive">{tried.error}</p>
 																{/if}
 																{#if tried.responseExcerpt}
-																	<pre
-																		class="overflow-x-auto rounded-md bg-paper-100 p-2 font-mono text-xs text-ink-900">{tried.responseExcerpt}</pre>
+																	<CodeBlock value={tried.responseExcerpt} />
 																{/if}
 															</li>
 														{/each}
@@ -780,12 +701,7 @@
 														<span class="text-xs font-medium tracking-snug text-ink-900">
 															Payload
 														</span>
-														<pre
-															class="overflow-x-auto rounded-md bg-paper-100 p-3 font-mono text-xs text-ink-900">{JSON.stringify(
-																details[delivery.id].body,
-																null,
-																2
-															)}</pre>
+														<CodeBlock value={JSON.stringify(details[delivery.id].body, null, 2)} />
 													</div>
 												{/if}
 											</div>

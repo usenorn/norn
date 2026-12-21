@@ -1,4 +1,7 @@
 <script lang="ts">
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
 	import { untrack } from "svelte";
 	import { goto, invalidate } from "$app/navigation";
 	import { page } from "$app/state";
@@ -10,9 +13,7 @@
 	import Info from "@lucide/svelte/icons/info";
 	import Layers from "@lucide/svelte/icons/layers";
 	import MessageSquare from "@lucide/svelte/icons/message-square";
-	import Plus from "@lucide/svelte/icons/plus";
 	import Search from "@lucide/svelte/icons/search";
-	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 	import UserRound from "@lucide/svelte/icons/user-round";
 	import Users from "@lucide/svelte/icons/users";
 	import * as Alert from "#lib/components/ui/alert/index.js";
@@ -73,7 +74,7 @@
 	import { isApplePlatform, shortcutOf } from "#lib/shortcuts/shortcuts.js";
 	import type { WorkflowState } from "#lib/team/states.js";
 	import type { Team } from "#lib/team/teams.js";
-	import { showToast } from "#lib/toast/toasts.js";
+	import { showSuccess, showToast } from "#lib/toast/toasts.js";
 	import type { SavedView } from "#lib/views/views.js";
 	import type { Membership } from "#lib/workspace/members.js";
 	import { workspacePath } from "#lib/workspace/navigation.js";
@@ -383,7 +384,8 @@
 			return;
 		}
 
-		showToast(outcome.kind === "applied" ? appliedLine(kind, subject, option.label) : queuedLine(subject));
+		if (outcome.kind === "applied") showSuccess(appliedLine(kind, subject, option.label));
+		else showToast(queuedLine(subject));
 		open = false;
 
 		await Promise.all([
@@ -445,7 +447,7 @@
 			<span class="max-w-47.5 truncate text-sm text-muted-foreground">{entry.result.excerpt}</span>
 		{/if}
 		{#if entry.result.reference}
-			<span class="font-mono text-xs text-muted-foreground">{entry.result.reference}</span>
+			<Metadata format="code">{entry.result.reference}</Metadata>
 		{/if}
 	{:else if entry.kind === "command"}
 		{@const Glyph = entry.command.icon}
@@ -471,7 +473,7 @@
 		</span>
 		<span class="min-w-0 flex-1 truncate">{option.label}</span>
 		{#if option.hint}
-			<span class="font-mono text-xs text-muted-foreground">{option.hint}</span>
+			<Metadata format="code">{option.hint}</Metadata>
 		{/if}
 		{#if shownRun.kind === "running" && shownRun.entry === option.value}
 			<span class="caption text-muted-foreground">Running</span>
@@ -508,7 +510,7 @@
 			>
 				{#snippet leading()}
 					{#if mode.kind === "search"}
-						<Search class="size-3.75 shrink-0 text-muted-foreground" aria-hidden="true" />
+						<Chisel name="search" class="size-3.75 shrink-0 text-muted-foreground" aria-hidden="true" />
 					{:else}
 						<CommandIcon class="size-3.75 shrink-0 text-ink-600" aria-hidden="true" />
 					{/if}
@@ -524,9 +526,11 @@
 				<Kbd keys="Esc" />
 			</Command.Input>
 
-			{#if searching}
-				<Progress indeterminate class="h-0.5 rounded-none" aria-label="Searching" />
-			{/if}
+			<div class="h-0.5 flex-none">
+				{#if searching}
+					<Progress indeterminate class="h-full" aria-label="Searching" />
+				{/if}
+			</div>
 
 			{#if shownRun.kind === "failed"}
 				<div class="px-3 pt-2.5 pb-0.5">
@@ -542,13 +546,9 @@
 				</div>
 			{:else if listing.kind === "unavailable"}
 				<div class="px-3 pt-2.5 pb-0.5">
-					<Alert.Root variant="warning">
-						<TriangleAlert aria-hidden="true" />
-						<Alert.Title>Search is unavailable</Alert.Title>
-						<Alert.Description>
-							The search service isn’t responding. Recent items and commands still work.
-						</Alert.Description>
-					</Alert.Root>
+					<Notice variant="warning" title="Search is unavailable">
+						The search service isn’t responding. Recent items and commands still work.
+					</Notice>
 				</div>
 			{:else if listing.kind === "slow"}
 				<div class="px-3 pt-2.5 pb-0.5">
@@ -565,12 +565,12 @@
 			<Command.List variant="palette">
 				{#if listing.kind === "no_matches"}
 					<div class="flex flex-col items-center gap-3 px-2.5 pt-5 pb-3">
-						<span class="text-md text-muted-foreground">
+						<Metadata size="body">
 							Nothing matches “{listing.query}” in this workspace.
-						</span>
+						</Metadata>
 						{#if creatable}
 							<Button variant="outline" size="sm" onclick={create}>
-								<Plus aria-hidden="true" />{createLabel(listing.query)}
+								<Chisel name="add" />{createLabel(listing.query)}
 								<Kbd keys={apple ? "⌘ ↵" : "Ctrl ↵"} />
 							</Button>
 						{/if}
@@ -623,7 +623,7 @@
 			</Command.List>
 
 			<div
-				class="flex h-8 flex-none items-center gap-3 border-t border-line-subtle bg-paper-1 px-3 text-xs text-muted-foreground"
+				class="flex h-10 flex-none items-center gap-3 border-t border-line-default bg-paper-3 px-4 text-xs text-muted-foreground"
 			>
 				<span class="inline-flex items-center gap-1"><Kbd keys="↑ ↓" />move</span>
 				<span class="inline-flex items-center gap-1"><Kbd keys="↵" />{enterHint(listing)}</span>

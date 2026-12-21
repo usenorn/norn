@@ -1,3 +1,4 @@
+import { retryLine } from "#lib/api/attempt.js";
 import type { components } from "#lib/api/dashboard.gen.js";
 import type { Agent } from "#lib/agents/agents.js";
 import type { IssueCandidate } from "#lib/issues/issues.js";
@@ -310,7 +311,7 @@ const failureMessages: Record<DocFailure["kind"], string> = {
 	not_shareable: "You cannot share this doc with that audience. Only its author or a maintainer can change who reads it.",
 	not_found: "That doc is gone, or it is not shared with you.",
 	invalid: "Check the highlighted fields and try again.",
-	unavailable: "Something went wrong and nothing changed. Wait a moment and try again.",
+	unavailable: retryLine,
 };
 
 export function docFailureMessage(failure: DocFailure): string {

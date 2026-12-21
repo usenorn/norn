@@ -1,7 +1,7 @@
 import type { Team } from "#lib/team/teams.js";
 import type { LogoActivity } from "#lib/workspace/logo.js";
 import type { MembershipRole } from "#lib/workspace/members.js";
-import type { WorkspaceSettings } from "#lib/workspace/settings.js";
+import { slugMessage, type WorkspaceSettings } from "#lib/workspace/settings.js";
 import type { StorageReading } from "#lib/workspace/storage.js";
 
 export type WorkspaceSettingsPreview = {
@@ -139,7 +139,7 @@ export const workspaceSettingsPreviewStates: Record<string, WorkspaceSettingsPre
 					},
 				],
 							draft: { slug: "lakeside" },
-				slugError: "Taken by another workspace on this instance.",
+				slugError: slugMessage("taken"),
 			},
 			pinned: {
 				settings: {
@@ -170,7 +170,7 @@ export const workspaceSettingsPreviewStates: Record<string, WorkspaceSettingsPre
 					},
 				],
 							draft: { slug: "northwind-labs" },
-				slugError: "Single sign-on is set up on this address. Turn it off before changing the identifier.",
+				slugError: slugMessage("pinned"),
 			},
 			delete: {
 				settings: {

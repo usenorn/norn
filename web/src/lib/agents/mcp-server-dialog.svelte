@@ -1,11 +1,13 @@
 <script lang="ts">
-	import CircleAlert from "@lucide/svelte/icons/circle-alert";
+	import ActionGroup from "#lib/components/norn/action-group.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import PackageSearch from "@lucide/svelte/icons/package-search";
 	import { defaults, setError, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
 	import { page } from "$app/state";
 	import { api } from "#lib/api/index.js";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
 	import * as Form from "#lib/components/ui/form/index.js";
 	import * as RadioGroup from "#lib/components/ui/radio-group/index.js";
@@ -186,11 +188,9 @@
 		</Dialog.Header>
 
 		{#if failure}
-			<Alert.Root variant="destructive">
-				<CircleAlert aria-hidden="true" />
-				<Alert.Title>The server was not saved</Alert.Title>
-				<Alert.Description>{capabilityFailureMessage(failure)}</Alert.Description>
-			</Alert.Root>
+			<Notice variant="destructive" title="The server was not saved">
+				{capabilityFailureMessage(failure)}
+			</Notice>
 		{/if}
 
 		<Tabs.Root bind:value={tab} class="gap-4">
@@ -212,9 +212,9 @@
 						placeholder="linear, sentry, playwright…"
 						autocomplete="off"
 					/>
-					<p class="text-xs text-muted-foreground">
+					<SupportingText size="caption">
 						Servers published to the official MCP registry. Pick one to fill in how it runs, then review it.
-					</p>
+					</SupportingText>
 				</div>
 
 				<div aria-live="polite" aria-busy={search.kind === "searching"}>
@@ -225,13 +225,9 @@
 							{/each}
 						</div>
 					{:else if search.kind === "failed"}
-						<Alert.Root variant="muted">
-							<CircleAlert aria-hidden="true" />
-							<Alert.Title>The registry did not answer</Alert.Title>
-							<Alert.Description>
-								{capabilityFailureMessage(search.failure)} You can still configure a server by hand.
-							</Alert.Description>
-						</Alert.Root>
+						<Notice variant="muted" title="The registry did not answer">
+							{capabilityFailureMessage(search.failure)} You can still configure a server by hand.
+						</Notice>
 					{:else if search.kind === "found" && search.entries.length === 0}
 						<p class="flex items-center gap-2 py-6 text-sm text-muted-foreground">
 							<PackageSearch class="size-4" aria-hidden="true" />
@@ -242,10 +238,10 @@
 							{#each search.entries as entry (entry.name)}
 								<li class="flex flex-col gap-2 p-3">
 									<div class="min-w-0">
-										<div class="flex flex-wrap items-center gap-2">
+										<ActionGroup>
 											<p class="text-sm text-ink-900">{entry.title || entry.name}</p>
-											<span class="font-mono text-2xs text-muted-foreground">v{entry.version}</span>
-										</div>
+											<Metadata size="micro" format="code">v{entry.version}</Metadata>
+										</ActionGroup>
 										<p class="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{entry.description}</p>
 										<p class="mt-0.5 font-mono text-2xs break-all text-muted-foreground">{entry.name}</p>
 									</div>
@@ -368,10 +364,10 @@
 									Use your own OAuth client
 								</summary>
 								<div class="mt-3 flex flex-col gap-4">
-									<p class="text-xs text-muted-foreground text-pretty">
+									<SupportingText size="caption">
 										Only needed when the provider does not let Norn register itself. Register an app with
 										redirect URL <code class="font-mono text-2xs break-all">{`${page.url.origin}/v1/agent-mcp/oauth/callback`}</code>.
-									</p>
+									</SupportingText>
 									<Form.Field {form} name="oauthClientId">
 										<Form.Control>
 											{#snippet children({ props })}
@@ -428,7 +424,7 @@
 										bind:value={$formData.args}
 										disabled={$submitting}
 										rows={3}
-										class="font-mono text-xs"
+										variant="code"
 										spellcheck="false"
 										placeholder={"-y\n@playwright/mcp@latest"}
 									/>
@@ -451,14 +447,14 @@
 					{/if}
 
 					{#if editing && mode.kind === "edit" && mode.server.auth === "oauth" && mode.server.connection}
-						<p class="text-xs text-muted-foreground text-pretty">
+						<SupportingText size="caption">
 							Changing the address, the sign-in, or the OAuth client signs {mcpServerTarget(mode.server)} out.
-						</p>
+						</SupportingText>
 					{/if}
 
 					<Dialog.Footer>
 						<Button type="button" variant="secondary" disabled={$submitting} onclick={() => (open = false)}>Cancel</Button>
-						<Form.Button disabled={$submitting}>
+						<Form.Button loading={$submitting}>
 							{$submitting ? "Saving…" : editing ? "Save server" : "Add server"}
 						</Form.Button>
 					</Dialog.Footer>

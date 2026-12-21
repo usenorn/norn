@@ -8,12 +8,12 @@
 <div class="flex min-h-dvh flex-col bg-background">
 	{@render banner?.()}
 
-	<main class="mx-auto flex w-full max-w-160 flex-1 flex-col px-4 pt-10 pb-12 sm:px-6 sm:pt-16">
+	<main class="mx-auto my-2 flex w-[calc(100%-1rem)] max-w-210 flex-1 flex-col rounded-xl bg-card px-5 py-8 sm:my-8 sm:px-12 sm:py-12">
 		{@render children()}
 	</main>
 
 	<footer
-		class="flex flex-none items-center justify-center gap-2 px-4 pt-4 pb-[calc(--spacing(6)+env(safe-area-inset-bottom))] text-xs text-muted-foreground"
+		class="flex flex-none items-center justify-center gap-2 px-4 pt-3 pb-[calc(--spacing(6)+env(safe-area-inset-bottom))] text-xs text-muted-foreground"
 	>
 		<span>Published with</span>
 		<Wordmark />

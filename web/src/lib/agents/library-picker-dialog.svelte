@@ -1,9 +1,10 @@
 <script lang="ts">
+	import RowGroup from "#lib/components/norn/row-group.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import Cable from "@lucide/svelte/icons/cable";
-	import CircleAlert from "@lucide/svelte/icons/circle-alert";
 	import Puzzle from "@lucide/svelte/icons/puzzle";
 	import { api } from "#lib/api/index.js";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import {
@@ -90,24 +91,22 @@
 		</Dialog.Header>
 
 		{#if failure}
-			<Alert.Root variant="destructive">
-				<CircleAlert aria-hidden="true" />
-				<Alert.Title>That did not work</Alert.Title>
-				<Alert.Description>{capabilityFailureMessage(failure)}</Alert.Description>
-			</Alert.Root>
+			<Notice variant="destructive" title="Couldn’t add the library item">
+				{capabilityFailureMessage(failure)}
+			</Notice>
 		{/if}
 
 		{#if items.length === 0}
-			<p class="text-sm leading-normal text-muted-foreground text-pretty">
+			<SupportingText>
 				{kind === "skill"
 					? "Every library skill is already in use here, or the library has none."
 					: "Every library MCP server is already in use here, or the library has none."}
-			</p>
-			<a href={agentLibraryPath(workspaceSlug)} class="w-fit text-sm text-link underline-offset-2 hover:underline">
+			</SupportingText>
+			<Button href={agentLibraryPath(workspaceSlug)} variant="link" size="inline" class="w-fit">
 				Open the agent library
-			</a>
+			</Button>
 		{:else}
-			<ul class="divide-y divide-line-subtle border border-line-subtle bg-paper-1">
+			<RowGroup as="ul">
 				{#each items as item (item.id)}
 					<li class="flex items-start gap-3 p-3">
 						{#if kind === "skill"}
@@ -129,7 +128,7 @@
 						</Button>
 					</li>
 				{/each}
-			</ul>
+			</RowGroup>
 		{/if}
 
 		<Dialog.Footer>

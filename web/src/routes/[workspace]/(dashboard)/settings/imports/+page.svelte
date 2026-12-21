@@ -1,12 +1,16 @@
 <script lang="ts">
+	import SectionDisclosure from "#lib/components/norn/section-disclosure.svelte";
+	import LoadingStack from "#lib/components/norn/loading-stack.svelte";
+	import RowGroup from "#lib/components/norn/row-group.svelte";
+	import ActionGroup from "#lib/components/norn/action-group.svelte";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { defaults, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
-	import CircleAlert from "@lucide/svelte/icons/circle-alert";
 	import Import from "@lucide/svelte/icons/import";
-	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Empty from "#lib/components/ui/empty/index.js";
 	import * as Form from "#lib/components/ui/form/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
@@ -112,115 +116,32 @@
 	meta={view.kind === "loading" ? "loading" : `${runs.length} recent runs`}
 >
 			{#if failure}
-				<Alert.Root variant="destructive">
-					<TriangleAlert aria-hidden="true" />
-					<Alert.Title>{failureTitle(failure)}</Alert.Title>
-					<Alert.Description>{failureMessage(failure)}</Alert.Description>
-				</Alert.Root>
+				<Notice variant="destructive" title={failureTitle(failure)}>
+					{failureMessage(failure)}
+				</Notice>
 			{/if}
 
 			{#if view.kind === "forbidden"}
-				<Alert.Root variant="muted">
-					<CircleAlert aria-hidden="true" />
-					<Alert.Title>You may not run imports here</Alert.Title>
-					<Alert.Description>Ask an administrator of {workspace.name}.</Alert.Description>
-				</Alert.Root>
+				<Notice variant="muted" title="You may not run imports here">
+					Ask an administrator of {workspace.name}.
+				</Notice>
 			{:else if view.kind === "unavailable"}
-				<Alert.Root variant="destructive">
-					<TriangleAlert aria-hidden="true" />
-					<Alert.Title>Could not load the imports</Alert.Title>
-					<Alert.Description>Check your connection and reload.</Alert.Description>
-				</Alert.Root>
+				<Notice variant="destructive" title="Could not load the imports">
+					Check your connection and reload.
+				</Notice>
 			{:else if view.kind === "loading"}
-				<div class="flex flex-col gap-3" aria-busy="true" aria-label="Loading imports">
+				<LoadingStack label="Loading imports">
 					<Skeleton class="h-32 w-full" />
 					<Skeleton class="h-20 w-full" />
-				</div>
+				</LoadingStack>
 			{:else}
-				<form method="POST" id={formId} use:enhance class="flex flex-col gap-5">
-					<div class="flex flex-col gap-1">
-						<h2 class="text-md font-semibold tracking-snug text-ink-900">Bring a backlog across</h2>
-						<p class="text-sm leading-normal text-muted-foreground text-pretty">
-							Norn reads the source into a copy of its own first, shows you exactly what it would
-							create, and applies nothing until you say so. Everything an import makes is recorded,
-							so a run can be taken back afterwards.
-						</p>
-					</div>
-
-					{#if sources.length === 0}
-						<Alert.Root variant="muted">
-							<CircleAlert aria-hidden="true" />
-							<Alert.Title>This instance carries no import sources</Alert.Title>
-							<Alert.Description>
-								An operator decides which trackers an instance can read from.
-							</Alert.Description>
-						</Alert.Root>
-					{:else}
-						<Form.Field {form} name="sourceKind">
-							<Form.Control>
-								{#snippet children({ props })}
-									<Form.Label>Where the backlog is coming from</Form.Label>
-									<Select.Root
-										type="single"
-										value={$formData.sourceKind}
-										disabled={busy}
-										onValueChange={(value) => ($formData.sourceKind = value)}
-									>
-										<Select.Trigger {...props}>
-											{chosen ? sourceName(chosen) : "Choose a source"}
-										</Select.Trigger>
-										<Select.Content>
-											{#each sources as source (source.kind)}
-												<Select.Item value={source.kind} label={sourceName(source.kind)}>
-													{sourceName(source.kind)}
-												</Select.Item>
-											{/each}
-										</Select.Content>
-									</Select.Root>
-								{/snippet}
-							</Form.Control>
-							{#if chosen}
-								<Form.Description class="text-sm text-muted-foreground">
-									{sourceNote(chosen)}
-								</Form.Description>
-							{/if}
-							<Form.FieldErrors />
-						</Form.Field>
-
-						<Form.Field {form} name="sourceLabel">
-							<Form.Control>
-								{#snippet children({ props })}
-									<Form.Label>Name this run</Form.Label>
-									<Input
-										{...props}
-										bind:value={$formData.sourceLabel}
-										disabled={busy}
-										placeholder="Engineering backlog"
-										autocomplete="off"
-									/>
-								{/snippet}
-							</Form.Control>
-							<Form.Description class="text-sm text-muted-foreground">
-								Optional. It only makes this run easier to find later.
-							</Form.Description>
-							<Form.FieldErrors />
-						</Form.Field>
-
-						<div>
-							<Form.Button disabled={busy}>
-								{$submitting ? "Starting…" : "Start an import"}
-							</Form.Button>
-						</div>
-					{/if}
-				</form>
-
 				<section class="flex flex-col gap-3">
 					<div class="flex flex-col gap-1">
-						<h2 class="text-md font-semibold tracking-snug text-ink-900">Runs</h2>
-						<p class="text-sm leading-normal text-muted-foreground text-pretty">
+						<Heading>Runs</Heading>
+						<SupportingText>
 							Newest first. A run you started but never finished is still here, and picks up where
 							you left it.
-						</p>
+						</SupportingText>
 					</div>
 
 					{#if runs.length === 0}
@@ -232,20 +153,20 @@
 							</Empty.Header>
 						</Empty.Root>
 					{:else}
-						<ul class="rounded-lg border border-line-subtle bg-paper-0">
+						<RowGroup as="ul">
 							{#each runs as run (run.id)}
 								<li class="border-b border-line-subtle last:border-b-0">
 									<a
 										href={importPath(workspace.slug, run.id)}
 										class="flex flex-col gap-1.5 p-3 motion-control hover:bg-accent"
 									>
-										<div class="flex flex-wrap items-center gap-2">
+										<ActionGroup>
 											<span class="truncate text-sm text-ink-900">
 												{run.sourceLabel || sourceName(run.sourceKind)}
 											</span>
 											<Tag name={statusLabel(run.status)} color={statusTone(run.status)} />
-										</div>
-										<p class="text-xs text-muted-foreground">
+										</ActionGroup>
+										<SupportingText size="caption">
 											{sourceName(run.sourceKind)} · started {onDateAndTime(
 												run.createdAt,
 												workspace.timezone
@@ -253,25 +174,100 @@
 											{#if run.finishedAt}
 												· finished {onDateAndTime(run.finishedAt, workspace.timezone)}
 											{/if}
-										</p>
-										<p class="text-xs text-muted-foreground">
+										</SupportingText>
+										<SupportingText size="caption">
 											{counted(run.staged, "record read", "records read")} ·
 											{counted(run.processed, "record handled", "records handled")}
-										</p>
+										</SupportingText>
 										{#if run.phaseError}
 											<p class="text-xs text-destructive">{run.phaseError}</p>
 										{/if}
 									</a>
 								</li>
 							{/each}
-						</ul>
+						</RowGroup>
 
 						{#if view.nextCursor}
-							<p class="text-xs text-muted-foreground">
+							<SupportingText size="caption">
 								Older runs are kept. This page shows the most recent {runs.length}.
-							</p>
+							</SupportingText>
 						{/if}
 					{/if}
 				</section>
+
+				<SectionDisclosure title="Start an import" expanded={runs.length === 0 || Boolean(failure)}>
+					<form method="POST" id={formId} use:enhance class="flex flex-col gap-5">
+						<div class="flex flex-col gap-1">
+							<Heading>Bring a backlog across</Heading>
+							<SupportingText>
+								Norn reads the source into a copy of its own first, shows you exactly what it would
+								create, and applies nothing until you say so. Everything an import makes is recorded,
+								so a run can be taken back afterwards.
+							</SupportingText>
+						</div>
+
+						{#if sources.length === 0}
+							<Notice variant="muted" title="This instance carries no import sources">
+								An operator decides which trackers an instance can read from.
+							</Notice>
+						{:else}
+							<Form.Field {form} name="sourceKind">
+								<Form.Control>
+									{#snippet children({ props })}
+										<Form.Label>Where the backlog is coming from</Form.Label>
+										<Select.Root
+											type="single"
+											value={$formData.sourceKind}
+											disabled={busy}
+											onValueChange={(value) => ($formData.sourceKind = value)}
+										>
+											<Select.Trigger {...props}>
+												{chosen ? sourceName(chosen) : "Choose a source"}
+											</Select.Trigger>
+											<Select.Content>
+												{#each sources as source (source.kind)}
+													<Select.Item value={source.kind} label={sourceName(source.kind)}>
+														{sourceName(source.kind)}
+													</Select.Item>
+												{/each}
+											</Select.Content>
+										</Select.Root>
+									{/snippet}
+								</Form.Control>
+								{#if chosen}
+									<Form.Description>
+										{sourceNote(chosen)}
+									</Form.Description>
+								{/if}
+								<Form.FieldErrors />
+							</Form.Field>
+
+							<Form.Field {form} name="sourceLabel">
+								<Form.Control>
+									{#snippet children({ props })}
+										<Form.Label>Name this run</Form.Label>
+										<Input
+											{...props}
+											bind:value={$formData.sourceLabel}
+											disabled={busy}
+											placeholder="Engineering backlog"
+											autocomplete="off"
+										/>
+									{/snippet}
+								</Form.Control>
+								<Form.Description>
+									Optional. It only makes this run easier to find later.
+								</Form.Description>
+								<Form.FieldErrors />
+							</Form.Field>
+
+							<div>
+								<Form.Button loading={$submitting} disabled={busy}>
+									{$submitting ? "Starting…" : "Start an import"}
+								</Form.Button>
+							</div>
+						{/if}
+					</form>
+				</SectionDisclosure>
 			{/if}
 </SettingsPage>

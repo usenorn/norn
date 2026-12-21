@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { Button } from "#lib/components/ui/button/index.js";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import PersonAvatar from "#lib/components/norn/person-avatar.svelte";
 	import StatusIcon from "#lib/components/norn/status-icon.svelte";
 	import PropertyPicker from "#lib/issues/property-picker.svelte";
@@ -30,7 +32,7 @@
 </script>
 
 {#if children.length === 0}
-	<p class="text-md text-muted-foreground">Nothing is filed under this issue yet.</p>
+	<SupportingText size="body">Nothing is filed under this issue yet.</SupportingText>
 {:else}
 	<ul class="flex flex-col">
 		{#each children as child (child.id)}
@@ -47,15 +49,15 @@
 							onpick={(stateId) => onstate(child, stateId)}
 						>
 							{#snippet trigger(props)}
-								<button
+								<Button
 									{...props}
-									type="button"
+									variant="row"
+									size="row"
 									disabled={working}
 									aria-label="Change status on {child.reference}"
-									class="inline-flex h-6 w-5.5 cursor-pointer items-center justify-center rounded-sm motion-control hover:bg-paper-2 aria-expanded:bg-paper-2"
 								>
 									<StatusIcon category={child.state.category} name={child.state.name} />
-								</button>
+								</Button>
 							{/snippet}
 							{#snippet mark(option)}
 								{@const state = states.find((candidate) => candidate.id === option.value)}

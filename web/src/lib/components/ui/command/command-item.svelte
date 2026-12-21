@@ -1,13 +1,13 @@
 <script lang="ts" module>
-	import { type VariantProps, tv } from "tailwind-variants";
+	import { tv, type VariantProps } from "#lib/utils.js";
 
 	export const commandItemVariants = tv({
-		base: "group/command-item relative flex cursor-default items-center text-md text-foreground outline-hidden select-none data-selected:bg-accent data-selected:text-ink-900 data-[disabled=true]:pointer-events-none data-[disabled=true]:text-ink-300 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-icon-row",
+		base: "group/command-item relative flex cursor-default items-center text-md text-foreground outline-hidden select-none data-selected:bg-surface-cursor data-selected:text-ink-900 data-[disabled=true]:pointer-events-none data-[disabled=true]:text-ink-300 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-icon-row",
 		variants: {
 			variant: {
-				default: "h-7 gap-2 rounded-sm px-1.5",
+				default: "h-8.5 gap-2 rounded-option px-3 pointer-coarse:h-11",
 				palette:
-					"h-7.5 gap-2.5 rounded-xs px-2 transition-none data-selected:shadow-[inset_2px_0_0_var(--primary)]",
+					"h-9 gap-3 rounded-option px-3 motion-row data-selected:font-medium data-selected:outline-1 data-selected:-outline-offset-1 data-selected:outline-ring/45 pointer-coarse:h-11",
 			},
 		},
 		defaultVariants: {
