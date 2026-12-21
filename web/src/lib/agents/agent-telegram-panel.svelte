@@ -1,10 +1,16 @@
 <script lang="ts">
+	import LoadingStack from "#lib/components/norn/loading-stack.svelte";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import RowGroup from "#lib/components/norn/row-group.svelte";
+	import SectionPanel from "#lib/components/norn/section-panel.svelte";
+	import ActionGroup from "#lib/components/norn/action-group.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { invalidate } from "$app/navigation";
-	import CircleAlert from "@lucide/svelte/icons/circle-alert";
-	import CircleCheck from "@lucide/svelte/icons/circle-check";
+	import Stitch from "#lib/components/norn/stitch.svelte";
 	import ExternalLink from "@lucide/svelte/icons/external-link";
 	import Send from "@lucide/svelte/icons/send";
-	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 	import { superForm, type Infer, type SuperValidated } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";
 	import * as Alert from "#lib/components/ui/alert/index.js";
@@ -184,22 +190,20 @@
 </script>
 
 <div class="flex flex-col gap-4">
-	<p class="text-sm leading-normal text-muted-foreground text-pretty">
+	<SupportingText>
 		{hosted
 			? `${agentName} posts its questions to Telegram through its own bot, and people answer with a tap or a reply. Its owner and workspace administrators can also talk to it there.`
 			: `${agentName} posts its questions to Telegram through its own bot, and people answer with a tap or a reply. It works through its runner, so it does not chat there.`}
-	</p>
+	</SupportingText>
 
 	<div aria-live="polite" class="flex flex-col gap-3 empty:hidden">
 		{#if outcome.kind === "connected"}
-			<Alert.Root variant="success">
-				<CircleCheck aria-hidden="true" />
-				<Alert.Title>Bot connected</Alert.Title>
-				<Alert.Description>Link your own Telegram next, so the questions you delegate reach you.</Alert.Description>
-			</Alert.Root>
+			<Notice variant="success" title="Bot connected">
+				Link your own Telegram next, so the questions you delegate reach you.
+			</Notice>
 		{:else if outcome.kind === "disconnected"}
 			<Alert.Root>
-				<CircleCheck aria-hidden="true" />
+				<Stitch />
 				<Alert.Title>Bot disconnected</Alert.Title>
 				<Alert.Description>Norn no longer hears from it, and everyone linked to it was forgotten.</Alert.Description>
 			</Alert.Root>
@@ -224,55 +228,49 @@
 			</Alert.Root>
 		{:else if outcome.kind === "unlinked"}
 			<Alert.Root>
-				<CircleCheck aria-hidden="true" />
+				<Stitch />
 				<Alert.Title>Unlinked</Alert.Title>
 				<Alert.Description>{agentName}'s questions no longer reach your Telegram.</Alert.Description>
 			</Alert.Root>
 		{:else if outcome.kind === "unbound"}
 			<Alert.Root>
-				<CircleCheck aria-hidden="true" />
+				<Stitch />
 				<Alert.Title>Group disconnected</Alert.Title>
 				<Alert.Description>{outcome.title || "The group"} no longer receives {agentName}'s questions.</Alert.Description>
 			</Alert.Root>
 		{:else if outcome.kind === "failed"}
-			<Alert.Root variant="destructive">
-				<TriangleAlert aria-hidden="true" />
-				<Alert.Title>{telegramFailureTitle(outcome.failure)}</Alert.Title>
-				<Alert.Description>{telegramFailureMessage(outcome.failure, selfHosted)}</Alert.Description>
-			</Alert.Root>
+			<Notice variant="destructive" title={telegramFailureTitle(outcome.failure)}>
+				{telegramFailureMessage(outcome.failure, selfHosted)}
+			</Notice>
 		{/if}
 	</div>
 
 	{#if panel.kind === "loading"}
-		<div class="flex flex-col gap-3" aria-busy="true" aria-label="Loading the Telegram bot">
+		<LoadingStack label="Loading the Telegram bot">
 			<Skeleton class="h-28 w-full" />
 			<Skeleton class="h-40 w-full" />
-		</div>
+		</LoadingStack>
 	{:else if panel.kind === "forbidden"}
-		<Alert.Root variant="muted">
-			<CircleAlert aria-hidden="true" />
-			<Alert.Title>You cannot see this bot</Alert.Title>
-			<Alert.Description>Only the agent's owner and workspace administrators manage its bot.</Alert.Description>
-		</Alert.Root>
+		<Notice variant="muted" title="You cannot see this bot">
+			Only the agent's owner and workspace administrators manage its bot.
+		</Notice>
 	{:else if panel.kind === "unavailable"}
-		<Alert.Root variant="destructive">
-			<TriangleAlert aria-hidden="true" />
-			<Alert.Title>Could not load the bot</Alert.Title>
-			<Alert.Description>Check your connection and reload.</Alert.Description>
-		</Alert.Root>
+		<Notice variant="destructive" title="Could not load the bot">
+			Check your connection and reload.
+		</Notice>
 	{:else}
 		{#if bot}
-			<section class="flex flex-col gap-3 rounded-lg border border-line-subtle p-4" aria-labelledby="telegram-bot">
+			<SectionPanel aria-labelledby="telegram-bot">
 				<div class="flex flex-col gap-1">
-					<h2 id="telegram-bot" class="text-md font-semibold tracking-snug text-ink-900">
+					<Heading id="telegram-bot">
 						{telegramHandle(bot.username)}
-					</h2>
-					<p class="text-sm text-muted-foreground">
+					</Heading>
+					<SupportingText>
 						{bot.name}{bot.connectedBy ? ` · connected by ${bot.connectedBy}` : ""} · {onDateAndTime(
 							bot.connectedAt,
 							timezone
 						)}
-					</p>
+					</SupportingText>
 				</div>
 
 				<dl class="flex flex-col gap-2 text-sm">
@@ -286,7 +284,7 @@
 					</div>
 				</dl>
 
-				<div class="flex flex-wrap items-center gap-2">
+				<ActionGroup>
 					{#if bot.linked}
 						<Button variant="secondary" size="sm" disabled={busy} onclick={unlink}>
 							{mutation === "unlink" ? "Unlinking…" : "Unlink my Telegram"}
@@ -302,27 +300,27 @@
 					<Button variant="destructive" size="sm" disabled={busy} onclick={() => (confirmingDisconnect = true)}>
 						Disconnect
 					</Button>
-				</div>
-			</section>
+				</ActionGroup>
+			</SectionPanel>
 
 			<section class="flex flex-col gap-2" aria-labelledby="telegram-groups">
-				<h2 id="telegram-groups" class="text-sm font-medium tracking-snug text-ink-900">Groups</h2>
+				<Heading id="telegram-groups" size="small">Groups</Heading>
 				{#if bot.groups.length === 0}
-					<p class="text-sm text-muted-foreground">
+					<SupportingText>
 						No group receives {agentName}'s questions yet. Add the bot to one with a link from here.
-					</p>
+					</SupportingText>
 				{:else}
-					<ul class="divide-y divide-line-subtle border border-line-subtle bg-paper-1">
+					<RowGroup as="ul">
 						{#each bot.groups as group (group.id)}
 							<li class="flex flex-col gap-2 p-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
 								<div class="min-w-0">
 									<p class="truncate text-sm text-ink-900">{group.title || "Untitled group"}</p>
-									<p class="text-xs text-muted-foreground">
+									<SupportingText size="caption">
 										{group.boundBy ? `Connected by ${group.boundBy}` : "Connected"} · {onDateAndTime(
 											group.boundAt,
 											timezone
 										)}
-									</p>
+									</SupportingText>
 								</div>
 								<Button
 									variant="secondary"
@@ -335,40 +333,37 @@
 								</Button>
 							</li>
 						{/each}
-					</ul>
+					</RowGroup>
 				{/if}
 			</section>
 
 			<section class="flex flex-col gap-2" aria-labelledby="telegram-members">
-				<h2 id="telegram-members" class="text-sm font-medium tracking-snug text-ink-900">Linked people</h2>
+				<Heading id="telegram-members" size="small">Linked people</Heading>
 				{#if bot.members.length === 0}
-					<p class="text-sm text-muted-foreground">
+					<SupportingText>
 						Nobody has linked their Telegram yet. Members link theirs from their
-						<a href={telegramSettingsPath(workspace.slug)} class="text-link underline-offset-2 hover:underline"
-							>notification settings</a
-						>.
-					</p>
+						<Button href={telegramSettingsPath(workspace.slug)} variant="link" size="inline"
+							>notification settings</Button>.
+					</SupportingText>
 				{:else}
-					<ul class="divide-y divide-line-subtle border border-line-subtle bg-paper-1">
+					<RowGroup as="ul">
 						{#each bot.members as member (member.accountId)}
 							<li class="flex flex-col gap-0.5 p-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
 								<span class="truncate text-sm text-ink-900">{member.name}</span>
-								<span class="text-xs text-muted-foreground">
+								<Metadata>
 									{member.username ? `@${member.username} · ` : ""}{onDateAndTime(member.linkedAt, timezone)}
-								</span>
+								</Metadata>
 							</li>
 						{/each}
-					</ul>
+					</RowGroup>
 				{/if}
 			</section>
 		{/if}
 
 		{#if !active}
-			<Alert.Root variant="muted">
-				<CircleAlert aria-hidden="true" />
-				<Alert.Title>This agent is disabled</Alert.Title>
-				<Alert.Description>Enable it to connect a bot or create links.</Alert.Description>
-			</Alert.Root>
+			<Notice variant="muted" title="This agent is disabled">
+				Enable it to connect a bot or create links.
+			</Notice>
 		{:else}
 			<form
 				id={telegramConnectFormId}
@@ -382,14 +377,14 @@
 				<input type="hidden" name="agentId" value={$formData.agentId} />
 
 				<div class="flex flex-col gap-1">
-					<h2 id="telegram-connect" class="text-md font-semibold tracking-snug text-ink-900">
+					<Heading id="telegram-connect">
 						{bot ? "Replace the token" : "Connect a bot"}
-					</h2>
-					<p class="text-sm leading-normal text-muted-foreground text-pretty">
+					</Heading>
+					<SupportingText>
 						{bot
 							? "Paste a new token for the same bot to keep everyone linked. A different bot starts with nobody linked."
 							: "In Telegram, message @BotFather, send /newbot, and paste the token it gives you. Norn points the bot at itself, so the bot stops answering anything else it was connected to."}
-					</p>
+					</SupportingText>
 				</div>
 
 				<Form.Field {form} name="token">
@@ -408,7 +403,7 @@
 							/>
 						{/snippet}
 					</Form.Control>
-					<Form.Description class="text-sm text-muted-foreground">
+					<Form.Description>
 						It is proved against Telegram before it is stored, and it is stored encrypted.
 					</Form.Description>
 					<Form.FieldErrors />

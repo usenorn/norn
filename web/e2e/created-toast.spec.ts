@@ -9,6 +9,7 @@ test("the toast for a new issue shows how its description begins and copies its 
 	const title = `Announced with a summary ${Date.now()}`;
 
 	await page.goto(at("/my-tasks"));
+	await page.locator("#svelte-announcer").waitFor({ state: "attached" });
 
 	await page.getByRole("button", { name: "New issue" }).first().click();
 	await page.getByRole("textbox", { name: "Issue title" }).fill(title);
@@ -22,6 +23,7 @@ test("the toast for a new issue shows how its description begins and copies its 
 	const opens = toast.getByRole("link", { name: /^Created / });
 
 	await expect(opens).toBeVisible();
+	await expect(toast.locator('[data-slot="stitch"]')).toBeVisible();
 	await expect(toast).toContainText("Refunds stall after checkout for customers paying by invoice");
 
 	const href = await opens.getAttribute("href");
@@ -31,6 +33,8 @@ test("the toast for a new issue shows how its description begins and copies its 
 	await toast.getByRole("button", { name: "Copy link" }).click();
 
 	await expect(page.getByText(/^Copied a link to [A-Z]+-\d+$/)).toBeVisible();
+	const copied = page.getByRole("status").filter({ hasText: "Copied a link to" });
+	await expect(copied.locator('[data-slot="stitch"]')).toBeVisible();
 	await expect
 		.poll(() => page.evaluate(() => navigator.clipboard.readText()))
 		.toBe(new URL(href ?? "", page.url()).href);

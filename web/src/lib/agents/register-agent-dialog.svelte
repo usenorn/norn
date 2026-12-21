@@ -1,5 +1,9 @@
 <script lang="ts">
-	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import AgentScopePicker from "./agent-scope-picker.svelte";
+	import * as NativeSelect from "#lib/components/ui/native-select/index.js";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import {
 		defaults,
 		superForm,
@@ -7,7 +11,6 @@
 		type SuperValidated,
 	} from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
 	import * as Form from "#lib/components/ui/form/index.js";
 	import * as RadioGroup from "#lib/components/ui/radio-group/index.js";
@@ -24,13 +27,10 @@
 		agentIconLabels,
 		agentIcons,
 		agentScopes,
-		agentScopeHints,
-		agentScopeLabels,
 		beyondGrant,
 		failureMessage,
 		type Agent,
 		type AgentFailure,
-		type AgentScope,
 		type APIScope,
 	} from "./agents";
 	import { defaultAgentActionLimit, registerAgentSchema } from "./register-agent-schema";
@@ -140,13 +140,40 @@
 	}
 </script>
 
+{#snippet icons()}
+	{#each agentIcons as icon (icon)}
+		<label
+			for={`agent-icon-${icon}`}
+			class={cn(
+				"flex min-h-11 min-w-0 cursor-pointer items-center gap-1 rounded-md border border-line-default bg-card px-1.5 py-2 text-xs @min-[480px]:min-h-9 @min-[480px]:gap-1.5 @min-[480px]:px-2 text-muted-foreground motion-control hover:border-input hover:bg-accent",
+				$formData.icon === icon && "border-primary bg-surface-selected text-foreground"
+			)}
+		>
+			{#if inline}
+				<Input
+					id={`agent-icon-${icon}`}
+					type="radio"
+					name="icon"
+					variant="choice"
+					value={icon}
+					checked={$formData.icon === icon}
+					disabled={busy}
+					onchange={() => ($formData.icon = icon)}
+				/>
+			{:else}
+				<RadioGroup.Item id={`agent-icon-${icon}`} value={icon} />
+			{/if}
+			<AgentIcon {icon} class="size-4 shrink-0" />
+			<span class="min-w-0 wrap-anywhere">{agentIconLabels[icon]}</span>
+		</label>
+	{/each}
+{/snippet}
+
 {#snippet registration()}
 	{#if failure}
-		<Alert.Root variant="destructive">
-			<TriangleAlert aria-hidden="true" />
-			<Alert.Title>Agent not registered</Alert.Title>
-			<Alert.Description>{failureMessage(failure)}</Alert.Description>
-		</Alert.Root>
+		<Notice variant="destructive" title="Agent not registered">
+			{failureMessage(failure)}
+		</Notice>
 	{/if}
 
 	<form method="POST" id={formId} use:enhance class="flex flex-col gap-5">
@@ -184,93 +211,39 @@
 			<Form.FieldErrors />
 		</Form.Field>
 
-		<Form.Field {form} name="icon">
-			<Form.Control>
-				{#snippet children({ props })}
-					<Form.Label>Icon</Form.Label>
-					{#if inline}
-						<div {...props} class="grid grid-cols-2 gap-2 sm:grid-cols-5">
-							{#each agentIcons as icon (icon)}
-								<label
-									for={`agent-icon-${icon}`}
-									class={cn(
-										"flex min-w-0 cursor-pointer items-center gap-2 rounded-md border border-line-default bg-paper-1 px-2 py-2 text-xs text-ink-600 motion-control hover:border-ink-400 hover:bg-paper-2",
-										$formData.icon === icon && "border-ink-900 text-ink-900 rule-inset"
-									)}
-								>
-									<input
-										id={`agent-icon-${icon}`}
-										type="radio"
-										name={props.name}
-										value={icon}
-										checked={$formData.icon === icon}
-										disabled={busy}
-										onchange={() => ($formData.icon = icon)}
-										class="size-3.5 accent-ink-900"
-									/>
-									<AgentIcon {icon} class="size-4 shrink-0" />
-									<span class="truncate">{agentIconLabels[icon]}</span>
-								</label>
-							{/each}
-						</div>
-					{:else}
-						<RadioGroup.Root
-							{...props}
-							bind:value={$formData.icon}
-							class="grid-cols-2 sm:grid-cols-5"
-							disabled={busy}
-						>
-							{#each agentIcons as icon (icon)}
-								<label
-									for={`agent-icon-${icon}`}
-									class={cn(
-										"flex min-w-0 cursor-pointer items-center gap-2 rounded-md border border-line-default bg-paper-1 px-2 py-2 text-xs text-ink-600 motion-control hover:border-ink-400 hover:bg-paper-2",
-										$formData.icon === icon && "border-ink-900 text-ink-900 rule-inset"
-									)}
-								>
-									<RadioGroup.Item id={`agent-icon-${icon}`} value={icon} />
-									<AgentIcon {icon} class="size-4 shrink-0" />
-									<span class="truncate">{agentIconLabels[icon]}</span>
-								</label>
-							{/each}
-						</RadioGroup.Root>
-					{/if}
-				{/snippet}
-			</Form.Control>
+		<Form.Fieldset {form} name="icon" class="@container">
+			<Form.Legend>Icon</Form.Legend>
+			{#if inline}
+				<div class="grid grid-cols-1 gap-2 @min-[290px]:grid-cols-2 @min-[442px]:grid-cols-3">
+					{@render icons()}
+				</div>
+			{:else}
+				<RadioGroup.Root
+					name="icon"
+					aria-label="Icon"
+					bind:value={$formData.icon}
+					class="grid-cols-1 gap-2 @min-[290px]:grid-cols-2 @min-[442px]:grid-cols-3"
+					disabled={busy}
+				>
+					{@render icons()}
+				</RadioGroup.Root>
+			{/if}
 			<Form.FieldErrors />
-		</Form.Field>
+		</Form.Fieldset>
 
 		<AgentPermissionPicker {form} {grantable} {busy} {inline} />
 
 		<AgentTeamReach {form} {teams} {busy} {inline} />
 
 		<Form.Fieldset {form} name="scope">
-			<Form.Legend>Who may hand it work</Form.Legend>
-			<div class="flex flex-col gap-2">
-				{#each offeredScopes as scope (scope)}
-					<div class="flex items-start gap-2">
-						<input
-							id={`agent-reach-${scope}`}
-							type="radio"
-							name={inline ? "scope" : undefined}
-							value={scope}
-							disabled={busy}
-							checked={$formData.scope === scope}
-							onchange={() =>
-								formData.update((entered) => ({
-									...entered,
-									scope,
-									projectId: scope === "project" ? entered.projectId : "",
-								}))}
-							class="mt-0.5 size-3.5 accent-ink-900"
-						/>
-						<label for={`agent-reach-${scope}`} class="flex flex-col gap-0.5">
-							<span class="text-sm leading-normal text-ink-900">{agentScopeLabels[scope]}</span>
-							<span class="text-xs leading-normal text-muted-foreground">{agentScopeHints[scope]}</span>
-						</label>
-					</div>
-				{/each}
-			</div>
+			<Form.Legend>Who can assign issues</Form.Legend>
+			<AgentScopePicker
+				options={offeredScopes}
+				bind:scope={$formData.scope}
+				bind:projectId={$formData.projectId}
+				disabled={busy}
+				{inline}
+			/>
 			<Form.FieldErrors />
 		</Form.Fieldset>
 
@@ -279,18 +252,18 @@
 				<Form.Control>
 					{#snippet children({ props })}
 						<Form.Label>Project</Form.Label>
-						<select
+						<NativeSelect.Root
 							{...props}
 							name={inline ? "projectId" : undefined}
 							bind:value={$formData.projectId}
 							disabled={busy}
-							class="h-9 max-w-sm rounded-md border border-line-subtle bg-transparent px-3 text-sm text-ink-900"
+							class="max-w-sm"
 						>
-							<option value="">Choose a project</option>
+							<NativeSelect.Option value="">Choose a project</NativeSelect.Option>
 							{#each projects as project (project.id)}
-								<option value={project.id}>{project.name}</option>
+								<NativeSelect.Option value={project.id}>{project.name}</NativeSelect.Option>
 							{/each}
-						</select>
+						</NativeSelect.Root>
 					{/snippet}
 				</Form.Control>
 				<Form.FieldErrors />
@@ -318,14 +291,14 @@
 		{#if inline}
 			<div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
 				<Button href={closeHref} variant="ghost" disabled={busy} onclick={onclose}>Cancel</Button>
-				<Form.Button disabled={busy}>
+				<Form.Button loading={$submitting} disabled={busy}>
 					{$submitting ? "Registering…" : "Register agent"}
 				</Form.Button>
 			</div>
 		{:else}
 			<Dialog.Footer>
 				<Button variant="ghost" disabled={busy} onclick={onclose}>Cancel</Button>
-				<Form.Button disabled={busy}>
+				<Form.Button loading={$submitting} disabled={busy}>
 					{$submitting ? "Registering…" : "Register agent"}
 				</Form.Button>
 			</Dialog.Footer>
@@ -345,14 +318,14 @@
 		onclose={() => message.set(undefined)}
 	/>
 {:else if inline}
-	<section class="notch flex flex-col gap-6 p-6" aria-labelledby="register-agent-title">
+	<section class="floating-panel flex flex-col gap-6 p-4 sm:p-6" aria-labelledby="register-agent-title">
 		<header class="flex flex-col gap-1.5">
-			<h2 id="register-agent-title" class="text-lg font-medium tracking-snug text-ink-900">
+			<Heading id="register-agent-title">
 				Register an agent
-			</h2>
-			<p class="text-sm leading-normal text-muted-foreground">
+			</Heading>
+			<SupportingText>
 				It will act as you. Give it only the authority it needs within this workspace.
-			</p>
+			</SupportingText>
 		</header>
 		{@render registration()}
 	</section>

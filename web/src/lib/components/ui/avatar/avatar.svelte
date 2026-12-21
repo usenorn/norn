@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import { type VariantProps, tv } from "tailwind-variants";
+	import { tv, type VariantProps } from "#lib/utils.js";
 
 	export const avatarVariants = tv({
 		base: "group/avatar relative flex shrink-0 items-center justify-center overflow-hidden tabular-nums font-medium select-none",

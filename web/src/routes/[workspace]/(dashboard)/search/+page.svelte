@@ -1,4 +1,12 @@
 <script lang="ts">
+	import Illustration from "#lib/components/norn/illustration.svelte";
+	import { indexBody } from "#lib/components/norn/index-body.js";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import PageBar from "#lib/components/norn/page-bar.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import CircleDot from "@lucide/svelte/icons/circle-dot";
@@ -20,7 +28,7 @@
 		type SearchKind,
 		type SearchListing,
 	} from "#lib/search/search.js";
-	import { onDateAndTime } from "#lib/time.js";
+	import { onDate, onDateAndTime } from "#lib/time.js";
 	import { workspacePath } from "#lib/workspace/navigation.js";
 	import { searchPreviewStates } from "./preview";
 	import type { PageProps } from "./$types";
@@ -103,18 +111,19 @@
 
 <div class="flex min-h-0 flex-1 flex-col">
 	<div class="flex-none border-b border-line-default">
-		<div class="flex h-11 items-center gap-2 pr-3 pl-4">
-			<Search class="size-icon-toolbar shrink-0 text-muted-foreground" aria-hidden="true" />
-			<h1 class="text-md font-semibold tracking-snug whitespace-nowrap text-ink-900">Search</h1>
-		</div>
+		<PageBar>
+			<Chisel name="search" class="size-icon-toolbar shrink-0 text-muted-foreground" aria-hidden="true" />
+			<Heading as="h1" class="shrink-0">Search</Heading>
+		</PageBar>
 	</div>
 
 	<div class="flex-1 overflow-auto">
 		<div
-			class="mx-auto flex w-full max-w-160 flex-col gap-4 px-4 py-5 pb-[calc(--spacing(10)+env(safe-area-inset-bottom))]"
+			class={indexBody({ layout: "activity" })}
 		>
 			<Input
 				type="search"
+				variant="search"
 				value={typed}
 				placeholder="Search issues, comments, projects, docs, teams and people…"
 				aria-label="Search this workspace"
@@ -123,18 +132,19 @@
 			/>
 
 			{#if listing.kind === "idle"}
-				<p class="text-md leading-normal text-muted-foreground text-pretty">
+				<SupportingText size="body">
 					Type a word, part of a word, an issue reference like
 					<span class="font-mono text-sm">ENG-412</span>, or just its number.
-				</p>
+				</SupportingText>
 			{:else if listing.kind === "searching"}
-				<div class="h-40 animate-breathe rounded-lg bg-paper-2" aria-busy="true"></div>
+				<Skeleton class="h-40" aria-busy="true" />
 			{:else if listing.kind === "unavailable"}
-				<p class="text-md leading-normal text-muted-foreground">
+				<SupportingText size="body">
 					We could not run that search. Nothing changed &mdash; wait a moment and try again.
-				</p>
+				</SupportingText>
 			{:else if listing.kind === "no_matches"}
-				<div class="flex flex-col items-center gap-3 px-6 py-16 text-center">
+				<div class="flex flex-col items-center gap-3 px-6 py-12 text-center">
+					<Illustration subject="spool" />
 					<p class="text-md font-medium tracking-snug text-ink-900">
 						Nothing matches &ldquo;{query}&rdquo;
 					</p>
@@ -149,15 +159,15 @@
 				</div>
 			{:else}
 				{#if listing.fuzzy}
-					<p class="text-sm leading-normal text-muted-foreground text-pretty">
+					<SupportingText>
 						Nothing matched &ldquo;{query}&rdquo; exactly. These are the closest titles.
-					</p>
+					</SupportingText>
 				{/if}
 
 				{#each listing.groups as group (group.kind)}
 					{@const Glyph = glyphs[group.kind]}
 					<section class="flex flex-col" aria-label={kindLabels[group.kind]}>
-						<div class="flex h-7.5 items-center gap-2 border-b border-line-default">
+						<div class="flex h-9 items-center gap-2 px-2">
 							<span
 								class="caption text-ink-600"
 							>
@@ -165,13 +175,13 @@
 							</span>
 							<span class="h-px flex-1 bg-line-default" aria-hidden="true"></span>
 							{#if group.more}
-								<span class="text-sm text-muted-foreground">more available</span>
+								<Metadata size="label">more available</Metadata>
 							{/if}
 						</div>
 
 						<ul>
 							{#each group.results as result (result.id)}
-								<li class="cursor-row border-b border-line-subtle" {...cursor.props(result)}>
+								<li class="cursor-row rounded-md px-3 hover:bg-surface-hover" {...cursor.props(result)}>
 									<a
 										href={resultPath(slug, result)}
 										class="flex min-w-0 items-center gap-2 py-2 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
@@ -183,11 +193,11 @@
 										<span class="min-w-0 flex-1">
 											<span class="flex min-w-0 items-center gap-2">
 												{#if result.reference}
-													<span class="shrink-0 font-mono text-2xs text-muted-foreground">
+													<span class="shrink-0 tabular-nums text-sm text-muted-foreground">
 														{result.reference}
 													</span>
 												{/if}
-												<span class="min-w-0 truncate text-md tracking-snug text-ink-900">
+												<span class="min-w-0 truncate text-issue font-medium text-ink-900">
 													{result.title}
 												</span>
 											</span>
@@ -201,7 +211,8 @@
 											class="shrink-0 text-sm whitespace-nowrap text-muted-foreground"
 											datetime={result.updatedAt}
 										>
-											{onDateAndTime(result.updatedAt, data.workspace.timezone)}
+											<span class="sm:hidden">{onDate(result.updatedAt, data.workspace.timezone)}</span>
+											<span class="hidden sm:inline">{onDateAndTime(result.updatedAt, data.workspace.timezone)}</span>
 										</time>
 									</a>
 								</li>

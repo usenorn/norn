@@ -68,7 +68,7 @@ export function webhookFailure(problem: WebhookProblem): WebhookFailure {
 export function failureMessage(failure: WebhookFailure): string {
 	switch (failure.kind) {
 		case "destination_refused":
-			return "That address resolves inside this instance's own network, so Norn will not post to it — otherwise a webhook becomes a way to probe the network Norn runs in. An operator can allow specific ranges with NORN_WEBHOOKS_ALLOWED_DESTINATIONS.";
+			return "This address points to a private network. Use a public endpoint or ask your operator to check NORN_WEBHOOKS_ALLOWED_DESTINATIONS.";
 		case "signing_unavailable":
 			return "This instance has no encryption key, so nothing can be signed and no secret can be stored. An operator must set NORN_SECURITY_ENCRYPTION_KEY.";
 		case "not_replayable":

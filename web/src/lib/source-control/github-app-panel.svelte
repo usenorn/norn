@@ -1,7 +1,10 @@
 <script lang="ts">
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SectionPanel from "#lib/components/norn/section-panel.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { tick } from "svelte";
 	import { goto } from "$app/navigation";
-	import CircleCheck from "@lucide/svelte/icons/circle-check";
 
 	import { api } from "#lib/api/index.js";
 	import * as Alert from "#lib/components/ui/alert/index.js";
@@ -132,34 +135,32 @@
 	}
 </script>
 
-<section class="flex flex-col gap-3 rounded-lg border border-line-subtle p-4">
-	<h2 class="text-md font-semibold tracking-snug text-ink-900">GitHub</h2>
+<SectionPanel>
+	<Heading>GitHub</Heading>
 
 	{#if notice?.kind === "registered"}
-		<Alert.Root variant="success">
-			<CircleCheck aria-hidden="true" />
-			<Alert.Title>The application is registered</Alert.Title>
-			<Alert.Description>{appNoticeMessage(notice)}</Alert.Description>
-		</Alert.Root>
+		<Notice variant="success" title="The application is registered">
+			{appNoticeMessage(notice)}
+		</Notice>
 	{:else if notice}
 		<Alert.Root variant="destructive">
-			<Alert.Title>That did not finish</Alert.Title>
+			<Alert.Title>Couldn’t finish connecting GitHub</Alert.Title>
 			<Alert.Description>{appNoticeMessage(notice)}</Alert.Description>
 		</Alert.Root>
 	{/if}
 
 	{#if failure}
 		<Alert.Root variant="destructive">
-			<Alert.Title>That did not work</Alert.Title>
+			<Alert.Title>Couldn’t update the GitHub connection</Alert.Title>
 			<Alert.Description>{failureDetail || failureMessage(failure)}</Alert.Description>
 		</Alert.Root>
 	{/if}
 
 	{#if application.kind === "choosing"}
-		<p class="text-sm leading-normal text-muted-foreground text-pretty">
+		<SupportingText>
 			Choose which installation Norn acts through. Only the repositories you granted it are
 			reachable, and you can change that on GitHub at any time.
-		</p>
+		</SupportingText>
 
 		<ul class="flex flex-col gap-2">
 			{#each application.installations as installation (installation.externalId)}
@@ -171,7 +172,7 @@
 							{installation.accountLogin}
 						</p>
 						{#if installation.accountKind}
-							<p class="text-sm text-muted-foreground">{installation.accountKind}</p>
+							<SupportingText>{installation.accountKind}</SupportingText>
 						{/if}
 					</div>
 					<Button
@@ -185,10 +186,10 @@
 			{/each}
 		</ul>
 	{:else if application.kind === "registered"}
-		<p class="text-sm leading-normal text-muted-foreground text-pretty">
+		<SupportingText>
 			Norn acts as an installed application rather than as one person. Nobody's personal token
 			is involved, and the connection survives them leaving.
-		</p>
+		</SupportingText>
 
 		<ol class="flex flex-col gap-4">
 			<li class="flex min-w-0 gap-3">
@@ -294,10 +295,10 @@
 			</li>
 		</ol>
 	{:else if application.kind === "unregistered" && application.canRegister}
-		<p class="text-sm leading-normal text-muted-foreground text-pretty">
+		<SupportingText>
 			This instance holds no GitHub application yet. Registering one takes you to GitHub to
 			confirm; it hands back the keys, and nothing is copied by hand.
-		</p>
+		</SupportingText>
 		<div class="flex items-start gap-2.5">
 			<Checkbox
 				id="application-on-own-network"
@@ -307,10 +308,10 @@
 			/>
 			<div class="flex flex-col gap-0.5">
 				<Label for="application-on-own-network">This instance is on our own network</Label>
-				<p class="text-sm leading-normal text-muted-foreground text-pretty">
+				<SupportingText>
 					Grant this application the exception it needs to reach an enterprise instance on a
 					private address. Leave it off for github.com.
-				</p>
+				</SupportingText>
 			</div>
 		</div>
 
@@ -324,9 +325,9 @@
 					rows={4}
 					placeholder="-----BEGIN CERTIFICATE-----"
 				/>
-				<p class="text-sm leading-normal text-muted-foreground text-pretty">
+				<SupportingText>
 					Only needed when the instance presents a certificate no public authority signed.
-				</p>
+				</SupportingText>
 			</div>
 		{/if}
 
@@ -334,12 +335,12 @@
 			{working ? "Opening GitHub…" : "Register the application"}
 		</Button>
 	{:else}
-		<p class="text-sm leading-normal text-muted-foreground text-pretty">
+		<SupportingText>
 			This instance cannot act as a GitHub application. Hold a personal access token below
 			instead.
-		</p>
+		</SupportingText>
 	{/if}
-</section>
+</SectionPanel>
 
 {#if manifestAction}
 	<form bind:this={manifestForm} method="POST" action={manifestAction} class="hidden">

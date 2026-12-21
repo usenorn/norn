@@ -1,12 +1,19 @@
 <script lang="ts">
+	import SectionDisclosure from "#lib/components/norn/section-disclosure.svelte";
+	import CodeBlock from "#lib/components/norn/code-block.svelte";
+	import LoadingStack from "#lib/components/norn/loading-stack.svelte";
+	import RowGroup from "#lib/components/norn/row-group.svelte";
+	import SectionPanel from "#lib/components/norn/section-panel.svelte";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { page } from "$app/state";
 	import { invalidate } from "$app/navigation";
 	import { superForm } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";
-	import CircleAlert from "@lucide/svelte/icons/circle-alert";
 	import KeyRound from "@lucide/svelte/icons/key-round";
-	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Empty from "#lib/components/ui/empty/index.js";
 	import * as Form from "#lib/components/ui/form/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -200,43 +207,34 @@
 	description="Personal credentials for scripts, CLIs and MCP clients."
 	Icon={KeyRound}
 	meta={listing.kind === "loading" ? "loading" : `${current.length} active`}
-	width="compact"
 >
 			{#if failure}
-				<Alert.Root variant="destructive">
-					<TriangleAlert aria-hidden="true" />
-					<Alert.Title>That did not work</Alert.Title>
-					<Alert.Description>{failureMessage(failure)}</Alert.Description>
-				</Alert.Root>
+				<Notice variant="destructive" title="Couldn’t update API tokens">
+					{failureMessage(failure)}
+				</Notice>
 			{/if}
 
 			{#if listing.kind === "forbidden"}
-				<Alert.Root variant="muted">
-					<CircleAlert aria-hidden="true" />
-					<Alert.Title>You may not manage tokens</Alert.Title>
-					<Alert.Description>Ask an administrator if you need one.</Alert.Description>
-				</Alert.Root>
+				<Notice variant="muted" title="You may not manage tokens">
+					Ask an administrator if you need one.
+				</Notice>
 			{:else if listing.kind === "unavailable"}
-				<Alert.Root variant="destructive">
-					<TriangleAlert aria-hidden="true" />
-					<Alert.Title>Could not load your tokens</Alert.Title>
-					<Alert.Description>Check your connection and reload.</Alert.Description>
-				</Alert.Root>
+				<Notice variant="destructive" title="Could not load your tokens">
+					Check your connection and reload.
+				</Notice>
 			{/if}
 
 			{#if minted}
-				<section class="flex flex-col gap-3 rounded-lg border border-success/40 bg-paper-0 p-4">
+				<SectionPanel tone="success">
 					<div class="flex flex-col gap-1">
-						<h2 class="text-md font-medium tracking-snug text-ink-900">
+						<Heading size="label">
 							Copy {minted.token.name} now
-						</h2>
-						<p class="text-sm leading-normal text-muted-foreground text-pretty">
+						</Heading>
+						<SupportingText>
 							This is the only time the token is shown. If you lose it, revoke it and mint another.
-						</p>
+						</SupportingText>
 					</div>
-					<p class="rounded-md bg-paper-100 p-3 font-mono text-xs break-all text-ink-900">
-						{minted.value}
-					</p>
+					<CodeBlock value={minted.value} />
 					<div>
 						<Button variant="secondary" size="sm" onclick={() => copy(minted.value)}>
 							{copiedValue === minted.value ? "Copied" : "Copy token"}
@@ -244,15 +242,13 @@
 					</div>
 
 					<div class="flex flex-col gap-2 border-t border-line-subtle pt-3">
-						<h3 class="text-sm font-medium tracking-snug text-ink-900">Connect an AI client</h3>
-						<p class="text-sm leading-normal text-muted-foreground text-pretty">
+						<Heading as="h3" size="small">Connect an AI client</Heading>
+						<SupportingText>
 							A token reaches Norn's MCP server as you, in the workspaces and teams you granted it.
 							To have an AI client act under its own name, with its own limits and approvals,
 							register an agent in a workspace instead.
-						</p>
-						<p class="rounded-md bg-paper-100 p-3 font-mono text-xs break-all text-ink-900">
-							{addCommand}
-						</p>
+						</SupportingText>
+						<CodeBlock value={addCommand} />
 						<div class="flex flex-wrap gap-2">
 							<Button variant="secondary" size="sm" onclick={() => copy(addCommand)}>
 								{copiedValue === addCommand ? "Copied" : "Copy command"}
@@ -262,196 +258,26 @@
 							</Button>
 						</div>
 					</div>
-				</section>
-			{/if}
-
-			{#if showForm}
-				<form method="POST" id={formId} use:enhance class="flex flex-col gap-5">
-					<div class="flex flex-col gap-1">
-						<h2 class="text-md font-medium tracking-snug text-ink-900">Mint a token</h2>
-						<p class="text-sm leading-normal text-muted-foreground text-pretty">
-							A token acts for you and can never do more than you can. If your access changes, the
-							token's changes with it.
-						</p>
-					</div>
-
-					<Form.Field {form} name="name">
-						<Form.Control>
-							{#snippet children({ props })}
-								<Form.Label>Name</Form.Label>
-								<Input
-									{...props}
-									bind:value={$formData.name}
-									disabled={busy}
-									placeholder="CI pipeline"
-									autocomplete="off"
-								/>
-							{/snippet}
-						</Form.Control>
-						<Form.FieldErrors />
-					</Form.Field>
-
-					<Form.Field {form} name="grants">
-						<Form.Control>
-							{#snippet children({ props })}
-								<Form.Label>Where it reaches</Form.Label>
-								<div {...props} class="flex flex-col gap-3">
-									{#each workspaces as workspace (workspace.id)}
-										{@const grant = grantFor(workspace.id)}
-										<div class="rounded-md border border-line-subtle p-3">
-											<div class="flex items-start gap-2">
-												<Checkbox
-													id={`workspace-${workspace.id}`}
-													disabled={busy}
-													checked={grant !== undefined}
-													onCheckedChange={(checked) =>
-														toggleWorkspace(workspace.id, checked === true)}
-												/>
-												<label
-													for={`workspace-${workspace.id}`}
-													class="text-sm leading-normal text-ink-900"
-												>
-													{workspace.name}
-												</label>
-											</div>
-
-											{#if grant}
-												<div class="mt-3 flex flex-col gap-2 pl-6">
-													<div class="flex items-center gap-2">
-														<Checkbox
-															id={`all-teams-${workspace.id}`}
-															disabled={busy}
-															checked={grant.allTeams}
-															onCheckedChange={(checked) =>
-																setAllTeams(workspace.id, checked === true)}
-														/>
-														<label
-															for={`all-teams-${workspace.id}`}
-															class="text-sm leading-normal text-muted-foreground"
-														>
-															Every team you can see
-														</label>
-													</div>
-
-													{#if !grant.allTeams}
-														{@const teams = data.teams[workspace.id] ?? []}
-														{#if teams.length === 0}
-															<p class="text-xs text-muted-foreground">
-																No teams you can see in this workspace.
-															</p>
-														{:else}
-															<div class="flex flex-col gap-1.5">
-																{#each teams as team (team.id)}
-																	<div class="flex items-center gap-2">
-																		<Checkbox
-																			id={`team-${workspace.id}-${team.id}`}
-																			disabled={busy}
-																			checked={grant.teamIds.includes(team.id)}
-																			onCheckedChange={(checked) =>
-																				toggleTeam(workspace.id, team.id, checked === true)}
-																		/>
-																		<label
-																			for={`team-${workspace.id}-${team.id}`}
-																			class="text-sm leading-normal text-ink-600"
-																		>
-																			{team.name}
-																		</label>
-																	</div>
-																{/each}
-															</div>
-														{/if}
-													{/if}
-												</div>
-											{/if}
-										</div>
-									{/each}
-								</div>
-							{/snippet}
-						</Form.Control>
-						<Form.FieldErrors />
-					</Form.Field>
-
-					<Form.Field {form} name="scopes">
-						<Form.Control>
-							{#snippet children({ props })}
-								<Form.Label>Permissions</Form.Label>
-								<div {...props} class="flex flex-col gap-3">
-									{#each scopeGroups as group (group.resource)}
-										<div class="flex flex-col gap-1.5">
-											<p class="text-xs font-medium tracking-snug text-ink-900">{group.title}</p>
-											{#each group.scopes as scope (scope)}
-												<div class="flex items-start gap-2">
-													<Checkbox
-														id={`scope-${scope}`}
-														disabled={busy}
-														checked={$formData.scopes.includes(scope)}
-														onCheckedChange={(checked) => toggleScope(scope, checked === true)}
-													/>
-													<label
-														for={`scope-${scope}`}
-														class="text-sm leading-normal text-pretty text-ink-600"
-													>
-														{scopeLabels[scope] ?? scope}
-														<span class="font-mono text-xs text-muted-foreground">{scope}</span>
-														{#if writes(scope)}
-															<span class="text-xs text-muted-foreground">· admins only</span>
-														{/if}
-													</label>
-												</div>
-											{/each}
-										</div>
-									{/each}
-								</div>
-							{/snippet}
-						</Form.Control>
-						<Form.FieldErrors />
-					</Form.Field>
-
-					<Form.Field {form} name="expiresInDays">
-						<Form.Control>
-							{#snippet children({ props })}
-								<Form.Label>Expires after</Form.Label>
-								<Input
-									{...props}
-									type="number"
-									min="1"
-									max="365"
-									disabled={busy}
-									bind:value={$formData.expiresInDays}
-								/>
-								<Form.Description>
-									Days. A token cannot outlive a year, and cannot be extended.
-								</Form.Description>
-							{/snippet}
-						</Form.Control>
-						<Form.FieldErrors />
-					</Form.Field>
-
-					<div>
-						<Form.Button disabled={busy}>
-							{$submitting ? "Minting…" : "Mint token"}
-						</Form.Button>
-					</div>
-				</form>
+				</SectionPanel>
 			{/if}
 
 			{#if listing.kind === "loading"}
-				<div class="flex flex-col gap-2" aria-busy="true" aria-label="Loading API tokens">
+				<LoadingStack label="Loading API tokens" class="gap-2">
 					<Skeleton class="h-14 w-full" />
 					<Skeleton class="h-14 w-full" />
-				</div>
+				</LoadingStack>
 			{:else if current.length === 0 && showForm}
 				<Empty.Root>
-					<Empty.Media variant="icon"><KeyRound aria-hidden="true" /></Empty.Media>
+					<Empty.Media variant="icon"><Chisel name="api-key" /></Empty.Media>
 					<Empty.Header>
 						<Empty.Title>No live tokens</Empty.Title>
-						<Empty.Description>Mint one above when a tool needs access to your account.</Empty.Description>
+						<Empty.Description>Mint a token below when a tool needs access to your account.</Empty.Description>
 					</Empty.Header>
 				</Empty.Root>
 			{:else if current.length > 0}
 				<section class="flex flex-col gap-2">
-					<h2 class="text-md font-medium tracking-snug text-ink-900">Your tokens</h2>
-					<ul class="rounded-lg border border-line-subtle bg-paper-0">
+					<Heading size="label">Your tokens</Heading>
+					<RowGroup as="ul">
 						{#each current as token (token.id)}
 							{@const soon = expiringSoon(token)}
 							<li
@@ -459,7 +285,7 @@
 							>
 								<div class="flex min-w-0 flex-col gap-1.5">
 									<div class="flex items-center gap-2">
-										<KeyRound class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+										<Chisel name="api-key" class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
 										<span class="truncate text-sm text-ink-900">{token.name}</span>
 									</div>
 									<div class="flex flex-wrap gap-1">
@@ -467,12 +293,12 @@
 											<Tag name={scope} />
 										{/each}
 									</div>
-									<p class="text-xs text-muted-foreground">Reaches {reaches(token)}</p>
-									<p class="text-xs text-muted-foreground">
+									<SupportingText size="caption">Reaches {reaches(token)}</SupportingText>
+									<SupportingText size="caption">
 										Created {formatted(token.createdAt)}
 										{#if token.lastUsedAt}&middot; Last used {formatted(token.lastUsedAt)}{/if}
 										{#if token.expiresAt}&middot; Expires {formatted(token.expiresAt)}{/if}
-									</p>
+									</SupportingText>
 									{#if soon !== null}
 										<p class="text-xs text-destructive">
 											{soon <= 0
@@ -493,7 +319,170 @@
 								</div>
 							</li>
 						{/each}
-					</ul>
+					</RowGroup>
 				</section>
+			{/if}
+
+			{#if showForm}
+		<SectionDisclosure title="Mint a token" expanded={current.length === 0 || Boolean(failure)}>
+					<form method="POST" id={formId} use:enhance class="flex flex-col gap-5">
+						<div class="flex flex-col gap-1">
+							<SupportingText>
+								A token acts for you and can never do more than you can. If your access changes, the
+								token's changes with it.
+							</SupportingText>
+						</div>
+
+						<Form.Field {form} name="name">
+							<Form.Control>
+								{#snippet children({ props })}
+									<Form.Label>Name</Form.Label>
+									<Input
+										{...props}
+										bind:value={$formData.name}
+										disabled={busy}
+										placeholder="CI pipeline"
+										autocomplete="off"
+									/>
+								{/snippet}
+							</Form.Control>
+							<Form.FieldErrors />
+						</Form.Field>
+
+						<Form.Fieldset {form} name="grants">
+							<Form.Legend>Where it reaches</Form.Legend>
+							<div class="flex flex-col gap-3">
+								{#each workspaces as workspace (workspace.id)}
+									{@const grant = grantFor(workspace.id)}
+									<div class="rounded-md border border-line-subtle p-3">
+										<div class="flex items-start gap-2">
+											<Checkbox
+												id={`workspace-${workspace.id}`}
+												disabled={busy}
+												checked={grant !== undefined}
+												onCheckedChange={(checked) =>
+													toggleWorkspace(workspace.id, checked === true)}
+											/>
+											<label
+												for={`workspace-${workspace.id}`}
+												class="text-sm leading-normal text-ink-900"
+											>
+												{workspace.name}
+											</label>
+										</div>
+
+										{#if grant}
+											<div class="mt-3 flex flex-col gap-2 pl-6">
+												<div class="flex items-center gap-2">
+													<Checkbox
+														id={`all-teams-${workspace.id}`}
+														disabled={busy}
+														checked={grant.allTeams}
+														onCheckedChange={(checked) =>
+															setAllTeams(workspace.id, checked === true)}
+													/>
+													<label
+														for={`all-teams-${workspace.id}`}
+														class="text-sm leading-normal text-muted-foreground"
+													>
+														Every team you can see
+													</label>
+												</div>
+
+												{#if !grant.allTeams}
+													{@const teams = data.teams[workspace.id] ?? []}
+													{#if teams.length === 0}
+														<SupportingText size="caption">
+															No teams you can see in this workspace.
+														</SupportingText>
+													{:else}
+														<div class="flex flex-col gap-1.5">
+															{#each teams as team (team.id)}
+																<div class="flex items-center gap-2">
+																	<Checkbox
+																		id={`team-${workspace.id}-${team.id}`}
+																		disabled={busy}
+																		checked={grant.teamIds.includes(team.id)}
+																		onCheckedChange={(checked) =>
+																			toggleTeam(workspace.id, team.id, checked === true)}
+																	/>
+																	<label
+																		for={`team-${workspace.id}-${team.id}`}
+																		class="text-sm leading-normal text-ink-600"
+																	>
+																		{team.name}
+																	</label>
+																</div>
+															{/each}
+														</div>
+													{/if}
+												{/if}
+											</div>
+										{/if}
+									</div>
+								{/each}
+							</div>
+							<Form.FieldErrors />
+						</Form.Fieldset>
+
+						<Form.Fieldset {form} name="scopes">
+							<Form.Legend>Permissions</Form.Legend>
+							<div class="grid gap-4 sm:grid-cols-2">
+								{#each scopeGroups as group (group.resource)}
+									<div class="flex flex-col gap-1.5">
+										<p class="text-xs font-medium tracking-snug text-ink-900">{group.title}</p>
+										{#each group.scopes as scope (scope)}
+											<div class="flex items-start gap-2">
+												<Checkbox
+													id={`scope-${scope}`}
+													disabled={busy}
+													checked={$formData.scopes.includes(scope)}
+													onCheckedChange={(checked) => toggleScope(scope, checked === true)}
+												/>
+												<label
+													for={`scope-${scope}`}
+													class="text-sm leading-normal text-pretty text-ink-600"
+												>
+													{scopeLabels[scope] ?? scope}
+													<Metadata format="code">{scope}</Metadata>
+													{#if writes(scope)}
+														<Metadata>· admins only</Metadata>
+													{/if}
+												</label>
+											</div>
+										{/each}
+									</div>
+								{/each}
+							</div>
+							<Form.FieldErrors />
+						</Form.Fieldset>
+
+						<Form.Field {form} name="expiresInDays">
+							<Form.Control>
+								{#snippet children({ props })}
+									<Form.Label>Expires after</Form.Label>
+									<Input
+										{...props}
+										type="number"
+										min="1"
+										max="365"
+										disabled={busy}
+										bind:value={$formData.expiresInDays}
+									/>
+									<Form.Description>
+										Days. A token cannot outlive a year, and cannot be extended.
+									</Form.Description>
+								{/snippet}
+							</Form.Control>
+							<Form.FieldErrors />
+						</Form.Field>
+
+						<div>
+							<Form.Button loading={$submitting} disabled={busy}>
+								{$submitting ? "Minting…" : "Mint token"}
+							</Form.Button>
+						</div>
+					</form>
+		</SectionDisclosure>
 			{/if}
 </SettingsPage>

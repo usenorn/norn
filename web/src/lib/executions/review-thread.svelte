@@ -1,5 +1,6 @@
 <script lang="ts">
-	import Bot from "@lucide/svelte/icons/bot";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import Markdown from "#lib/issues/markdown.svelte";
@@ -43,7 +44,7 @@
 		<header class="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
 			<span class="flex items-center gap-1 text-xs font-medium text-ink-900">
 				{#if held.authorKind === "agent"}
-					<Bot class="size-3.5 text-muted-foreground" aria-label="An agent wrote this" />
+					<Chisel name="agents" class="size-3.5 text-muted-foreground" aria-label="An agent wrote this" />
 				{/if}
 				{held.authorName || "Somebody"}
 			</span>
@@ -51,7 +52,7 @@
 				{onDateAndTime(held.createdAt, timezone)}
 			</time>
 			{#if held.editedAt}
-				<span class="text-2xs text-muted-foreground">edited</span>
+				<Metadata size="micro">edited</Metadata>
 			{/if}
 			{#if held.pending}
 				<Eyebrow tone="attention">Draft</Eyebrow>
@@ -100,15 +101,15 @@
 		<div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-line-subtle px-3 py-1.5">
 			{#if thread.root.outdated}
 				<Eyebrow>Outdated</Eyebrow>
-				<span class="text-2xs text-muted-foreground">
+				<Metadata size="micro">
 					Left on line {thread.root.line} of {thread.root.path}, which the run has since changed
-				</span>
+				</Metadata>
 			{/if}
 			{#if resolved}
 				<Eyebrow tone="success">Resolved</Eyebrow>
-				<span class="text-2xs text-muted-foreground">
+				<Metadata size="micro">
 					by {thread.root.resolvedByName || "somebody"}
-				</span>
+				</Metadata>
 				<Button variant="ghost" size="xs" class="ml-auto" onclick={() => (expanded = !expanded)}>
 					{expanded ? "Hide" : "Show"} the thread
 				</Button>
@@ -118,7 +119,7 @@
 
 	{#if showHunk && thread.root.hunk}
 		<pre
-			class="overflow-x-auto border-b border-line-subtle bg-paper-1 px-3 py-2 font-mono text-2xs leading-relaxed text-muted-foreground">{thread.root.hunk}</pre>
+			class="border-b border-line-subtle bg-card px-3 py-2 font-mono text-2xs leading-relaxed wrap-anywhere whitespace-pre-wrap text-muted-foreground">{thread.root.hunk}</pre>
 	{/if}
 
 	{#if !folded}

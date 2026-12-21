@@ -16,4 +16,6 @@
 
 <svelte:head><title>Issues · Norn</title></svelte:head>
 
-<IssueListing {data} {preview} basePath={issuesPath(data.workspace.slug)} />
+<div class="issue-workspace">
+	<IssueListing {data} {preview} basePath={issuesPath(data.workspace.slug)} />
+</div>

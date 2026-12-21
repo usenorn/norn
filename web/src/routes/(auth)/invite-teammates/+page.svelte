@@ -1,4 +1,11 @@
 <script lang="ts">
+	import { authStep } from "#lib/auth/auth-step.svelte.js";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import AccessPanel from "#lib/components/norn/access-panel.svelte";
+	import ActionGroup from "#lib/components/norn/action-group.svelte";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { page } from "$app/state";
 	import { defaults, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
@@ -7,7 +14,6 @@
 	import CircleDashed from "@lucide/svelte/icons/circle-dashed";
 	import CircleX from "@lucide/svelte/icons/circle-x";
 	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
-	import Users from "@lucide/svelte/icons/users";
 	import X from "@lucide/svelte/icons/x";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Form from "#lib/components/ui/form/index.js";
@@ -237,6 +243,8 @@
 	);
 	const composing = $derived(!sending && counts.sent === 0 && counts.failed === 0);
 
+	authStep(() => allSent ? "invited" : composing ? "compose" : "delivery");
+
 	const title = $derived(
 		allSent ? `Invited ${counted(counts.sent, "person", "people")} to ${workspace}` : "Invite your team"
 	);
@@ -357,188 +365,189 @@
 <svelte:head><title>{title} · Norn</title></svelte:head>
 
 <div class="my-auto flex w-full flex-col items-center gap-4">
-	<div class="notch w-full max-w-140">
-		<div class="flex flex-col gap-4.5 p-6.5">
-			<div class="flex flex-col gap-1.5">
+	<AccessPanel class="max-w-140">
+		<div class="flex flex-col gap-1.5">
+			<div class="flex items-baseline justify-between gap-2">
+				<Heading as="h1" size="access">{title}</Heading>
 				{#if !allSent}
-					<Eyebrow>Step 4 of 4</Eyebrow>
+					<Eyebrow class="shrink-0">Step 4 of 4</Eyebrow>
 				{/if}
-				<h1 class="text-2xl font-semibold tracking-title text-ink-900">{title}</h1>
-				<p class="text-md leading-normal text-muted-foreground text-pretty">{lede}</p>
 			</div>
+			<SupportingText size="body">{lede}</SupportingText>
+		</div>
 
-			{#if notice}
-				{@const NoticeIcon = notice.icon}
-				<Alert.Root variant={notice.variant}>
-					<NoticeIcon aria-hidden="true" />
-					<Alert.Title>{notice.title}</Alert.Title>
-					<Alert.Description>{notice.body}</Alert.Description>
-				</Alert.Root>
-			{/if}
+		{#if notice}
+			{@const NoticeIcon = notice.icon}
+			<Alert.Root variant={notice.variant}>
+				<NoticeIcon aria-hidden="true" />
+				<Alert.Title>{notice.title}</Alert.Title>
+				<Alert.Description>{notice.body}</Alert.Description>
+			</Alert.Root>
+		{/if}
 
-			{#if composing}
-				<form id={formId} method="POST" use:enhance>
-					<Form.Field {form} name="addresses">
-						<Form.Control>
-							{#snippet children({ props })}
-								<Form.Label>Email addresses</Form.Label>
-								<Textarea
-									{...props}
-									rows={3}
-									placeholder={"jun@northwind.co, milo@northwind.co\nada@northwind.co"}
-									disabled={busy}
-									bind:value={$formData.addresses}
-								/>
-							{/snippet}
-						</Form.Control>
-						<Form.FieldErrors />
-						<Form.Description>
-							Paste a list — commas, spaces or line breaks all work.
-						</Form.Description>
-					</Form.Field>
-				</form>
-			{/if}
+		{#if composing}
+			<form id={formId} data-auth-long method="POST" use:enhance>
+				<Form.Field {form} name="addresses">
+					<Form.Control>
+						{#snippet children({ props })}
+							<Form.Label>Email addresses</Form.Label>
+							<Textarea
+								{...props}
+								rows={3}
+								placeholder={"jun@northwind.co, milo@northwind.co\nada@northwind.co"}
+								disabled={busy}
+								bind:value={$formData.addresses}
+							/>
+						{/snippet}
+					</Form.Control>
+					<Form.FieldErrors />
+					<Form.Description>
+						Paste a list — commas, spaces or line breaks all work.
+					</Form.Description>
+				</Form.Field>
+			</form>
+		{/if}
 
-			{#if counts.total > 0}
+		{#if counts.total > 0}
+			<div
+				class="flex flex-col overflow-hidden rounded-lg border border-line-default bg-card"
+			>
 				<div
-					class="flex flex-col overflow-hidden rounded-lg border border-line-default bg-card"
+					class="flex h-7.5 items-center justify-between gap-2 border-b border-line-subtle px-2.5"
 				>
-					<div
-						class="flex h-7.5 items-center justify-between gap-2 border-b border-line-subtle px-2.5"
-					>
-						<Eyebrow class="text-ink-600">{rowsLabel}</Eyebrow>
-						{#if rowsRight}
-							<span class="tabular-nums text-xs {rowsRight.tone}">{rowsRight.text}</span>
-						{/if}
-					</div>
-					<ul>
-						{#each rows as row (row.email)}
-							{@const RowGlyph = rowGlyph[row.status]}
-							<li
-								class="flex min-h-8.5 flex-wrap items-center gap-2 border-b border-line-subtle py-1 pr-2 pl-2.5 last:border-b-0 sm:flex-nowrap"
+					<Eyebrow class="text-ink-600">{rowsLabel}</Eyebrow>
+					{#if rowsRight}
+						<span class="tabular-nums text-xs {rowsRight.tone}">{rowsRight.text}</span>
+					{/if}
+				</div>
+				<ul>
+					{#each rows as row (row.email)}
+						{@const RowGlyph = rowGlyph[row.status]}
+						<li
+							class="relative flex min-h-8.5 flex-wrap items-center gap-2 border-b border-line-default py-2.5 pr-2 pl-2.5 last:border-b-0 sm:flex-nowrap sm:py-1"
+						>
+							<RowGlyph
+								class="size-icon-row shrink-0 {rowGlyphTone[row.status]}"
+								aria-hidden="true"
+							/>
+							<span
+								class="min-w-0 flex-[1_1_160px] truncate tabular-nums text-sm max-sm:pr-8 {rowTone[row.status]}"
 							>
-								<RowGlyph
-									class="size-icon-row shrink-0 {rowGlyphTone[row.status]}"
-									aria-hidden="true"
-								/>
-								<span
-									class="min-w-0 flex-[1_1_160px] truncate tabular-nums text-sm {rowTone[row.status]}"
-								>
-									{row.email}
+								{row.email}
+							</span>
+							{#if rowNote[row.status]}
+								<span class="shrink-0 text-sm whitespace-nowrap {rowNoteTone[row.status]}">
+									{rowNote[row.status]}
 								</span>
-								{#if rowNote[row.status]}
-									<span class="shrink-0 text-sm whitespace-nowrap {rowNoteTone[row.status]}">
-										{rowNote[row.status]}
-									</span>
-								{/if}
-								{#if editable(row) || removable(row)}
-									<span class="ml-auto flex shrink-0 items-center gap-2 max-sm:ml-0 max-sm:w-full">
-										{#if editable(row)}
-											<span class="w-[106px] max-sm:min-w-0 max-sm:flex-1">
+							{/if}
+							{#if editable(row) || removable(row)}
+								<span class="ml-auto flex shrink-0 items-center gap-2 max-sm:ml-0 {editable(row) ? "max-sm:w-full" : ""}">
+									{#if editable(row)}
+										<span class="w-[106px] max-sm:min-w-0 max-sm:flex-1">
+											<Select.Root
+												type="single"
+												value={row.role}
+												disabled={busy}
+												onValueChange={(value) => (roles[row.email] = value as MembershipRole)}
+											>
+												<Select.Trigger size="sm" aria-label="Role for {row.email}">
+													{roleLabels[row.role]}
+												</Select.Trigger>
+												<Select.Content>
+													{#each membershipRoles as role (role)}
+														<Select.Item value={role} label={roleLabels[role]}>
+															{roleLabels[role]}
+														</Select.Item>
+													{/each}
+												</Select.Content>
+											</Select.Root>
+										</span>
+										{#if data.teams.length > 0}
+											<span class="w-[124px] max-sm:min-w-0 max-sm:flex-1">
 												<Select.Root
-													type="single"
-													value={row.role}
+													type="multiple"
+													value={row.teamIds}
 													disabled={busy}
-													onValueChange={(value) => (roles[row.email] = value as MembershipRole)}
+													onValueChange={(value) => (teamIds[row.email] = value)}
 												>
-													<Select.Trigger size="sm" aria-label="Role for {row.email}">
-														{roleLabels[row.role]}
+													<Select.Trigger size="sm" aria-label="Teams for {row.email}">
+														{teamSummary(row.teamIds, data.teams)}
 													</Select.Trigger>
 													<Select.Content>
-														{#each membershipRoles as role (role)}
-															<Select.Item value={role} label={roleLabels[role]}>
-																{roleLabels[role]}
+														{#each data.teams as team (team.id)}
+															<Select.Item value={team.id} label={team.name}>
+																<TeamKey key={team.key} />
+																{team.name}
 															</Select.Item>
 														{/each}
 													</Select.Content>
 												</Select.Root>
 											</span>
-											{#if data.teams.length > 0}
-												<span class="w-[124px] max-sm:min-w-0 max-sm:flex-1">
-													<Select.Root
-														type="multiple"
-														value={row.teamIds}
-														disabled={busy}
-														onValueChange={(value) => (teamIds[row.email] = value)}
-													>
-														<Select.Trigger size="sm" aria-label="Teams for {row.email}">
-															{teamSummary(row.teamIds, data.teams)}
-														</Select.Trigger>
-														<Select.Content>
-															{#each data.teams as team (team.id)}
-																<Select.Item value={team.id} label={team.name}>
-																	<TeamKey key={team.key} />
-																	{team.name}
-																</Select.Item>
-															{/each}
-														</Select.Content>
-													</Select.Root>
-												</span>
-											{/if}
 										{/if}
-										{#if removable(row)}
-											<Button
-												variant="ghost"
-												size="icon-xs"
-												aria-label={row.invitationId
-													? `Revoke the invitation for ${row.email}`
-													: `Remove ${row.email}`}
-												disabled={busy}
-												onclick={() => remove(row)}
-											>
-												<X aria-hidden="true" />
-											</Button>
-										{/if}
-									</span>
-								{/if}
-							</li>
-						{/each}
-					</ul>
-				</div>
-			{/if}
+									{/if}
+									{#if removable(row)}
+										<Button
+											variant="ghost"
+											size="icon-xs"
+											class="max-sm:absolute max-sm:top-1.5 max-sm:right-2"
+											aria-label={row.invitationId
+												? `Revoke the invitation for ${row.email}`
+												: `Remove ${row.email}`}
+											disabled={busy}
+											onclick={() => remove(row)}
+										>
+											<X aria-hidden="true" />
+										</Button>
+									{/if}
+								</span>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			</div>
+		{/if}
 
-			{#if sending}
-				<div class="flex items-center gap-2.5" aria-live="polite">
-					<Progress
-						value={counts.sent}
-						max={counts.total}
-						aria-label="Sending invitations"
-						class="flex-1"
-					/>
-					<span class="text-xs text-muted-foreground tabular-nums">
-						{counts.sent} of {counts.total}
-					</span>
-				</div>
-			{/if}
+		{#if sending}
+			<div class="flex items-center gap-2.5" aria-live="polite">
+				<Progress
+					value={counts.sent}
+					max={counts.total}
+					aria-label="Sending invitations"
+					class="flex-1"
+				/>
+				<Metadata format="number">
+					{counts.sent} of {counts.total}
+				</Metadata>
+			</div>
+		{/if}
 
-			<div class="flex flex-wrap items-center gap-2">
+		<ActionGroup>
+			{#if allSent}
+				<Button size="access" href={`/${data.target.slug}`}>{cta}</Button>
+			{:else if counts.failed > 0}
+				<Button size="access" disabled={busy} onclick={retryFailed}>{cta}</Button>
+			{:else}
+				<Button size="access" type="submit" form={formId} disabled={busy || counts.sendable === 0}>
+					{cta}
+				</Button>
+			{/if}
+			{#if secondary}
 				{#if allSent}
-					<Button href={`/${data.target.slug}`}>{cta}</Button>
-				{:else if counts.failed > 0}
-					<Button disabled={busy} onclick={retryFailed}>{cta}</Button>
+					<Button size="access" variant="ghost" onclick={inviteMore}>{secondary}</Button>
 				{:else}
-					<Button type="submit" form={formId} disabled={busy || counts.sendable === 0}>
-						{cta}
-					</Button>
+					<Button size="access" variant="ghost" href={`/${data.target.slug}`}>{secondary}</Button>
 				{/if}
-				{#if secondary}
-					{#if allSent}
-						<Button variant="ghost" onclick={inviteMore}>{secondary}</Button>
-					{:else}
-						<Button variant="ghost" href={`/${data.target.slug}`}>{secondary}</Button>
-					{/if}
-				{/if}
-			</div>
+			{/if}
+		</ActionGroup>
 
-			<div class="flex items-start gap-2 border-t border-line-subtle pt-4">
-				<Users class="mt-px size-icon-row shrink-0 text-muted-foreground" aria-hidden="true" />
-				<p class="text-sm leading-normal text-muted-foreground text-pretty">
-					Norn doesn't charge per seat. Invite designers, support, anyone who reads the work — the
-					price is the same at 5 people and at 500.
-				</p>
-			</div>
+		<div class="flex items-start gap-2 border-t border-line-subtle pt-4">
+			<Chisel name="teams" class="mt-px size-icon-row shrink-0 text-muted-foreground" aria-hidden="true" />
+			<SupportingText>
+				Norn doesn't charge per seat. Invite designers, support, anyone who reads the work — the
+				price is the same at 5 people and at 500.
+			</SupportingText>
 		</div>
-	</div>
+	</AccessPanel>
 
 	{#if footer}
 		<p class="max-w-120 text-center text-sm leading-normal text-muted-foreground text-pretty">

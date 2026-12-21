@@ -1,3 +1,4 @@
+import { retryLine } from "#lib/api/attempt.js";
 import type { components } from "#lib/api/dashboard.gen.js";
 
 export type Issue = components["schemas"]["Issue"];
@@ -148,7 +149,7 @@ export function issueFailureMessage(failure: IssueFailure): string {
 		case "forbidden":
 			return "You do not have permission to change this issue.";
 		default:
-			return "Something went wrong and nothing changed. Wait a moment and try again.";
+			return retryLine;
 	}
 }
 
@@ -212,4 +213,3 @@ export function readIssueFailure(error: unknown): IssueFailure {
 
 	return { kind: "unavailable" };
 }
-

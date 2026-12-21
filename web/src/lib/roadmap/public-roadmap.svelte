@@ -1,5 +1,6 @@
 <script lang="ts">
-	import Map from "@lucide/svelte/icons/map";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Illustration from "#lib/components/norn/illustration.svelte";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import * as Empty from "#lib/components/ui/empty/index.js";
 	import { onDate } from "#lib/time.js";
@@ -16,10 +17,10 @@
 </script>
 
 <article class="flex flex-col gap-8">
-	<header class="flex flex-col gap-2">
-		<h1 class="text-2xl font-semibold tracking-title break-words text-ink-900">{roadmap.title}</h1>
+	<header class="flex flex-col gap-3 border-b pb-6">
+		<Heading as="h1" size="page">{roadmap.title.trim() || "Roadmap"}</Heading>
 		{#if roadmap.description}
-			<p class="text-base leading-normal break-words whitespace-pre-line text-muted-foreground">
+			<p class="text-issue leading-relaxed break-words whitespace-pre-line text-muted-foreground">
 				{roadmap.description}
 			</p>
 		{/if}
@@ -34,7 +35,7 @@
 
 	{#if roadmap.projects.length === 0 && roadmap.issues.length === 0}
 		<Empty.Root>
-			<Empty.Media variant="icon"><Map aria-hidden="true" /></Empty.Media>
+			<Illustration subject="waiting" />
 			<Empty.Header>
 				<Empty.Title>Nothing on this roadmap yet</Empty.Title>
 				<Empty.Description>Planned work will appear here once it is shared.</Empty.Description>

@@ -1,14 +1,22 @@
 <script lang="ts" module>
-	import { type VariantProps, tv } from "tailwind-variants";
+	import { tv, type VariantProps } from "#lib/utils.js";
+
+	export const fieldFrame = "w-full min-w-0 rounded-md border border-input bg-popover px-2.75 text-md text-foreground motion-control placeholder:text-muted-foreground hover:border-foreground focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-invalid:border-destructive disabled:pointer-events-none disabled:bg-disabled disabled:text-text-disabled";
 
 	export const inputVariants = tv({
-		base: "h-control-md w-full min-w-0 rounded-none border-0 border-b bg-transparent px-1 text-md text-ink-900 outline-none motion-control placeholder:text-muted-foreground disabled:pointer-events-none disabled:border-dashed disabled:text-ink-300 file:inline-flex file:h-control-sm file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground",
+		base: "h-control-md file:inline-flex file:h-control-sm file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground",
 		variants: {
 			variant: {
-				default:
-					"border-input hover:border-ink-400 hover:bg-accent focus-visible:border-ring focus-visible:bg-accent focus-visible:rule-under aria-invalid:border-destructive aria-invalid:[--rule-under-color:var(--destructive)]",
-				seamless: "border-transparent",
-				title: "h-auto border-transparent p-0 text-xl font-medium tracking-snug",
+				default: fieldFrame,
+				access: [fieldFrame, "h-(--access-height) text-[length:var(--access-input)]"],
+				choice: "size-4 shrink-0 cursor-pointer accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50",
+				code: [fieldFrame, "font-mono"],
+				key: [fieldFrame, "uppercase"],
+				verification: [fieldFrame, "text-center font-mono text-lg tracking-[0.4em]"],
+				search: [fieldFrame, "h-11 px-4 text-issue"],
+				seamless: "min-w-0 w-full bg-transparent px-1 text-md text-foreground outline-none placeholder:text-muted-foreground",
+				heading: "h-9 min-w-0 w-full rounded-md bg-transparent text-3xl leading-9 font-semibold tracking-title text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+				title: "h-control-lg w-full min-w-0 rounded-md bg-transparent px-2 text-heading font-semibold tracking-title text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring placeholder:text-muted-foreground",
 			},
 		},
 		defaultVariants: { variant: "default" },
@@ -50,6 +58,15 @@
 		type="file"
 		bind:files
 		bind:value
+		{...restProps}
+	/>
+{:else if type === "checkbox" || type === "radio"}
+	<input
+		bind:this={ref}
+		data-slot={dataSlot}
+		class={cn(inputVariants({ variant }), className)}
+		{type}
+		{value}
 		{...restProps}
 	/>
 {:else}

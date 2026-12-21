@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { sectionPanel } from "#lib/components/norn/section-panel.svelte";
 	import { get } from "svelte/store";
 	import { defaults, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
@@ -67,7 +68,7 @@
 	id="agent-instructions-form"
 	method="POST"
 	use:enhance
-	class="flex flex-col gap-4 rounded-lg border border-line-strong p-4"
+	class={sectionPanel({ tone: "emphasis" })}
 >
 	<Form.Field {form} name="instructions">
 		<Form.Control>
@@ -81,7 +82,7 @@
 				/>
 			{/snippet}
 		</Form.Control>
-		<Form.Description class="text-sm text-muted-foreground">
+		<Form.Description>
 			Saved for now and nothing else: this agent does not read them yet. When they are put to
 			work, they will be added to the workspace's instructions and the project's rather than
 			replace them.

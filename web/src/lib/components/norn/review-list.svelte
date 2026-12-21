@@ -1,4 +1,8 @@
 <script lang="ts" generics="T">
+	import { Button } from "#lib/components/ui/button/index.js";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import type { Snippet } from "svelte";
 
 	let {
@@ -23,15 +27,15 @@
 
 <section class="flex flex-col gap-2">
 	<div class="flex flex-col gap-0.5">
-		<h3 class="text-sm font-medium tracking-snug text-ink-900">
+		<Heading as="h3" size="small">
 			{heading}
-			<span class="tabular-nums text-xs text-muted-foreground">{items.length}</span>
-		</h3>
-		<p class="text-sm leading-normal text-muted-foreground text-pretty">{note}</p>
+			<Metadata format="number">{items.length}</Metadata>
+		</Heading>
+		<SupportingText>{note}</SupportingText>
 	</div>
 
 	{#if items.length === 0}
-		<p class="text-sm text-muted-foreground">Nothing.</p>
+		<SupportingText>Nothing.</SupportingText>
 	{:else}
 		<ul class="flex flex-col gap-1 rounded-md border border-line-subtle bg-paper-0 p-3">
 			{#each visible as item, index (index)}
@@ -43,13 +47,12 @@
 
 		{#if hidden > 0}
 			<div>
-				<button
-					type="button"
-					class="text-sm text-link underline-offset-2 hover:underline"
+				<Button
+					variant="link" size="inline"
 					onclick={() => (expanded = true)}
 				>
 					Show the other {hidden}
-				</button>
+				</Button>
 			</div>
 		{/if}
 	{/if}

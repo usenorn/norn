@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Heading from "#lib/components/norn/heading.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
 	import Kbd from "#lib/components/norn/kbd.svelte";
 	import { holdShortcuts, useShortcuts } from "./registry.svelte";
@@ -46,9 +48,7 @@
 		<div class="flex max-h-[60dvh] flex-col gap-5 overflow-y-auto">
 			{#each groups as section (section.group)}
 				<section class="flex flex-col gap-1.5">
-					<h3 class="caption text-muted-foreground">
-						{section.label}
-					</h3>
+					<Heading as="h3" size="caption">{section.label}</Heading>
 					<ul class="flex flex-col">
 						{#each section.entries as shortcut (shortcut.id)}
 							<li class="flex items-center justify-between gap-4 py-1.5">
@@ -61,9 +61,9 @@
 					</ul>
 				</section>
 			{:else}
-				<p class="text-sm text-muted-foreground">
+				<SupportingText>
 					Nothing on this screen answers to the keyboard yet.
-				</p>
+				</SupportingText>
 			{/each}
 		</div>
 	</Dialog.Content>

@@ -1,15 +1,17 @@
 <script lang="ts">
+	import { authStep } from "#lib/auth/auth-step.svelte.js";
+	import SignInPanel from "#lib/auth/sign-in-panel.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { enhance } from "$app/forms";
 	import { page } from "$app/state";
 	import CircleAlert from "@lucide/svelte/icons/circle-alert";
-	import CircleCheck from "@lucide/svelte/icons/circle-check";
+	import Stitch from "#lib/components/norn/stitch.svelte";
 	import CircleDashed from "@lucide/svelte/icons/circle-dashed";
-	import CircleX from "@lucide/svelte/icons/circle-x";
 	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Progress } from "#lib/components/ui/progress/index.js";
-	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import InstanceLine from "#lib/components/norn/instance-line.svelte";
 	import StepList, { type Step } from "#lib/components/norn/step-list.svelte";
 	import type { SignUpConfirmation } from "#lib/auth/types.js";
@@ -24,7 +26,8 @@
 			: undefined
 	);
 
-	let heading = $state<HTMLHeadingElement | null>(null);
+	let panel = $state<SignInPanel>();
+	let accepted = $state(false);
 	let confirming = $state<HTMLFormElement | null>(null);
 
 	const auth = $derived(data.auth);
@@ -33,6 +36,8 @@
 	);
 
 	let started = false;
+
+	authStep(() => confirmation.kind);
 
 	$effect(() => {
 		if (preview || submitted || started || data.confirmation.kind !== "confirming") return;
@@ -43,7 +48,7 @@
 
 	$effect(() => {
 		if (confirmation.kind === "confirming") return;
-		heading?.focus();
+		panel?.focusTitle();
 	});
 
 	const steps = $derived<Step[]>([
@@ -52,12 +57,11 @@
 		{ label: "Signing you in", state: "waiting" },
 	]);
 
-	const inProgress = $derived(
-		confirmation.kind === "confirming" || confirmation.kind === "confirmed"
-	);
+	const stage = $derived(accepted ? "confirmed" : confirmation.kind);
+	const inProgress = $derived(stage === "confirming" || stage === "confirmed");
 
 	const title = $derived.by(() => {
-		switch (confirmation.kind) {
+		switch (stage) {
 			case "confirming":
 				return "Confirming your email";
 			case "confirmed":
@@ -73,12 +77,12 @@
 			case "email_taken":
 				return "An account already exists for this email";
 			case "unavailable":
-				return "Something went wrong";
+				return "Couldn’t confirm your email";
 		}
 	});
 
 	const lede = $derived.by(() => {
-		switch (confirmation.kind) {
+		switch (stage) {
 			case "confirming":
 				return "This takes a second. Your account is created as the link is opened.";
 			case "confirmed":
@@ -99,7 +103,7 @@
 	});
 
 	const notice = $derived.by(() => {
-		switch (confirmation.kind) {
+		switch (stage) {
 			case "expired":
 			case "invalid":
 				return {
@@ -129,19 +133,19 @@
 	});
 
 	const action = $derived.by(() => {
-		switch (confirmation.kind) {
+		switch (stage) {
 			case "confirmed":
-				return { label: "Continue", href: "/", onclick: null };
+				return { label: "Continue", href: "/" };
 			case "no_token":
-				return { label: "Create an account", href: "/sign-up", onclick: null };
+				return { label: "Create an account", href: "/sign-up" };
 			case "expired":
 			case "invalid":
-				return { label: "Start again", href: "/sign-up", onclick: null };
+				return { label: "Start again", href: "/sign-up" };
 			case "used":
 			case "email_taken":
-				return { label: "Sign in", href: "/sign-in", onclick: null };
+				return { label: "Sign in", href: "/sign-in" };
 			case "unavailable":
-				return { label: "Try again", href: null, onclick: null };
+				return { label: "Try again", href: null };
 			default:
 				return null;
 		}
@@ -150,79 +154,85 @@
 
 <svelte:head><title>{title} · Norn</title></svelte:head>
 
-<div class="my-auto flex w-full flex-col items-center gap-4">
-	<div class="notch w-full max-w-98">
-		<div class="flex flex-col gap-4 p-5 sm:p-6">
-			<div class="flex flex-col gap-1.5">
-				{#if inProgress}
-					<Eyebrow>Step 2 of 4</Eyebrow>
+<SignInPanel
+	bind:this={panel}
+	{title}
+	description={lede}
+	step={inProgress ? "Step 2 of 4" : null}
+>
+	{#snippet content()}
+		{#if stage === "confirmed"}
+			<div class="confirmed" data-auth-confirmed role="status">
+				<span class="sr-only">{title}</span>
+				<Stitch expanded />
+				{#if confirmation.kind === "confirmed"}
+					<SupportingText align="center">{confirmation.email}</SupportingText>
 				{/if}
-				<h1
-					bind:this={heading}
-					tabindex="-1"
-					class="text-2xl font-semibold tracking-title text-ink-900"
-				>
-					{title}
-				</h1>
-				<p class="text-md leading-normal text-muted-foreground text-pretty">{lede}</p>
 			</div>
+		{:else if stage === "confirming"}
+			<div class="flex flex-col gap-2" aria-live="polite" aria-busy="true">
+				<Progress indeterminate aria-label="Confirming your email" />
+				<StepList {steps} />
+			</div>
+		{:else if notice}
+			{@const NoticeIcon = notice.icon}
+			<Alert.Root variant={notice.variant}>
+				<NoticeIcon aria-hidden="true" />
+				<Alert.Title>{notice.title}</Alert.Title>
+				<Alert.Description>{notice.body}</Alert.Description>
+			</Alert.Root>
+		{:else if confirmation.kind === "no_token"}
+			<Notice variant="muted" title="No confirmation token in this address">
+				Open the link from the email rather than typing this address by hand.
+			</Notice>
+		{/if}
 
-			{#if confirmation.kind === "confirming"}
-				<div class="flex flex-col gap-2" aria-live="polite" aria-busy="true">
-					<Progress indeterminate aria-label="Confirming your email" />
-					<StepList {steps} />
+		<form
+			bind:this={confirming}
+			method="POST"
+			use:enhance={() => async ({ result, update }) => {
+				accepted = result.type === "redirect";
+				await update();
+			}}
+			class="contents"
+		>
+			<input type="hidden" name="token" value={data.token ?? ""} />
+
+			{#if !accepted && action}
+				<div class="flex flex-col gap-2">
+					{#if action.href}
+						<Button href={action.href} size="access" class="w-full">{action.label}</Button>
+					{:else}
+						<Button type="submit" size="access" class="w-full">{action.label}</Button>
+					{/if}
 				</div>
-			{:else if confirmation.kind === "confirmed"}
-				<div class="flex items-start gap-2 rounded-lg border border-line-strong bg-paper-0 px-3 py-2.5">
-					<CircleCheck class="mt-px size-icon-row shrink-0 text-success" aria-hidden="true" />
-					<p class="min-w-0 flex-1 tabular-nums text-xs break-all text-ink-600">
-						{confirmation.email}
-					</p>
-				</div>
-			{:else if notice}
-				{@const NoticeIcon = notice.icon}
-				<Alert.Root variant={notice.variant}>
-					<NoticeIcon aria-hidden="true" />
-					<Alert.Title>{notice.title}</Alert.Title>
-					<Alert.Description>{notice.body}</Alert.Description>
-				</Alert.Root>
-			{:else if confirmation.kind === "no_token"}
-				<Alert.Root variant="muted">
-					<CircleX aria-hidden="true" />
-					<Alert.Title>No confirmation token in this address</Alert.Title>
-					<Alert.Description>
-						Open the link from the email rather than typing this address by hand.
-					</Alert.Description>
-				</Alert.Root>
+			{:else if stage === "confirming"}
+				<noscript>
+					<Button type="submit" size="access" class="w-full">Confirm your email</Button>
+				</noscript>
 			{/if}
+		</form>
+	{/snippet}
 
-			<form bind:this={confirming} method="POST" use:enhance class="contents">
-				<input type="hidden" name="token" value={data.token ?? ""} />
-
-				{#if action}
-					<div class="flex flex-col gap-2">
-						{#if action.href}
-							<Button href={action.href} class="w-full">{action.label}</Button>
-						{:else}
-							<Button type="submit" class="w-full">{action.label}</Button>
-						{/if}
-					</div>
-				{:else if confirmation.kind === "confirming"}
-					<noscript>
-						<Button type="submit" class="w-full">Confirm your email</Button>
-					</noscript>
-				{/if}
-			</form>
-		</div>
-	</div>
-
-	<div class="flex w-full max-w-98 flex-col items-center gap-2">
-		{#if confirmation.kind !== "confirmed"}
-			<p class="text-center text-sm leading-normal text-muted-foreground text-pretty">
+	{#snippet footer()}
+		{#if stage !== "confirmed"}
+			<SupportingText align="center">
 				Already have an account?
-				<a href="/sign-in" class="text-link hover:text-link-hover hover:underline">Sign in</a>
-			</p>
+				<Button href="/sign-in" variant="link" size="inline">Sign in</Button>
+			</SupportingText>
 		{/if}
 		<InstanceLine instance={auth} />
-	</div>
-</div>
+	{/snippet}
+</SignInPanel>
+
+<style>
+	.confirmed {
+		height: 160px;
+		animation: arrive 920ms var(--ease-entrance);
+	}
+
+	@keyframes arrive {
+		0% { opacity: 0; transform: translateY(8px); }
+		40%, 100% { opacity: 1; transform: none; }
+	}
+</style>

@@ -1,7 +1,6 @@
 <script lang="ts">
+	import Notice from "#lib/components/norn/notice.svelte";
 	import { page } from "$app/state";
-	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import {
 		blockerMessage,
 		roadmapPreviewEntryPath,
@@ -27,18 +26,14 @@
 {#if view.kind === "ready"}
 	<div class="flex flex-col gap-8">
 		{#if view.preview.blockers.length > 0}
-			<Alert.Root variant="warning">
-				<TriangleAlert aria-hidden="true" />
-				<Alert.Title>This draft cannot be published yet</Alert.Title>
-				<Alert.Description>
-					<ul class="flex flex-col gap-1">
-						{#each view.preview.blockers as blocker (`${blocker.code}:${blocker.entryId ?? ""}`)}
-							<li class="break-words">{blockerMessage(blocker, view.entries)}</li>
-						{/each}
-					</ul>
-					<a href={roadmapSettingsPath(workspace.slug)} class="mt-2 inline-block">Fix it in the roadmap settings</a>
-				</Alert.Description>
-			</Alert.Root>
+			<Notice variant="warning" title="This draft cannot be published yet">
+				<ul class="flex flex-col gap-1">
+					{#each view.preview.blockers as blocker (`${blocker.code}:${blocker.entryId ?? ""}`)}
+						<li class="break-words">{blockerMessage(blocker, view.entries)}</li>
+					{/each}
+				</ul>
+				<a href={roadmapSettingsPath(workspace.slug)} class="mt-2 inline-block">Fix it in the roadmap settings</a>
+			</Notice>
 		{/if}
 
 		<PublicRoadmap

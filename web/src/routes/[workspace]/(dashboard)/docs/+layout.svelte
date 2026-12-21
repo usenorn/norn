@@ -1,5 +1,6 @@
 <script lang="ts">
-	import Plus from "@lucide/svelte/icons/plus";
+	import PageBar from "#lib/components/norn/page-bar.svelte";
+	import Chisel from "#lib/components/norn/chisel.svelte";
 	import { page } from "$app/state";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import DocsTreePanel from "#lib/docs/docs-tree-panel.svelte";
@@ -16,18 +17,18 @@
 	);
 </script>
 
-<div class="flex min-h-0 flex-1">
+<div class="@container/docs flex min-h-0 min-w-0 flex-1">
 	<aside
 		aria-label="All docs"
-		class="hidden w-64 flex-none flex-col border-r border-line-default md:flex"
+		class="hidden w-56 flex-none flex-col border-r border-line-default bg-paper-3 @min-[44rem]/docs:flex @min-[64rem]/docs:w-64"
 	>
-		<div class="flex h-11 flex-none items-center gap-2 border-b border-line-default pr-2 pl-4">
-			<span class="caption flex-1 text-ink-600">All docs</span>
+		<PageBar divided>
+			<span class="flex-1 text-sm font-semibold text-foreground">All docs</span>
 			<Button variant="ghost" size="sm" href={newDocPath(data.workspace.slug)}>
-				<Plus aria-hidden="true" />
+				<Chisel name="add" />
 				New doc
 			</Button>
-		</div>
+		</PageBar>
 		<div class="min-h-0 flex-1 overflow-y-auto px-2 py-3">
 			<DocsTreePanel workspace={data.workspace.slug} {tree} currentId={page.params.docId} placement="sidebar" />
 		</div>

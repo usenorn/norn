@@ -110,7 +110,7 @@ export function failureMessage(failure: SsoFailure): string {
 }
 
 export function failureTitle(failure: SsoFailure): string {
-	if (failure.kind !== "stage") return "Something went wrong";
+	if (failure.kind !== "stage") return "Couldn’t complete single sign-on";
 
 	return stageLabels[failure.stage];
 }

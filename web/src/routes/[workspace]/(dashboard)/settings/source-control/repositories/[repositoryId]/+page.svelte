@@ -1,4 +1,8 @@
 <script lang="ts">
+	import * as NativeSelect from "#lib/components/ui/native-select/index.js";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import SectionPanel from "#lib/components/norn/section-panel.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { defaults, setError, superForm } from "sveltekit-superforms";
@@ -265,14 +269,16 @@
 </svelte:head>
 
 <div class="flex min-h-0 flex-1 flex-col">
-	<SettingsBackBar href={sourceControlPath(workspace.slug)} label="Source control" />
-	<SettingsBody width="standard">
+	<SettingsBody>
+		{#snippet header()}
+			<SettingsBackBar href={sourceControlPath(workspace.slug)} label="Source control" />
+		{/snippet}
 		<div class="flex flex-col gap-1">
-			<h1 class="text-lg font-semibold tracking-snug text-ink-900">
+			<Heading as="h1">
 				{view.kind === "detail" ? view.repository.fullName : "Repository"}
-			</h1>
+			</Heading>
 			{#if view.kind === "detail"}
-				<p class="text-sm text-muted-foreground">
+				<SupportingText>
 					Reached through
 					<a
 						href={sourceControlConnectionPath(workspace.slug, view.connection.id)}
@@ -280,12 +286,12 @@
 					>
 						{providerLabel(view.connection.provider)} · {connectionLabel(view.connection)}
 					</a>
-				</p>
+				</SupportingText>
 			{/if}
 		</div>
 
 		{#if view.kind === "loading"}
-			<p class="text-sm text-muted-foreground">Reading this repository…</p>
+			<SupportingText>Reading this repository…</SupportingText>
 		{:else if view.kind === "not_found"}
 			<Alert.Root>
 				<Alert.Title>That repository is gone</Alert.Title>
@@ -326,33 +332,31 @@
 
 			{#if shown}
 				<Alert.Root variant="destructive">
-					<Alert.Title>That did not work</Alert.Title>
+					<Alert.Title>Couldn’t update the repository</Alert.Title>
 					<Alert.Description>{failureDetail || failureMessage(shown)}</Alert.Description>
 				</Alert.Root>
 			{/if}
 
-			<section class="flex flex-col gap-3 rounded-lg border border-line-subtle p-4">
-				<h2 class="text-md font-semibold tracking-snug text-ink-900">Routes</h2>
-				<p class="text-sm leading-normal text-muted-foreground text-pretty">
+			<SectionPanel>
+				<Heading>Routes</Heading>
+				<SupportingText>
 					A route narrows which team the changes under a path belong to. The longest matching path
 					wins, and a route with no path is where everything else goes.
-				</p>
+				</SupportingText>
 
 				{#if view.routes.length === 0}
-					<p class="text-sm leading-normal text-muted-foreground text-pretty">
+					<SupportingText>
 						No route narrows this repository, so a change here can link an issue on any team. Add
 						one only to restrict it — once a route exists, changes whose paths match none of them
 						link nothing.
-					</p>
+					</SupportingText>
 				{:else}
-					<ul class="flex flex-col gap-2">
+					<ul class="flex flex-col divide-y divide-line-subtle">
 						{#each view.routes as route (route.id)}
-							<li class="flex items-center justify-between gap-3">
-								<div class="flex min-w-0 flex-col gap-0.5">
-									<p class="truncate text-sm text-ink-900">{teamName(route.teamId)}</p>
-									<p class="truncate font-mono text-xs text-muted-foreground">
-										{routeLabel(route)}
-									</p>
+							<li class="flex items-center justify-between gap-3 py-2">
+								<div class="grid min-w-0 flex-1 gap-1 sm:grid-cols-2 sm:items-baseline sm:gap-4">
+									<span class="font-mono text-xs wrap-anywhere text-ink-900">{routeLabel(route)}</span>
+									<span class="truncate text-sm text-muted-foreground">{teamName(route.teamId)}</span>
 								</div>
 								<Button
 									variant="secondary"
@@ -371,16 +375,15 @@
 						<Form.Control>
 							{#snippet children({ props })}
 								<Form.Label>Team</Form.Label>
-								<select
+								<NativeSelect.Root
 									{...props}
 									bind:value={$routeFields.teamId}
-									class="h-9 rounded-md border border-line-subtle bg-transparent px-3 text-sm text-ink-900"
 								>
-									<option value="">Choose a team</option>
+									<NativeSelect.Option value="">Choose a team</NativeSelect.Option>
 									{#each data.teams as team (team.id)}
-										<option value={team.id}>{team.key} · {team.name}</option>
+										<NativeSelect.Option value={team.id}>{team.key} · {team.name}</NativeSelect.Option>
 									{/each}
-								</select>
+								</NativeSelect.Root>
 							{/snippet}
 						</Form.Control>
 						<Form.FieldErrors />
@@ -410,14 +413,14 @@
 						</Button>
 					</div>
 				</form>
-			</section>
+			</SectionPanel>
 
-			<section class="flex flex-col gap-3 rounded-lg border border-line-subtle p-4">
-				<h2 class="text-md font-semibold tracking-snug text-ink-900">Which way work flows</h2>
-				<p class="text-sm leading-normal text-muted-foreground text-pretty">
+			<SectionPanel>
+				<Heading>Which way work flows</Heading>
+				<SupportingText>
 					A repository set one way is never touched the other. This is the promise that Norn
 					leaves a forge alone when it was told to.
-				</p>
+				</SupportingText>
 				<div class="flex items-start gap-2.5">
 					<Checkbox
 						id="webhooks-disabled"
@@ -427,37 +430,37 @@
 					/>
 					<div class="flex flex-col gap-0.5">
 						<Label for="webhooks-disabled">This forge cannot reach Norn</Label>
-						<p class="text-sm leading-normal text-muted-foreground text-pretty">
+						<SupportingText>
 							Read this repository on a schedule instead of waiting to be told. Norn stops
 							installing and repairing a webhook here, and changes are noticed at the interval
 							below rather than at once.
-						</p>
+						</SupportingText>
 					</div>
 				</div>
 
 				<div class="flex flex-col gap-1">
 					<Label for="sync-direction">Direction</Label>
-					<select
+					<NativeSelect.Root
 						id="sync-direction"
 						value={view.repository.syncDirection ?? "both"}
 						onchange={(event) => setDirection(event.currentTarget.value as MirrorDirection)}
 						disabled={savingDirection}
-						class="h-9 max-w-md rounded-md border border-line-subtle bg-transparent px-3 text-sm text-ink-900"
+						class="max-w-md"
 					>
 						{#each directionOrder as option (option)}
-							<option value={option}>{directionLabel(option)}</option>
+							<NativeSelect.Option value={option}>{directionLabel(option)}</NativeSelect.Option>
 						{/each}
-					</select>
+					</NativeSelect.Root>
 				</div>
-			</section>
+			</SectionPanel>
 
-			<section class="flex flex-col gap-3 rounded-lg border border-line-subtle p-4">
-				<h2 class="text-md font-semibold tracking-snug text-ink-900">
+			<SectionPanel>
+				<Heading>
 					What Norn leaves on a change
-				</h2>
-				<p class="text-sm leading-normal text-muted-foreground text-pretty">
+				</Heading>
+				<SupportingText>
 					A change that resolves an issue is answered once with a link to it and its title.
-				</p>
+				</SupportingText>
 				<div class="flex items-start gap-2.5">
 					<Checkbox
 						id="announce-description"
@@ -467,49 +470,49 @@
 					/>
 					<div class="flex flex-col gap-0.5">
 						<Label for="announce-description">Carry the issue description too</Label>
-						<p class="text-sm leading-normal text-muted-foreground text-pretty">
+						<SupportingText>
 							The description as it stood when the change arrived, whole. It is written once and
 							never rewritten, so a description edited later stays in Norn alone.
-						</p>
+						</SupportingText>
 					</div>
 				</div>
-			</section>
+			</SectionPanel>
 
-			<section class="flex flex-col gap-3 rounded-lg border border-line-subtle p-4">
-				<h2 class="text-md font-semibold tracking-snug text-ink-900">What the platform sent</h2>
+			<SectionPanel>
+				<Heading>What the platform sent</Heading>
 
 				{#if view.deliveries.length === 0}
-					<p class="text-sm text-muted-foreground">
+					<SupportingText>
 						Nothing has arrived yet. Push a branch naming an issue and it appears here.
-					</p>
+					</SupportingText>
 				{:else}
 					<ul class="flex flex-col gap-3">
 						{#each view.deliveries as delivery (delivery.id)}
 							<li class="flex flex-col gap-0.5">
 								<div class="flex flex-wrap items-baseline justify-between gap-2">
 									<p class="text-sm text-ink-900">{delivery.event}</p>
-									<p class="text-xs text-muted-foreground">
+									<SupportingText size="caption">
 										{onDateAndTime(delivery.receivedAt, timezone)}
-									</p>
+									</SupportingText>
 								</div>
-								<p class="text-sm text-muted-foreground">
+								<SupportingText>
 									{deliveryOutcomeLabel(delivery)}{#if delivery.detail}
 										 — {delivery.detail}{/if}
-								</p>
+								</SupportingText>
 							</li>
 						{/each}
 					</ul>
 				{/if}
-			</section>
+			</SectionPanel>
 
-			<section class="flex flex-col gap-3 rounded-lg border border-destructive/40 p-4">
-				<h2 class="text-md font-semibold tracking-snug text-ink-900">Disconnect this repository</h2>
-				<p class="text-sm leading-normal text-muted-foreground text-pretty">
+			<SectionPanel tone="danger">
+				<Heading>Disconnect this repository</Heading>
+				<SupportingText>
 					{view.connection.authKind === "app"
 						? "Its routes go with it."
 						: "Its webhook is removed and its routes go with it."} Links and mirrors already on issues
 					stay exactly as readable. The credential itself is untouched.
-				</p>
+				</SupportingText>
 
 				{#if confirmingRemove}
 					<div class="flex flex-wrap gap-2">
@@ -529,7 +532,7 @@
 						Disconnect
 					</Button>
 				{/if}
-			</section>
+			</SectionPanel>
 		{/if}
 	</SettingsBody>
 </div>

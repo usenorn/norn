@@ -1,3 +1,4 @@
+import { retryLine } from "#lib/api/attempt.js";
 import type { Client } from "openapi-fetch";
 import type { components, paths } from "#lib/api/dashboard.gen.js";
 
@@ -21,7 +22,7 @@ export const domainFailureCopy: Record<DomainFailure, string> = {
 	personal: "Personal mail domains like gmail.com can't be claimed.",
 	malformed: "Enter a domain like northwind.co.",
 	lookup_failed: "The domain's DNS couldn't be read. Try again in a minute.",
-	unavailable: "Something went wrong. Nothing changed.",
+	unavailable: retryLine,
 };
 
 export async function readDomains(api: Client<paths>, workspaceId: string): Promise<DomainList> {

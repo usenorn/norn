@@ -1,10 +1,15 @@
 <script lang="ts">
+	import SectionPanel from "#lib/components/norn/section-panel.svelte";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import * as NativeSelect from "#lib/components/ui/native-select/index.js";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { invalidate } from "$app/navigation";
 	import { page } from "$app/state";
 	import { superForm } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";
 	import CircleAlert from "@lucide/svelte/icons/circle-alert";
-	import RefreshCw from "@lucide/svelte/icons/refresh-cw";
 	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 
 	import { keys } from "#lib/api/keys.js";
@@ -88,14 +93,16 @@
 <svelte:head><title>Connect a repository · {workspace.name} · Norn</title></svelte:head>
 
 <div class="flex min-h-0 flex-1 flex-col">
-	<SettingsBackBar href={sourceControlPath(workspace.slug)} label="Source control" />
-	<SettingsBody width="standard">
+	<SettingsBody>
+		{#snippet header()}
+			<SettingsBackBar href={sourceControlPath(workspace.slug)} label="Source control" />
+		{/snippet}
 		<div class="flex flex-col gap-1">
-			<h1 class="text-lg font-semibold tracking-snug text-ink-900">Connect a repository</h1>
-			<p class="text-sm leading-normal text-muted-foreground text-pretty">
+			<Heading as="h1">Connect a repository</Heading>
+			<SupportingText>
 				Norn watches what you connect here. A branch, commit or pull request naming an issue is
 				linked to that issue as it happens.
-			</p>
+			</SupportingText>
 		</div>
 
 		{#if view.kind === "forbidden"}
@@ -141,7 +148,7 @@
 
 				{#if view.connections.length > 1}
 					<section class="flex flex-col gap-2 rounded-lg border border-line-subtle p-4">
-						<h2 class="text-md font-semibold tracking-snug text-ink-900">Credential</h2>
+						<Heading>Credential</Heading>
 						<ul class="flex flex-col gap-2">
 							{#each view.connections as connection (connection.id)}
 								<li class="flex items-center justify-between gap-2">
@@ -149,7 +156,7 @@
 										{providerLabel(connection.provider)} · {connectionLabel(connection)}
 									</span>
 									{#if connection.id === chosen?.id}
-										<span class="text-sm text-muted-foreground">Chosen</span>
+										<Metadata size="label">Chosen</Metadata>
 									{:else}
 										<Button variant="secondary" href={connectionHref(connection)}>Use this one</Button>
 									{/if}
@@ -163,8 +170,10 @@
 					<div class="flex items-center justify-between">
 						<legend class="px-1 text-md font-medium tracking-snug text-ink-900">Repositories</legend>
 						{#if chosen?.authKind === "app"}
-							<Button variant="secondary" size="sm" onclick={refresh} disabled={refreshing}>
-								<RefreshCw class="size-icon-row {refreshing ? 'animate-spin' : ''}" aria-hidden="true" />
+							<Button variant="secondary" size="sm" onclick={refresh} loading={refreshing}>
+								{#if !refreshing}
+									<Chisel name="retry" class="size-icon-row" aria-hidden="true" />
+								{/if}
 								Refresh
 							</Button>
 						{/if}
@@ -180,19 +189,19 @@
 							</Alert.Description>
 						</Alert.Root>
 					{:else if selectable.length === 0 && offered.length > 0}
-						<p class="text-sm text-muted-foreground">
+						<SupportingText>
 							Everything this credential reaches is already connected.
-						</p>
+						</SupportingText>
 					{:else if offered.length === 0 && chosen?.authKind === "app"}
-						<p class="text-sm text-muted-foreground text-pretty">
+						<SupportingText>
 							This installation was granted no repositories. Grant some on
 							{providerLabel(chosen.provider)} and they appear here — or name one below.
-						</p>
+						</SupportingText>
 					{:else if chosen?.authKind !== "app"}
-						<p class="text-sm text-muted-foreground text-pretty">
+						<SupportingText>
 							This credential is a token, and a token cannot be asked what it reaches. Name the
 							repository yourself and Norn checks it when you connect.
-						</p>
+						</SupportingText>
 					{/if}
 
 					{#if selectable.length > 0}
@@ -208,7 +217,7 @@
 										<span class="flex min-w-0 flex-col">
 											<span class="truncate text-sm text-ink-900">{available.fullName}</span>
 											{#if available.private}
-												<span class="text-xs text-muted-foreground">Private</span>
+												<Metadata>Private</Metadata>
 											{/if}
 										</span>
 									</label>
@@ -218,9 +227,9 @@
 					{/if}
 
 					{#if connected.length > 0}
-						<p class="text-sm text-muted-foreground">
+						<SupportingText>
 							Already connected: {connected.join(", ")}.
-						</p>
+						</SupportingText>
 					{/if}
 
 					<div class="flex flex-wrap items-end gap-2">
@@ -262,28 +271,27 @@
 					{/if}
 				</fieldset>
 
-				<section class="flex flex-col gap-3 rounded-lg border border-line-subtle p-4">
-					<h2 class="text-md font-semibold tracking-snug text-ink-900">Narrow it to a team</h2>
-					<p class="text-sm leading-normal text-muted-foreground text-pretty">
-						Left alone, a repository can link an issue on any team, which is what most people want.
+				<SectionPanel>
+					<Heading>Narrow it to a team</Heading>
+					<SupportingText>
+						By default, this repository can link issues on any team.
 						Choose a team only to narrow it — then changes under the path below reach that team and
 						nothing else.
-					</p>
+					</SupportingText>
 
 					<Form.Field {form} name="teamId">
 						<Form.Control>
 							{#snippet children({ props })}
 								<Form.Label>Team</Form.Label>
-								<select
+								<NativeSelect.Root
 									{...props}
 									bind:value={$fields.teamId}
-									class="h-9 rounded-md border border-line-subtle bg-transparent px-3 text-sm text-ink-900"
 								>
-									<option value="">Any team</option>
+									<NativeSelect.Option value="">Any team</NativeSelect.Option>
 									{#each teams as team (team.id)}
-										<option value={team.id}>{team.key} · {team.name}</option>
+										<NativeSelect.Option value={team.id}>{team.key} · {team.name}</NativeSelect.Option>
 									{/each}
-								</select>
+								</NativeSelect.Root>
 							{/snippet}
 						</Form.Control>
 						<Form.FieldErrors />
@@ -303,21 +311,23 @@
 							<Form.FieldErrors />
 						</Form.Field>
 					{/if}
-				</section>
+				</SectionPanel>
 
-				<Form.Field {form} name="mirrorLabel">
-					<Form.Control>
-						{#snippet children({ props })}
-							<Form.Label>Label to watch for</Form.Label>
-							<Input {...props} bind:value={$fields.mirrorLabel} placeholder="norn" />
-						{/snippet}
-					</Form.Control>
-					<Form.Description>
-						A platform issue carrying this label is brought across and kept in step. Everything else
-						stays where it is.
-					</Form.Description>
-					<Form.FieldErrors />
-				</Form.Field>
+				<SectionPanel>
+					<Form.Field {form} name="mirrorLabel">
+						<Form.Control>
+							{#snippet children({ props })}
+								<Form.Label>Label to watch for</Form.Label>
+								<Input {...props} bind:value={$fields.mirrorLabel} placeholder="norn" />
+							{/snippet}
+						</Form.Control>
+						<Form.Description>
+							A platform issue carrying this label is brought across and kept in step. Everything else
+							stays where it is.
+						</Form.Description>
+						<Form.FieldErrors />
+					</Form.Field>
+				</SectionPanel>
 
 				<input type="hidden" name="connectionId" value={$fields.connectionId} />
 

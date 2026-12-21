@@ -62,7 +62,7 @@
 	<a
 		{href}
 		aria-current={chosen ? "true" : undefined}
-		class="flex h-7 items-center gap-2 rounded-sm px-1.5 text-md text-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+		class="flex h-8.5 items-center gap-2 rounded-option px-3 text-md text-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
 	>
 		<span class="flex-1">{label}</span>
 		{#if chosen}
@@ -76,15 +76,15 @@
 		{#snippet child({ props })}
 			<Button
 				{...props}
-				variant={atDefaults(display, defaults) ? "ghost" : "subtle"}
-				size="sm"
-				class="shrink-0"
+				variant={atDefaults(display, defaults) ? "ghost" : "secondary"}
 			>
 				<SlidersHorizontal aria-hidden="true" />
-				{display.grouping === "none"
-					? "Not grouped"
-					: `Grouped by ${groupingNouns[display.grouping]}${perTeam && display.grouping === "state" ? ", per team" : ""}`}
-				<ChevronDown aria-hidden="true" />
+				<span class="@max-[720px]/register:sr-only">
+					{display.grouping === "none"
+						? "Not grouped"
+						: `Grouped by ${groupingNouns[display.grouping]}${perTeam && display.grouping === "state" ? ", per team" : ""}`}
+				</span>
+				<ChevronDown class="@max-[720px]/register:hidden" aria-hidden="true" />
 			</Button>
 		{/snippet}
 	</Popover.Trigger>
@@ -105,7 +105,7 @@
 			<span class="-mx-1.5 my-1.5 h-px bg-line-subtle" aria-hidden="true"></span>
 
 			{#if emptyGroups}
-				<label class="flex h-7.5 items-center gap-2 px-1.5 text-md text-foreground">
+				<label class="flex h-8.5 items-center gap-2 px-3 text-md text-foreground">
 					<span class="flex-1">Show empty groups</span>
 					<Switch
 						checked={display.showEmpty}
@@ -115,7 +115,7 @@
 				</label>
 			{/if}
 			{#each rowProperties as property (property)}
-				<label class="flex h-7.5 items-center gap-2 px-1.5 text-md text-foreground">
+				<label class="flex h-8.5 items-center gap-2 px-3 text-md text-foreground">
 					<span class="flex-1">Show {rowPropertyLabels[property].toLowerCase()}</span>
 					<Switch
 						checked={display.shown.includes(property)}

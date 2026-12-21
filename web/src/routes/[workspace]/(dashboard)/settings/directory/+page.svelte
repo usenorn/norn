@@ -1,9 +1,15 @@
 <script lang="ts">
+	import SectionDisclosure from "#lib/components/norn/section-disclosure.svelte";
+	import CodeBlock from "#lib/components/norn/code-block.svelte";
+	import Pill from "#lib/components/norn/pill.svelte";
+	import LoadingStack from "#lib/components/norn/loading-stack.svelte";
+	import SectionPanel from "#lib/components/norn/section-panel.svelte";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { page } from "$app/state";
-	import CircleAlert from "@lucide/svelte/icons/circle-alert";
 	import Network from "@lucide/svelte/icons/network";
-	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
@@ -196,89 +202,77 @@
 	meta={view.kind.replaceAll("_", " ")}
 >
 			{#if failure}
-				<Alert.Root variant="destructive">
-					<TriangleAlert aria-hidden="true" />
-					<Alert.Title>That did not work</Alert.Title>
-					<Alert.Description>{failureMessage(failure)}</Alert.Description>
-				</Alert.Root>
+				<Notice variant="destructive" title="Couldn’t update directory settings">
+					{failureMessage(failure)}
+				</Notice>
 			{/if}
 
 			{#if view.kind === "loading"}
-				<div class="flex flex-col gap-3" aria-busy="true" aria-label="Loading directory settings">
+				<LoadingStack label="Loading directory settings">
 					<Skeleton class="h-28 w-full" />
 					<Skeleton class="h-40 w-full" />
-				</div>
+				</LoadingStack>
 			{:else if view.kind === "unlicensed"}
-				<section class="flex flex-col gap-3 rounded-lg border border-line-default bg-paper-0 p-5">
+				<SectionPanel tone="inset">
 					<div class="flex flex-col gap-1">
-						<h2 class="text-md font-semibold tracking-snug text-ink-900">
+						<Heading>
 							Directory synchronization is not part of this instance's licence
-						</h2>
-						<p class="text-sm leading-normal text-muted-foreground text-pretty">
+						</Heading>
+						<SupportingText>
 							Signing in through your identity provider stays free and keeps working. Having that
 							provider create, update and remove members automatically needs a licence that covers
 							it.
-						</p>
+						</SupportingText>
 					</div>
-					<p class="text-sm leading-normal text-muted-foreground text-pretty">
+					<SupportingText>
 						Provisioning is never charged per person, and members it already created keep their
 						places.
-					</p>
-				</section>
+					</SupportingText>
+				</SectionPanel>
 			{:else if view.kind === "forbidden"}
-				<Alert.Root variant="muted">
-					<CircleAlert aria-hidden="true" />
-					<Alert.Title>You may not manage provisioning here</Alert.Title>
-					<Alert.Description>Ask an administrator of {workspace.name}.</Alert.Description>
-				</Alert.Root>
+				<Notice variant="muted" title="You may not manage provisioning here">
+					Ask an administrator of {workspace.name}.
+				</Notice>
 			{:else if view.kind === "unavailable"}
-				<Alert.Root variant="destructive">
-					<TriangleAlert aria-hidden="true" />
-					<Alert.Title>Could not load the directory settings</Alert.Title>
-					<Alert.Description>Check your connection and reload.</Alert.Description>
-				</Alert.Root>
+				<Notice variant="destructive" title="Could not load the directory settings">
+					Check your connection and reload.
+				</Notice>
 			{:else if view.kind === "disconnected"}
-				<section class="flex flex-col gap-4 rounded-lg border border-line-default bg-paper-0 p-5">
+				<SectionPanel tone="inset">
 					<div class="flex flex-col gap-1">
-						<h2 class="text-md font-semibold tracking-snug text-ink-900">
+						<Heading>
 							Let your identity provider manage who is here
-						</h2>
-						<p class="text-sm leading-normal text-muted-foreground text-pretty">
+						</Heading>
+						<SupportingText>
 							Norn speaks SCIM 2.0. Connecting issues a credential you paste into your provider;
 							from then on it creates, updates and removes members, and its groups drive team
 							membership.
-						</p>
+						</SupportingText>
 					</div>
 					<div>
 						<Button onclick={connect} disabled={busy}>
 							{busy ? "Connecting…" : "Connect a directory"}
 						</Button>
 					</div>
-				</section>
+				</SectionPanel>
 			{:else if live}
 				{#if view.kind === "issued"}
-					<section class="flex flex-col gap-3 rounded-lg border border-success/40 bg-paper-0 p-4">
+					<SectionPanel tone="success">
 						<div class="flex flex-col gap-1">
-							<h2 class="text-md font-semibold tracking-snug text-ink-900">
+							<Heading>
 								Copy this credential now
-							</h2>
-							<p class="text-sm leading-normal text-muted-foreground text-pretty">
+							</Heading>
+							<SupportingText>
 								This is the only time it is shown. If you lose it, replace it below.
-							</p>
+							</SupportingText>
 						</div>
-						<code
-							class="overflow-x-auto rounded-md border border-line-subtle bg-paper-1 px-3 py-2 font-mono text-xs text-ink-900"
-						>{view.token}</code>
-					</section>
+						<CodeBlock value={view.token} />
+					</SectionPanel>
 				{/if}
 
-				<section class="flex flex-col gap-3 rounded-lg border border-line-default bg-paper-0 p-4">
-					<h2 class="text-md font-semibold tracking-snug text-ink-900">Point your provider here</h2>
-					<div class="flex flex-col gap-1.5">
-						<Label for="scim-url">SCIM base URL</Label>
-						<Input id="scim-url" readonly value={`${origin}${live.scimBaseUrl}`} />
-					</div>
-					<p class="text-sm leading-normal text-muted-foreground text-pretty">
+				<section class="flex flex-col gap-3">
+					<Heading>What the directory changed</Heading>
+					<SupportingText>
 						{#if live.connection.lastSyncAt}
 							Last change from your provider {onDateAndTime(
 								live.connection.lastSyncAt,
@@ -287,7 +281,72 @@
 						{:else}
 							Nothing has arrived from your provider yet.
 						{/if}
-					</p>
+					</SupportingText>
+
+					{#if live.runs.length === 0}
+						<div
+							class="flex flex-col items-center gap-2 rounded-lg border border-line-default bg-paper-0 px-6 py-10 text-center"
+						>
+							<SupportingText>
+								Nothing yet. Every change your provider makes is recorded here, so membership never
+								moves without a trace.
+							</SupportingText>
+						</div>
+					{:else}
+						<ul class="flex flex-col gap-2">
+							{#each live.runs as run (run.id)}
+								<li class="rounded-lg border border-line-default bg-paper-0">
+									<Button
+										variant="row"
+										size="entry"
+										onclick={() => inspect(run.id)}
+										aria-expanded={expanded === run.id}
+									>
+										<span class="text-sm text-ink-900">{operationLabel(run.operation)}</span>
+										<Pill tone={run.outcome === "succeeded" ? "success" : run.outcome === "refused" ? "warning" : "danger"}>
+											{run.outcome}
+										</Pill>
+										<span class="ml-auto text-xs text-muted-foreground">
+											{onDateAndTime(run.startedAt, workspace.timezone)}
+										</span>
+										{#if run.detail}
+											<span class="flex-[1_1_100%] text-xs text-muted-foreground">{run.detail}</span>
+										{/if}
+									</Button>
+
+									{#if expanded === run.id}
+										<div class="border-t border-line-subtle px-4 py-3">
+											{#if (changes[run.id] ?? []).length === 0}
+												<SupportingText size="caption">
+													This run changed nothing in the workspace.
+												</SupportingText>
+											{:else}
+												<ul class="flex flex-col gap-2">
+													{#each changes[run.id] as change (change.id)}
+														<li class="flex flex-wrap items-baseline gap-x-2 text-sm">
+															<span class="text-ink-900">{changeLabel(change.kind)}</span>
+															<Metadata>{change.subject}</Metadata>
+															{#each detailPairs(change) as [key, value] (key)}
+																<Metadata>{key}: {value}</Metadata>
+															{/each}
+														</li>
+													{/each}
+												</ul>
+											{/if}
+										</div>
+									{/if}
+								</li>
+							{/each}
+						</ul>
+					{/if}
+				</section>
+
+				<SectionPanel tone="inset">
+					<Heading>Point your provider here</Heading>
+					<div class="flex flex-col gap-1.5">
+						<Label for="scim-url">SCIM base URL</Label>
+						<Input id="scim-url" readonly value={`${origin}${live.scimBaseUrl}`} />
+					</div>
 					<div class="flex flex-wrap gap-2">
 						<Button variant="secondary" size="sm" onclick={rotate} disabled={busy}>
 							Replace the credential
@@ -296,10 +355,9 @@
 							Disconnect
 						</Button>
 					</div>
-				</section>
+				</SectionPanel>
 
-				<section class="flex flex-col gap-4 rounded-lg border border-line-default bg-paper-0 p-4">
-					<h2 class="text-md font-semibold tracking-snug text-ink-900">How changes are handled</h2>
+				<SectionDisclosure title="How changes are handled">
 
 					<div class="flex flex-col gap-1.5">
 						<Label for="on-unknown">Somebody arrives who is not here yet</Label>
@@ -318,9 +376,9 @@
 								{/each}
 							</Select.Content>
 						</Select.Root>
-						<p class="text-xs leading-normal text-muted-foreground text-pretty">
+						<SupportingText size="caption">
 							{unknownPolicies.find((p) => p.value === live.connection.onUnknown)?.note}
-						</p>
+						</SupportingText>
 					</div>
 
 					<div class="flex flex-col gap-1.5">
@@ -340,9 +398,9 @@
 								{/each}
 							</Select.Content>
 						</Select.Root>
-						<p class="text-xs leading-normal text-muted-foreground text-pretty">
+						<SupportingText size="caption">
 							{absentPolicies.find((p) => p.value === live.connection.onAbsent)?.note}
-						</p>
+						</SupportingText>
 					</div>
 
 					<div class="flex flex-col gap-1.5">
@@ -354,79 +412,12 @@
 							disabled={busy}
 							onchange={(event) => configure({ adminGroup: event.currentTarget.value })}
 						/>
-						<p class="text-xs leading-normal text-muted-foreground text-pretty">
+						<SupportingText size="caption">
 							Everybody else the directory sends is an ordinary member. Leave this empty and the
 							directory grants nobody administration. Sync will never remove the last
 							administrator.
-						</p>
+						</SupportingText>
 					</div>
-				</section>
-
-				<section class="flex flex-col gap-3">
-					<h2 class="text-md font-semibold tracking-snug text-ink-900">What the directory changed</h2>
-
-					{#if live.runs.length === 0}
-						<div
-							class="flex flex-col items-center gap-2 rounded-lg border border-line-default bg-paper-0 px-6 py-10 text-center"
-						>
-							<p class="text-sm leading-normal text-muted-foreground text-pretty">
-								Nothing yet. Every change your provider makes is recorded here, so membership never
-								moves without a trace.
-							</p>
-						</div>
-					{:else}
-						<ul class="flex flex-col gap-2">
-							{#each live.runs as run (run.id)}
-								<li class="rounded-lg border border-line-default bg-paper-0">
-									<button
-										type="button"
-										class="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-left"
-										onclick={() => inspect(run.id)}
-										aria-expanded={expanded === run.id}
-									>
-										<span class="text-sm text-ink-900">{operationLabel(run.operation)}</span>
-										<span
-											class="rounded px-1.5 py-0.5 text-xs {run.outcome === 'succeeded'
-												? 'bg-success/15 text-success'
-												: run.outcome === 'refused'
-													? 'bg-status-blocked/15 text-status-blocked'
-													: 'bg-destructive/15 text-destructive'}"
-										>
-											{run.outcome}
-										</span>
-										<span class="ml-auto text-xs text-muted-foreground">
-											{onDateAndTime(run.startedAt, workspace.timezone)}
-										</span>
-										{#if run.detail}
-											<span class="flex-[1_1_100%] text-xs text-muted-foreground">{run.detail}</span>
-										{/if}
-									</button>
-
-									{#if expanded === run.id}
-										<div class="border-t border-line-subtle px-4 py-3">
-											{#if (changes[run.id] ?? []).length === 0}
-												<p class="text-xs text-muted-foreground">
-													This run changed nothing in the workspace.
-												</p>
-											{:else}
-												<ul class="flex flex-col gap-2">
-													{#each changes[run.id] as change (change.id)}
-														<li class="flex flex-wrap items-baseline gap-x-2 text-sm">
-															<span class="text-ink-900">{changeLabel(change.kind)}</span>
-															<span class="text-muted-foreground">{change.subject}</span>
-															{#each detailPairs(change) as [key, value] (key)}
-																<span class="text-xs text-muted-foreground">{key}: {value}</span>
-															{/each}
-														</li>
-													{/each}
-												</ul>
-											{/if}
-										</div>
-									{/if}
-								</li>
-							{/each}
-						</ul>
-					{/if}
-				</section>
+				</SectionDisclosure>
 			{/if}
 </SettingsPage>

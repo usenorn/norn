@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -27,9 +28,9 @@
 			</AlertDialog.Description>
 		</AlertDialog.Header>
 
-		<p class="text-sm leading-normal text-muted-foreground text-pretty">
+		<SupportingText>
 			Copies people already made of the public page, such as screenshots or saved pages, cannot be taken back.
-		</p>
+		</SupportingText>
 
 		<AlertDialog.Footer>
 			{#if unpublishing}

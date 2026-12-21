@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { sectionPanel } from "#lib/components/norn/section-panel.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import * as Tabs from "#lib/components/ui/tabs/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
@@ -97,9 +100,9 @@
 	<div class="flex min-w-0 flex-col gap-3">
 		<div class="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
 			<span class="font-mono text-xs text-ink-900">{revisionLabel(plan)}</span>
-			<span class="tabular-nums text-2xs text-muted-foreground">
+			<Metadata size="micro" format="number">
 				proposed {onDateAndTime(plan.proposedAt, timezone)}
-			</span>
+			</Metadata>
 			<Eyebrow tone={standingTone(standing)}>{standingLabel(standing)}</Eyebrow>
 		</div>
 
@@ -109,7 +112,7 @@
 		/>
 
 		{#if answering}
-			<figure class="flex min-w-0 flex-col gap-1 border-l-2 border-line-strong pl-3">
+			<figure class={sectionPanel({ tone: "inset", class: "gap-1" })}>
 				<figcaption class="text-2xs text-muted-foreground">
 					This revision answers what {answering.revisionRequestedByName || "somebody"} asked of revision
 					{answering.revision}
@@ -125,7 +128,7 @@
 		</article>
 
 		{#if standing.kind === "revision_requested"}
-			<figure class="flex min-w-0 flex-col gap-1 border-l-2 border-line-strong pl-3">
+			<figure class={sectionPanel({ tone: "inset", class: "gap-1" })}>
 				<figcaption class="text-2xs text-muted-foreground">
 					{standing.by} asked for changes {onDateAndTime(standing.at, timezone)}
 				</figcaption>
@@ -136,7 +139,7 @@
 		{/if}
 
 		{#if decision.kind === "not_yours"}
-			<p class="text-2xs text-muted-foreground">{decision.reason}</p>
+			<SupportingText size="micro">{decision.reason}</SupportingText>
 		{:else if decision.kind !== "closed"}
 			<DecisionActions
 				{working}

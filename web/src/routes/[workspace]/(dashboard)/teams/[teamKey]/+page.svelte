@@ -1,14 +1,18 @@
 <script lang="ts">
+	import RowGroup from "#lib/components/norn/row-group.svelte";
+	import DirectoryRow from "#lib/settings/directory-row.svelte";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import { indexBody } from "#lib/components/norn/index-body.js";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import PageBar from "#lib/components/norn/page-bar.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { invalidate } from "$app/navigation";
 	import { page } from "$app/state";
-	import CircleX from "@lucide/svelte/icons/circle-x";
-	import Lock from "@lucide/svelte/icons/lock";
-	import Pencil from "@lucide/svelte/icons/pencil";
-	import Settings from "@lucide/svelte/icons/settings";
-	import Users from "@lucide/svelte/icons/users";
 	import { defaults, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Form from "#lib/components/ui/form/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
@@ -61,7 +65,7 @@
 				failure =
 					error.status === 403
 						? "Only workspace admins can change a team."
-						: "Nothing changed. Wait a moment and try again.";
+						: "Try again in a moment.";
 
 				return;
 			}
@@ -104,37 +108,36 @@
 
 <div class="flex min-h-0 flex-1 flex-col">
 	<div class="flex-none border-b border-line-default">
-		<div class="flex h-11 items-center gap-2 pr-3 pl-4">
+		<PageBar>
 			{#if team?.visibility === "private"}
-				<Lock class="size-icon-toolbar shrink-0 text-muted-foreground" aria-hidden="true" />
+				<Chisel name="private" class="size-icon-toolbar shrink-0 text-muted-foreground" aria-hidden="true" />
 			{:else}
-				<Users class="size-icon-toolbar shrink-0 text-muted-foreground" aria-hidden="true" />
+				<Chisel name="teams" class="size-icon-toolbar shrink-0 text-muted-foreground" aria-hidden="true" />
 			{/if}
-			<h1 class="min-w-0 truncate text-md font-semibold tracking-snug text-ink-900">
+			<Heading as="h1" class="min-w-0 truncate">
 				{team ? team.name : "Team"}
-			</h1>
+			</Heading>
 			{#if team}
 				<TeamKey key={team.key} />
 				<div class="min-w-2 flex-1"></div>
 				<Button variant="outline" size="sm" href={teamSettingsPath(slug, team.key)}>
-					<Settings aria-hidden="true" />
+					<Chisel name="settings" />
 					Team settings
 				</Button>
 			{/if}
-		</div>
+		</PageBar>
 
-		{#if team}
+		{#if team && data.tab === "members"}
 			<nav class="flex items-center gap-1 px-3 pb-1" aria-label="Team">
 				<a
 					href={here}
-					aria-current={data.tab === "overview" ? "page" : undefined}
 					class="inline-flex items-center rounded-sm px-2 py-1 text-sm text-muted-foreground motion-control hover:bg-accent hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-[current=page]:bg-accent aria-[current=page]:text-ink-900 pointer-coarse:min-h-10 pointer-coarse:px-3"
 				>
 					Overview
 				</a>
 				<a
 					href="{here}?tab=members"
-					aria-current={data.tab === "members" ? "page" : undefined}
+					aria-current="page"
 					class="inline-flex items-center rounded-sm px-2 py-1 text-sm text-muted-foreground motion-control hover:bg-accent hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-[current=page]:bg-accent aria-[current=page]:text-ink-900 pointer-coarse:min-h-10 pointer-coarse:px-3"
 				>
 					Members
@@ -145,17 +148,17 @@
 
 	<div class="flex-1 overflow-auto">
 		<div
-			class="mx-auto flex w-full max-w-140 flex-col gap-6 px-4 py-6 pb-[calc(--spacing(10)+env(safe-area-inset-bottom))]"
+			class={indexBody({ layout: "collection" })}
 		>
 			{#if overview.kind === "loading"}
-				<div class="h-24 animate-breathe rounded-lg bg-paper-2" aria-busy="true"></div>
+				<Skeleton class="h-24" aria-busy="true" />
 			{:else if overview.kind === "not_found"}
 				<div class="flex flex-col gap-2">
-					<h2 class="text-md font-medium tracking-snug text-ink-900">No team here</h2>
-					<p class="text-sm leading-normal text-muted-foreground text-pretty">
+					<Heading size="label">No team here</Heading>
+					<SupportingText>
 						There is no team at this address in {data.workspace.name}, or it is private and you are
 						not on it.
-					</p>
+					</SupportingText>
 					<div>
 						<Button variant="secondary" size="sm" href={workspacePath(slug, "/settings/teams")}>
 							Back to teams
@@ -163,18 +166,14 @@
 					</div>
 				</div>
 			{:else if overview.kind === "unavailable"}
-				<Alert.Root variant="destructive">
-					<CircleX aria-hidden="true" />
-					<Alert.Title>We could not load this team</Alert.Title>
-					<Alert.Description>Nothing changed. Wait a moment and try again.</Alert.Description>
-				</Alert.Root>
+				<LoadFailure resource="this team" retry />
 			{:else if data.tab === "members"}
 				<section class="flex flex-col gap-4">
 					<div class="flex flex-col gap-1">
-						<h2 class="text-md font-medium tracking-snug text-ink-900">Members</h2>
-						<p class="text-sm leading-normal text-muted-foreground text-pretty">
+						<Heading size="label">Members</Heading>
+						<SupportingText>
 							Belonging to {data.workspace.name} does not put somebody on this team.
-						</p>
+						</SupportingText>
 					</div>
 
 					<TeamMembers
@@ -188,11 +187,9 @@
 			{:else}
 				<section class="flex flex-col gap-4">
 					{#if failure}
-						<Alert.Root variant="destructive">
-							<CircleX aria-hidden="true" />
-							<Alert.Title>That did not work</Alert.Title>
-							<Alert.Description>{failure}</Alert.Description>
-						</Alert.Root>
+						<Notice variant="destructive" title="Couldn’t update the team">
+							{failure}
+						</Notice>
 					{/if}
 
 					{#if editing}
@@ -241,30 +238,25 @@
 					{:else}
 						<div class="flex items-start gap-2">
 							<div class="flex min-w-0 flex-1 flex-col gap-1">
-								<h2 class="text-lg font-semibold tracking-title text-ink-900">
-									{overview.team.name}
-								</h2>
-								<p class="text-sm leading-normal text-muted-foreground text-pretty">
+								<Heading>About</Heading>
+								<SupportingText>
 									{overview.team.description || "No description yet."}
-								</p>
+								</SupportingText>
 							</div>
 							{#if !readOnly}
 								<Button variant="ghost" size="sm" onclick={edit}>
-									<Pencil aria-hidden="true" />
+									<Chisel name="edit" />
 									Edit
 								</Button>
 							{/if}
 						</div>
 					{/if}
 
-					<div class="flex flex-wrap gap-2">
-						<Button variant="secondary" size="sm" href={teamIssuesPath(slug, overview.team.key)}>
-							Issues
-						</Button>
-						<Button variant="secondary" size="sm" href={teamProjectsPath(slug, overview.team.key)}>
-							Projects
-						</Button>
-					</div>
+					<RowGroup>
+						<DirectoryRow title="Issues" glyph="list" href={teamIssuesPath(slug, overview.team.key)} />
+						<DirectoryRow title="Projects" glyph="projects" href={teamProjectsPath(slug, overview.team.key)} />
+						<DirectoryRow title="Members" glyph="teams" href="{here}?tab=members" />
+					</RowGroup>
 				</section>
 			{/if}
 		</div>

@@ -1,9 +1,10 @@
 <script lang="ts">
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { invalidate } from "$app/navigation";
 	import { page } from "$app/state";
 	import { keys } from "#lib/api/keys.js";
-	import CircleX from "@lucide/svelte/icons/circle-x";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { api } from "#lib/api/index.js";
 	import HoldRule from "#lib/agents/hold-rule.svelte";
 	import { approvalsPath, holdLabels, type AgentSettings } from "#lib/agents/agents.js";
@@ -68,27 +69,25 @@
 
 <section class="flex flex-col gap-4">
 	<div class="flex flex-col gap-1">
-		<h2 class="text-md font-semibold tracking-snug text-ink-900">Agents</h2>
-		<p class="text-sm leading-normal text-muted-foreground text-pretty">
-			Hold what an agent does in {team.name} until a person agrees to it. Approving applies the
+		<Heading>Agents</Heading>
+		<SupportingText>
+			Actions set to Never hold run immediately for agents with permission. Approval applies the
 			change as the agent, so the record still says which one did it.
-		</p>
+		</SupportingText>
 	</div>
 
 	{#if failed}
-		<Alert.Root variant="destructive">
-			<CircleX aria-hidden="true" />
-			<Alert.Title>That did not stick</Alert.Title>
-			<Alert.Description>We could not save it. Try again in a moment.</Alert.Description>
-		</Alert.Root>
+		<Notice variant="destructive" title="Couldn’t update team access">
+			Try again in a moment.
+		</Notice>
 	{/if}
 
 	{#if settings === null}
-		<p class="text-sm leading-normal text-muted-foreground">
+		<SupportingText>
 			We could not read this team's agent settings.
-		</p>
+		</SupportingText>
 	{:else}
-		<div class="flex flex-col gap-3 rounded-lg border border-line-default p-4">
+		<div class="flex flex-col divide-y divide-line-subtle [&>div]:py-3">
 			{#each holdLabels as rule (rule.key)}
 				<HoldRule
 					title={rule.title}
@@ -102,7 +101,7 @@
 		</div>
 
 		{#if holding}
-			<p class="text-sm leading-normal text-muted-foreground text-pretty">
+			<SupportingText>
 				Held actions wait on the
 				<a
 					href={approvalsPath(workspace.slug)}
@@ -111,11 +110,11 @@
 					approvals screen
 				</a>
 				until somebody decides.
-			</p>
+			</SupportingText>
 		{:else}
-			<p class="text-sm leading-normal text-muted-foreground text-pretty">
+			<SupportingText>
 				Nothing is held. An agent with the right permissions acts in {team.name} straight away.
-			</p>
+			</SupportingText>
 		{/if}
 	{/if}
 </section>

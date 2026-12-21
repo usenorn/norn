@@ -1,12 +1,5 @@
-<script lang="ts" module>
-	import { tv } from "tailwind-variants";
-
-	export const fieldTrigger = tv({
-		base: "-ml-1.75 flex min-h-6 min-w-0 flex-1 items-center gap-1.75 rounded-sm px-1.75 py-0.5 text-left text-md text-ink-900 motion-control hover:bg-accent aria-expanded:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-	});
-</script>
-
 <script lang="ts">
+	import { Button } from "#lib/components/ui/button/index.js";
 	import type { Snippet } from "svelte";
 	import PropertyPicker, { type PickerOption } from "#lib/issues/property-picker.svelte";
 
@@ -60,16 +53,16 @@
 			{mark}
 		>
 			{#snippet trigger(props)}
-				<button
+				<Button
 					{...props}
-					type="button"
+					variant="row"
+					size="field"
 					aria-label="{label}: {valueText ?? 'change'}"
 					data-property={label}
-					class={fieldTrigger()}
 				>
 					{@render glyph?.()}
 					{@render value()}
-				</button>
+				</Button>
 			{/snippet}
 		</PropertyPicker>
 	{:else}

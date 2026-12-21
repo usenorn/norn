@@ -1,4 +1,8 @@
 <script lang="ts">
+	import SectionDisclosure from "#lib/components/norn/section-disclosure.svelte";
+	import AccessPanel from "#lib/components/norn/access-panel.svelte";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
 	import { onMount } from "svelte";
 	import { page } from "$app/state";
 	import CircleAlert from "@lucide/svelte/icons/circle-alert";
@@ -145,8 +149,8 @@
 		<div class="flex w-full max-w-90 flex-col items-center gap-5.5">
 			<div class="flex w-full flex-col gap-3" aria-live="polite">
 				<div class="flex items-baseline justify-between gap-2">
-					<Eyebrow class="text-ink-600">{stage}</Eyebrow>
-					<span class="text-xs text-muted-foreground tabular-nums">{elapsed}</span>
+					<Heading as="h1" size="label">{stage}</Heading>
+					<Metadata format="number">{elapsed}</Metadata>
 				</div>
 				<Progress indeterminate aria-label={stage} />
 				<p class="text-md leading-normal text-ink-600 text-pretty">{line}</p>
@@ -159,36 +163,36 @@
 	{:else}
 		{@const ReportIcon = report.icon}
 		<div class="flex w-full max-w-115 flex-col gap-3.5">
-			<div class="notch w-full">
-				<div class="flex flex-col gap-4 p-6 pb-5">
-					<div class="flex items-start gap-2.5">
-						<ReportIcon class="mt-0.5 size-4.5 shrink-0 {report.tone}" aria-hidden="true" />
-						<div class="flex flex-col gap-1.5">
-							<h1 class="text-heading font-semibold tracking-title text-ink-900">{report.title}</h1>
-							<p class="text-md leading-normal text-ink-600 text-pretty">{report.body}</p>
-						</div>
-					</div>
-
-					<Diagnostics label="Details" entries={report.diagnostics} keyWidth="w-18 sm:w-24" />
-
-					<div class="flex flex-col gap-2">
-						<Eyebrow class="text-ink-600">{report.fixTitle}</Eyebrow>
-						<ul class="flex flex-col gap-2">
-							{#each report.fixes as fix (fix)}
-								<li class="flex items-start gap-2">
-									<span class="mt-1.75 size-1 flex-none bg-muted-foreground" aria-hidden="true"></span>
-									<span class="flex-1 text-md leading-normal text-ink-600">{fix}</span>
-								</li>
-							{/each}
-						</ul>
-					</div>
-
-					<div class="flex flex-wrap gap-2">
-						<Button href={retry}>{report.primary}</Button>
-						<Button href={authPath(page.url, "/sign-in")} variant="secondary">{report.secondary}</Button>
+			<AccessPanel>
+				<div class="flex items-start gap-2.5">
+					<ReportIcon class="mt-0.5 size-4.5 shrink-0 {report.tone}" aria-hidden="true" />
+					<div class="flex flex-col gap-1.5">
+						<Heading as="h1" size="access">{report.title}</Heading>
+						<p class="text-md leading-normal text-ink-600 text-pretty">{report.body}</p>
 					</div>
 				</div>
-			</div>
+
+				<div class="flex flex-wrap gap-2">
+					<Button href={retry} size="access">{report.primary}</Button>
+					<Button href={authPath(page.url, "/sign-in")} variant="secondary" size="access">{report.secondary}</Button>
+				</div>
+
+				<div class="flex flex-col gap-2">
+					<Eyebrow class="text-ink-600">{report.fixTitle}</Eyebrow>
+					<ul class="flex flex-col gap-2">
+						{#each report.fixes as fix (fix)}
+							<li class="flex items-start gap-2">
+								<span class="mt-1.75 size-1 flex-none bg-muted-foreground" aria-hidden="true"></span>
+								<span class="flex-1 text-md leading-normal text-ink-600">{fix}</span>
+							</li>
+						{/each}
+					</ul>
+				</div>
+
+				<SectionDisclosure title="Technical details">
+					<Diagnostics label="Details" entries={report.diagnostics} keyWidth="w-18 sm:w-24" />
+				</SectionDisclosure>
+			</AccessPanel>
 			<p class="text-center font-mono text-xs break-all text-muted-foreground">
 				{report.reference}
 			</p>

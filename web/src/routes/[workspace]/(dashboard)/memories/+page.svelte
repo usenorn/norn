@@ -1,8 +1,10 @@
 <script lang="ts">
-	import Brain from "@lucide/svelte/icons/brain";
-	import CircleX from "@lucide/svelte/icons/circle-x";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import LoadingStack from "#lib/components/norn/loading-stack.svelte";
+	import Illustration from "#lib/components/norn/illustration.svelte";
+	import { indexBody } from "#lib/components/norn/index-body.js";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import { page } from "$app/state";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Empty from "#lib/components/ui/empty/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import RowGroup from "#lib/components/norn/row-group.svelte";
@@ -71,10 +73,10 @@
 
 <div class="flex-1 overflow-y-auto">
 	<div
-		class="mx-auto flex w-full max-w-180 flex-col gap-4 px-4 py-6 pb-[calc(--spacing(10)+env(safe-area-inset-bottom))]"
+		class={indexBody({ layout: "collection" })}
 	>
 		<nav aria-label="Memories" class="flex">
-			<div class="scrollbar-none flex min-w-0 gap-0.5 overflow-x-auto rounded-sm border border-line-default p-0.5">
+			<div class="scrollbar-none flex min-w-0 gap-0.5 overflow-x-auto rounded-md border border-line-default bg-paper-3 p-0.5">
 				{#each memoryTabs as tab (tab)}
 					<SegmentLink href={memoriesPath(slug, { ...query, tab })} current={query.tab === tab}>
 						{memoryTabLabels[tab]}
@@ -86,20 +88,16 @@
 		<MemoryFilterBar workspace={slug} {query} projects={data.projects} {components} />
 
 		{#if list.kind === "loading"}
-			<div class="flex flex-col gap-1.5" aria-busy="true" aria-label="Loading memories">
+			<LoadingStack label="Loading memories" class="gap-1.5">
 				{#each [0, 1, 2, 3] as row (row)}
-					<div class="h-11 animate-breathe rounded-xs bg-paper-2"></div>
+					<Skeleton class="h-11" />
 				{/each}
-			</div>
+			</LoadingStack>
 		{:else if list.kind === "unavailable"}
-			<Alert.Root variant="destructive">
-				<CircleX aria-hidden="true" />
-				<Alert.Title>We could not load the memories</Alert.Title>
-				<Alert.Description>Nothing changed. Wait a moment and try again.</Alert.Description>
-			</Alert.Root>
+			<LoadFailure resource="memories" />
 		{:else if list.kind === "empty" && filtered}
 			<Empty.Root>
-				<Empty.Media variant="icon"><Brain aria-hidden="true" /></Empty.Media>
+				<Illustration subject="spool" />
 				<Empty.Header>
 					<Empty.Title>No memories match these filters</Empty.Title>
 					<Empty.Description>Loosen a filter, or clear them to see every memory here.</Empty.Description>
@@ -110,7 +108,7 @@
 			</Empty.Root>
 		{:else if list.kind === "empty"}
 			<Empty.Root>
-				<Empty.Media variant="icon"><Brain aria-hidden="true" /></Empty.Media>
+				<Illustration subject="spool" />
 				<Empty.Header>
 					<Empty.Title>{emptyLines[query.tab].title}</Empty.Title>
 					<Empty.Description>{emptyLines[query.tab].description}</Empty.Description>
@@ -127,7 +125,7 @@
 								{/snippet}
 							</MemoryRow>
 						{:else}
-							<MemoryRow {memory} workspace={slug} projects={data.projects} />
+							<MemoryRow {memory} showStatus={query.tab !== "accepted" || memory.status !== "accepted"} workspace={slug} projects={data.projects} />
 						{/if}
 					</li>
 				{/each}

@@ -8,15 +8,15 @@
 </script>
 
 {#if placement}
-	<div class="relative h-1 w-full rounded-xs bg-paper-2" aria-hidden="true">
+	<div class="relative my-1 h-px w-full border-t border-dashed border-line-strong" aria-hidden="true">
 		{#if placement.kind === "span"}
 			<div
-				class="absolute inset-y-0 min-w-1 rounded-xs bg-line-strong"
+				class="absolute -top-0.5 h-0.75 min-w-px bg-ink-600 before:absolute before:-top-0.5 before:h-1.75 before:w-px before:bg-ink-600 after:absolute after:right-0 after:-top-0.5 after:h-1.75 after:w-px after:bg-ink-600"
 				style="left: {placement.offset}%; width: {placement.width}%"
 			></div>
 		{:else}
 			<div
-				class="absolute inset-y-0 w-1 -translate-x-1/2 rounded-full bg-line-strong"
+				class="absolute -top-1 size-2 -translate-x-1/2 rotate-45 rounded-xs bg-ink-700"
 				style="left: {placement.offset}%"
 			></div>
 		{/if}

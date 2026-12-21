@@ -28,7 +28,7 @@
 			{disabled}
 			onValueChange={(chosen) => onchange(chosen as AgentHold)}
 		>
-			<Select.Trigger class="w-48" aria-label="{title}: when to hold">
+			<Select.Trigger class="w-full sm:w-48" aria-label="{title}: when to hold">
 				{holdOptionLabels[value] ?? "Never hold"}
 			</Select.Trigger>
 			<Select.Content>
@@ -41,7 +41,7 @@
 		</Select.Root>
 	</div>
 	<span class="text-xs leading-normal text-muted-foreground text-pretty">{detail}</span>
-	<span class="text-xs leading-normal text-muted-foreground text-pretty">
-		{holdOptionHints[value] ?? holdOptionHints.never}
-	</span>
+	{#if value !== "never"}
+		<span class="text-xs leading-normal text-muted-foreground text-pretty">{holdOptionHints[value]}</span>
+	{/if}
 </div>

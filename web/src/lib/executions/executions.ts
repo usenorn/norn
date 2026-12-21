@@ -1,3 +1,4 @@
+import { retryLine } from "#lib/api/attempt.js";
 import type { components } from "#lib/api/dashboard.gen.js";
 import type { CodeLink } from "#lib/source-control/source-control.js";
 import type { ExecutionPlan } from "./plans";
@@ -368,7 +369,7 @@ export function runFailureMessage(failure: RunFailure): string {
 		case "forbidden":
 			return "You may not act on this run.";
 		default:
-			return "Something went wrong and nothing changed. Wait a moment and try again.";
+			return retryLine;
 	}
 }
 

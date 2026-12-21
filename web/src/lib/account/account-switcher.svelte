@@ -1,12 +1,8 @@
 <script lang="ts">
+	import Chisel from "#lib/components/norn/chisel.svelte";
 	import { page } from "$app/state";
 	import Check from "@lucide/svelte/icons/check";
 	import ChevronsUpDown from "@lucide/svelte/icons/chevrons-up-down";
-	import LogOut from "@lucide/svelte/icons/log-out";
-	import Plus from "@lucide/svelte/icons/plus";
-	import Settings from "@lucide/svelte/icons/settings";
-	import Terminal from "@lucide/svelte/icons/terminal";
-	import UserPlus from "@lucide/svelte/icons/user-plus";
 	import PersonAvatar from "#lib/components/norn/person-avatar.svelte";
 	import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
 	import WorkspaceMark from "#lib/components/norn/workspace-mark.svelte";
@@ -48,6 +44,17 @@
 		return `sign-out-${accountId}-${instance}`;
 	}
 </script>
+
+{#snippet signOutItem(form: string, label: string)}
+	<DropdownMenu.Item variant="destructive">
+		{#snippet child({ props })}
+			<button type="submit" {form} {...props}>
+				<Chisel name="sign-out" />
+				{label}
+			</button>
+		{/snippet}
+	</DropdownMenu.Item>
+{/snippet}
 
 <DropdownMenu.Root>
 	<DropdownMenu.Trigger
@@ -146,7 +153,7 @@
 					<DropdownMenu.Item>
 						{#snippet child({ props })}
 							<a href={withSlot("/create-workspace", signedIn.defaultSlot)} {...props}>
-								<Plus aria-hidden="true" />
+								<Chisel name="add" />
 								New workspace
 							</a>
 						{/snippet}
@@ -158,7 +165,7 @@
 							<DropdownMenu.Item>
 								{#snippet child({ props })}
 									<a href={withSlot("/settings/tokens", signedIn.defaultSlot)} {...props}>
-										<Terminal aria-hidden="true" />
+										<Chisel name="terminal" />
 										Your API tokens
 									</a>
 								{/snippet}
@@ -166,20 +173,13 @@
 							<DropdownMenu.Item>
 								{#snippet child({ props })}
 									<a href={withSlot("/create-workspace", signedIn.defaultSlot)} {...props}>
-										<Plus aria-hidden="true" />
+										<Chisel name="add" />
 										Create a workspace
 									</a>
 								{/snippet}
 							</DropdownMenu.Item>
 							<DropdownMenu.Separator />
-							<DropdownMenu.Item variant="destructive">
-								{#snippet child({ props })}
-									<button type="submit" form={signOutForm(signedIn.account.id)} {...props}>
-										<LogOut aria-hidden="true" />
-										Sign out {signedIn.account.email}
-									</button>
-								{/snippet}
-							</DropdownMenu.Item>
+							{@render signOutItem(signOutForm(signedIn.account.id), `Sign out ${signedIn.account.email}`)}
 						</DropdownMenu.SubContent>
 					</DropdownMenu.Sub>
 				</DropdownMenu.Group>
@@ -192,7 +192,7 @@
 				<DropdownMenu.Item>
 					{#snippet child({ props })}
 						<a href={workspacePath(currentSlug, "/settings")} {...props}>
-							<Settings aria-hidden="true" />
+							<Chisel name="settings" />
 							Workspace settings
 						</a>
 					{/snippet}
@@ -204,7 +204,7 @@
 		<DropdownMenu.Item>
 			{#snippet child({ props })}
 				<a href={addAccountHref} {...props}>
-					<UserPlus aria-hidden="true" />
+					<Chisel name="invite" />
 					Add another account
 				</a>
 			{/snippet}
@@ -213,25 +213,11 @@
 		<DropdownMenu.Separator />
 
 		{#if acting}
-			<DropdownMenu.Item variant="destructive">
-				{#snippet child({ props })}
-					<button type="submit" form={signOutForm(acting.account.id)} {...props}>
-						<LogOut aria-hidden="true" />
-						Sign out
-					</button>
-				{/snippet}
-			</DropdownMenu.Item>
+			{@render signOutItem(signOutForm(acting.account.id), "Sign out")}
 		{/if}
 
 		{#if accounts.length > 1}
-			<DropdownMenu.Item variant="destructive">
-				{#snippet child({ props })}
-					<button type="submit" form={signOutAllForm} {...props}>
-						<LogOut aria-hidden="true" />
-						Sign out of all accounts
-					</button>
-				{/snippet}
-			</DropdownMenu.Item>
+			{@render signOutItem(signOutAllForm, "Sign out of all accounts")}
 		{/if}
 	</DropdownMenu.Content>
 </DropdownMenu.Root>

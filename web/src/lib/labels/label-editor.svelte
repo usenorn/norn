@@ -27,6 +27,7 @@
 	let {
 		form,
 		formId,
+		nameField = $bindable(null),
 		workspaceId,
 		groups,
 		teams,
@@ -37,6 +38,7 @@
 	}: {
 		form: SuperForm<LabelInput, LabelFailure>;
 		formId: string;
+		nameField: HTMLInputElement | null;
 		workspaceId: string;
 		groups: LabelGroup[];
 		teams: Team[];
@@ -111,6 +113,7 @@
 				<Input
 					{...props}
 					disabled={busy}
+					bind:ref={nameField}
 					placeholder="Label name"
 					bind:value={$formData.name}
 				/>
@@ -192,9 +195,6 @@
 								Cancel
 							</Button>
 						</div>
-						{#if groupError}
-							<p class="text-sm text-destructive">{groupError}</p>
-						{/if}
 						<input type="hidden" name={props.name} value={$formData.groupId} />
 					</div>
 				{:else}
@@ -230,7 +230,7 @@
 		<Form.Description class="text-xs text-muted-foreground">
 			An issue carries at most one label from a group.
 		</Form.Description>
-		<Form.FieldErrors />
+		<Form.FieldErrors message={groupError} />
 	</Form.Field>
 
 	{#if !editing}

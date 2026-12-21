@@ -1,10 +1,15 @@
 <script lang="ts">
-	import CircleX from "@lucide/svelte/icons/circle-x";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import { indexBody } from "#lib/components/norn/index-body.js";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
 	import { page } from "$app/state";
 	import { superForm } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import RevisionByline from "#lib/docs/revision-byline.svelte";
@@ -81,47 +86,40 @@
 
 <DocsHeader workspace={slug} {trail} title="History" />
 
-<div class="flex-1 overflow-y-auto">
-	<div class="mx-auto flex w-full max-w-240 flex-col gap-5 px-4 py-6 pb-[calc(--spacing(10)+env(safe-area-inset-bottom))]">
+<div class="@container/history flex-1 overflow-y-auto">
+	<div class={indexBody({ layout: "compare" })}>
 		{#if history.kind === "loading"}
-			<div class="h-60 animate-breathe rounded-lg bg-paper-2" aria-busy="true"></div>
+			<Skeleton class="h-60" aria-busy="true" />
 		{:else if history.kind === "not_found"}
 			<div class="flex flex-col gap-2">
-				<h2 class="text-md font-medium tracking-snug text-ink-900">No doc here</h2>
-				<p class="text-sm leading-normal text-pretty text-muted-foreground">
+				<Heading size="label">No doc here</Heading>
+				<SupportingText>
 					There is no doc at this address in {data.workspace.name}, or it is not shared with you.
-				</p>
+				</SupportingText>
 				<div>
 					<Button variant="secondary" size="sm" href={docsPath(slug)}>All docs</Button>
 				</div>
 			</div>
 		{:else if history.kind === "unavailable" || !ready || !doc}
-			<Alert.Root variant="destructive">
-				<CircleX aria-hidden="true" />
-				<Alert.Title>We could not read the history of this doc</Alert.Title>
-				<Alert.Description>Nothing changed. Wait a moment and try again.</Alert.Description>
-			</Alert.Root>
+			<LoadFailure resource="doc history" retry />
 		{:else}
 			<div class="flex flex-col gap-1">
-				<h2 class="text-lg font-semibold tracking-snug text-ink-900">What “{doc.title}” has said</h2>
-				<p class="text-sm text-pretty text-muted-foreground">
-					Every version is kept. Putting one back writes it forward as a new version, so the text it
-					replaces is kept too.
-				</p>
+				<Heading>Version history for “{doc.title}”</Heading>
+				<SupportingText>
+					Restoring a version creates a new one. Earlier versions stay in the history.
+				</SupportingText>
 			</div>
 
 			{#if failure}
-				<Alert.Root variant="destructive">
-					<CircleX aria-hidden="true" />
-					<Alert.Title>It was not put back</Alert.Title>
-					<Alert.Description>{docFailureMessage(failure)}</Alert.Description>
-				</Alert.Root>
+				<Notice variant="destructive" title="Couldn’t restore this version">
+					{docFailureMessage(failure)}
+				</Notice>
 			{/if}
 
-			<div class="grid min-w-0 gap-5 md:grid-cols-[16rem_minmax(0,1fr)] md:items-start">
-				<div class="order-2 flex min-w-0 flex-col gap-2 md:order-1">
+			<div class="grid min-w-0 gap-5 @min-[40rem]/history:grid-cols-[16rem_minmax(0,1fr)] @min-[40rem]/history:items-start">
+				<div class="flex min-w-0 flex-col gap-2">
 					<Eyebrow class="text-ink-600">Versions</Eyebrow>
-					<ul class="flex flex-col gap-0.5" aria-label="Versions">
+					<ul class="grid grid-flow-col auto-cols-[74%] gap-1 overflow-x-auto @min-[40rem]/history:flex @min-[40rem]/history:flex-col @min-[40rem]/history:overflow-visible" aria-label="Versions">
 						{#each ready.revisions as revision (revision.id)}
 							{@const current = revision.id === chosen?.revision.id}
 							<li>
@@ -134,7 +132,7 @@
 									)}
 								>
 									<span class="flex items-center gap-1.5 text-sm text-ink-900">
-										<span class="font-mono text-2xs text-muted-foreground">v{revision.version}</span>
+										<Metadata size="micro" format="code">v{revision.version}</Metadata>
 										<span class="min-w-0 truncate">{revisionActionLabels[revision.action]}</span>
 									</span>
 									<span class="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
@@ -157,20 +155,18 @@
 					</div>
 				</div>
 
-				<section class="order-1 flex min-w-0 flex-col gap-3 md:order-2" aria-label="Chosen version">
+				<section class="flex min-w-0 flex-col gap-3 motion-reveal" aria-label="Chosen version">
 					{#if ready.chosen && !chosen}
-						<Alert.Root variant="destructive">
-							<CircleX aria-hidden="true" />
-							<Alert.Title>We could not open this version</Alert.Title>
-							<Alert.Description>Pick it again in a moment.</Alert.Description>
-						</Alert.Root>
+						<Notice variant="destructive" title="We could not open this version">
+							Pick it again in a moment.
+						</Notice>
 					{:else if chosen && diff}
 						<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
 							<Eyebrow class="text-ink-600">Version {chosen.revision.version}</Eyebrow>
-							<span class="text-xs text-muted-foreground">
+							<Metadata>
 								{revisionSourceLabels[chosen.revision.source]}
 								{#if chosen.revision.version === doc.version}· what it says now{/if}
-							</span>
+							</Metadata>
 							<nav aria-label="How to show it" class="ml-auto flex items-center gap-1">
 								<Button
 									variant={snapshot ? "ghost" : "secondary"}
@@ -225,10 +221,10 @@
 								</Button>
 							</form>
 						{:else if !doc.viewer.canEdit}
-							<p class="text-xs text-muted-foreground">
+							<SupportingText size="caption">
 								Only its author, the people who have written in it, and its maintainers can put an
 								earlier version back.
-							</p>
+							</SupportingText>
 						{/if}
 					{/if}
 					<div>

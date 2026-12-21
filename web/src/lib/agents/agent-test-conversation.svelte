@@ -1,4 +1,8 @@
 <script lang="ts">
+	import SectionPanel from "#lib/components/norn/section-panel.svelte";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { defaults, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
 	import CircleAlert from "@lucide/svelte/icons/circle-alert";
@@ -113,9 +117,9 @@
 	}
 </script>
 
-<section class="flex flex-col gap-4 rounded-lg border border-line-strong p-4" aria-labelledby="hosted-test-title">
+<SectionPanel tone="emphasis" aria-labelledby="hosted-test-title">
 	<div>
-		<h2 id="hosted-test-title" class="text-md font-semibold tracking-snug text-ink-900">Test this agent</h2>
+		<Heading id="hosted-test-title">Test this agent</Heading>
 		<p class="mt-1 text-sm leading-normal text-muted-foreground text-pretty">
 			Ask it about this workspace. It answers as itself, with the permissions on its overview, and
 			nothing here is kept once you leave the page.
@@ -126,15 +130,15 @@
 		<ol class="flex flex-col gap-4" aria-label="Conversation">
 			{#each conversation.exchanges as exchange, index (index)}
 				<li class="flex flex-col gap-2">
-					<p class="self-end rounded-md bg-paper-1 px-3 py-2 text-sm leading-normal whitespace-pre-wrap text-ink-900">
+					<p class="max-w-[90%] self-end rounded-lg bg-paper-3 px-3 py-2 text-md wrap-anywhere leading-normal whitespace-pre-wrap text-ink-900">
 						{exchange.question}
 					</p>
-					<div class="flex flex-col gap-2 border-l border-line-subtle pl-3">
+					<div class="flex flex-col gap-2 rounded-lg bg-card p-3 wrap-anywhere">
 						{#if exchange.reply.text}
 							<p class="text-sm leading-normal whitespace-pre-wrap text-ink-900">{exchange.reply.text}</p>
 						{/if}
 						{#if stopNote(exchange.reply.stop)}
-							<p class="text-xs leading-normal text-muted-foreground">{stopNote(exchange.reply.stop)}</p>
+							<SupportingText size="caption">{stopNote(exchange.reply.stop)}</SupportingText>
 						{/if}
 						{#if exchange.reply.toolCalls.length > 0}
 							<ul class="flex flex-col gap-1" aria-label="Tools used">
@@ -149,21 +153,21 @@
 								{/each}
 							</ul>
 						{/if}
-						<p class="text-xs text-muted-foreground">{tokens.format(tokenCount(exchange.reply))} tokens</p>
+						<SupportingText size="caption">{tokens.format(tokenCount(exchange.reply))} tokens</SupportingText>
 					</div>
 				</li>
 			{/each}
 
 			{#if conversation.kind !== "idle"}
 				<li class="flex flex-col gap-2">
-					<p class="self-end rounded-md bg-paper-1 px-3 py-2 text-sm leading-normal whitespace-pre-wrap text-ink-900">
+					<p class="max-w-[90%] self-end rounded-lg bg-paper-3 px-3 py-2 text-md wrap-anywhere leading-normal whitespace-pre-wrap text-ink-900">
 						{conversation.question}
 					</p>
 					{#if conversation.kind === "asking"}
-						<div class="flex flex-col gap-2 border-l border-line-subtle pl-3" role="status" aria-busy="true">
+						<div class="flex flex-col gap-2 rounded-lg bg-card p-3 wrap-anywhere" role="status" aria-busy="true">
 							<span class="sr-only">The agent is working on an answer.</span>
 							<Skeleton class="h-3 w-full max-w-96" />
-							<Skeleton class="h-3 w-64" />
+							<Skeleton class="h-3 w-64 max-w-full" />
 						</div>
 					{/if}
 				</li>
@@ -191,11 +195,9 @@
 	{/if}
 
 	{#if full}
-		<Alert.Root variant="muted">
-			<CircleAlert aria-hidden="true" />
-			<Alert.Title>This conversation is as long as a test may be</Alert.Title>
-			<Alert.Description>Clear it to start again.</Alert.Description>
-		</Alert.Root>
+		<Notice variant="muted" title="This conversation is as long as a test may be">
+			Clear it to start again.
+		</Notice>
 	{/if}
 
 	<form id="hosted-question-form" method="POST" use:enhance class="flex flex-col gap-3">
@@ -230,4 +232,4 @@
 			</Button>
 		</div>
 	</form>
-</section>
+</SectionPanel>

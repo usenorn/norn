@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import { tv, type VariantProps } from "tailwind-variants";
+	import { tv, type VariantProps } from "#lib/utils.js";
 
 	export type StepState = "done" | "active" | "waiting" | "stopped";
 	export type Step = { label: string; state: StepState };

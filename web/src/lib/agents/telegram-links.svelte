@@ -1,7 +1,12 @@
 <script lang="ts">
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import LoadingStack from "#lib/components/norn/loading-stack.svelte";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import RowGroup from "#lib/components/norn/row-group.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { invalidate } from "$app/navigation";
-	import CircleCheck from "@lucide/svelte/icons/circle-check";
-	import CircleX from "@lucide/svelte/icons/circle-x";
+	import Stitch from "#lib/components/norn/stitch.svelte";
 	import ExternalLink from "@lucide/svelte/icons/external-link";
 	import Send from "@lucide/svelte/icons/send";
 	import * as Alert from "#lib/components/ui/alert/index.js";
@@ -86,11 +91,11 @@
 
 <section id="telegram" class="flex flex-col gap-3" aria-labelledby="telegram-heading">
 	<div class="flex flex-col gap-1">
-		<h2 id="telegram-heading" class="text-md font-semibold tracking-snug text-ink-900">Telegram</h2>
-		<p class="text-sm leading-normal text-muted-foreground text-pretty">
+		<Heading id="telegram-heading">Telegram</Heading>
+		<SupportingText>
 			Link your Telegram to an agent's bot and the questions it asks on work you handed it reach you there.
 			Answer with a tap or a reply.
-		</p>
+		</SupportingText>
 	</div>
 
 	<div aria-live="polite" class="flex flex-col gap-3 empty:hidden">
@@ -113,38 +118,32 @@
 			</Alert.Root>
 		{:else if outcome.kind === "unlinked"}
 			<Alert.Root>
-				<CircleCheck aria-hidden="true" />
+				<Stitch />
 				<Alert.Title>Unlinked</Alert.Title>
 				<Alert.Description>That agent's questions no longer reach your Telegram.</Alert.Description>
 			</Alert.Root>
 		{:else if outcome.kind === "failed"}
-			<Alert.Root variant="destructive">
-				<CircleX aria-hidden="true" />
-				<Alert.Title>{telegramFailureTitle(outcome.failure)}</Alert.Title>
-				<Alert.Description>{telegramFailureMessage(outcome.failure, selfHosted)}</Alert.Description>
-			</Alert.Root>
+			<Notice variant="destructive" title={telegramFailureTitle(outcome.failure)}>
+				{telegramFailureMessage(outcome.failure, selfHosted)}
+			</Notice>
 		{/if}
 	</div>
 
 	{#if bots.kind === "loading"}
-		<div class="flex flex-col gap-2" aria-busy="true" aria-label="Loading Telegram bots">
+		<LoadingStack label="Loading Telegram bots" class="gap-2">
 			<Skeleton class="h-12 w-full" />
 			<Skeleton class="h-12 w-full" />
-		</div>
+		</LoadingStack>
 	{:else if bots.kind === "forbidden"}
-		<p class="text-sm text-muted-foreground">Viewers do not receive agents' questions.</p>
+		<SupportingText>Viewers do not receive agents' questions.</SupportingText>
 	{:else if bots.kind === "unavailable"}
-		<Alert.Root variant="destructive">
-			<CircleX aria-hidden="true" />
-			<Alert.Title>Could not load the bots</Alert.Title>
-			<Alert.Description>Nothing changed. Wait a moment and try again.</Alert.Description>
-		</Alert.Root>
+		<LoadFailure resource="Telegram bots" />
 	{:else if bots.kind === "none"}
-		<p class="text-sm text-muted-foreground">
+		<SupportingText>
 			No agent in this workspace has a Telegram bot yet. An agent's owner connects one on the agent's page.
-		</p>
+		</SupportingText>
 	{:else}
-		<ul class="divide-y divide-line-subtle border border-line-subtle bg-paper-1">
+		<RowGroup as="ul">
 			{#each bots.bots as bot (bot.agentId)}
 				<li class="flex flex-col gap-2 p-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
 					<div class="min-w-0">
@@ -179,6 +178,6 @@
 					{/if}
 				</li>
 			{/each}
-		</ul>
+		</RowGroup>
 	{/if}
 </section>

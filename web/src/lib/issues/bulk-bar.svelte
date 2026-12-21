@@ -3,9 +3,9 @@
 </script>
 
 <script lang="ts">
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import ConsoleBar from "#lib/components/norn/console-bar.svelte";
 	import Archive from "@lucide/svelte/icons/archive";
-	import Ellipsis from "@lucide/svelte/icons/ellipsis";
-	import Trash2 from "@lucide/svelte/icons/trash-2";
 	import X from "@lucide/svelte/icons/x";
 	import UnassignedAvatar from "#lib/components/norn/unassigned-avatar.svelte";
 	import PersonAvatar from "#lib/components/norn/person-avatar.svelte";
@@ -94,16 +94,9 @@
 				? "Loading cycles…"
 				: undefined
 	);
-
-	const barButton =
-		"h-control-sm border-line-inverse bg-transparent px-2 text-sm text-primary-foreground shadow-none hover:border-line-inverse hover:bg-paper-0/9 active:bg-paper-0/14";
 </script>
 
-<div
-	role="region"
-	aria-label="Bulk actions"
-	class="flex min-h-8.5 flex-none flex-wrap items-center gap-2.5 bg-primary py-1 pr-2.5 pl-3.5"
->
+<ConsoleBar label="Bulk actions" placement="footer">
 	<span class="text-xs whitespace-nowrap text-primary-foreground tabular-nums">
 		{count} selected
 	</span>
@@ -119,10 +112,9 @@
 		{#snippet trigger(props)}
 			<Button
 				{...props}
-				variant="outline"
+				variant="inverse"
 				size="sm"
 				disabled={working || stateOptions.length === 0}
-				class={barButton}
 			>
 				Set status
 			</Button>
@@ -142,7 +134,7 @@
 		onpick={onassignee}
 	>
 		{#snippet trigger(props)}
-			<Button {...props} variant="outline" size="sm" disabled={working} class={barButton}>
+			<Button {...props} variant="inverse" size="sm" disabled={working}>
 				Assign
 			</Button>
 		{/snippet}
@@ -171,7 +163,7 @@
 			onpick={oncycle}
 		>
 			{#snippet trigger(props)}
-				<Button {...props} variant="outline" size="sm" disabled={working} class={barButton}>
+				<Button {...props} variant="inverse" size="sm" disabled={working}>
 					Move to cycle
 				</Button>
 			{/snippet}
@@ -183,13 +175,12 @@
 			{#snippet child({ props })}
 				<Button
 					{...props}
-					variant="outline"
+					variant="inverse"
 					size="sm"
 					disabled={working}
 					aria-label="More bulk actions"
-					class={barButton}
 				>
-					<Ellipsis aria-hidden="true" />
+					<Chisel name="more" />
 				</Button>
 			{/snippet}
 		</DropdownMenu.Trigger>
@@ -206,11 +197,11 @@
 			<DropdownMenu.Separator />
 			<DropdownMenu.Group>
 				<DropdownMenu.Item onSelect={() => onstatus("archived")}>
-					<Archive aria-hidden="true" />
+					<Chisel name="archive" />
 					Archive
 				</DropdownMenu.Item>
 				<DropdownMenu.Item variant="destructive" onSelect={() => onstatus("pending_deletion")}>
-					<Trash2 aria-hidden="true" />
+					<Chisel name="delete" />
 					Delete
 				</DropdownMenu.Item>
 			</DropdownMenu.Group>
@@ -220,22 +211,18 @@
 	<span class="flex-1"></span>
 
 	<span
-		class="hidden items-center gap-1.5 text-xs whitespace-nowrap text-paper-0/74 sm:inline-flex"
+		class="hidden items-center gap-1.5 text-xs whitespace-nowrap text-primary-foreground/80 sm:inline-flex"
 	>
-		<Kbd
-			keys="Esc"
-			class="border-line-inverse bg-transparent text-paper-0/74 [--keycap-lip:rgba(15,17,22,0.14)]"
-		/>
+		<Kbd keys="Esc" tone="inverse" />
 		clear
 	</span>
 
 	<Button
-		variant="ghost"
+		variant="console"
 		size="icon-sm"
 		aria-label="Clear selection"
 		onclick={onclear}
-		class="text-primary-foreground hover:bg-paper-0/9 hover:text-primary-foreground"
 	>
 		<X aria-hidden="true" />
 	</Button>
-</div>
+</ConsoleBar>

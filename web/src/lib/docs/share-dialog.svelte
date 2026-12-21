@@ -1,17 +1,16 @@
 <script lang="ts">
-	import CircleX from "@lucide/svelte/icons/circle-x";
+	import Notice from "#lib/components/norn/notice.svelte";
 	import { invalidate } from "$app/navigation";
 	import { defaults, setError, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
 	import { api } from "#lib/api/index.js";
 	import { attempt, unknownLine } from "#lib/api/attempt.js";
 	import { keys } from "#lib/api/keys.js";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import type { Project } from "#lib/projects/projects.js";
-	import { showToast } from "#lib/toast/toasts.js";
+	import { showSuccess } from "#lib/toast/toasts.js";
 	import AudienceFields from "./audience-fields.svelte";
 	import DocReaders from "./doc-readers.svelte";
 	import { shareAudienceSchema, shareFormId } from "./doc-schema";
@@ -75,7 +74,7 @@
 
 			if (outcome.kind === "done") {
 				open = false;
-				showToast(`“${doc.title}” is shared differently now`, {
+				showSuccess(`“${doc.title}” is shared differently now`, {
 					detail: audienceLine(audience, projects, workspaceName),
 				});
 				await Promise.all([invalidate(keys.doc(doc.id)), invalidate(keys.docs(workspaceId))]);
@@ -128,11 +127,9 @@
 
 		<form method="POST" use:enhance class="flex flex-col gap-4">
 			{#if failure}
-				<Alert.Root variant="destructive">
-					<CircleX aria-hidden="true" />
-					<Alert.Title>That did not go through</Alert.Title>
-					<Alert.Description>{failure}</Alert.Description>
-				</Alert.Root>
+				<Notice variant="destructive" title="Couldn’t change who can read this doc">
+					{failure}
+				</Notice>
 			{/if}
 
 			<AudienceFields {form} {projects} disabled={$submitting} />

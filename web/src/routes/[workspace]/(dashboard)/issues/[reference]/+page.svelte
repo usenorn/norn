@@ -1,4 +1,12 @@
 <script lang="ts">
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import PageBar from "#lib/components/norn/page-bar.svelte";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import ActionGroup from "#lib/components/norn/action-group.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { tick } from "svelte";
 	import type { Snippet } from "svelte";
 	import { afterNavigate, goto, invalidate, onNavigate } from "$app/navigation";
@@ -6,7 +14,6 @@
 	import Archive from "@lucide/svelte/icons/archive";
 	import BellOff from "@lucide/svelte/icons/bell-off";
 	import BellRing from "@lucide/svelte/icons/bell-ring";
-	import CalendarDays from "@lucide/svelte/icons/calendar-days";
 	import ChevronDown from "@lucide/svelte/icons/chevron-down";
 	import ChevronLeft from "@lucide/svelte/icons/chevron-left";
 	import ChevronRight from "@lucide/svelte/icons/chevron-right";
@@ -16,22 +23,15 @@
 	import CircleX from "@lucide/svelte/icons/circle-x";
 	import Copy from "@lucide/svelte/icons/copy";
 	import CornerDownLeft from "@lucide/svelte/icons/corner-down-left";
-	import Ellipsis from "@lucide/svelte/icons/ellipsis";
 	import Gauge from "@lucide/svelte/icons/gauge";
-	import GitBranch from "@lucide/svelte/icons/git-branch";
 	import Hash from "@lucide/svelte/icons/hash";
 	import CirclePause from "@lucide/svelte/icons/circle-pause";
 	import CirclePlay from "@lucide/svelte/icons/circle-play";
 	import Type from "@lucide/svelte/icons/type";
 	import Info from "@lucide/svelte/icons/info";
-	import Link2 from "@lucide/svelte/icons/link-2";
-	import History from "@lucide/svelte/icons/history";
-	import Plus from "@lucide/svelte/icons/plus";
 	import Tags from "@lucide/svelte/icons/tags";
-	import Trash2 from "@lucide/svelte/icons/trash-2";
 	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 	import UserRound from "@lucide/svelte/icons/user-round";
-	import Users from "@lucide/svelte/icons/users";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import PersonAvatar from "#lib/components/norn/person-avatar.svelte";
 	import UnassignedAvatar from "#lib/components/norn/unassigned-avatar.svelte";
@@ -47,9 +47,13 @@
 	import ProgressBar from "#lib/components/norn/progress-bar.svelte";
 	import StatusIcon from "#lib/components/norn/status-icon.svelte";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
+	import { Input } from "#lib/components/ui/input/index.js";
+	import Heading from "#lib/components/norn/heading.svelte";
 	import IssueField from "#lib/issues/issue-field.svelte";
 	import PropertyPicker, { type PickerOption } from "#lib/issues/property-picker.svelte";
-	import { MediaQuery } from "svelte/reactivity";
+	import IssueQueue from "#lib/issues/issue-queue.svelte";
+	import Expand from "@lucide/svelte/icons/maximize-2";
+	import Collapse from "@lucide/svelte/icons/minimize-2";
 	import DelegateDialog from "#lib/agents/delegate-dialog.svelte";
 	import DelegationField from "#lib/agents/delegation-field.svelte";
 	import {
@@ -66,7 +70,7 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { api } from "#lib/api/index.js";
 	import { useShortcuts } from "#lib/shortcuts/registry.svelte.js";
-	import { showToast } from "#lib/toast/toasts.js";
+	import { showSuccess, showToast } from "#lib/toast/toasts.js";
 	import { keys } from "#lib/api/keys.js";
 	import { useRealtime } from "#lib/realtime/connection.svelte.js";
 	import { calendarDate, cycleWindow, dueValue, onDate, onDateAndTime, overdue } from "#lib/time.js";
@@ -1260,7 +1264,17 @@
 	let stripPriority = $state(false);
 	let stripAssignee = $state(false);
 
-	const railShown = new MediaQuery("min-width: 64rem", true);
+	let detailWidth = $state(0);
+	let workspaceWidth = $state(0);
+	const splitWidth = 615;
+	let expanded = $state(false);
+	const docked = $derived(Boolean(data.queue) && !expanded);
+	const railShown = $derived(detailWidth >= 760 && !panels.collapsed("properties"));
+	const sizeLabel = $derived(expanded ? "Collapse to Dock" : "Expand issue");
+
+	function togglePage() {
+		expanded = !expanded;
+	}
 
 	const statusOptions = $derived(
 		(ready?.states ?? []).map((state, index) => ({
@@ -1319,7 +1333,7 @@
 		workspaceId: string
 	) {
 		if (outcome.kind === "refused") {
-			announce(outcome.failure);
+			showToast(outcome.failure);
 
 			if (outcome.input && !addingChild) {
 				childPrefill = outcome.input;
@@ -1503,7 +1517,7 @@
 	}
 
 	function announce(message: string) {
-		showToast(message);
+		showSuccess(message);
 	}
 
 	async function copy(text: string, said: string) {
@@ -1737,7 +1751,15 @@
 	onNavigate(() => {
 		leaving = true;
 	});
-	afterNavigate(() => (leaving = false));
+	afterNavigate(({ from }) => {
+		leaving = false;
+		if (!from?.params?.reference || !data.queue) expanded = false;
+	});
+
+	$effect(() => {
+		if (!data.queue || leaving) return;
+		return shortcuts.register("issue-size", togglePage);
+	});
 
 	$effect(() => {
 		if (!canEdit || editingField || !ready || leaving) return;
@@ -1746,17 +1768,17 @@
 		const released = [
 			shortcuts.register("issue-status", () =>
 				openPicker("Status", () =>
-					railShown.current ? (pickingStatus = true) : (stripStatus = true)
+					railShown || docked ? (pickingStatus = true) : (stripStatus = true)
 				)
 			),
 			shortcuts.register("issue-priority", () =>
 				openPicker("Priority", () =>
-					railShown.current ? (pickingPriority = true) : (stripPriority = true)
+					railShown || docked ? (pickingPriority = true) : (stripPriority = true)
 				)
 			),
 			shortcuts.register("issue-assignee", () =>
 				openPicker("Assignee", () =>
-					railShown.current ? (pickingAssignee = true) : (stripAssignee = true)
+					railShown || docked ? (pickingAssignee = true) : (stripAssignee = true)
 				)
 			),
 			shortcuts.register("issue-labels", () =>
@@ -1789,6 +1811,10 @@
 
 		return shortcuts.register("issue-back", () => {
 			if (overlayOpen()) return;
+			if (expanded) {
+				expanded = false;
+				return;
+			}
 
 			void goto(backToList);
 		});
@@ -1846,34 +1872,45 @@
 	<title>{issue ? `${issue.reference} · ${issue.title}` : "Issue"} · Norn</title>
 </svelte:head>
 
-<div class="flex min-h-0 flex-1 flex-col">
-	<div
-		class="flex h-11 flex-none items-center gap-2 border-b border-line-default pr-2.5 pl-2.5"
-	>
-		<Button variant="outline" size="icon-touch" href={backToList} aria-label="Back to the list">
+<div class="issue-workspace" data-docked={docked} bind:clientWidth={workspaceWidth}>
+	{#if data.queue}
+		<IssueQueue
+			scope={data}
+			queue={data.queue}
+			covered={workspaceWidth > 0 && workspaceWidth < splitWidth}
+			current={page.params.reference ?? ""}
+			{expanded}
+		/>
+		{#if docked}
+			<a href={backToList} tabindex="-1" class="issue-shade" aria-label="Return to queue"></a>
+		{/if}
+	{/if}
+	<div class="issue-detail @container/issue" bind:clientWidth={detailWidth}>
+	<PageBar divided class="issue-toolbar">
+		<Button variant="ghost" size="icon-touch" href={backToList} aria-label="Back to the list">
 			<ChevronLeft aria-hidden="true" />
 		</Button>
 
-		<div class="flex min-w-0 flex-1 items-center gap-1.75">
+		<div class="issue-crumbs flex min-w-0 flex-1 items-center gap-1.5">
 			<a
 				href={backToList}
 				class="relative text-md whitespace-nowrap text-ink-600 motion-control hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:after:absolute pointer-coarse:after:-inset-3"
 			>
-				Issues
+				{data.queue?.kind === "tasks" ? "My tasks" : "Issues"}
 			</a>
 			{#if issue}
 				{#if issue.projectName && issue.projectSlug}
-					<span class="hidden text-sm text-text-disabled sm:inline" aria-hidden="true">/</span>
+					<span class="hidden text-sm text-text-disabled @[600px]/issue:inline" aria-hidden="true">/</span>
 					<a
 						href={at(`/projects/${issue.projectSlug}`)}
-						class="hidden items-center gap-1.25 text-md whitespace-nowrap text-ink-600 motion-control hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:inline-flex"
+						class="hidden min-w-0 items-center gap-1.25 text-sm whitespace-nowrap text-ink-600 motion-control hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring @[600px]/issue:inline-flex"
 					>
 						<Target class="size-3.25 text-muted-foreground" aria-hidden="true" />
-						{issue.projectName}
+						<span class="truncate">{issue.projectName}</span>
 					</a>
 				{/if}
 				<span class="text-sm text-text-disabled" aria-hidden="true">/</span>
-				<span class="font-mono text-sm tracking-wide text-ink-900">{issue.reference}</span>
+				<span class="truncate text-sm font-semibold tabular-nums text-ink-900" title={issue.reference}>{issue.reference}</span>
 				<Button
 					variant="ghost"
 					size="icon-xs"
@@ -1886,13 +1923,13 @@
 		</div>
 
 		{#if issue && neighbours}
-			<span class="hidden tabular-nums text-xs text-muted-foreground sm:inline">
+			<span class="hidden tabular-nums text-xs text-muted-foreground @[600px]/issue:inline">
 				{neighbours.position + 1} of {neighbours.total}
 			</span>
-			<div class="hidden gap-0.5 sm:flex">
+			<div class="hidden gap-0.5 @[450px]/issue:flex">
 				<Button
-					variant="outline"
-					size="icon-sm"
+					variant="ghost"
+					size="icon-touch"
 					aria-label="Previous issue"
 					disabled={!neighbours.previous}
 					href={neighbours.previous ? stepHref(neighbours.previous) : undefined}
@@ -1900,8 +1937,8 @@
 					<ChevronUp aria-hidden="true" />
 				</Button>
 				<Button
-					variant="outline"
-					size="icon-sm"
+					variant="ghost"
+					size="icon-touch"
 					aria-label="Next issue"
 					disabled={!neighbours.next}
 					href={neighbours.next ? stepHref(neighbours.next) : undefined}
@@ -1911,14 +1948,39 @@
 			</div>
 		{/if}
 
-		{#if issue}
+		{#if data.queue}
 			<Button
-				variant="outline"
+				variant="ghost"
+				size="icon-touch"
+				aria-label={sizeLabel}
+				aria-expanded={expanded}
+				title={sizeLabel + "  ⇧ Enter"}
+				data-editing-region
+				onclick={togglePage}
+			>
+				{#if expanded}<Collapse />{:else}<Expand />{/if}
+			</Button>
+		{/if}
+
+		{#if issue}
+			{#if canEdit}
+				<Button
+					variant="ghost"
+					size="sm"
+					aria-label="Edit issue"
+					disabled={Boolean(editingField)}
+					onclick={() => startEditing("description")}
+					class="hidden @[450px]/issue:inline-flex"
+				>
+					<Chisel name="edit" /> Edit
+				</Button>
+			{/if}
+			<Button
+				variant="ghost"
 				size="icon-touch"
 				aria-label={following ? "Stop following this issue" : "Follow this issue"}
 				title={following ? "You follow this issue. Click to stop." : "Follow this issue"}
 				aria-pressed={following}
-				class={following ? "bg-accent text-ink-900" : ""}
 				disabled={followWorking}
 				onclick={toggleFollow}
 			>
@@ -1932,8 +1994,8 @@
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger>
 					{#snippet child({ props })}
-						<Button {...props} variant="outline" size="icon-touch" aria-label="More on this issue">
-							<Ellipsis aria-hidden="true" />
+						<Button {...props} variant="ghost" size="icon-touch" aria-label="More on this issue">
+							<Chisel name="more" />
 						</Button>
 					{/snippet}
 				</DropdownMenu.Trigger>
@@ -1941,7 +2003,7 @@
 					<DropdownMenu.Item
 						onSelect={() => copy(`${page.url.origin}${at(`/issues/${issue.reference}`)}`, `Copied a link to ${issue.reference}`)}
 					>
-						<Link2 aria-hidden="true" />
+						<Chisel name="link" />
 						Copy link
 					</DropdownMenu.Item>
 					<DropdownMenu.Item onSelect={() => copy(issue.reference, `Copied ${issue.reference}`)}>
@@ -1950,7 +2012,7 @@
 					</DropdownMenu.Item>
 					{#if issue.description.trim()}
 						<DropdownMenu.Item onSelect={() => (showingHistory = true)}>
-							<History aria-hidden="true" />
+							<Chisel name="history" />
 							Description history
 						</DropdownMenu.Item>
 						<DropdownMenu.Separator />
@@ -1961,7 +2023,7 @@
 					</DropdownMenu.Item>
 					{#if canEdit}
 						<DropdownMenu.Item disabled={copyingBranch} onSelect={() => void copyBranchName()}>
-							<GitBranch aria-hidden="true" />
+							<Chisel name="branch" />
 							Copy branch name
 						</DropdownMenu.Item>
 						<DropdownMenu.Item
@@ -1987,7 +2049,7 @@
 						</DropdownMenu.Item>
 						<DropdownMenu.Separator />
 						<DropdownMenu.Item disabled={working} onSelect={() => setStatus("archived")}>
-							<Archive aria-hidden="true" />
+							<Chisel name="archive" />
 							Archive issue
 						</DropdownMenu.Item>
 						<DropdownMenu.Item
@@ -1995,15 +2057,14 @@
 							disabled={working}
 							onSelect={() => setStatus("pending_deletion")}
 						>
-							<Trash2 aria-hidden="true" />
+							<Chisel name="delete" />
 							Delete issue
 						</DropdownMenu.Item>
 					{/if}
 				</DropdownMenu.Content>
 			</DropdownMenu.Root>
-
 		{/if}
-	</div>
+	</PageBar>
 
 	{#snippet banner(glyph: Snippet, line: string, detail: string, action?: Snippet)}
 		<div
@@ -2011,7 +2072,7 @@
 		>
 			{@render glyph()}
 			<span class="text-sm text-ink-600">{line}</span>
-			<span class="text-sm text-muted-foreground">{detail}</span>
+			<Metadata size="label">{detail}</Metadata>
 			<div class="flex-1"></div>
 			{@render action?.()}
 		</div>
@@ -2037,7 +2098,7 @@
 
 		{#if issue.status !== "active"}
 			{#snippet archivedGlyph()}
-				<Archive class="size-icon-row text-muted-foreground" aria-hidden="true" />
+				<Chisel name="archive" class="size-icon-row text-muted-foreground" aria-hidden="true" />
 			{/snippet}
 			{#snippet restoreAction()}
 				{#if role !== "viewer"}
@@ -2071,7 +2132,7 @@
 
 		{#if issue.blocked}
 			{#snippet blockedGlyph()}
-				<Link2 class="size-icon-row text-muted-foreground" aria-hidden="true" />
+				<Chisel name="link" class="size-icon-row text-muted-foreground" aria-hidden="true" />
 			{/snippet}
 			{@render banner(
 				blockedGlyph,
@@ -2085,24 +2146,25 @@
 		<div class="flex min-h-0 flex-1" style="--properties-width: {panels.width('properties')}px">
 			<div class="min-w-0 flex-1 px-8 py-6">
 				<div class="mx-auto flex max-w-192 flex-col gap-3.5" aria-busy="true">
-					<span class="h-6 w-3/5 animate-breathe rounded-xs bg-paper-3"></span>
-					<span class="h-3 w-1/3 animate-breathe rounded-xs bg-paper-2"></span>
+					<h1 class="sr-only">Loading issue</h1>
+					<Skeleton as="span" class="h-6 w-3/5" />
+					<Skeleton as="span" class="h-3 w-1/3" />
 					<span class="my-1.5 h-px bg-line-subtle"></span>
 					{#each ["w-full", "w-11/12", "w-3/4", "w-1/2"] as width (width)}
-						<span class="h-3 {width} animate-breathe rounded-xs bg-paper-2"></span>
+						<Skeleton as="span" class="h-3 {width}" />
 					{/each}
 				</div>
 			</div>
 			<aside
 				class={cn(
 					"hidden w-(--properties-width) flex-none flex-col gap-3 border-l border-line-default p-3.5",
-					!panels.collapsed("properties") && "lg:flex"
+					!panels.collapsed("properties") && "@[760px]/issue:flex"
 				)}
 			>
 				{#each [1, 2, 3, 4, 5, 6] as row (row)}
 					<span class="flex items-center gap-2.5">
-						<span class="h-2.5 w-15 animate-breathe rounded-xs bg-paper-2"></span>
-						<span class="h-3 flex-1 animate-breathe rounded-xs bg-paper-3"></span>
+						<Skeleton as="span" class="h-2.5 w-15" />
+						<Skeleton as="span" class="h-3 flex-1" />
 					</span>
 				{/each}
 			</aside>
@@ -2111,12 +2173,10 @@
 		<div class="flex flex-1 items-center justify-center p-10">
 			<div class="flex max-w-95 flex-col items-center gap-2.5 text-center">
 				<CircleX class="size-4 text-muted-foreground" aria-hidden="true" />
-				<span class="caption text-ink-600">
-					{page.params.reference} is no longer available
-				</span>
-				<p class="text-md leading-normal text-muted-foreground text-pretty">
-					It was deleted, or it belongs to a team you are not on. Links to it keep resolving here.
-				</p>
+				<Heading as="h1" size="label">{page.params.reference} is unavailable</Heading>
+				<SupportingText size="body">
+					The issue may have been deleted, or you may need access to its team.
+				</SupportingText>
 				<div class="mt-1 flex gap-2">
 					<Button size="sm" href={backToList}>Back to issues</Button>
 				</div>
@@ -2124,15 +2184,12 @@
 		</div>
 	{:else if detail.kind === "unavailable" || !issue || !ready}
 		<div class="flex flex-1 items-start justify-center p-10">
-			<Alert.Root variant="destructive" class="max-w-120">
-				<CircleX aria-hidden="true" />
-				<Alert.Title>We could not load this issue</Alert.Title>
-				<Alert.Description>Nothing changed. Wait a moment and try again.</Alert.Description>
-			</Alert.Root>
+			<h1 class="sr-only">Issue details</h1>
+			<LoadFailure resource="this issue" retry />
 		</div>
 	{:else}
 		<div
-			class="relative flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden"
+			class="relative flex min-h-0 flex-1 flex-col overflow-y-auto @[760px]/issue:flex-row @[760px]/issue:overflow-hidden"
 			style="--properties-width: {panels.width('properties')}px"
 		>
 			{#if panels.collapsed("properties")}
@@ -2140,28 +2197,218 @@
 					side="trailing"
 					label="Show the issue properties"
 					onrestore={() => panels.restore("properties")}
-					class="hidden lg:flex"
+					class="hidden @[760px]/issue:flex"
 				/>
 			{/if}
 
-			<div class="contents lg:relative lg:block lg:min-w-0 lg:flex-1 lg:overflow-auto">
-				<div class="order-1 mx-auto flex w-full max-w-192 flex-col gap-6.5 px-4 pt-5 pb-6.5 sm:px-8">
+			{#snippet projectFields()}
+				<IssueField label="Labels" control={canEdit ? labelControl : undefined}>
+					{#snippet glyph()}
+						<Tags class="size-icon-row text-muted-foreground" aria-hidden="true" />
+					{/snippet}
+					{#snippet value()}
+						{#if labels.length > 0}
+							<LabelChips {labels} place="field" />
+						{:else}
+							<Metadata>None</Metadata>
+						{/if}
+					{/snippet}
+				</IssueField>
+
+				{#snippet labelControl()}
+					<LabelPicker
+						workspaceId={data.workspace.id}
+						labels={knownLabels}
+						chosen={labels}
+						teamId={issue.teamId}
+						place="field"
+						bind:open={pickingLabels}
+						canCreate={canCreateLabels(role)}
+						onchange={changeLabels}
+						oncreated={(label) => (createdLabels = [...createdLabels, label])}
+					/>
+				{/snippet}
+
+				<IssueField
+					label="Project"
+					valueText={issue.projectName || "No project"}
+					placeholder="Move to project…"
+					editable={canEdit}
+					empty="No projects in this workspace yet"
+					options={[
+						{ value: "", label: "No project", checked: !issue.projectId },
+						...ready.projects.map((project) => ({
+							value: project.id,
+							label: project.name,
+							checked: project.id === issue.projectId,
+						})),
+					]}
+					onpick={setProject}
+				>
+					{#snippet glyph()}
+						<Target class="size-icon-row text-muted-foreground" aria-hidden="true" />
+					{/snippet}
+					{#snippet value()}
+						<span
+							class="min-w-0 flex-1 truncate {issue.projectName ? '' : 'text-muted-foreground'}"
+						>
+							{issue.projectName || "No project"}
+						</span>
+					{/snippet}
+				</IssueField>
+			{/snippet}
+
+			{#snippet dueField()}
+				<div class="relative flex min-h-7 items-center gap-1.5">
+					<span
+						class="w-19.5 flex-none caption text-muted-foreground"
+					>
+						Due
+					</span>
+					{#if canEdit}
+						<Popover.Root bind:open={pickingDue}>
+							<Popover.Trigger>
+								{#snippet child({ props })}
+									<Button
+										{...props}
+										aria-label="Due date: change"
+										variant="row"
+										size="field"
+									>
+										<Chisel name="due-date" class="size-icon-row text-muted-foreground" aria-hidden="true" />
+										<span
+											class="truncate {issue.dueOn
+												? !done && overdue(issue.dueOn, data.now, data.workspace.timezone)
+													? 'text-priority-urgent'
+													: 'text-ink-900'
+												: 'text-muted-foreground'}"
+										>
+											{issue.dueOn
+												? dueValue(issue.dueOn, data.now, data.workspace.timezone, done)
+												: "No due date"}
+										</span>
+									</Button>
+								{/snippet}
+							</Popover.Trigger>
+							<Popover.Content align="start" class="w-auto p-0">
+								<Calendar
+									type="single"
+									value={due}
+									onValueChange={(picked) => {
+										pickingDue = false;
+										setDue(picked ? picked.toString() : "");
+									}}
+								/>
+								{#if issue.dueOn}
+									<div class="border-t border-line-subtle p-1.5">
+										<Button
+											variant="ghost"
+											size="sm"
+											class="w-full"
+											onclick={() => {
+												pickingDue = false;
+												setDue("");
+											}}
+										>
+											Clear the due date
+										</Button>
+									</div>
+								{/if}
+							</Popover.Content>
+						</Popover.Root>
+					{:else}
+						<span class="flex min-h-6 min-w-0 flex-1 items-center gap-1.75 text-md">
+							<Chisel name="due-date" class="size-icon-row text-muted-foreground" aria-hidden="true" />
+							<span class="truncate {issue.dueOn ? 'text-ink-900' : 'text-muted-foreground'}">
+								{issue.dueOn
+									? dueValue(issue.dueOn, data.now, data.workspace.timezone, done)
+									: "No due date"}
+							</span>
+						</span>
+					{/if}
+				</div>
+			{/snippet}
+
+			{#snippet coreFields()}
+				<IssueField
+					label="Status"
+					valueText={issue.state.name}
+					placeholder="Set status…"
+					editable={canEdit}
+					bind:open={pickingStatus}
+					options={statusOptions}
+					onpick={move}
+					mark={statusMark}
+				>
+					{#snippet glyph()}
+						<StatusIcon category={issue.state.category} decorative />
+					{/snippet}
+					{#snippet value()}
+						<span class="min-w-0 flex-1 truncate">{issue.state.name}</span>
+					{/snippet}
+				</IssueField>
+
+				<IssueField label="Priority" control={canEdit ? priorityControl : undefined}>
+					{#snippet glyph()}
+						<PriorityIcon priority={issue.priority} />
+					{/snippet}
+					{#snippet value()}
+						<span class="min-w-0 flex-1 truncate">{priorityLabel(issue.priority)}</span>
+					{/snippet}
+				</IssueField>
+
+				{#snippet priorityControl()}
+					<PriorityPicker
+						chosen={issue.priority}
+						place="field"
+						bind:open={pickingPriority}
+						onchange={(priority) => setPriority(priority)}
+					/>
+				{/snippet}
+
+				<IssueField
+					label="Assignee"
+					valueText={assigneeName || "Unassigned"}
+					placeholder="Assign to…"
+					editable={canEdit}
+					bind:open={pickingAssignee}
+					options={assigneeOptions}
+					onpick={setAssignee}
+					mark={assigneeMark}
+				>
+					{#snippet glyph()}
+						{#if assigneeName}
+							<PersonAvatar
+								accountId={issue?.assigneeAccountId ?? ""}
+								name={assigneeName}
+								size="xs"
+							/>
+						{:else}
+							<UserRound class="size-icon-row text-muted-foreground" aria-hidden="true" />
+						{/if}
+					{/snippet}
+					{#snippet value()}
+						<span
+							class="min-w-0 flex-1 truncate {assigneeName ? '' : 'text-muted-foreground'}"
+						>
+							{assigneeName || "Unassigned"}
+						</span>
+					{/snippet}
+				</IssueField>
+			{/snippet}
+
+			<div class="issue-paper contents @[760px]/issue:relative @[760px]/issue:block @[760px]/issue:min-w-0 @[760px]/issue:flex-1 @[760px]/issue:overflow-auto">
+				<div class="order-1 mx-auto flex w-full max-w-186 flex-col gap-5 px-5 pt-5 pb-6 @[760px]/issue:px-8 @[760px]/issue:pt-10">
 					{#if labelFailure}
-						<Alert.Root variant="destructive">
-							<CircleX aria-hidden="true" />
-							<Alert.Title>That did not work</Alert.Title>
-							<Alert.Description>{labelFailureMessage(labelFailure)}</Alert.Description>
-						</Alert.Root>
+						<Notice variant="destructive" title="Couldn’t update labels">
+							{labelFailureMessage(labelFailure)}
+						</Notice>
 					{/if}
 
 					{#if delegationFailure}
-						<Alert.Root variant="destructive">
-							<CircleX aria-hidden="true" />
-							<Alert.Title>That did not work</Alert.Title>
-							<Alert.Description>
-								{delegationFailureMessage(delegationFailure)}
-							</Alert.Description>
-						</Alert.Root>
+						<Notice variant="destructive" title="Couldn’t update the assignment">
+							{delegationFailureMessage(delegationFailure)}
+						</Notice>
 					{/if}
 
 					{#if failure}
@@ -2174,7 +2421,7 @@
 										? "This move drops labels"
 										: failure.kind === "children_open"
 											? "Work beneath this is unfinished"
-											: "That did not work"}
+											: "Couldn’t update the issue"}
 							</Alert.Title>
 							<Alert.Description>
 								{issueFailureMessage(failure)}
@@ -2213,14 +2460,16 @@
 						class="flex flex-col gap-2.25"
 					>
 						{#if issue.parentReference}
-							<a
+							<Button
+								variant="chip"
+								size="chip"
 								href={at(`/issues/${issue.parentReference}`)}
-								class="-ml-1.25 inline-flex h-5.5 w-max max-w-full items-center gap-1.75 rounded-chip border border-line-default pr-1.75 pl-1.25 motion-control hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+								class="w-max max-w-full"
 							>
-								<CornerDownLeft class="size-3.25 text-muted-foreground" aria-hidden="true" />
-								<span class="font-mono text-xs text-muted-foreground">{issue.parentReference}</span>
-								<span class="truncate text-sm text-ink-600">Parent issue</span>
-							</a>
+								<CornerDownLeft aria-hidden="true" />
+								<Metadata format="code">{issue.parentReference}</Metadata>
+								<span class="truncate">Parent issue</span>
+							</Button>
 						{/if}
 
 						{#if editingField === "title"}
@@ -2229,12 +2478,12 @@
 									<Form.Control>
 										{#snippet children({ props })}
 											<Form.Label class="sr-only">Title</Form.Label>
-											<input
+											<Input
 												{...props}
-												bind:this={titleField}
+												bind:ref={titleField}
 												bind:value={$formData.title}
 												disabled={$submitting}
-												class="-mx-2.25 w-[calc(100%+1.125rem)] border-b-2 border-ring bg-transparent px-2.25 py-1.25 text-3xl leading-tight font-semibold tracking-title text-ink-900 outline-none"
+												variant="heading"
 											/>
 										{/snippet}
 									</Form.Control>
@@ -2260,19 +2509,17 @@
 							</div>
 						{:else}
 							<div class="flex items-start gap-1">
-								<button
-									type="button"
-									disabled={!canEdit}
-									onclick={() => startEditing("title")}
-									title={canEdit ? "Click to rename" : ""}
-									class="-mx-2.25 -my-1.25 min-w-0 rounded-md px-2.25 py-1.25 text-left motion-control enabled:cursor-text enabled:hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-								>
-									<h1
-										class="text-3xl leading-tight font-semibold tracking-title text-ink-900 text-pretty"
+								<Heading as="h1" size="page" class="min-w-0 wrap-anywhere">
+									<Button
+										variant="editable"
+										size="content"
+										disabled={!canEdit}
+										onclick={() => startEditing("title")}
+										title={canEdit ? "Click to rename" : ""}
 									>
 										{issue.title}
-									</h1>
-								</button>
+									</Button>
+								</Heading>
 								<Button
 									variant="ghost"
 									size="icon-xs"
@@ -2285,34 +2532,46 @@
 							</div>
 						{/if}
 
-						<div class="flex flex-wrap items-center gap-2">
+						<ActionGroup>
 							<PersonAvatar
 								accountId={issue?.createdByAccountId ?? ""}
 								name={reporter}
 								size="xs"
 							/>
-							<span class="text-sm text-muted-foreground">{reporter} opened this</span>
-							<span class="tabular-nums text-xs text-muted-foreground">
+							<Metadata size="label">{reporter} opened this</Metadata>
+							<Metadata format="number">
 								<time datetime={issue.createdAt} title={when(issue.createdAt)}>
 									{onDate(issue.createdAt, data.workspace.timezone)}
 								</time>
-							</span>
+							</Metadata>
 							{#if lastActivity && lastActivity !== issue.createdAt}
 								<span class="text-text-disabled" aria-hidden="true">·</span>
-								<span class="tabular-nums text-xs text-muted-foreground">
+								<Metadata format="number">
 									updated <time datetime={lastActivity}>{when(lastActivity)}</time>
-								</span>
+								</Metadata>
 							{/if}
 							{#if commentTotal > 0}
 								<span class="text-text-disabled" aria-hidden="true">·</span>
-								<span class="tabular-nums text-xs text-muted-foreground">
+								<Metadata format="number">
 									{commentTotal}
 									{commentTotal === 1 ? "comment" : "comments"}
-								</span>
+								</Metadata>
 							{/if}
-						</div>
+						</ActionGroup>
 
-						<div class="mt-1 flex flex-wrap items-center gap-1.5 lg:hidden">
+						{#if docked}
+							<div class="flex flex-col gap-0.5 py-1">
+								{@render coreFields()}
+								{@render dueField()}
+								{@render projectFields()}
+							</div>
+						{:else}
+						<div
+							class={cn(
+								"mt-1 flex flex-wrap items-center gap-1.5",
+								!panels.collapsed("properties") && "@[760px]/issue:hidden"
+							)}
+						>
 							{#if canEdit}
 								<PropertyPicker
 									options={statusOptions}
@@ -2384,8 +2643,10 @@
 							{/if}
 						</div>
 
-						<div class="mt-4 flex flex-col gap-3">
-							<h2 class="sr-only">Description</h2>
+						{/if}
+
+						<div class="mt-3 flex flex-col gap-2">
+							<Heading size="label">Description</Heading>
 
 							{#if editingField === "description"}
 								<div data-editing-region class="flex flex-col gap-3">
@@ -2445,7 +2706,7 @@
 										/>
 									{/if}
 
-									<div class="flex flex-wrap items-center gap-2">
+									<ActionGroup>
 										<Button type="submit" size="sm" disabled={$submitting}>
 											{$submitting ? "Saving" : "Save description"}
 										</Button>
@@ -2463,7 +2724,7 @@
 										</span>
 										<span class="flex-1"></span>
 										<SaveStatus standing={describeSaver.state} onretry={() => void describeSaver.flush()} />
-									</div>
+									</ActionGroup>
 								</div>
 							{:else if issue.description.trim() || unsaved}
 								{#if unsaved}
@@ -2479,25 +2740,25 @@
 										<Button variant="ghost" size="sm" onclick={discard}>Discard</Button>
 									</div>
 								{/if}
-								<button
-									type="button"
+								<Button
 									disabled={!canEdit}
 									title={canEdit ? "Edit the description" : undefined}
 									onclick={() => startEditing("description")}
-									class="-mx-2.25 -my-1.75 rounded-md px-2.25 py-1.75 text-left motion-control enabled:cursor-text enabled:hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+									variant="editable"
+									size="content"
 								>
 									<Markdown source={issue.description} />
-								</button>
+								</Button>
 							{:else}
-								<button
-									type="button"
+								<Button
 									disabled={!canEdit}
 									title={canEdit ? "Edit the description" : undefined}
 									onclick={() => startEditing("description")}
-									class="-mx-2.25 -my-1.75 rounded-md px-2.25 py-1.75 text-left text-md text-muted-foreground motion-control enabled:cursor-text enabled:hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+									variant="editable"
+									size="content"
 								>
-									{canEdit ? "Add a description" : "No description."}
-								</button>
+									<Metadata size="body">{canEdit ? "Add a description" : "No description."}</Metadata>
+								</Button>
 							{/if}
 						</div>
 					</form>
@@ -2505,8 +2766,8 @@
 					{#if canEdit && (!showChildren || !showLinks || !showAttachments)}
 						<div class="-mt-3 -ml-2 flex flex-wrap items-center gap-1">
 							{#if !showChildren}
-								<Button variant="ghost" size="sm" class="text-muted-foreground" onclick={addSubIssue}>
-									<Plus aria-hidden="true" />
+								<Button variant="ghost" size="sm" onclick={addSubIssue}>
+									<Chisel name="add" />
 									Sub-issue
 								</Button>
 							{/if}
@@ -2514,10 +2775,9 @@
 								<Button
 									variant="ghost"
 									size="sm"
-									class="text-muted-foreground"
 									onclick={() => (linking = true)}
 								>
-									<Link2 aria-hidden="true" />
+									<Chisel name="link" />
 									Link an issue
 								</Button>
 							{/if}
@@ -2586,11 +2846,9 @@
 								</h2>
 							</div>
 							{#if questionFailed}
-								<Alert.Root variant="destructive">
-									<CircleX aria-hidden="true" />
-									<Alert.Title>That did not stick</Alert.Title>
-									<Alert.Description>The answer was not recorded. Reload the issue and try again.</Alert.Description>
-								</Alert.Root>
+								<Notice variant="destructive" title="Couldn’t save your answer">
+									Reload the issue and try again.
+								</Notice>
 							{/if}
 							<QuestionList
 								{questions}
@@ -2607,7 +2865,7 @@
 					<CriteriaPanel
 						workspaceId={data.workspace.id}
 						issueId={issue.id}
-						issueVersion={issue.version}
+						panel={ready.criteria}
 						{canEdit}
 						{when}
 					/>
@@ -2622,9 +2880,9 @@
 								</h2>
 								{#if ready.children.length > 0}
 									<span class="inline-flex items-center gap-1.75">
-										<span class="tabular-nums text-xs text-muted-foreground">
+										<Metadata format="number">
 											{ready.childProgress.complete}/{totalIssues(ready.childProgress)}
-										</span>
+										</Metadata>
 										<ProgressBar progress={ready.childProgress} label={false} class="w-14" />
 									</span>
 								{/if}
@@ -2635,7 +2893,7 @@
 										aria-label="Add a sub-issue"
 										onclick={addSubIssue}
 									>
-										<Plus aria-hidden="true" />
+										<Chisel name="add" />
 									</Button>
 								{/if}
 							</div>
@@ -2707,11 +2965,9 @@
 							</div>
 
 							{#if attachmentFailure}
-								<Alert.Root variant="destructive">
-									<CircleX aria-hidden="true" />
-									<Alert.Title>That did not stick</Alert.Title>
-									<Alert.Description>{attachmentFailureMessage(attachmentFailure)}</Alert.Description>
-								</Alert.Root>
+								<Notice variant="destructive" title="Couldn’t update attachments">
+									{attachmentFailureMessage(attachmentFailure)}
+								</Notice>
 							{/if}
 
 							<AttachmentList
@@ -2742,11 +2998,9 @@
 							</div>
 
 							{#if codeLinkFailure}
-								<Alert.Root variant="destructive">
-									<CircleX aria-hidden="true" />
-									<Alert.Title>That did not stick</Alert.Title>
-									<Alert.Description>{codeFailureMessage(codeLinkFailure)}</Alert.Description>
-								</Alert.Root>
+								<Notice variant="destructive" title="Couldn’t update the code link">
+									{codeFailureMessage(codeLinkFailure)}
+								</Notice>
 							{/if}
 
 							<CodeLinkPanel
@@ -2789,9 +3043,9 @@
 									</p>
 									{#each mirrorConflicts as conflict (conflict.id)}
 										<div class="flex flex-col gap-0.5">
-											<p class="text-xs text-muted-foreground">
+											<SupportingText size="caption">
 												{conflict.field} · {conflictSummary(conflict)}
-											</p>
+											</SupportingText>
 											<pre class="overflow-x-auto rounded-sm bg-muted p-2 text-xs whitespace-pre-wrap text-ink-900">{conflict.discarded}</pre>
 										</div>
 									{/each}
@@ -2825,7 +3079,7 @@
 				</div>
 
 				<div
-					class="order-3 mx-auto w-full max-w-192 px-4 pt-6.5 pb-[calc(--spacing(16)+env(safe-area-inset-bottom))] sm:px-8 lg:pt-0"
+					class="order-3 mx-auto w-full max-w-186 px-5 pt-6 pb-[calc(--spacing(16)+env(safe-area-inset-bottom))] @[760px]/issue:px-8 @[760px]/issue:pt-0"
 				>
 					<section class="flex flex-col gap-0.5">
 						<div class="mb-1.5 flex items-center gap-2.5">
@@ -2837,17 +3091,14 @@
 							{#if commentTotal > 0}
 								<div class="inline-flex gap-0.5 rounded-sm border border-line-default p-0.5">
 									{#each [{ key: "all", label: "All" }, { key: "comments", label: "Comments" }] as choice (choice.key)}
-										<button
-											type="button"
+										<Button
 											aria-pressed={shown === choice.key}
 											onclick={() => (shown = choice.key as "all" | "comments")}
-											class="h-7 cursor-pointer rounded-xs px-2.5 caption motion-control sm:h-5 sm:px-2 {shown ===
-											choice.key
-												? 'bg-primary text-primary-foreground'
-												: 'text-ink-600 hover:bg-accent'}"
+											variant="filter"
+											size="filter"
 										>
 											{choice.label}
-										</button>
+										</Button>
 									{/each}
 								</div>
 							{/if}
@@ -2902,8 +3153,8 @@
 				id="issue-properties"
 				aria-label="Issue properties"
 				class={cn(
-					"relative order-2 w-full flex-none border-y border-line-default px-3.5 py-1 lg:w-(--properties-width) lg:overflow-auto lg:border-y-0 lg:border-l lg:pt-3.5 lg:pb-6",
-					panels.collapsed("properties") && "lg:hidden"
+					"relative order-2 w-full flex-none border-y border-line-default px-5 py-2 @[760px]/issue:w-(--properties-width) @[760px]/issue:overflow-auto @[760px]/issue:border-y-0 @[760px]/issue:border-l @[760px]/issue:pt-5 @[760px]/issue:pb-6",
+					panels.collapsed("properties") && "@[760px]/issue:hidden"
 				)}
 			>
 				<ResizeHandle
@@ -2914,15 +3165,18 @@
 					label="Issue properties width"
 					onresize={(width, room) => panels.resize("properties", width, room)}
 					oncollapse={() => panels.collapse("properties")}
-					class="hidden lg:flex"
+					class="hidden @[760px]/issue:flex"
 				/>
 
-				<button
-					type="button"
+				<Heading class="mb-3 hidden @[760px]/issue:block" size="label">Properties</Heading>
+
+				<Button
 					aria-expanded={showingDetails}
 					aria-controls="issue-property-list"
 					onclick={() => (showingDetails = !showingDetails)}
-					class="flex min-h-11 w-full cursor-pointer items-center gap-2 text-left lg:hidden"
+					variant="row"
+					size="option"
+					class="@[760px]/issue:hidden"
 				>
 					<ChevronRight
 						class="size-icon-row flex-none text-muted-foreground motion-control {showingDetails
@@ -2932,81 +3186,19 @@
 					/>
 					<span class="text-md font-medium text-ink-900">Details</span>
 					<span class="min-w-0 truncate text-sm text-muted-foreground">
-						Labels, project, due date and more
+						{docked ? "Delegation, team and more" : "Labels, project, due date and more"}
 					</span>
-				</button>
+				</Button>
 
 				<div
 					id="issue-property-list"
-					class={cn("flex flex-col gap-0.75 pb-4 lg:flex lg:pb-0", !showingDetails && "hidden")}
+					class={cn("flex flex-col gap-0.75 pb-4 @[760px]/issue:flex @[760px]/issue:pb-0", !showingDetails && "hidden")}
 				>
-					<div class="hidden lg:contents">
-						<IssueField
-							label="Status"
-							valueText={issue.state.name}
-							placeholder="Set status…"
-							editable={canEdit}
-							bind:open={pickingStatus}
-							options={statusOptions}
-							onpick={move}
-							mark={statusMark}
-						>
-							{#snippet glyph()}
-								<StatusIcon category={issue.state.category} decorative />
-							{/snippet}
-							{#snippet value()}
-								<span class="min-w-0 flex-1 truncate">{issue.state.name}</span>
-							{/snippet}
-						</IssueField>
-
-						<IssueField label="Priority" control={canEdit ? priorityControl : undefined}>
-							{#snippet glyph()}
-								<PriorityIcon priority={issue.priority} />
-							{/snippet}
-							{#snippet value()}
-								<span class="min-w-0 flex-1 truncate">{priorityLabel(issue.priority)}</span>
-							{/snippet}
-						</IssueField>
-
-						{#snippet priorityControl()}
-							<PriorityPicker
-								chosen={issue.priority}
-								place="field"
-								bind:open={pickingPriority}
-								onchange={(priority) => setPriority(priority)}
-							/>
-						{/snippet}
-
-						<IssueField
-							label="Assignee"
-							valueText={assigneeName || "Unassigned"}
-							placeholder="Assign to…"
-							editable={canEdit}
-							bind:open={pickingAssignee}
-							options={assigneeOptions}
-							onpick={setAssignee}
-							mark={assigneeMark}
-						>
-							{#snippet glyph()}
-								{#if assigneeName}
-									<PersonAvatar
-										accountId={issue?.assigneeAccountId ?? ""}
-										name={assigneeName}
-										size="xs"
-									/>
-								{:else}
-									<UserRound class="size-icon-row text-muted-foreground" aria-hidden="true" />
-								{/if}
-							{/snippet}
-							{#snippet value()}
-								<span
-									class="min-w-0 flex-1 truncate {assigneeName ? '' : 'text-muted-foreground'}"
-								>
-									{assigneeName || "Unassigned"}
-								</span>
-							{/snippet}
-						</IssueField>
-					</div>
+					{#if !docked}
+						<div class="hidden @[760px]/issue:contents">
+							{@render coreFields()}
+						</div>
+					{/if}
 
 					<DelegationField
 						panel={delegation}
@@ -3018,60 +3210,9 @@
 						onrecall={recall}
 					/>
 
-					<IssueField label="Labels" control={canEdit ? labelControl : undefined}>
-						{#snippet glyph()}
-							<Tags class="size-icon-row text-muted-foreground" aria-hidden="true" />
-						{/snippet}
-						{#snippet value()}
-							{#if labels.length > 0}
-								<LabelChips {labels} place="field" />
-							{:else}
-								<span class="text-muted-foreground">None</span>
-							{/if}
-						{/snippet}
-					</IssueField>
-
-					{#snippet labelControl()}
-						<LabelPicker
-							workspaceId={data.workspace.id}
-							labels={knownLabels}
-							chosen={labels}
-							teamId={issue.teamId}
-							place="field"
-							bind:open={pickingLabels}
-							canCreate={canCreateLabels(role)}
-							onchange={changeLabels}
-							oncreated={(label) => (createdLabels = [...createdLabels, label])}
-						/>
-					{/snippet}
-
-					<IssueField
-						label="Project"
-						valueText={issue.projectName || "No project"}
-						placeholder="Move to project…"
-						editable={canEdit}
-						empty="No projects in this workspace yet"
-						options={[
-							{ value: "", label: "No project", checked: !issue.projectId },
-							...ready.projects.map((project) => ({
-								value: project.id,
-								label: project.name,
-								checked: project.id === issue.projectId,
-							})),
-						]}
-						onpick={setProject}
-					>
-						{#snippet glyph()}
-							<Target class="size-icon-row text-muted-foreground" aria-hidden="true" />
-						{/snippet}
-						{#snippet value()}
-							<span
-								class="min-w-0 flex-1 truncate {issue.projectName ? '' : 'text-muted-foreground'}"
-							>
-								{issue.projectName || "No project"}
-							</span>
-						{/snippet}
-					</IssueField>
+					{#if !docked}
+						{@render projectFields()}
+					{/if}
 
 					{#if cycling}
 						<IssueField
@@ -3103,74 +3244,9 @@
 						</IssueField>
 					{/if}
 
-					<div class="relative flex min-h-7 items-center gap-1.5">
-						<span
-							class="w-19.5 flex-none caption text-muted-foreground"
-						>
-							Due
-						</span>
-						{#if canEdit}
-							<Popover.Root bind:open={pickingDue}>
-								<Popover.Trigger>
-									{#snippet child({ props })}
-										<button
-											{...props}
-											type="button"
-											aria-label="Due date: change"
-											class="-ml-1.75 flex min-h-6 min-w-0 flex-1 cursor-pointer items-center gap-1.75 rounded-sm px-1.75 py-0.5 text-left text-md motion-control hover:bg-accent aria-expanded:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-										>
-											<CalendarDays class="size-icon-row text-muted-foreground" aria-hidden="true" />
-											<span
-												class="truncate {issue.dueOn
-													? !done && overdue(issue.dueOn, data.now, data.workspace.timezone)
-														? 'text-priority-urgent'
-														: 'text-ink-900'
-													: 'text-muted-foreground'}"
-											>
-												{issue.dueOn
-													? dueValue(issue.dueOn, data.now, data.workspace.timezone, done)
-													: "No due date"}
-											</span>
-										</button>
-									{/snippet}
-								</Popover.Trigger>
-								<Popover.Content align="start" class="w-auto p-0">
-									<Calendar
-										type="single"
-										value={due}
-										onValueChange={(picked) => {
-											pickingDue = false;
-											setDue(picked ? picked.toString() : "");
-										}}
-									/>
-									{#if issue.dueOn}
-										<div class="border-t border-line-subtle p-1.5">
-											<Button
-												variant="ghost"
-												size="sm"
-												class="w-full"
-												onclick={() => {
-													pickingDue = false;
-													setDue("");
-												}}
-											>
-												Clear the due date
-											</Button>
-										</div>
-									{/if}
-								</Popover.Content>
-							</Popover.Root>
-						{:else}
-							<span class="flex min-h-6 min-w-0 flex-1 items-center gap-1.75 text-md">
-								<CalendarDays class="size-icon-row text-muted-foreground" aria-hidden="true" />
-								<span class="truncate {issue.dueOn ? 'text-ink-900' : 'text-muted-foreground'}">
-									{issue.dueOn
-										? dueValue(issue.dueOn, data.now, data.workspace.timezone, done)
-										: "No due date"}
-								</span>
-							</span>
-						{/if}
-					</div>
+					{#if !docked}
+						{@render dueField()}
+					{/if}
 
 					<IssueField
 						label="Estimate"
@@ -3245,7 +3321,7 @@
 						onpick={(teamId) => moveToTeam(teamId, false)}
 					>
 						{#snippet glyph()}
-							<Users class="size-icon-row text-muted-foreground" aria-hidden="true" />
+							<Chisel name="teams" class="size-icon-row text-muted-foreground" aria-hidden="true" />
 						{/snippet}
 						{#snippet value()}
 							<span class="min-w-0 flex-1 truncate">
@@ -3268,17 +3344,17 @@
 
 					<div class="flex min-h-7 items-center gap-2">
 						<span class="w-19.5 flex-none caption text-muted-foreground">Link</span>
-						<button
-							type="button"
+						<Button
 							aria-label="Copy the link to {issue.reference}"
 							title="Copy"
 							onclick={() =>
 								copy(`${page.url.origin}${at(`/issues/${issue.reference}`)}`, `Copied a link to ${issue.reference}`)}
-							class="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 font-mono text-xs text-muted-foreground motion-control hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+							variant="reference"
+							size="reference"
 						>
 							<span class="min-w-0 truncate">{issueLink}</span>
 							<Copy class="size-3 flex-none" aria-hidden="true" />
-						</button>
+						</Button>
 					</div>
 				</div>
 			</aside>
@@ -3295,11 +3371,11 @@
 				{:else if failure}
 					<TriangleAlert class="size-icon-row text-destructive" aria-hidden="true" />
 					<span class="text-sm text-destructive">Could not save</span>
-					<span class="text-sm text-muted-foreground">· nothing was changed</span>
+					<Metadata size="label">· nothing was changed</Metadata>
 				{:else}
 					<CircleDot class="size-icon-row text-muted-foreground" aria-hidden="true" />
 					<span class="text-sm text-ink-600">Unsaved changes</span>
-					<span class="text-sm text-muted-foreground">· ⌘↵ to save</span>
+					<Metadata size="label">· ⌘↵ to save</Metadata>
 				{/if}
 				<div class="flex-1"></div>
 				{#if !$submitting}
@@ -3327,6 +3403,7 @@
 			<ShortcutBar
 				ids={[
 					"issue-step",
+					"issue-size",
 					"issue-status",
 					"issue-priority",
 					"issue-assignee",
@@ -3338,6 +3415,7 @@
 			/>
 		{/if}
 	{/if}
+	</div>
 </div>
 
 {#if issue}

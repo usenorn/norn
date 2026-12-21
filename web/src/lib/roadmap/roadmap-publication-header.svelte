@@ -1,4 +1,7 @@
 <script lang="ts">
+	import SectionPanel from "#lib/components/norn/section-panel.svelte";
+	import ActionGroup from "#lib/components/norn/action-group.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import Copy from "@lucide/svelte/icons/copy";
 	import Eye from "@lucide/svelte/icons/eye";
 	import ExternalLink from "@lucide/svelte/icons/external-link";
@@ -60,8 +63,8 @@
 	});
 </script>
 
-<section
-	class="flex flex-col gap-3 rounded-lg border border-line-subtle p-4"
+<SectionPanel
+
 	aria-labelledby="roadmap-publication"
 >
 	<div class="flex flex-col gap-1">
@@ -91,19 +94,19 @@
 		{#if url}
 			<p class="font-mono text-xs break-all text-ink-900">{url}</p>
 		{:else if selfHosted}
-			<p class="text-sm leading-normal text-muted-foreground text-pretty">
+			<SupportingText>
 				This instance has no roadmap domain, so there is no link to share. Publishing still works; an operator
 				sets NORN_ROADMAPS_DOMAIN to give published roadmaps an address.
-			</p>
+			</SupportingText>
 		{:else}
-			<p class="text-sm leading-normal text-muted-foreground text-pretty">
+			<SupportingText>
 				This roadmap has no public address yet, so there is no link to share. Publishing still works; readers can
 				reach it once the address exists.
-			</p>
+			</SupportingText>
 		{/if}
 	</div>
 
-	<div class="flex flex-wrap items-center gap-2">
+	<ActionGroup>
 		<Button size="sm" onclick={onreview} disabled={busy}>
 			<Send aria-hidden="true" />
 			Review and publish
@@ -132,5 +135,5 @@
 				{activity.kind === "unpublishing" ? "Unpublishing" : "Unpublish"}
 			</Button>
 		{/if}
-	</div>
-</section>
+	</ActionGroup>
+</SectionPanel>

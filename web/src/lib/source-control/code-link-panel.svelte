@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import ExternalLink from "@lucide/svelte/icons/external-link";
 	import GitBranch from "@lucide/svelte/icons/git-branch";
 	import GitCommitHorizontal from "@lucide/svelte/icons/git-commit-horizontal";
@@ -47,9 +48,9 @@
 </script>
 
 {#if links.length === 0}
-	<p class="text-sm text-muted-foreground">
+	<SupportingText>
 		Nothing yet. Name an issue in a branch or a commit and it appears here.
-	</p>
+	</SupportingText>
 {:else}
 	<ul class="flex flex-col gap-2">
 		{#each links as link (link.id)}
@@ -68,14 +69,14 @@
 						<ExternalLink class="size-3 shrink-0" aria-hidden="true" />
 					</a>
 
-					<p class="text-xs text-muted-foreground">
+					<SupportingText size="caption">
 						{linkKindLabel(link.kind)} · {providerLabel(link.provider)} · {link.repository}
 						{#if link.author}· {link.author}{/if}
 						<span class={tones[link.state]}>· {changeStateLabel(link.state)}</span>
 						{#if link.checks}
 							<span class={checkTones[link.checks]}>· {checksLabel(link.checks)}</span>
 						{/if}
-					</p>
+					</SupportingText>
 
 					{#if link.reviewers?.length}
 						<ul class="flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
@@ -88,16 +89,16 @@
 					{/if}
 
 					{#if link.kind === "change" && link.resolving === false}
-						<p class="text-xs text-muted-foreground">
+						<SupportingText size="caption">
 							Mentions this issue. Write “fixes {"{"}reference{"}"}” in the change for it to move
 							the issue on.
-						</p>
+						</SupportingText>
 					{/if}
 
 					{#if !link.connected}
-						<p class="text-xs text-muted-foreground">
+						<SupportingText size="caption">
 							The connection that found this was removed. The link is kept.
-						</p>
+						</SupportingText>
 					{/if}
 				</div>
 

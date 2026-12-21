@@ -24,7 +24,7 @@
 		data-slot="alert-dialog-content"
 		data-size={size}
 		class={cn(
-			"notch grid max-w-[calc(100%-3rem)] gap-6 p-6 text-md text-popover-foreground sm:max-w-md data-open:animate-lift data-closed:animate-dismiss group/alert-dialog-content fixed top-[12vh] left-1/2 z-50 w-full -translate-x-1/2 outline-none",
+			"grid rounded-2xl border border-line-default bg-card shadow-lg max-w-[calc(100%-3rem)] gap-6 p-6 text-md text-popover-foreground sm:max-w-md data-open:animate-lift data-closed:animate-dismiss group/alert-dialog-content fixed top-[12vh] left-1/2 z-50 w-full -translate-x-1/2 outline-none",
 			className
 		)}
 		{...restProps}

@@ -1,11 +1,23 @@
 <script lang="ts">
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import Illustration from "#lib/components/norn/illustration.svelte";
+	import { indexBody } from "#lib/components/norn/index-body.js";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import RowGroup from "#lib/components/norn/row-group.svelte";
+	import CreateAction from "#lib/components/norn/create-action.svelte";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import PageBar from "#lib/components/norn/page-bar.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { goto, invalidate } from "$app/navigation";
 	import { keys } from "#lib/api/keys.js";
 	import { page } from "$app/state";
-	import CircleX from "@lucide/svelte/icons/circle-x";
+	import SectionPanel from "#lib/components/norn/section-panel.svelte";
+	import { Label } from "#lib/components/ui/label/index.js";
+	import Archive from "@lucide/svelte/icons/archive";
+	import Folders from "@lucide/svelte/icons/folders";
 	import Folder from "@lucide/svelte/icons/folder";
 	import Target from "@lucide/svelte/icons/target";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Empty from "#lib/components/ui/empty/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
@@ -27,7 +39,6 @@
 	} from "#lib/projects/projects.js";
 	import { onCalendarDate } from "#lib/time.js";
 	import { slugFromName } from "#lib/workspace/create-workspace-schema.js";
-	import Retry from "#lib/components/norn/retry.svelte";
 	import { attempt } from "#lib/api/attempt.js";
 
 	let {
@@ -118,58 +129,58 @@
 </svelte:head>
 
 <div class="flex min-h-0 flex-1 flex-col">
-	<div class="flex-none border-b border-line-default">
-		<div class="flex h-11 items-center gap-2 pr-3 pl-4">
-			<Target class="size-icon-toolbar shrink-0 text-muted-foreground" aria-hidden="true" />
-			<h1 class="min-w-0 truncate text-md font-semibold tracking-snug text-ink-900">
-				{team ? team.name : "Projects"}
-			</h1>
+	<PageBar divided>
+		<Target class="hidden size-icon-toolbar shrink-0 text-muted-foreground sm:block" aria-hidden="true" />
+		<Heading as="h1" class="min-w-0 truncate">
+			Projects{#if team}<span class="max-sm:sr-only">{` · ${team.name}`}</span>{/if}
+		</Heading>
+		<div class="ml-auto flex items-center gap-2">
 			{#if team}
-				<a
-					href={projectsPath(slug)}
-					class="shrink-0 rounded-sm border border-line-default px-1.5 py-0.5 text-sm whitespace-nowrap text-muted-foreground hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-				>
-					Every project
-				</a>
-			{/if}
-			<div class="ml-auto flex items-center gap-2">
-				<Button variant="ghost" size="sm" href="?archived={showingArchived ? '0' : '1'}">
-					{showingArchived ? "Hide archived" : "Show archived"}
+				<Button href={projectsPath(slug)} variant="ghost" size="toolbar" title="All projects">
+					<Folders aria-hidden="true" class="sm:hidden" />
+					<span class="max-sm:sr-only">All projects</span>
 				</Button>
-				<Button variant="secondary" size="sm" href="?new">New project</Button>
-			</div>
+			{/if}
+			<Button
+				variant="ghost"
+				size="toolbar"
+				href="?archived={showingArchived ? '0' : '1'}"
+				title={showingArchived ? "Hide archived" : "Show archived"}
+				aria-current={showingArchived ? "true" : undefined}
+			>
+				<Archive aria-hidden="true" class="sm:hidden" />
+				<span class="max-sm:sr-only">{showingArchived ? "Hide archived" : "Show archived"}</span>
+			</Button>
+			<CreateAction href="?new">New project</CreateAction>
 		</div>
-	</div>
+	</PageBar>
 
 	<div class="flex-1 overflow-auto">
 		<div
-			class="mx-auto flex w-full max-w-140 flex-col gap-6 px-4 py-6 pb-[calc(--spacing(10)+env(safe-area-inset-bottom))]"
+			class={indexBody({ layout: "collection" })}
 		>
 			{#if failure}
-				<Alert.Root variant="destructive">
-					<CircleX aria-hidden="true" />
-					<Alert.Title>That did not go through</Alert.Title>
-					<Alert.Description>{projectFailureMessage(failure)}</Alert.Description>
-				</Alert.Root>
+				<Notice variant="destructive" title="Couldn’t create the project">
+					{projectFailureMessage(failure)}
+				</Notice>
 			{/if}
 
 			{#if creating}
-				<section class="flex flex-col gap-3 rounded-lg border border-line-strong bg-paper-1 p-3">
+				<SectionPanel>
 					<div class="flex flex-col gap-1">
-						<h2 class="text-md font-medium tracking-snug text-ink-900">Start a project</h2>
-						<p class="text-sm leading-normal text-muted-foreground text-pretty">
-							A body of work with a goal and an end.
+						<Heading size="label">Start a project</Heading>
+						<SupportingText>
+							Group related issues under one goal.
 							{#if team}
-								It starts under {team.name} and can still draw issues from any team you can
-								see.
+								This project belongs to {team.name}. You can add issues from other teams you can see.
 							{:else}
 								It can draw issues from any team you can see.
 							{/if}
-						</p>
+						</SupportingText>
 					</div>
 
 					<div class="flex flex-col gap-1.5">
-						<label for="project-name" class="text-sm font-medium text-ink-900">Name</label>
+						<Label for="project-name">Name</Label>
 						<Input
 							id="project-name"
 							placeholder="Checkout rebuild"
@@ -179,7 +190,7 @@
 					</div>
 
 					<div class="flex flex-col gap-1.5">
-						<label for="project-address" class="text-sm font-medium text-ink-900">Address</label>
+						<Label for="project-address">Address</Label>
 						<Input
 							id="project-address"
 							disabled={working}
@@ -189,61 +200,56 @@
 								address = event.currentTarget.value;
 							}}
 						/>
-						<p class="text-sm leading-normal text-muted-foreground text-pretty">
+						<SupportingText>
 							The project will live at /{slug}/projects/{derivedAddress || "…"}. It does not change
 							when the project is renamed.
-						</p>
+						</SupportingText>
 					</div>
 
 					<div class="flex gap-2">
-						<Button disabled={working || !name.trim()} onclick={create}>
-							{working ? "Starting" : "Start project"}
+						<Button loading={working} disabled={!name.trim() || !derivedAddress} onclick={create}>
+							Start project
 						</Button>
 						<Button variant="secondary" disabled={working} onclick={dismiss}>Cancel</Button>
 					</div>
-				</section>
+				</SectionPanel>
 			{/if}
 
 			{#if listing.kind === "loading"}
 				<ul class="flex flex-col gap-px" aria-busy="true">
 					{#each [0, 1, 2] as row (row)}
-						<li class="h-14 animate-breathe rounded-md bg-paper-2"></li>
+						<Skeleton as="li" class="h-14" />
 					{/each}
 				</ul>
 			{:else if listing.kind === "unavailable"}
 				<div class="flex flex-col items-start gap-3">
-					<Alert.Root variant="destructive">
-						<CircleX aria-hidden="true" />
-						<Alert.Title>We could not load your projects</Alert.Title>
-						<Alert.Description>Nothing changed. Wait a moment and try again.</Alert.Description>
-					</Alert.Root>
-					<Retry />
+					<LoadFailure resource="your projects" retry />
 				</div>
 			{:else if listing.kind === "no_matches"}
 				<Empty.Root>
-					<Empty.Media variant="icon"><Folder aria-hidden="true" /></Empty.Media>
+					<Illustration subject="spool" />
 					<Empty.Header>
 						<Empty.Title>
 							{team ? `No projects under ${team.name}` : "No projects yet, archived or not"}
 						</Empty.Title>
 						<Empty.Description>
 							{team
-								? "Projects started under this team show up here. Projects from other teams are under Every project."
+								? "Projects started under this team show up here. Projects from other teams are under All projects."
 								: "A project groups issues from any team towards one goal and an end date."}
 						</Empty.Description>
 					</Empty.Header>
 					<Empty.Content>
 						<div class="flex flex-wrap justify-center gap-2">
-							<Button size="sm" href="?new">New project</Button>
+							<CreateAction href="?new">New project</CreateAction>
 							{#if team}
-								<Button size="sm" variant="secondary" href={projectsPath(slug)}>Every project</Button>
+								<Button size="sm" variant="secondary" href={projectsPath(slug)}>All projects</Button>
 							{/if}
 						</div>
 					</Empty.Content>
 				</Empty.Root>
 			{:else if listing.kind === "empty"}
 				<Empty.Root>
-					<Empty.Media variant="icon"><Folder aria-hidden="true" /></Empty.Media>
+					<Illustration subject="spool" />
 					<Empty.Header>
 						<Empty.Title>No projects yet</Empty.Title>
 						<Empty.Description>
@@ -252,47 +258,42 @@
 						</Empty.Description>
 					</Empty.Header>
 					<Empty.Content>
-						<Button size="sm" href="?new">New project</Button>
+						<CreateAction href="?new">New project</CreateAction>
 					</Empty.Content>
 				</Empty.Root>
 			{:else}
 				{#each grouped as group (group.state)}
 					<section class="flex flex-col gap-2">
-						<Eyebrow class="text-ink-600">{stateLabel(group.state)}</Eyebrow>
-						<ul class="flex flex-col rounded-lg border border-line-subtle">
+						<Eyebrow>{stateLabel(group.state)} <span class="tabular-nums">{group.projects.length}</span></Eyebrow>
+						<RowGroup as="ul" flat>
 							{#each group.projects as project (project.id)}
-								<li
-									class="cursor-row border-b border-line-subtle last:border-b-0"
-									{...cursor.props(project)}
-								>
-									<a
-										href={projectPath(slug, project)}
-										class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 motion-control hover:bg-paper-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-									>
-										<span class="min-w-0 flex-[1_1_140px] truncate text-md text-ink-900">
+								<li class="cursor-row" {...cursor.props(project)}>
+									<Button href={projectPath(slug, project)} variant="row" size="entry">
+										<Folder class="size-icon-row shrink-0 text-muted-foreground" aria-hidden="true" />
+										<span class="min-w-0 flex-[1_1_140px] truncate text-issue font-medium text-foreground">
 											{project.name}
 										</span>
 										{#if project.archived}
 											<Tag name="Archived" />
 										{/if}
-										{#if project.health}
-											<Tag
-												name={healthLabel(project.health)}
-												color={project.health === "on_track" ? "cyan" : "orchid"}
-											/>
-										{/if}
-										{#if project.leadName}
-											<span class="shrink-0 text-sm text-muted-foreground">{project.leadName}</span>
-										{/if}
-										{#if project.targetOn}
-											<span class="shrink-0 text-xs text-muted-foreground tabular-nums">
+										<span class="sm:w-24 max-sm:empty:hidden">
+											{#if project.health}
+												<Tag
+													name={healthLabel(project.health)}
+													color={project.health === "on_track" ? "cyan" : "orchid"}
+												/>
+											{/if}
+										</span>
+										<span class="truncate text-sm text-muted-foreground sm:w-32 max-sm:empty:hidden">{project.leadName ?? ""}</span>
+										<span class="text-xs text-muted-foreground tabular-nums sm:w-36 sm:text-right max-sm:empty:hidden">
+											{#if project.targetOn}
 												Target {onCalendarDate(project.targetOn)}
-											</span>
-										{/if}
-									</a>
+											{/if}
+										</span>
+									</Button>
 								</li>
 							{/each}
-						</ul>
+						</RowGroup>
 					</section>
 				{/each}
 			{/if}

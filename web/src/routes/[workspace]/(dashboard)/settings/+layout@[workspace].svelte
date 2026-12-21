@@ -34,5 +34,17 @@
 		/>
 	{/snippet}
 
-	{@render children()}
+	{#snippet account()}
+		<AccountSwitcher
+			accounts={data.accounts}
+			actingAccountId={data.member.id}
+			context="workspace-settings"
+			trigger="person"
+			workspace={{ slug, name: data.workspace.name }}
+		/>
+	{/snippet}
+
+	{#key data.workspace.id}
+		{@render children()}
+	{/key}
 </SettingsShell>

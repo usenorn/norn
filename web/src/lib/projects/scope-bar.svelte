@@ -3,7 +3,7 @@
 	import { progressLabel, scopeSegments } from "./projects";
 	import { cn } from "#lib/utils.js";
 
-	let { progress, class: className }: { progress: IssueProgress; class?: string } = $props();
+	let { progress, label, class: className }: { progress: IssueProgress; label?: string; class?: string } = $props();
 
 	const total = $derived(totalIssues(progress));
 	const segments = $derived(scopeSegments(progress));
@@ -15,18 +15,19 @@
 		role="progressbar"
 		aria-valuenow={progress.complete}
 		aria-valuemin={0}
-		aria-valuemax={total}
+		aria-valuemax={total || 1}
 		aria-label="{progress.complete} of {total} done"
 	>
 		{#each segments as segment (segment.label)}
 			<span
-				class="block h-1.5 bg-(--tone)"
-				style="width: {(100 * segment.count) / total}%; --tone: var(--color-{segment.token})"
+				class="block h-full"
+				style:flex-grow={segment.count}
+				style:background-color={`var(--${segment.token})`}
 				title="{segment.count} {segment.label.toLowerCase()}"
 			></span>
 		{/each}
 	</span>
 	<span class="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-		{progressLabel(progress)}
+		{label ?? progressLabel(progress)}
 	</span>
 </span>

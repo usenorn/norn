@@ -1,5 +1,6 @@
 <script lang="ts">
-	import Bot from "@lucide/svelte/icons/bot";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import CircleAlert from "@lucide/svelte/icons/circle-alert";
 	import { defaults, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
@@ -96,7 +97,7 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content class="sm:max-w-120">
+	<Dialog.Content variant="scrollable" class="sm:max-w-144">
 		<Dialog.Header>
 			<Dialog.Title>Hand {reference} to an agent</Dialog.Title>
 			<Dialog.Description>
@@ -106,22 +107,24 @@
 		</Dialog.Header>
 
 		{#if agents.length === 0}
-			<p class="text-md leading-normal text-muted-foreground text-pretty">
+			<SupportingText size="body">
 				No agent is within your reach on this issue. An agent reaches you when you registered
 				it, when it is open to the whole workspace, or when it belongs to a project you are on
 				and this issue belongs to that project.
-			</p>
-			<a
+			</SupportingText>
+			<Button
 				href={agentsPath(page.params.workspace ?? "")}
-				class="w-fit text-sm text-link underline-offset-2 hover:underline"
+				variant="link"
+				size="inline"
+				class="w-fit"
 			>
 				Register an agent
-			</a>
+			</Button>
 			<Dialog.Footer>
 				<Button variant="secondary" onclick={() => (open = false)}>Close</Button>
 			</Dialog.Footer>
 		{:else}
-			<form method="POST" id={formId} use:enhance class="flex flex-col gap-5">
+			<form method="POST" id={formId} use:enhance class="flex min-w-0 flex-col gap-4">
 				<Form.Field {form} name="agentAccountId">
 					<Form.Control>
 						{#snippet children({ props })}
@@ -138,7 +141,7 @@
 								<Select.Content>
 									{#each agents as agent (agent.accountId)}
 										<Select.Item value={agent.accountId} label={nameOf(agent)}>
-											<Bot class="size-3.5 text-muted-foreground" aria-hidden="true" />
+											<Chisel name="agents" class="size-3.5 text-muted-foreground" aria-hidden="true" />
 											{nameOf(agent)}
 											{#if !agent.hasRunner}
 												<Tag name="MCP only" class="ml-auto" />
@@ -162,12 +165,13 @@
 							hand it over anyway — it starts as soon as one is.
 						</Alert.Description>
 						<Alert.Action>
-							<a
+							<Button
 								href={runnersPath(page.params.workspace ?? "")}
-								class="text-sm text-link underline-offset-2 hover:underline"
+								variant="link"
+								size="inline"
 							>
 								Connect a machine
-							</a>
+							</Button>
 						</Alert.Action>
 					</Alert.Root>
 				{/if}
@@ -185,7 +189,7 @@
 							/>
 						{/snippet}
 					</Form.Control>
-					<Form.Description class="text-sm text-muted-foreground">
+					<Form.Description>
 						Optional. This travels with the event, so the runtime that picks the work up reads it.
 					</Form.Description>
 					<Form.FieldErrors />
@@ -206,7 +210,7 @@
 					>
 						Cancel
 					</Button>
-					<Form.Button disabled={$submitting}>
+					<Form.Button loading={$submitting}>
 						{$submitting ? "Handing it over…" : "Delegate"}
 					</Form.Button>
 				</Dialog.Footer>

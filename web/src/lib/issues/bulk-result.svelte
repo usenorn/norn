@@ -1,5 +1,7 @@
 <script lang="ts">
-	import CircleCheck from "@lucide/svelte/icons/circle-check";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import Stitch from "#lib/components/norn/stitch.svelte";
+	import { Spinner } from "#lib/components/ui/spinner/index.js";
 	import CircleX from "@lucide/svelte/icons/circle-x";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import ProgressBar from "#lib/components/norn/progress-bar.svelte";
@@ -22,6 +24,7 @@
 
 	const running = $derived(!settled(result.status) && !unreadable);
 	const notApplied = $derived(failures(result));
+	const failed = $derived(result.status === "failed" || notApplied.length > 0);
 	const progress = $derived({
 		notStarted: Math.max((result.expected ?? result.processed) - result.processed, 0),
 		active: 0,
@@ -31,21 +34,21 @@
 </script>
 
 <Alert.Root
-	variant={(notApplied.length > 0 || unreadable) && !running ? "destructive" : "default"}
+	variant={(failed || unreadable) && !running ? "destructive" : "default"}
 	role={running ? "status" : "alert"}
 	aria-live={running ? "polite" : undefined}
 >
 	{#if running}
-		<CircleCheck aria-hidden="true" />
+		<Spinner aria-hidden="true" />
 		<Alert.Title>Working through the selection</Alert.Title>
 	{:else if unreadable}
 		<CircleX aria-hidden="true" />
 		<Alert.Title>We lost sight of this change</Alert.Title>
-	{:else if notApplied.length > 0}
+	{:else if failed}
 		<CircleX aria-hidden="true" />
-		<Alert.Title>Some issues did not change</Alert.Title>
+		<Alert.Title>{notApplied.length > 0 ? "Some issues did not change" : "The bulk change failed"}</Alert.Title>
 	{:else}
-		<CircleCheck aria-hidden="true" />
+		<Stitch />
 		<Alert.Title>Done</Alert.Title>
 	{/if}
 
@@ -60,9 +63,9 @@
 			<span class="mt-2 block">
 				<ProgressBar progress={progress} label={false} />
 				{#if result.expected == null}
-					<span class="tabular-nums text-xs text-muted-foreground">
+					<Metadata format="number">
 						This set is still being worked out, so there is no finish line to show yet.
-					</span>
+					</Metadata>
 				{/if}
 			</span>
 		{/if}
@@ -72,7 +75,7 @@
 				{#each notApplied as outcome (outcome.issueId)}
 					<li class="flex items-baseline gap-2 text-sm">
 						<span class="font-mono text-xs">{outcome.reference || "an issue"}</span>
-						<span class="text-muted-foreground">{outcomeLabel(outcome.outcome)}</span>
+						<Metadata>{outcomeLabel(outcome.outcome)}</Metadata>
 					</li>
 				{/each}
 			</ul>

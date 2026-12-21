@@ -1,6 +1,8 @@
 <script lang="ts">
-	import CircleX from "@lucide/svelte/icons/circle-x";
-	import * as Alert from "#lib/components/ui/alert/index.js";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
@@ -132,40 +134,37 @@
 		</Dialog.Header>
 
 		{#if failure}
-			<Alert.Root variant="destructive">
-				<CircleX aria-hidden="true" />
-				<Alert.Title>That did not work</Alert.Title>
-				<Alert.Description>{failure}</Alert.Description>
-			</Alert.Root>
+			<Notice variant="destructive" title="Couldn’t restore the description">
+				{failure}
+			</Notice>
 		{/if}
 
 		{#if trail.kind === "loading"}
-			<div class="h-40 animate-breathe rounded-lg bg-paper-2" aria-busy="true"></div>
+			<Skeleton class="h-40" aria-busy="true" />
 		{:else if trail.kind === "unavailable"}
-			<p class="text-md text-muted-foreground">We could not read the history of this description.</p>
+			<SupportingText size="body">We could not read the history of this description.</SupportingText>
 		{:else if trail.kind === "empty"}
-			<p class="text-md text-muted-foreground">
+			<SupportingText size="body">
 				This description has not been written since versions were kept.
-			</p>
+			</SupportingText>
 		{:else}
 			<div class="grid min-h-0 gap-3.5 sm:grid-cols-[14rem_minmax(0,1fr)]">
 				<ul class="max-h-96 min-w-0 overflow-y-auto" aria-label="Versions">
 					{#each revisions as revision (revision.id)}
 						<li>
-							<button
+							<Button
 								type="button"
 								aria-current={revision.id === shown?.id}
 								onclick={() => (chosen = revision.id)}
-								class="flex w-full cursor-pointer flex-col gap-0.5 rounded-md px-2 py-1.5 text-left motion-control hover:bg-accent {revision.id ===
-								shown?.id
-									? 'bg-accent'
-									: ''}"
+								variant="row"
+								size="entry"
+								class="flex-col items-start"
 							>
 								<span class="text-sm text-ink-900">
 									<time datetime={revision.createdAt}>{when(revision.createdAt)}</time>
 								</span>
-								<span class="text-xs text-muted-foreground">{attribution(revision)}</span>
-							</button>
+								<Metadata>{attribution(revision)}</Metadata>
+							</Button>
 						</li>
 					{/each}
 				</ul>

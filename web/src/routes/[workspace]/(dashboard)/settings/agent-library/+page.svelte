@@ -1,8 +1,9 @@
 <script lang="ts">
+	import { Button } from "#lib/components/ui/button/index.js";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { page } from "$app/state";
-	import CircleAlert from "@lucide/svelte/icons/circle-alert";
 	import Library from "@lucide/svelte/icons/library";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import SettingsPage from "#lib/settings/settings-page.svelte";
 	import AgentCapabilitiesManager from "#lib/agents/agent-capabilities-manager.svelte";
 	import { agentsPath } from "#lib/agents/agents.js";
@@ -37,18 +38,16 @@
 	description="Skills and MCP servers any agent in this workspace can be given."
 	Icon={Library}
 >
-	<p class="text-sm leading-normal text-muted-foreground text-pretty">
+	<SupportingText>
 		Add a skill or server here once, then give it to agents from their
-		<a href={agentsPath(workspace.slug)} class="text-link underline-offset-2 hover:underline">settings</a>.
+		<Button href={agentsPath(workspace.slug)} variant="link" size="inline">settings</Button>.
 		A change made here reaches every agent that uses it on its next run.
-	</p>
+	</SupportingText>
 
 	{#if !administrator && listing.kind !== "forbidden"}
-		<Alert.Root variant="muted">
-			<CircleAlert aria-hidden="true" />
-			<Alert.Title>Only workspace administrators change the library</Alert.Title>
-			<Alert.Description>You can still give library items to the agents you own.</Alert.Description>
-		</Alert.Root>
+		<Notice variant="muted" title="Only workspace administrators change the library">
+			You can still give library items to the agents you own.
+		</Notice>
 	{/if}
 
 	<AgentCapabilitiesManager

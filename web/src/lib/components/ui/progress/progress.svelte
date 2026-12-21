@@ -1,8 +1,8 @@
 <script lang="ts" module>
-	import { type VariantProps, tv } from "tailwind-variants";
+	import { tv, type VariantProps } from "#lib/utils.js";
 
 	export const progressIndicatorVariants = tv({
-		base: "size-full flex-1 rounded-xs motion-fill",
+		base: "size-full flex-1 rounded-track motion-fill",
 		variants: {
 			tone: {
 				default: "bg-primary",
@@ -40,7 +40,7 @@
 	bind:ref
 	data-slot="progress"
 	class={cn(
-		"relative flex h-1 w-full items-center overflow-x-hidden rounded-xs bg-paper-3",
+		"relative flex h-1 w-full items-center overflow-x-hidden rounded-track bg-paper-3",
 		className
 	)}
 	value={indeterminate ? null : value}
@@ -50,7 +50,7 @@
 	{#if indeterminate}
 		<div
 			data-slot="progress-indicator"
-			class="h-full w-1/3 rounded-xs bg-primary animate-sweep"
+			class="h-full w-1/3 rounded-track bg-primary animate-sweep"
 		></div>
 	{:else}
 		<div

@@ -1,11 +1,12 @@
 <script lang="ts">
+	import SectionPanel from "#lib/components/norn/section-panel.svelte";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { invalidate } from "$app/navigation";
 	import { page } from "$app/state";
 	import { superForm } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";
-	import CircleCheck from "@lucide/svelte/icons/circle-check";
-	import CircleX from "@lucide/svelte/icons/circle-x";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Form from "#lib/components/ui/form/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
@@ -109,23 +110,19 @@
 </script>
 
 {#if settings.kind === "saved"}
-	<Alert.Root variant="success">
-		<CircleCheck aria-hidden="true" />
-		<Alert.Title>Team saved</Alert.Title>
-		<Alert.Description>Everyone sees the change immediately.</Alert.Description>
-	</Alert.Root>
+	<Notice variant="success" title="Team saved">
+		Everyone sees the change immediately.
+	</Notice>
 {:else if settings.kind === "unavailable"}
-	<Alert.Root variant="destructive">
-		<CircleX aria-hidden="true" />
-		<Alert.Title>That did not save</Alert.Title>
-		<Alert.Description>Nothing changed. Wait a moment and try again.</Alert.Description>
-	</Alert.Root>
+	<Notice variant="destructive" title="Couldn’t save team settings">
+		Try again in a moment.
+	</Notice>
 {/if}
 
 <section class="flex flex-col gap-4">
-	<p class="text-sm leading-normal text-muted-foreground text-pretty">
+	<SupportingText>
 		How this team appears, and who can find it.
-	</p>
+	</SupportingText>
 
 	<form id={settingsFormId} method="POST" use:enhance class="flex flex-col gap-4">
 		<input type="hidden" name="workspaceId" value={data.workspace.id} />
@@ -154,7 +151,7 @@
 					/>
 				{/snippet}
 			</Form.Control>
-			<Form.Description class="text-sm text-muted-foreground">
+			<Form.Description>
 				An emoji, shown beside the team wherever it appears. Leave it empty for none.
 			</Form.Description>
 			<Form.FieldErrors />
@@ -218,22 +215,22 @@
 					</Select.Root>
 				{/snippet}
 			</Form.Control>
-			<Form.Description class="text-sm text-muted-foreground">
+			<Form.Description>
 				{estimationNotes[$formData.estimation]} Changing this never rewrites an estimate already
 				given.
 			</Form.Description>
 			<Form.FieldErrors />
 		</Form.Field>
 
-		<div class="flex flex-col gap-1">
-			<span class="text-sm font-medium text-ink-900">Key</span>
-			<TeamKey key={team.key} class="text-md" />
-			<p class="text-sm leading-normal text-muted-foreground text-pretty">
-				The key is permanent. It is stamped on every issue this team has raised —
-				{team.key}-1, {team.key}-2 — so changing it would break every reference already quoted
-				elsewhere. Archiving never releases it either.
-			</p>
-		</div>
+		<dl class="setting-fact flex flex-col gap-1">
+			<dt class="caption text-ink-600">Permanent team key</dt>
+			<dd>
+				<TeamKey key={team.key} class="flex min-h-control-md items-center text-md" />
+				<SupportingText>
+					Issue IDs such as {team.key}-1 keep this key, even after the team is archived.
+				</SupportingText>
+			</dd>
+		</dl>
 
 		<Form.Field {form} name="visibility">
 			<Form.Control>
@@ -259,7 +256,7 @@
 					</Select.Root>
 				{/snippet}
 			</Form.Control>
-			<Form.Description class="text-sm text-muted-foreground">
+			<Form.Description>
 				{visibilityNotes[$formData.visibility]}
 			</Form.Description>
 			<Form.FieldErrors />
@@ -274,12 +271,12 @@
 </section>
 
 {#if archived}
-	<section class="flex flex-col gap-4 rounded-lg border border-line-default p-4">
+	<SectionPanel>
 		<div class="flex flex-col gap-1">
-			<h2 class="text-md font-semibold tracking-snug text-ink-900">Bring this team back</h2>
-			<p class="text-sm leading-normal text-muted-foreground text-pretty">
+			<Heading>Bring this team back</Heading>
+			<SupportingText>
 				Restoring {team.name} lets its settings, members and issues change again.
-			</p>
+			</SupportingText>
 		</div>
 
 		<div>
@@ -287,16 +284,16 @@
 				{archiving ? "Restoring" : "Restore this team"}
 			</Button>
 		</div>
-	</section>
+	</SectionPanel>
 {:else}
-	<section class="flex flex-col gap-4 rounded-lg border border-destructive/40 p-4">
+	<SectionPanel tone="danger">
 		<div class="flex flex-col gap-1">
-			<h2 class="text-md font-semibold tracking-snug text-ink-900">Archive this team</h2>
-			<p class="text-sm leading-normal text-muted-foreground text-pretty">
+			<Heading>Archive this team</Heading>
+			<SupportingText>
 				Archiving retires {team.name} without touching its issues. They stay readable and every
 				{team.key}-1 style reference keeps resolving. An administrator can bring the team back at
 				any time.
-			</p>
+			</SupportingText>
 		</div>
 
 		<div>
@@ -304,5 +301,5 @@
 				{archiving ? "Archiving" : "Archive team"}
 			</Button>
 		</div>
-	</section>
+	</SectionPanel>
 {/if}

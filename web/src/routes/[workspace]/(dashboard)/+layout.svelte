@@ -1,29 +1,15 @@
 <script lang="ts">
+	import ThreadIcon from "#lib/components/norn/thread-icon.svelte";
+	import Chisel from "#lib/components/norn/chisel.svelte";
 	import { page } from "$app/state";
 	import { goto, invalidate } from "$app/navigation";
 	import { keys } from "#lib/api/keys.js";
-	import Check from "@lucide/svelte/icons/check";
-	import ChevronsUpDown from "@lucide/svelte/icons/chevrons-up-down";
-	import Layers from "@lucide/svelte/icons/layers";
-	import List from "@lucide/svelte/icons/list";
-	import Plus from "@lucide/svelte/icons/plus";
-	import Search from "@lucide/svelte/icons/search";
-	import MoreHorizontal from "@lucide/svelte/icons/more-horizontal";
-	import LogOut from "@lucide/svelte/icons/log-out";
-	import Settings from "@lucide/svelte/icons/settings";
-	import BadgeCheck from "@lucide/svelte/icons/badge-check";
-	import Bot from "@lucide/svelte/icons/bot";
 	import AccountSwitcher from "#lib/account/account-switcher.svelte";
 	import { logoSource } from "#lib/workspace/logo.js";
 	import SearchPalette from "#lib/search/search-palette.svelte";
 	import StaleBanner from "#lib/realtime/stale-banner.svelte";
 	import { invalidatedBy, provideRealtime } from "#lib/realtime/connection.svelte.js";
-	import KeyRound from "@lucide/svelte/icons/key-round";
-	import Network from "@lucide/svelte/icons/network";
-	import Terminal from "@lucide/svelte/icons/terminal";
 	import ProviderRequired from "#lib/workspace/provider-required.svelte";
-	import Tags from "@lucide/svelte/icons/tags";
-	import UserRound from "@lucide/svelte/icons/user-round";
 	import Kbd from "#lib/components/norn/kbd.svelte";
 	import { canCreateLabels } from "#lib/labels/create-label.js";
 	import { provideNewIssue } from "#lib/issues/new-issue.svelte.js";
@@ -35,17 +21,10 @@
 	import { calendarDate } from "#lib/time.js";
 	import ShortcutHelp from "#lib/shortcuts/shortcut-help.svelte";
 	import { bindShortcuts, holdShortcuts, provideShortcuts } from "#lib/shortcuts/registry.svelte.js";
+	import { isApplePlatform, keycap, shortcutOf } from "#lib/shortcuts/shortcuts.js";
 	import { drainEarlyKeys } from "#lib/shortcuts/early-keys.js";
 	import { destinations } from "#lib/shortcuts/destinations.js";
 	import { bindRoam, provideRoam } from "#lib/shortcuts/roam/roam.svelte.js";
-	import {
-		Crosshair as CrosshairGlyph,
-		List as ListGlyph,
-		ListChecks as ListChecksGlyph,
-		Target as TargetGlyph,
-	} from "lucide";
-	import Lock from "@lucide/svelte/icons/lock";
-	import Users from "@lucide/svelte/icons/users";
 	import SidebarBranch from "#lib/components/norn/sidebar-branch.svelte";
 	import SidebarItem from "#lib/components/norn/sidebar-item.svelte";
 	import SidebarSection from "#lib/components/norn/sidebar-section.svelte";
@@ -69,7 +48,9 @@
 	import { panelBounds } from "#lib/layout/panels.js";
 	import { providePanels } from "#lib/layout/panels.svelte.js";
 	import ResizeHandle from "#lib/components/norn/resize-handle.svelte";
-	import PanelRestore from "#lib/components/norn/panel-restore.svelte";
+	import PanelLeft from "@lucide/svelte/icons/panel-left";
+	import Keyboard from "@lucide/svelte/icons/keyboard";
+	import { listReturn } from "#lib/issues/return-to-list.js";
 	import { projectPath, projectsPath, teamProjectsPath } from "#lib/projects/projects.js";
 	import type { LayoutProps } from "./$types";
 
@@ -83,7 +64,6 @@
 				: data.narrowed)
 	);
 
-
 	const slug = $derived(data.workspace.slug);
 	const workspaceContext = $derived({
 		slug,
@@ -91,8 +71,12 @@
 		logoUrl: logoSource(data.workspace.logoUrl, data.member.slot),
 	});
 	const pathname = $derived(page.url.pathname);
-	const search = $derived(page.url.searchParams);
-	const current = $derived((href: string) => isCurrent(pathname, search, href));
+	const contextUrl = $derived.by(() => {
+		const from = page.params.reference && listReturn(page.url, slug, "");
+		return from ? new URL(from, page.url.href) : page.url;
+	});
+	const search = $derived(contextUrl.searchParams);
+	const current = $derived((href: string) => isCurrent(contextUrl.pathname, contextUrl.searchParams, href));
 	const exactly = $derived((href: string) => isExactly(pathname, href));
 
 	let searching = $state(false);
@@ -146,6 +130,7 @@
 
 
 	const shortcuts = provideShortcuts();
+	const searchKeys = keycap(shortcutOf("search"), isApplePlatform());
 
 	$effect(() => {
 		drainEarlyKeys((event) => shortcuts.handle(event));
@@ -185,7 +170,13 @@
 
 	holdShortcuts(() => raising.open);
 
+	function toggleSidebar() {
+		if (panels.collapsed("sidebar")) panels.restore("sidebar");
+		else panels.collapse("sidebar");
+	}
+
 	bindShortcuts({
+		"toggle-sidebar": toggleSidebar,
 		search: () => (searching = true),
 		"search-find": () => (searching = true),
 		help: () => (helping = true),
@@ -234,12 +225,24 @@
 	const tabs = $derived(mobileNav(slug));
 
 	const teams = $derived((data.teams ?? []).filter((team) => team.status === "active"));
+	const activeTeam = $derived(teams.find((team) => current(teamPath(slug, team.key))));
+	const activeView = $derived(views.find((view) => current(view.href)));
+	const locationName = $derived.by(() => {
+		if (activeView) return activeView.label;
+		if (activeTeam) {
+			if (current(teamIssuesPath(slug, activeTeam.key))) return "Issues";
+			if (current(teamProjectsPath(slug, activeTeam.key))) return "Projects";
+			return activeTeam.name;
+		}
+		if (current(viewsPath(slug))) return "Views";
+		return nav.find((entry) => current(entry.href))?.label;
+	});
 	const today = $derived(calendarDate(data.now, data.workspace.timezone));
 	const cycleFor = $derived((teamId: string) => data.cycles.find((entry) => entry.teamId === teamId));
 
 </script>
 
-<div class="relative flex h-dvh bg-background" style="--sidebar-width: {panels.width('sidebar')}px">
+<div class="thread-frame relative flex h-dvh bg-background" style="--sidebar-width: {panels.width('sidebar')}px">
 	<Button
 		href="#content"
 		class="fixed top-2 left-2 z-50 -translate-y-20 focus-visible:translate-y-0"
@@ -247,18 +250,10 @@
 		Skip to content
 	</Button>
 
-	{#if panels.collapsed("sidebar")}
-		<PanelRestore
-			side="leading"
-			label="Show the workspace sidebar"
-			onrestore={() => panels.restore("sidebar")}
-			class="hidden md:flex"
-		/>
-	{/if}
-
 	<aside
+		aria-label="Workspace sidebar"
 		class={cn(
-			"relative hidden w-(--sidebar-width) flex-none flex-col border-r border-line-default bg-card px-2 py-2.5",
+			"thread-rail relative hidden flex-none flex-col",
 			!panels.collapsed("sidebar") && "md:flex"
 		)}
 	>
@@ -268,27 +263,24 @@
 			workspace={workspaceContext}
 		/>
 
-		<button
-			type="button"
-			onclick={() => (searching = true)}
-			class="keycap mt-2.5 mb-1 flex h-control-md w-full items-center gap-2 rounded-sm border border-line-default bg-card px-2 text-md text-muted-foreground motion-control [--keycap-lip:var(--paper-2)] hover:bg-accent hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-		>
-			<Search class="size-icon-toolbar shrink-0" aria-hidden="true" />
+		<Button variant="secondary" class="thread-search" onclick={() => (searching = true)}>
+			<ThreadIcon name="search" active={searching} />
 			<span class="flex-1 text-left">Search</span>
-			<Kbd keys="⌘ K" />
-		</button>
+			<Kbd keys={searchKeys} />
+		</Button>
 
-		<nav aria-label="Workspace" data-roam="nav" class="min-h-0 flex-1 overflow-y-auto">
+		<nav aria-label="Workspace" data-roam="nav" class="thread-directory min-h-0 flex-1 overflow-y-auto">
 			{#each nav as entry (entry.href)}
+				{#if entry.thread === "issues"}
+					<SidebarSection label="Workspace" />
+				{/if}
 				<SidebarItem
 					href={entry.href}
 					label={entry.label}
-					icon={entry.icon}
-					iconClass={entry.iconClass}
-					glyph={entry.glyph}
-					glyphEngaged={entry.glyphEngaged}
+					thread={entry.thread}
+					board={search.get("layout") === "board"}
 					count={entry.count}
-					active={current(entry.href)}
+					active={!activeView && current(entry.href)}
 				/>
 			{/each}
 
@@ -300,7 +292,7 @@
 						href={workspacePath(slug, "/settings/teams?new")}
 						aria-label="New team"
 					>
-						<Plus aria-hidden="true" />
+						<Chisel name="add" />
 					</Button>
 				{/snippet}
 			</SidebarSection>
@@ -310,7 +302,7 @@
 					id="team-{team.key}"
 					href={teamPath(slug, team.key)}
 					label={team.name}
-					icon={team.visibility === "private" ? Lock : Users}
+					thread={team.visibility === "private" ? "private" : "teams"}
 					active={exactly(teamPath(slug, team.key))}
 					expanded={expanded.includes(team.key)}
 					ontoggle={() => toggle(team.key)}
@@ -325,7 +317,7 @@
 										size="icon-sm"
 										aria-label="Actions for {team.name}"
 									>
-										<MoreHorizontal aria-hidden="true" />
+										<Chisel name="more" />
 									</Button>
 								{/snippet}
 							</DropdownMenu.Trigger>
@@ -333,7 +325,7 @@
 								<DropdownMenu.Item>
 									{#snippet child({ props })}
 										<a {...props} href={teamSettingsPath(slug, team.key)}>
-											<Settings aria-hidden="true" />
+											<Chisel name="settings" />
 											Team settings
 										</a>
 									{/snippet}
@@ -344,16 +336,15 @@
 					<SidebarItem
 						href={teamIssuesPath(slug, team.key)}
 						label="Issues"
-						glyph={ListGlyph}
-						glyphEngaged={ListChecksGlyph}
+						thread="issues"
+						board={search.get("layout") === "board"}
 						indent
 						active={current(teamIssuesPath(slug, team.key))}
 					/>
 					<SidebarItem
 						href={teamProjectsPath(slug, team.key)}
 						label="Projects"
-						glyph={TargetGlyph}
-						glyphEngaged={CrosshairGlyph}
+						thread="projects"
 						indent
 						active={current(teamProjectsPath(slug, team.key))}
 					/>
@@ -361,7 +352,7 @@
 						<SidebarItem
 							href={cyclePath(slug, running.cycle)}
 							label={running.cycle.name}
-							icon={Layers}
+							thread="cycles"
 							indent
 							active={current(cyclePath(slug, running.cycle))}
 						/>
@@ -372,7 +363,7 @@
 				<SidebarItem
 					href={workspacePath(slug, "/settings/teams?new")}
 					label="Create a team"
-					icon={Plus}
+					thread="add"
 					indent
 					active={false}
 				/>
@@ -386,7 +377,7 @@
 						href={viewsPath(slug)}
 						aria-label="Manage saved views"
 					>
-						<Settings aria-hidden="true" />
+						<Chisel name="settings" />
 					</Button>
 				{/snippet}
 			</SidebarSection>
@@ -394,7 +385,7 @@
 				<SidebarItem
 					href={view.href}
 					label={view.label}
-					icon={view.icon}
+					thread={view.thread}
 					indent
 					active={current(view.href)}
 				/>
@@ -402,13 +393,13 @@
 			<SidebarItem
 				href={viewsPath(slug)}
 				label={views.length === 0 ? "Save a view" : "All views"}
-				icon={views.length === 0 ? Plus : List}
+				thread={views.length === 0 ? "add" : "list"}
 				indent
 				active={exactly(viewsPath(slug))}
 			/>
 		</nav>
 
-		<div class="mt-2 flex h-9.5 items-center gap-2 border-t border-line-default px-1.5">
+		<div class="thread-account flex shrink-0 items-center gap-1">
 			<AccountSwitcher
 				accounts={data.accounts}
 				actingAccountId={data.member.id}
@@ -421,7 +412,7 @@
 				size="icon-sm"
 				aria-label="Settings"
 			>
-				<Settings aria-hidden="true" />
+				<ThreadIcon name="settings" />
 			</Button>
 		</div>
 
@@ -437,7 +428,41 @@
 		/>
 	</aside>
 
-	<div class="flex min-w-0 flex-1 flex-col bg-card">
+	<div class="thread-body flex min-w-0 flex-1 flex-col bg-card">
+		<header class="thread-context hidden min-w-0 shrink-0 items-center gap-2 md:flex">
+			<Button
+				variant="ghost"
+				size="icon-sm"
+				title="Toggle sidebar  ["
+				aria-label={panels.collapsed("sidebar") ? "Show the workspace sidebar" : "Hide the workspace sidebar"}
+				aria-expanded={!panels.collapsed("sidebar")}
+				onclick={toggleSidebar}
+			>
+				<PanelLeft />
+			</Button>
+			<div class="flex min-w-0 flex-1 items-center gap-2 truncate text-sm text-muted-foreground">
+				{#if activeTeam}
+					<a href={teamPath(slug, activeTeam.key)} class="truncate">{activeTeam.name}</a>
+				{:else}
+					<span class="truncate">{data.workspace.name}</span>
+				{/if}
+				{#if locationName && locationName !== activeTeam?.name}
+					<span aria-hidden="true">/</span>
+					<span class="truncate font-medium text-foreground">{locationName}</span>
+				{/if}
+			</div>
+			{#if panels.collapsed("sidebar")}
+				<Button variant="ghost" size="sm" onclick={() => (searching = true)}>
+					<Chisel name="search" /> Search <Kbd keys={searchKeys} />
+				</Button>
+			{/if}
+			<Button href={viewsPath(slug)} variant="ghost" size="sm" aria-label="Saved views">
+				<Chisel name="save" /> Views
+			</Button>
+			<Button size="icon-sm" variant="ghost" title="Keyboard shortcuts  ?" aria-label="Keyboard shortcuts" onclick={() => (helping = true)}>
+				<Keyboard />
+			</Button>
+		</header>
 		<header
 			class="flex h-13 flex-none items-center gap-2.5 border-b border-line-default px-4 md:hidden"
 		>
@@ -446,7 +471,7 @@
 				{data.workspace.name}
 			</span>
 			<Button variant="ghost" size="icon" aria-label="Search" onclick={() => (searching = true)}>
-				<Search class="size-icon-toolbar" aria-hidden="true" />
+				<Chisel name="search" class="size-icon-toolbar" aria-hidden="true" />
 			</Button>
 			<AccountSwitcher
 				accounts={data.accounts}
@@ -467,14 +492,13 @@
 
 		<nav
 			aria-label="Sections"
-			class="flex h-15 flex-none items-stretch border-t border-line-default bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
+			class="flex h-[calc(--spacing(15)+env(safe-area-inset-bottom))] flex-none items-stretch border-t border-line-default bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
 		>
 			{#each tabs as entry, index (entry.href)}
-				{@const Glyph = entry.icon}
 				{#if index === 2}
 					<div class="flex flex-1 items-center justify-center">
 						<Button size="touch" aria-label="New issue" onclick={() => raising.raise()}>
-							<Plus aria-hidden="true" />
+							<Chisel name="add" />
 						</Button>
 					</div>
 				{/if}
@@ -482,11 +506,9 @@
 					href={entry.href}
 					data-active={current(entry.href)}
 					aria-current={current(entry.href) ? "page" : undefined}
-					class="relative flex flex-1 flex-col items-center justify-center gap-0.5 text-2xs font-medium text-muted-foreground data-[active=true]:text-ink-900 data-[active=true]:before:absolute data-[active=true]:before:-top-px data-[active=true]:before:right-4 data-[active=true]:before:left-4 data-[active=true]:before:h-0.5 data-[active=true]:before:bg-primary"
+					class="relative flex flex-1 flex-col items-center justify-center gap-0.5 text-2xs font-medium text-muted-foreground data-[active=true]:text-ink-900 data-[active=true]:before:absolute data-[active=true]:before:-top-px data-[active=true]:before:right-4 data-[active=true]:before:left-4 data-[active=true]:before:h-0.5 data-[active=true]:before:bg-thread"
 				>
-					{#if Glyph}
-						<Glyph class="size-5" aria-hidden="true" />
-					{/if}
+					<ThreadIcon name={entry.thread} active={current(entry.href)} board={search.get("layout") === "board"} unread={data.unread > 0} />
 					{entry.label}
 				</a>
 			{/each}

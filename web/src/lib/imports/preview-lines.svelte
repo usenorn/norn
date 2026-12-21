@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Metadata from "#lib/components/norn/metadata.svelte";
 	import ReviewList from "#lib/components/norn/review-list.svelte";
 	import { outcomeLabel, resourceLabel, type ImportPreviewLine } from "./imports";
 
@@ -17,9 +18,9 @@
 
 <ReviewList {heading} {note} items={lines} {shown}>
 	{#snippet line(item: ImportPreviewLine)}
-		<span class="font-mono text-xs text-muted-foreground">{resourceLabel(item.resource)}</span>
+		<Metadata format="code">{resourceLabel(item.resource)}</Metadata>
 		<span class="text-sm text-ink-900">{item.subject ?? item.externalId ?? "—"}</span>
-		<span class="text-xs text-muted-foreground">{outcomeLabel(item.outcome)}</span>
+		<Metadata>{outcomeLabel(item.outcome)}</Metadata>
 		{#if item.detail}
 			<span class="text-xs text-muted-foreground text-pretty">{item.detail}</span>
 		{/if}

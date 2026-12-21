@@ -1,10 +1,15 @@
 <script lang="ts">
+	import { authStep } from "#lib/auth/auth-step.svelte.js";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import SignInPanel from "#lib/auth/sign-in-panel.svelte";
+	import MailStitch from "#lib/auth/mail-stitch.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { page } from "$app/state";
 	import { enhance as resendEnhance } from "$app/forms";
 	import { superForm } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";
 	import CircleAlert from "@lucide/svelte/icons/circle-alert";
-	import UserPlus from "@lucide/svelte/icons/user-plus";
 	import CircleCheck from "@lucide/svelte/icons/circle-check";
 	import CircleDashed from "@lucide/svelte/icons/circle-dashed";
 	import Info from "@lucide/svelte/icons/info";
@@ -16,7 +21,7 @@
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import InstanceLine from "#lib/components/norn/instance-line.svelte";
-	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
 	import { minPasswordLength, signUpSchema } from "#lib/auth/sign-up-schema.js";
 	import type { SignUpOutcome } from "#lib/auth/types.js";
 	import { atClock } from "#lib/time.js";
@@ -29,7 +34,8 @@
 		import.meta.env.DEV ? signUpPreviewStates[page.url.searchParams.get("state") ?? ""] : undefined
 	);
 
-	let heading = $state<HTMLHeadingElement | null>(null);
+	let panel = $state<SignInPanel>();
+	let resending = $state(false);
 	let sent = $state<SignUpOutcome | null>(null);
 	let timezone = $state("UTC");
 	let secret = $state("");
@@ -44,7 +50,7 @@
 			secret = $formData.password;
 		},
 	});
-	const { form: formData, enhance, submitting, message } = form;
+	const { form: formData, enhance, submitting, message, errors } = form;
 
 	$effect(() => {
 		timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -62,20 +68,22 @@
 		if (prefill) formData.update((current) => ({ ...current, ...prefill }), { taint: false });
 	});
 
-	const busy = $derived(Boolean(preview?.busy) || $submitting);
+	const busy = $derived(Boolean(preview?.busy) || $submitting || resending);
 	const valid = $derived(signUpSchema.safeParse($formData).success);
 
 	const verification = $derived(outcome?.kind === "verification_sent" ? outcome : null);
 	const ssoDomain = $derived(outcome?.kind === "domain_uses_sso" ? outcome : null);
 	const closed = $derived(!auth.signupsOpen || outcome?.kind === "closed");
 	const showForm = $derived(!closed && !verification && !ssoDomain);
+
+	authStep(() => verification ? "delivery" : ssoDomain ? "sso" : closed ? "closed" : "register");
 	const passwordMismatch = $derived(
 		$formData.passwordConfirm.length > 0 && $formData.password !== $formData.passwordConfirm
 	);
 
 	$effect(() => {
-		if (!outcome) return;
-		heading?.focus();
+		if (!outcome || preview) return;
+		panel?.focusTitle();
 	});
 
 	const eyebrow = $derived(
@@ -99,9 +107,7 @@
 				? "This instance does not create accounts from the sign-up form."
 				: ssoDomain
 					? "Your domain is already set up with an identity provider."
-					: busy
-						? "Checking the address and reserving your workspace."
-						: "Free for up to 10 people. You name your workspace next."
+					: "Free for up to 10 people. Name your workspace next."
 	);
 
 	const notice = $derived.by(() => {
@@ -174,351 +180,301 @@
 		return null;
 	});
 
-	const facts = $derived(
-		verification
-			? [
-					["sent to", verification.email],
-					["sent at", `${atClock(verification.requestedAt, "UTC")} UTC`],
-					["expires", `${atClock(verification.expiresAt, "UTC")} UTC · one use`],
-				]
-			: []
-	);
-
-	const passwordRules = $derived.by(() => {
-		const password = $formData.password;
-		const confirm = $formData.passwordConfirm;
-		const longEnough = password.length >= minPasswordLength;
-		const rules = [
-			{
-				met: longEnough,
-				label:
-					password.length > 0 && !longEnough
-						? `At least ${minPasswordLength} characters — this one is ${password.length}`
-						: `At least ${minPasswordLength} characters`,
-			},
-			{ met: longEnough && confirm.length > 0 && password === confirm, label: "Both fields match" },
-		];
-
-		if (auth.breachCheck) {
-			rules.push({ met: false, label: "Checked against known breaches on submit" });
-		}
-
-		return rules;
-	});
+	const length = $derived($formData.password.length);
+	const passwordRules = $derived([
+		{
+			met: length >= minPasswordLength,
+			label: length > 0 && length < minPasswordLength
+				? `${length} of ${minPasswordLength} characters`
+				: `At least ${minPasswordLength} characters`,
+		},
+		{ met: length >= minPasswordLength && !passwordMismatch && $formData.passwordConfirm.length > 0, label: "Passwords match" },
+	]);
 
 	const action = $derived.by(() => {
-		if (closed) return { label: "Go to sign in", href: "/sign-in", onclick: null };
+		if (closed) return { label: "Go to sign in", href: "/sign-in" };
 		if (ssoDomain) {
 			return {
 				label: `Continue with ${ssoDomain.provider}`,
 				href: authPath(page.url, "/sign-in"),
-				onclick: null,
 			};
 		}
 		if (outcome?.kind === "email_taken") {
-			return { label: "Sign in instead", href: "/sign-in", onclick: null };
+			return { label: "Sign in instead", href: "/sign-in" };
 		}
 		if (verification) {
-			return { label: "I have confirmed, continue", href: "/create-workspace", onclick: null };
+			return { label: "I have confirmed, continue", href: "/create-workspace" };
 		}
 		if (outcome?.kind === "undeliverable") {
-			return { label: "Try again", href: null, onclick: null };
+			return { label: "Try again", href: null };
 		}
 		return {
 			label: busy ? "Creating account" : "Create account",
 			href: null,
-			onclick: null,
 		};
 	});
 
-	const actionDisabled = $derived(
-		busy || (action.href === null && action.onclick === null && !valid)
-	);
+	const actionDisabled = $derived(busy || (action.href === null && !valid));
 
 	function startAgain() {
 		sent = null;
+		secret = "";
 		formData.update((current) => ({ ...current, password: "", passwordConfirm: "", terms: false }));
 	}
-
-	const note = $derived(
-		verification
-			? "The link opens the workspace step."
-			: showForm && !notice && !busy && !valid
-				? "A workspace is created for you. You can invite people right after."
-				: null
-	);
 </script>
 
 <svelte:head><title>{title} · Norn</title></svelte:head>
 
-<div class="my-auto flex w-full flex-col items-center gap-4">
-	<div class="notch w-full max-w-98">
-		<div class="flex flex-col gap-4.5 p-6.5 pb-5.5">
-			<div class="flex flex-col gap-1.5">
-				{#if eyebrow}
-					<Eyebrow>{eyebrow}</Eyebrow>
-				{/if}
-				<h1
-					bind:this={heading}
-					tabindex="-1"
-					class="text-2xl font-semibold tracking-title text-ink-900 focus:outline-none"
-				>
-					{title}
-				</h1>
-				<p class="text-md leading-normal text-muted-foreground text-pretty">{lede}</p>
-			</div>
+<SignInPanel bind:this={panel} {title} description={lede} step={eyebrow} compact={showForm}>
+	{#snippet content()}
+		{#if data.adding}
+			<Alert.Root variant="muted">
+				<Chisel name="invite" />
+				<Alert.Title>You're already signed in</Alert.Title>
+				<Alert.Description>
+					Signing up creates a second account on this browser. You can switch between them at
+					any time, and sign out of either on its own.
+				</Alert.Description>
+				<Alert.Action>
+					<Button href={data.cancelTo} variant="secondary" size="sm">Cancel</Button>
+				</Alert.Action>
+			</Alert.Root>
+		{/if}
 
-			{#if data.adding}
-				<Alert.Root variant="muted">
-					<UserPlus aria-hidden="true" />
-					<Alert.Title>You're already signed in</Alert.Title>
-					<Alert.Description>
-						Signing up creates a second account on this browser. You can switch between them at
-						any time, and sign out of either on its own.
-					</Alert.Description>
-					<Alert.Action>
-						<Button href={data.cancelTo} variant="secondary" size="sm">Cancel</Button>
-					</Alert.Action>
-				</Alert.Root>
-			{/if}
+		{#if notice}
+			{@const NoticeIcon = notice.icon}
+			<Alert.Root variant={notice.variant}>
+				<NoticeIcon aria-hidden="true" />
+				<Alert.Title>{notice.title}</Alert.Title>
+				<Alert.Description>{notice.body}</Alert.Description>
+			</Alert.Root>
+		{/if}
 
-			{#if notice}
-				{@const NoticeIcon = notice.icon}
-				<Alert.Root variant={notice.variant}>
-					<NoticeIcon aria-hidden="true" />
-					<Alert.Title>{notice.title}</Alert.Title>
-					<Alert.Description>{notice.body}</Alert.Description>
-				</Alert.Root>
-			{/if}
-
-			{#if verification}
-				<div class="flex flex-col gap-3">
-					<dl class="flex flex-col gap-1 rounded-lg border border-line-strong bg-paper-0 px-3 py-2.5">
-						{#each facts as [key, value] (key)}
-							<div class="flex gap-2 font-mono text-xs leading-normal">
-								<dt class="w-18 flex-none text-muted-foreground">{key}</dt>
-								<dd class="min-w-0 flex-1 break-all text-ink-600">{value}</dd>
-							</div>
-						{/each}
-					</dl>
-					<div aria-live="polite">
-						{#if resend === "limited"}
-							<Alert.Root variant="warning">
-								<CircleAlert aria-hidden="true" />
-								<Alert.Title>Too many links requested</Alert.Title>
-								<Alert.Description>
-									Wait a minute before asking for another. The last link still works.
-								</Alert.Description>
-							</Alert.Root>
-						{:else if resend === "unavailable"}
-							<Alert.Root variant="destructive">
-								<TriangleAlert aria-hidden="true" />
-								<Alert.Title>Could not send another link</Alert.Title>
-								<Alert.Description>
-									The last link still works. Try again in a moment.
-								</Alert.Description>
-							</Alert.Root>
-						{/if}
-					</div>
-					<form method="POST" action="?/resend" use:resendEnhance>
-						<input type="hidden" name="name" value={$formData.name} />
-						<input type="hidden" name="email" value={$formData.email} />
-						<input type="hidden" name="password" value={secret} />
-						<input type="hidden" name="passwordConfirm" value={secret} />
-						<input type="hidden" name="terms" value="true" />
-						<input type="hidden" name="timezone" value={timezone} />
-						<p class="text-sm leading-normal text-muted-foreground text-pretty">
-							Nothing is created until you open the link. Wrong address?
-							<button
-								type="button"
-								onclick={startAgain}
-								class="text-link hover:text-link-hover hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-							>
-								Start again
-							</button>. Nothing arrived?
-							<button
-								type="submit"
-								disabled={busy}
-								class="text-link hover:text-link-hover hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-40"
-							>
-								{busy ? "Sending" : "Send another link"}
-							</button>.
-						</p>
-					</form>
+		{#if verification}
+			<div class="flex flex-col gap-3 text-center">
+				<MailStitch />
+				<SupportingText size="body" align="center">{verification.email}</SupportingText>
+				<Metadata format="number">
+					Sent {atClock(verification.requestedAt, "UTC")} · Expires {atClock(verification.expiresAt, "UTC")} UTC
+				</Metadata>
+				<div aria-live="polite">
+					{#if resend === "limited"}
+						<Notice variant="warning" title="Too many links requested">
+							Wait a minute before asking for another. The last link still works.
+						</Notice>
+					{:else if resend === "unavailable"}
+						<Notice variant="destructive" title="Could not send another link">
+							The last link still works. Try again in a moment.
+						</Notice>
+					{/if}
 				</div>
-			{/if}
-
-			{#if showForm}
 				<form
-					id="sign-up-form"
 					method="POST"
-					action="?/signUp"
-					use:enhance
-					class="flex flex-col gap-4"
+					action="?/resend"
+					class="flex items-center justify-between"
+					use:resendEnhance={({ formData }) => {
+						resending = true;
+						formData.set("password", secret);
+						formData.set("passwordConfirm", secret);
+						return async ({ update }) => {
+							try {
+								await update({ reset: false });
+							} finally {
+								resending = false;
+							}
+						};
+					}}
 				>
+					<input type="hidden" name="name" value={$formData.name} />
+					<input type="hidden" name="email" value={$formData.email} />
+					<input type="hidden" name="terms" value="true" />
 					<input type="hidden" name="timezone" value={timezone} />
-					<Form.Field {form} name="name">
-						<Form.Control>
-							{#snippet children({ props })}
-								<Form.Label>Your name</Form.Label>
-								<Input
-									{...props}
-									autocomplete="name"
-									placeholder="Rae Okafor"
-									disabled={busy}
-									bind:value={$formData.name}
-								/>
-							{/snippet}
-						</Form.Control>
-						<Form.FieldErrors />
-					</Form.Field>
-
-					<Form.Field {form} name="email">
-						<Form.Control>
-							{#snippet children({ props })}
-								<Form.Label>Email</Form.Label>
-								<Input
-									{...props}
-									type="email"
-									inputmode="email"
-									autocomplete="email"
-									autocapitalize="none"
-									spellcheck="false"
-									placeholder="you@example.com"
-									disabled={busy}
-									bind:value={$formData.email}
-								/>
-							{/snippet}
-						</Form.Control>
-						<Form.Description class="text-sm text-muted-foreground">
-							Used for sign-in and notifications.
-						</Form.Description>
-						<Form.FieldErrors />
-					</Form.Field>
-
-					<div class="flex flex-col gap-2">
-						<Form.Field {form} name="password">
-							<Form.Control>
-								{#snippet children({ props })}
-									<Form.Label>Password</Form.Label>
-									<Input
-										{...props}
-										type="password"
-										autocomplete="new-password"
-										disabled={busy}
-										bind:value={$formData.password}
-									/>
-								{/snippet}
-							</Form.Control>
-							<Form.FieldErrors />
-						</Form.Field>
-						<ul class="flex flex-col gap-1">
-							{#each passwordRules as rule (rule.label)}
-								{@const RuleIcon = rule.met ? CircleCheck : CircleDashed}
-								<li
-									class="flex items-center gap-2 text-sm {rule.met
-										? 'text-ink-600'
-										: 'text-muted-foreground'}"
-								>
-									<RuleIcon
-										class="size-icon-row shrink-0 {rule.met ? 'text-success' : ''}"
-										aria-hidden="true"
-									/>
-									{rule.label}
-								</li>
-							{/each}
-						</ul>
-					</div>
-
-					<Form.Field {form} name="passwordConfirm">
-						<Form.Control>
-							{#snippet children({ props })}
-								<Form.Label>Repeat password</Form.Label>
-								<Input
-									{...props}
-									type="password"
-									autocomplete="new-password"
-									disabled={busy}
-									aria-invalid={passwordMismatch ? "true" : undefined}
-									bind:value={$formData.passwordConfirm}
-								/>
-							{/snippet}
-						</Form.Control>
-						{#if passwordMismatch}
-							<p class="flex items-center gap-1.5 text-sm text-destructive" role="alert">
-								<CircleAlert class="size-icon-row shrink-0" aria-hidden="true" />
-								Passwords do not match.
-							</p>
-						{/if}
-					</Form.Field>
-
-					<Form.Field {form} name="terms">
-						<Form.Control>
-							{#snippet children({ props })}
-								<label
-									class="flex cursor-pointer items-start gap-2.25 text-sm leading-normal text-ink-600 text-pretty"
-								>
-									<Checkbox
-										{...props}
-										bind:checked={$formData.terms}
-										disabled={busy}
-										class="mt-px flex-none"
-									/>
-									<span>
-										I agree to the
-										<a href="/terms" class="text-link hover:text-link-hover hover:underline">
-											terms of service
-										</a>
-										and the
-										<a href="/privacy" class="text-link hover:text-link-hover hover:underline">
-											privacy notice
-										</a>.
-									</span>
-								</label>
-							{/snippet}
-						</Form.Control>
-						<Form.FieldErrors />
-					</Form.Field>
+					<Button onclick={startAgain} disabled={busy} variant="link" size="inline">Start again</Button>
+					<Button type="submit" disabled={busy} variant="link" size="inline">
+						{busy ? "Sending" : "Send another link"}
+					</Button>
 				</form>
+			</div>
+		{/if}
+
+		{#if showForm}
+			<form
+				id="sign-up-form"
+				data-auth-long
+				method="POST"
+				action="?/signUp"
+				use:enhance
+				class="flex flex-col"
+			>
+				<input type="hidden" name="timezone" value={timezone} />
+				<Form.Field {form} name="name">
+					<Form.Control>
+						{#snippet children({ props })}
+							<Form.Label>Your name</Form.Label>
+							<Input
+								{...props}
+								variant="access"
+								autocomplete="name"
+								placeholder="Rae Okafor"
+								disabled={busy}
+								bind:value={$formData.name}
+							/>
+						{/snippet}
+					</Form.Control>
+					<Form.FieldErrors />
+				</Form.Field>
+
+				<Form.Field {form} name="email">
+					<Form.Control>
+						{#snippet children({ props })}
+							<Form.Label>Email</Form.Label>
+							<Input
+								{...props}
+								variant="access"
+								type="email"
+								inputmode="email"
+								autocomplete="email"
+								autocapitalize="none"
+								spellcheck="false"
+								placeholder="you@example.com"
+								disabled={busy}
+								bind:value={$formData.email}
+							/>
+						{/snippet}
+					</Form.Control>
+					<Form.Description class="sr-only">Used for sign-in and notifications.</Form.Description>
+					<Form.FieldErrors />
+				</Form.Field>
+
+				<Form.Field {form} name="password">
+					<Form.Control>
+						{#snippet children({ props })}
+							<Form.Label>Password</Form.Label>
+							<Input
+								{...props}
+								variant="access"
+								type="password"
+								autocomplete="new-password"
+								disabled={busy}
+								bind:value={$formData.password}
+							/>
+						{/snippet}
+					</Form.Control>
+					<Form.FieldErrors />
+				</Form.Field>
+				<Form.Field {form} name="passwordConfirm">
+					<Form.Control>
+						{#snippet children({ props })}
+							<Form.Label>Repeat password</Form.Label>
+							<Input
+								{...props}
+								variant="access"
+								type="password"
+								autocomplete="new-password"
+								disabled={busy}
+								aria-invalid={passwordMismatch ? "true" : undefined}
+								bind:value={$formData.passwordConfirm}
+							/>
+						{/snippet}
+					</Form.Control>
+					<Form.FieldErrors message={passwordMismatch ? "Passwords do not match." : undefined} />
+					</Form.Field>
+				<ul class="rules" aria-live="polite">
+					{#each passwordRules as rule (rule.label)}
+						{@const RuleIcon = rule.met ? CircleCheck : CircleDashed}
+						<li class:met={rule.met}>
+							<RuleIcon size={14} aria-hidden="true" />
+							{rule.label}
+							{#if rule.met}<span class="sr-only">met</span>{/if}
+						</li>
+					{/each}
+					{#if auth.breachCheck}
+						<li><Info size={14} aria-hidden="true" />Checked against known breaches on submit</li>
+					{/if}
+				</ul>
+
+				<Form.Field {form} name="terms">
+					<Form.Control>
+						{#snippet children({ props })}
+							<label
+								class="flex cursor-pointer items-start gap-2.25 text-sm leading-normal text-ink-600 text-pretty"
+							>
+								<Checkbox
+									{...props}
+									bind:checked={$formData.terms}
+									disabled={busy}
+									class="mt-px flex-none"
+								/>
+								<span>
+									I agree to the
+									<Button href="/terms" variant="link" size="inline">
+										terms of service
+									</Button>
+									and the
+									<Button href="/privacy" variant="link" size="inline">
+										privacy notice
+									</Button>.
+								</span>
+							</label>
+						{/snippet}
+					</Form.Control>
+					{#if $errors.terms?.length}<Form.FieldErrors />{/if}
+				</Form.Field>
+			</form>
+		{/if}
+
+		<div class="flex flex-col gap-2.5">
+			{#if action.href}
+				<Button href={action.href} size="access" class="w-full">{action.label}</Button>
+			{:else}
+				<Button type="submit" form="sign-up-form" size="access" class="w-full" loading={busy} disabled={actionDisabled}>
+					{action.label}
+				</Button>
 			{/if}
 
-			<div class="flex flex-col gap-2.5">
-				{#if action.href}
-					<Button href={action.href} class="w-full">{action.label}</Button>
-				{:else if action.onclick}
-					<Button class="w-full" disabled={busy} onclick={action.onclick}>{action.label}</Button>
-				{:else}
-					<Button type="submit" form="sign-up-form" class="w-full" disabled={actionDisabled}>
-						{action.label}
-					</Button>
-				{/if}
-
-				{#if showForm && !outcome && auth.sso}
-					<Button href={authPath(page.url, "/sign-in")} variant="outline" class="w-full">
-						Continue with {auth.sso.name}
-					</Button>
-				{/if}
-
-				{#if note}
-					<p class="text-center text-sm leading-normal text-muted-foreground text-pretty">
-						{note}
-					</p>
-				{/if}
-			</div>
+			{#if showForm && !outcome && auth.sso}
+				<Button href={authPath(page.url, "/sign-in")} variant="outline" size="access" class="w-full">
+					Continue with {auth.sso.name}
+				</Button>
+			{/if}
 		</div>
-	</div>
+	{/snippet}
 
-	<div class="flex w-full max-w-98 flex-col items-center gap-2">
-		<p class="text-center text-sm leading-normal text-muted-foreground text-pretty">
+	{#snippet footer()}
+		<SupportingText align="center">
 			Already have an account?
-			<a href={authPath(page.url, "/sign-in")} class="text-link hover:text-link-hover hover:underline">Sign in</a>
-		</p>
-		<p class="text-center text-sm leading-normal text-muted-foreground text-pretty">
-			Joining a team that already uses Norn?
-			<a href="/accept-invitation" class="text-link hover:text-link-hover hover:underline">
-				Open your invitation
-			</a>
-		</p>
+			<Button href={authPath(page.url, "/sign-in")} variant="link" size="inline">Sign in</Button>
+		</SupportingText>
+		<SupportingText align="center">
+			Joining a team?
+			<Button href="/accept-invitation" variant="link" size="inline">Open your invitation</Button>
+		</SupportingText>
 		<InstanceLine instance={auth} />
-	</div>
-</div>
+	{/snippet}
+</SignInPanel>
+
+<style>
+	.rules {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 5px 16px;
+		font-size: var(--text-xs);
+		line-height: 18px;
+		color: var(--muted-foreground);
+		margin-block: 0 16px;
+	}
+
+	.rules li {
+		display: flex;
+		align-items: center;
+		gap: 5px;
+	}
+
+	.met {
+		color: var(--foreground);
+	}
+
+	.met :global(svg) {
+		color: var(--success);
+	}
+</style>

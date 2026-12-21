@@ -1,3 +1,4 @@
+import { retryLine } from "#lib/api/attempt.js";
 import type { components } from "#lib/api/dashboard.gen.js";
 import type { Issue } from "#lib/issues/issues.js";
 import { categoryLabels, type StateCategory } from "#lib/team/states.js";
@@ -430,7 +431,7 @@ const failureMessages: Record<CycleFailure["kind"], string> = {
 	owner_not_on_team: "Only somebody on this team can own its cycles.",
 	invalid: "Check the highlighted fields and try again.",
 	forbidden: "You do not have permission to change how this team runs cycles.",
-	unavailable: "Something went wrong. Wait a moment and try again.",
+	unavailable: retryLine,
 };
 
 export function cycleFailureMessage(failure: CycleFailure): string {

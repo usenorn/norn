@@ -20,4 +20,6 @@
 	<title>{data.team?.name ?? "Team"} issues · {data.workspace.name} · Norn</title>
 </svelte:head>
 
-<IssueListing {data} {preview} basePath={teamIssuesPath(data.workspace.slug, teamKey)} />
+<div class="issue-workspace">
+	<IssueListing {data} {preview} basePath={teamIssuesPath(data.workspace.slug, teamKey)} />
+</div>

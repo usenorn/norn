@@ -1,9 +1,8 @@
 <script lang="ts">
-	import CircleAlert from "@lucide/svelte/icons/circle-alert";
+	import RowGroup from "#lib/components/norn/row-group.svelte";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
 	import Library from "@lucide/svelte/icons/library";
-	import Plus from "@lucide/svelte/icons/plus";
-	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import AgentCapabilitySection from "./agent-capability-section.svelte";
@@ -63,19 +62,15 @@
 		{/each}
 	</div>
 {:else if rows.kind === "forbidden"}
-	<Alert.Root variant="muted">
-		<CircleAlert aria-hidden="true" />
-		<Alert.Title>You may not see these</Alert.Title>
-		<Alert.Description>Ask the agent's owner or a workspace administrator.</Alert.Description>
-	</Alert.Root>
+	<Notice variant="muted" title="You may not see these">
+		Ask the agent's owner or a workspace administrator.
+	</Notice>
 {:else if rows.kind === "unavailable"}
-	<Alert.Root variant="destructive">
-		<TriangleAlert aria-hidden="true" />
-		<Alert.Title>Could not load skills and MCP servers</Alert.Title>
-		<Alert.Description>Check your connection and reload.</Alert.Description>
-	</Alert.Root>
+	<Notice variant="destructive" title="Could not load skills and MCP servers">
+		Check your connection and reload.
+	</Notice>
 {:else}
-	<div class="border border-line-subtle bg-paper-0">
+	<div class="flex min-w-0 flex-col gap-6">
 		<AgentCapabilitySection
 			title="Skills"
 			description={agentScope
@@ -93,12 +88,12 @@
 						</Button>
 					{/if}
 					<Button variant="secondary" size="sm" onclick={onaddskill}>
-						<Plus aria-hidden="true" />
+						<Chisel name="add" />
 						Add skill
 					</Button>
 				{/if}
 			{/snippet}
-			<ul class="divide-y divide-line-subtle border border-line-subtle bg-paper-1">
+			<RowGroup as="ul">
 				{#each rows.skills as entry (entry.skill.id)}
 					<SkillRow
 						skill={entry.skill}
@@ -110,7 +105,7 @@
 						onaction={(action) => onskill(entry, action)}
 					/>
 				{/each}
-			</ul>
+			</RowGroup>
 		</AgentCapabilitySection>
 
 		<AgentCapabilitySection
@@ -130,12 +125,12 @@
 						</Button>
 					{/if}
 					<Button variant="secondary" size="sm" onclick={onaddserver}>
-						<Plus aria-hidden="true" />
+						<Chisel name="add" />
 						Add MCP server
 					</Button>
 				{/if}
 			{/snippet}
-			<ul class="divide-y divide-line-subtle border border-line-subtle bg-paper-1">
+			<RowGroup as="ul">
 				{#each rows.servers as entry (entry.server.id)}
 					<McpServerRow
 						server={entry.server}
@@ -149,7 +144,7 @@
 						onaction={(action) => onserver(entry, action)}
 					/>
 				{/each}
-			</ul>
+			</RowGroup>
 		</AgentCapabilitySection>
 	</div>
 {/if}

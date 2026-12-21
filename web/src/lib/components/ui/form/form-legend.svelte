@@ -11,6 +11,6 @@
 
 <FormPrimitive.Legend
 	bind:ref
-	class={cn("text-sm leading-none font-medium data-[fs-error]:text-destructive", className)}
+	class={cn("mb-2 caption text-ink-600 data-[fs-error]:text-destructive", className)}
 	{...restProps}
 />

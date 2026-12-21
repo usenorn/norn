@@ -1,13 +1,13 @@
 <script lang="ts" module>
-	import { tv, type VariantProps } from "tailwind-variants";
+	import { tv, type VariantProps } from "#lib/utils.js";
 
 	export const toastVariants = tv({
-		base: "notch-ink flex max-w-full items-center gap-2.5 px-3 py-2 text-md",
+		base: "rounded-lg shadow-lg flex max-w-full items-center gap-2.5 px-3 py-2 text-md",
 		variants: {
 			tone: {
-				default: "[--keycap-lip:var(--ink-700)]",
-				failure:
-					"[--notch-ink-surface:var(--destructive)] [--notch-ink-fg:var(--destructive-foreground)] [--keycap-lip:var(--red-600)]",
+				default: "bg-primary text-primary-foreground",
+				success: "bg-primary text-primary-foreground",
+				failure: "bg-destructive text-destructive-foreground",
 			},
 		},
 		defaultVariants: { tone: "default" },
@@ -18,6 +18,7 @@
 
 <script lang="ts">
 	import { cn } from "#lib/utils.js";
+	import Stitch from "./stitch.svelte";
 
 	let {
 		message,
@@ -46,6 +47,9 @@
 	aria-atomic="true"
 	class={cn(toastVariants({ tone }), className)}
 >
+	{#if tone === "success"}
+		<Stitch size={18} />
+	{/if}
 	<div class="min-w-0 flex-1">
 		{#if href}
 			<a {href} onclick={onnavigate} class="block underline-offset-2 text-pretty hover:underline">

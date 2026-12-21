@@ -5,13 +5,14 @@
 	let {
 		ref = $bindable(null),
 		class: className,
+		compact = false,
 		...restProps
-	}: DialogPrimitive.TitleProps = $props();
+	}: DialogPrimitive.TitleProps & { compact?: boolean } = $props();
 </script>
 
 <DialogPrimitive.Title
 	bind:ref
 	data-slot="dialog-title"
-	class={cn("leading-none font-medium", className)}
+	class={cn(compact ? "text-md font-medium text-muted-foreground" : "text-heading font-semibold tracking-title", className)}
 	{...restProps}
 />

@@ -69,3 +69,29 @@ test("an old link carrying a team in the query lands on that team's page", async
 		new RegExp(`/teams/${fixture().teamKey}/projects\\?archived=0$`)
 	);
 });
+
+test("project actions and titles stay visible at 360px while editing", async ({ page }) => {
+	await page.setViewportSize({ width: 360, height: 780 });
+	await page.goto(at(`/teams/${fixture().teamKey}/projects`));
+
+	const bar = page.locator('[data-slot="page-bar"]');
+	const title = bar.getByRole("heading", { level: 1 });
+	await expect(title).toBeVisible();
+	await expect(bar.getByRole("link", { name: "All projects" })).toBeInViewport({ ratio: 1 });
+	await expect(bar.getByRole("link", { name: "New project" })).toBeInViewport({ ratio: 1 });
+	await bar.getByRole("link", { name: "Show archived" }).click();
+	await expect(bar.getByRole("link", { name: "Hide archived" })).toBeInViewport({ ratio: 1 });
+	await expect(title).toBeVisible();
+
+	await page.goto(at("/projects/billing"));
+	await expect(title).toHaveText("Billing");
+	const height = await bar.evaluate((node) => node.clientHeight);
+	await bar.getByRole("button", { name: "Edit", exact: true }).click();
+	await page.getByRole("textbox", { name: "Name", exact: true }).fill("Changed project title");
+	await expect(title).toBeVisible();
+	await expect(bar.getByRole("button", { name: "Save changes" })).toBeInViewport({ ratio: 1 });
+	expect(await bar.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
+	expect(await bar.evaluate((node) => node.clientHeight)).toBe(height);
+	await bar.getByRole("button", { name: "Cancel" }).click();
+	await expect(title).toHaveText("Billing");
+});

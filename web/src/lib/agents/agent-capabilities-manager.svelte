@@ -1,11 +1,10 @@
 <script lang="ts">
+	import Notice from "#lib/components/norn/notice.svelte";
 	import { invalidate } from "$app/navigation";
-	import CircleAlert from "@lucide/svelte/icons/circle-alert";
 	import type { Infer, SuperValidated } from "sveltekit-superforms";
 	import { api } from "#lib/api/index.js";
 	import { keys } from "#lib/api/keys.js";
 	import { holdShortcuts } from "#lib/shortcuts/registry.svelte.js";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import AgentCapabilitiesPanel from "./agent-capabilities-panel.svelte";
@@ -294,11 +293,9 @@
 	<McpConnectForm bind:this={connector} data={connectForm} {outcome} bind:submitting={connecting} />
 
 	{#if failure}
-		<Alert.Root variant="destructive">
-			<CircleAlert aria-hidden="true" />
-			<Alert.Title>That did not work</Alert.Title>
-			<Alert.Description>{capabilityFailureMessage(failure)}</Alert.Description>
-		</Alert.Root>
+		<Notice variant="destructive" title="Couldn’t update agent capabilities">
+			{capabilityFailureMessage(failure)}
+		</Notice>
 	{/if}
 
 	<AgentCapabilitiesPanel

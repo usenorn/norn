@@ -1,8 +1,11 @@
 <script lang="ts">
+	import Illustration from "#lib/components/norn/illustration.svelte";
+	import { indexBody } from "#lib/components/norn/index-body.js";
+	import PageBar from "#lib/components/norn/page-bar.svelte";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { page } from "$app/state";
-	import CircleAlert from "@lucide/svelte/icons/circle-alert";
-	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { api } from "#lib/api/index.js";
 	import { goto, invalidate } from "$app/navigation";
@@ -82,50 +85,47 @@
 <svelte:head><title>Waiting for approval · {workspace.name} · Norn</title></svelte:head>
 
 <div class="flex min-h-0 flex-1 flex-col">
-	<div class="flex h-11 flex-none items-center justify-between gap-3 border-b border-line-subtle px-4">
-		<h1 class="text-sm font-medium tracking-snug text-ink-900">Waiting for approval</h1>
+	<PageBar divided class="justify-between">
+		<Heading as="h1" size="section">Waiting for approval</Heading>
 		<a
 			href={agentsPath(workspace.slug)}
 			class="text-xs text-muted-foreground motion-control hover:text-ink-900"
 		>
 			Agents
 		</a>
-	</div>
+	</PageBar>
 
 	<div class="flex-1 overflow-auto">
 		<div
-			class="mx-auto flex w-full max-w-160 flex-col gap-5 px-4 py-6 pb-[calc(--spacing(10)+env(safe-area-inset-bottom))]"
+			class={indexBody({ layout: "activity" })}
 		>
-			<p class="text-sm leading-normal text-muted-foreground text-pretty">
+			<SupportingText>
 				Teams, and the workspace for its docs, hold some of what an agent does until a person
 				agrees. Approving applies the
 				change as the agent, so the record still says which one did it.
-			</p>
+			</SupportingText>
 
 			{#if failed}
-				<Alert.Root variant="destructive">
-					<TriangleAlert aria-hidden="true" />
-					<Alert.Title>That did not apply</Alert.Title>
-					<Alert.Description>{failed}</Alert.Description>
-				</Alert.Root>
+				<Notice variant="destructive" title="Couldn’t record your decision">
+					{failed}
+				</Notice>
 			{/if}
 
 			{#if queue.kind === "forbidden"}
-				<Alert.Root variant="muted">
-					<CircleAlert aria-hidden="true" />
-					<Alert.Title>You may not approve agent actions here</Alert.Title>
-					<Alert.Description>Ask an administrator of {workspace.name}.</Alert.Description>
-				</Alert.Root>
+				<Notice variant="muted" title="You may not approve agent actions here">
+					Ask an administrator of {workspace.name}.
+				</Notice>
 			{:else if queue.kind === "unavailable"}
-				<Alert.Root variant="destructive">
-					<TriangleAlert aria-hidden="true" />
-					<Alert.Title>Could not load what is waiting</Alert.Title>
-					<Alert.Description>Check your connection and reload.</Alert.Description>
-				</Alert.Root>
+				<Notice variant="destructive" title="Could not load what is waiting">
+					Check your connection and reload.
+				</Notice>
 			{:else if queue.kind === "loading"}
-				<p class="text-sm text-muted-foreground">Loading…</p>
+				<SupportingText>Loading…</SupportingText>
 			{:else if waiting.length === 0}
-				<p class="text-sm text-muted-foreground">Nothing is waiting.</p>
+				<div class="flex flex-col items-center gap-3 py-10 text-center">
+					<Illustration subject="review" />
+					<Heading size="title">Nothing is waiting.</Heading>
+				</div>
 			{:else}
 				<ul class="flex flex-col gap-2">
 					{#each waiting as proposal (proposal.id)}

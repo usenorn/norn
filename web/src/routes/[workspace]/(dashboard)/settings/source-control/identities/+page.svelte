@@ -1,4 +1,7 @@
 <script lang="ts">
+	import * as NativeSelect from "#lib/components/ui/native-select/index.js";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { page } from "$app/state";
 	import { defaults, setError, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
@@ -119,19 +122,21 @@
 <svelte:head><title>Platform identities · {workspace.name} · Norn</title></svelte:head>
 
 <div class="flex min-h-0 flex-1 flex-col">
-	<SettingsBackBar href={sourceControlPath(workspace.slug)} label="Source control" />
-	<SettingsBody width="standard">
+	<SettingsBody>
+		{#snippet header()}
+			<SettingsBackBar href={sourceControlPath(workspace.slug)} label="Source control" />
+		{/snippet}
 		<div class="flex flex-col gap-1">
-			<h1 class="text-lg font-semibold tracking-snug text-ink-900">Platform identities</h1>
-			<p class="text-sm leading-normal text-muted-foreground text-pretty">
+			<Heading as="h1">Platform identities</Heading>
+			<SupportingText>
 				Who each member is on each platform. Norn will not guess this: a handle that resembles
 				somebody's name is not evidence, and acting on it would assign their work to a stranger.
 				Until a person is mapped here, an assignee from the platform is left alone.
-			</p>
+			</SupportingText>
 		</div>
 
 		{#if view.kind === "loading"}
-			<p class="text-sm text-muted-foreground">Reading the mapped identities…</p>
+			<SupportingText>Reading the mapped identities…</SupportingText>
 		{:else if view.kind === "forbidden"}
 			<Alert.Root>
 				<Alert.Title>You cannot manage identities</Alert.Title>
@@ -145,23 +150,23 @@
 		{:else}
 			{#if shown}
 				<Alert.Root variant="destructive">
-					<Alert.Title>That did not work</Alert.Title>
+					<Alert.Title>Couldn’t update identity links</Alert.Title>
 					<Alert.Description>{failureDetail || failureMessage(shown)}</Alert.Description>
 				</Alert.Root>
 			{/if}
 
 			{#if identities.length === 0}
-				<p class="text-sm text-muted-foreground">
+				<SupportingText>
 					Nobody is mapped yet, so no assignee crosses in either direction.
-				</p>
+				</SupportingText>
 			{:else}
 				<ul class="flex flex-col gap-2">
 					{#each identities as identity (identity.id)}
 						<li class="flex items-center justify-between gap-3 rounded-md border border-line-subtle px-3 py-2">
 							<div class="flex min-w-0 flex-col gap-0.5">
-								<p class="truncate text-sm text-ink-900">{memberName(identity.accountId)}</p>
-								<p class="truncate text-xs text-muted-foreground">
-									{providerLabel(identity.provider)} · {identity.login}
+								<p class="truncate text-sm font-medium text-ink-900">{identity.login}</p>
+								<p class="text-xs text-muted-foreground wrap-anywhere">
+									{providerLabel(identity.provider)} · {memberName(identity.accountId)}
 								</p>
 							</div>
 							<Button
@@ -177,22 +182,21 @@
 			{/if}
 
 			<form method="POST" use:enhance class="flex flex-col gap-4 rounded-lg border border-line-subtle p-4">
-				<h2 class="text-md font-semibold tracking-snug text-ink-900">Map somebody</h2>
+				<Heading>Map somebody</Heading>
 
 				<Form.Field {form} name="accountId">
 					<Form.Control>
 						{#snippet children({ props })}
 							<Form.Label>Member</Form.Label>
-							<select
+							<NativeSelect.Root
 								{...props}
 								bind:value={$fields.accountId}
-								class="h-9 rounded-md border border-line-subtle bg-transparent px-3 text-sm text-ink-900"
 							>
-								<option value="">Choose a member</option>
+								<NativeSelect.Option value="">Choose a member</NativeSelect.Option>
 								{#each data.members as member (member.id)}
-									<option value={member.id}>{member.name}</option>
+									<NativeSelect.Option value={member.id}>{member.name}</NativeSelect.Option>
 								{/each}
-							</select>
+							</NativeSelect.Root>
 						{/snippet}
 					</Form.Control>
 					<Form.FieldErrors />
@@ -202,14 +206,13 @@
 					<Form.Control>
 						{#snippet children({ props })}
 							<Form.Label>Platform</Form.Label>
-							<select
+							<NativeSelect.Root
 								{...props}
 								bind:value={$fields.provider}
-								class="h-9 rounded-md border border-line-subtle bg-transparent px-3 text-sm text-ink-900"
 							>
-								<option value="github">GitHub</option>
-								<option value="gitlab">GitLab</option>
-							</select>
+								<NativeSelect.Option value="github">GitHub</NativeSelect.Option>
+								<NativeSelect.Option value="gitlab">GitLab</NativeSelect.Option>
+							</NativeSelect.Root>
 						{/snippet}
 					</Form.Control>
 					<Form.FieldErrors />

@@ -1,7 +1,10 @@
 <script lang="ts">
-	import CircleX from "@lucide/svelte/icons/circle-x";
-	import Plus from "@lucide/svelte/icons/plus";
-	import * as Alert from "#lib/components/ui/alert/index.js";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
@@ -117,30 +120,23 @@
 
 <section class="flex flex-col gap-4">
 	<div class="flex flex-col gap-1">
-		<h2 class="text-md font-semibold tracking-snug text-ink-900">Issue templates</h2>
-		<p class="text-sm leading-normal text-muted-foreground text-pretty">
-			The shapes {teamName} raises issues from: the prose an issue starts with, and the properties
-			it insists on before it may be raised.
-		</p>
+		<Heading>Issue templates</Heading>
+		<SupportingText>
+			Set a starting description and required properties for issues in {teamName}.
+		</SupportingText>
 	</div>
 
 	{#if failure}
-		<Alert.Root variant="destructive">
-			<CircleX aria-hidden="true" />
-			<Alert.Title>That did not work</Alert.Title>
-			<Alert.Description>{templateFailureMessage(failure)}</Alert.Description>
-		</Alert.Root>
+		<Notice variant="destructive" title="Couldn’t update the template">
+			{templateFailureMessage(failure)}
+		</Notice>
 	{/if}
 
 	{#if list.kind === "loading"}
-		<div class="h-16 animate-breathe rounded-lg bg-paper-2" aria-busy="true"></div>
+		<Skeleton class="h-16" aria-busy="true" />
 	{:else if list.kind === "unavailable"}
-		<p class="text-md text-muted-foreground">We could not read this team's templates.</p>
-	{:else if templates.length === 0}
-		<p class="text-md text-muted-foreground">
-			This team keeps no templates. An issue starts from an empty description.
-		</p>
-	{:else}
+		<SupportingText size="body">We could not read this team's templates.</SupportingText>
+	{:else if templates.length > 0}
 		<ul class="flex flex-col rounded-md border border-line-default">
 			{#each templates as template (template.id)}
 				<li
@@ -152,9 +148,9 @@
 							<span class="truncate text-sm text-muted-foreground">{template.description}</span>
 						{/if}
 						{#if template.requiredFields.length > 0}
-							<span class="text-xs text-muted-foreground">
+							<Metadata>
 								Insists on {template.requiredFields.join(", ")}
-							</span>
+							</Metadata>
 						{/if}
 					</span>
 					<Button variant="ghost" size="sm" disabled={locked || working} onclick={() => start(template)}>
@@ -170,7 +166,7 @@
 
 	<div>
 		<Button variant="secondary" disabled={locked || working} onclick={() => start()}>
-			<Plus aria-hidden="true" />
+			<Chisel name="add" />
 			Add a template
 		</Button>
 	</div>
@@ -228,9 +224,9 @@
 
 			<fieldset class="flex flex-col gap-1.5">
 				<legend class="text-sm font-medium text-ink-900">What it insists on</legend>
-				<p class="text-sm text-muted-foreground">
+				<SupportingText>
 					An issue raised from this template is refused until these are chosen.
-				</p>
+				</SupportingText>
 				<div class="flex flex-wrap gap-x-4 gap-y-1.5 pt-1">
 					{#each templateFields as choice (choice.field)}
 						<div class="flex items-center gap-1.5">

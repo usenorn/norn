@@ -1,6 +1,7 @@
 <script lang="ts">
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
 	import ChevronDown from "@lucide/svelte/icons/chevron-down";
-	import Link2 from "@lucide/svelte/icons/link-2";
 	import X from "@lucide/svelte/icons/x";
 	import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
 	import StatusIcon from "#lib/components/norn/status-icon.svelte";
@@ -59,9 +60,9 @@
 										category={relation.issue.state.category}
 										name={relation.issue.state.name}
 									/>
-									<span class="font-mono text-xs text-muted-foreground">
+									<Metadata format="code">
 										{relation.issue.reference}
-									</span>
+									</Metadata>
 									<span
 										class="min-w-0 flex-1 truncate text-md {relation.issue.state.category ===
 										'abandoned'
@@ -92,7 +93,7 @@
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}
 					<Button {...props} variant="ghost" size="sm" disabled={working}>
-						<Link2 aria-hidden="true" />
+						<Chisel name="link" />
 						{relationKinds.find((entry) => entry.value === chosen)?.label ?? "Link"}
 						<ChevronDown aria-hidden="true" />
 					</Button>
@@ -128,7 +129,7 @@
 						<DropdownMenu.GroupHeading>Link to</DropdownMenu.GroupHeading>
 						{#each attachable as candidate (candidate.id)}
 							<DropdownMenu.Item onSelect={() => onadd(chosen, candidate.id, closeDuplicate)}>
-								<span class="font-mono text-xs text-muted-foreground">{candidate.reference}</span>
+								<Metadata format="code">{candidate.reference}</Metadata>
 								<span class="truncate">{candidate.title}</span>
 							</DropdownMenu.Item>
 						{/each}

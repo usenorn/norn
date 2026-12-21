@@ -1,9 +1,13 @@
 <script lang="ts">
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { invalidate } from "$app/navigation";
 	import { page } from "$app/state";
 	import { keys } from "#lib/api/keys.js";
-	import CircleX from "@lucide/svelte/icons/circle-x";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { api } from "#lib/api/index.js";
@@ -109,35 +113,29 @@
 
 <section class="flex flex-col gap-4">
 	<div class="flex flex-col gap-1">
-		<h2 class="text-md font-semibold tracking-snug text-ink-900">Cycles</h2>
-		<p class="text-sm leading-normal text-muted-foreground text-pretty">
+		<Heading>Cycles</Heading>
+		<SupportingText>
 			A repeating time box {team.name} plans against. Norn keeps the next three ready, so nobody has
 			to remember to make them.
-		</p>
+		</SupportingText>
 	</div>
 
 	{#if failure}
-		<Alert.Root variant="destructive">
-			<CircleX aria-hidden="true" />
-			<Alert.Title>That did not go through</Alert.Title>
-			<Alert.Description>{cycleFailureMessage(failure)}</Alert.Description>
-		</Alert.Root>
+		<Notice variant="destructive" title="Couldn’t update the cycle schedule">
+			{cycleFailureMessage(failure)}
+		</Notice>
 	{/if}
 
 	{#if current.kind === "loading"}
-		<div class="h-24 animate-breathe rounded-lg bg-paper-2" aria-busy="true"></div>
+		<Skeleton class="h-24" aria-busy="true" />
 	{:else if current.kind === "unavailable"}
-		<Alert.Root variant="destructive">
-			<CircleX aria-hidden="true" />
-			<Alert.Title>We could not load the cadence</Alert.Title>
-			<Alert.Description>Nothing changed. Wait a moment and try again.</Alert.Description>
-		</Alert.Root>
+		<LoadFailure resource="cycle settings" />
 	{:else if !enabled}
 		<div class="flex flex-col gap-3 rounded-lg border border-line-subtle p-3">
-			<p class="text-sm leading-normal text-muted-foreground text-pretty">
+			<SupportingText>
 				{team.name} does not use cycles. Everything else about the team works exactly the same either
 				way.
-			</p>
+			</SupportingText>
 			<div>
 				<Button variant="secondary" disabled={disabled} onclick={() => save(length, weekday)}>
 					{working ? "Starting" : "Use cycles for this team"}
@@ -145,7 +143,7 @@
 			</div>
 		</div>
 	{:else if cadence}
-		<div class="flex flex-col gap-4 rounded-lg border border-line-subtle p-3">
+		<div class="grid gap-4 rounded-lg border border-line-subtle p-3 sm:grid-cols-[minmax(0,14rem)_minmax(0,14rem)] sm:[&>:nth-child(n+3)]:col-span-full">
 			<div class="flex flex-col gap-1.5">
 				<span class="text-sm text-ink-900" id="cycle-length-label">Length</span>
 				<Select.Root
@@ -154,7 +152,7 @@
 					onValueChange={(value) => save(Number(value), weekday)}
 					disabled={disabled}
 				>
-					<Select.Trigger class="w-full" aria-labelledby="cycle-length-label">
+					<Select.Trigger aria-labelledby="cycle-length-label">
 						{lengthLabel(length)}
 					</Select.Trigger>
 					<Select.Content>
@@ -173,7 +171,7 @@
 					onValueChange={(value) => save(length, Number(value))}
 					disabled={disabled}
 				>
-					<Select.Trigger class="w-full" aria-labelledby="cycle-weekday-label">
+					<Select.Trigger aria-labelledby="cycle-weekday-label">
 						{weekdayLabel(weekday)}
 					</Select.Trigger>
 					<Select.Content>
@@ -182,10 +180,10 @@
 						{/each}
 					</Select.Content>
 				</Select.Root>
-				<p class="text-sm leading-normal text-muted-foreground text-pretty">
-					Changing either of these leaves cycles that have already started alone.
-				</p>
 			</div>
+			<SupportingText>
+				Changing either of these leaves cycles that have already started alone.
+			</SupportingText>
 
 			{#if cadence.upcoming.length > 0}
 				<div class="flex flex-col gap-1.5">
@@ -194,16 +192,16 @@
 						{#each cadence.upcoming as cycle (cycle.id)}
 							<li class="flex items-baseline justify-between gap-2">
 								<span class="text-sm text-ink-900">{cycle.name}</span>
-								<span class="text-xs text-muted-foreground tabular-nums">
+								<Metadata format="number">
 									{cycleWindow(cycle.startsOn, cycle.endsOn)}
-								</span>
+								</Metadata>
 							</li>
 						{/each}
 					</ul>
 				</div>
 			{/if}
 
-			<div class="flex flex-wrap gap-2">
+			<div class="flex flex-wrap justify-between gap-2 border-t border-line-subtle pt-3">
 				<Button variant="secondary" size="sm" href={teamCyclesPath(workspace.slug, team.key)}>
 					All cycles
 				</Button>

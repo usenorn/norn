@@ -3,7 +3,8 @@
 </script>
 
 <script lang="ts">
-	import Plus from "@lucide/svelte/icons/plus";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import ActionGroup from "#lib/components/norn/action-group.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import PropertyPicker, { type PickerOption } from "#lib/issues/property-picker.svelte";
 	import { findIssues, type Suggestion, type SuggestionOutcome } from "#lib/editor/search.js";
@@ -132,7 +133,7 @@
 	}
 </script>
 
-<div class="flex flex-wrap items-center gap-2">
+<ActionGroup>
 	{#if kinds.includes("project")}
 		<PropertyPicker
 			options={projectOptions}
@@ -145,7 +146,7 @@
 		>
 			{#snippet trigger(props)}
 				<Button {...props} size="sm" variant="secondary" {disabled}>
-					<Plus aria-hidden="true" />
+					<Chisel name="add" />
 					Add project
 				</Button>
 			{/snippet}
@@ -166,10 +167,10 @@
 		>
 			{#snippet trigger(props)}
 				<Button {...props} size="sm" variant="secondary" {disabled}>
-					<Plus aria-hidden="true" />
+					<Chisel name="add" />
 					Add issue
 				</Button>
 			{/snippet}
 		</PropertyPicker>
 	{/if}
-</div>
+</ActionGroup>

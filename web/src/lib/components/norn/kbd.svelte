@@ -1,13 +1,13 @@
 <script lang="ts" module>
-	import { type VariantProps, tv } from "tailwind-variants";
+	import { tv, type VariantProps } from "#lib/utils.js";
 
 	export const kbdVariants = tv({
-		base: "keycap inline-flex h-4.5 min-w-4.5 items-center justify-center gap-1 rounded-xs border px-1 font-mono text-2xs font-medium",
+		base: "inline-flex h-5 min-w-5 items-center justify-center gap-1 rounded-xs border px-1 font-mono text-2xs font-medium",
 		variants: {
 			tone: {
-				default: "border-line-strong bg-paper-2 text-ink-600",
+				default: "border-line-default bg-card text-ink-600",
 				inverse:
-					"border-line-inverse bg-transparent text-paper-0/74 [--keycap-lip:rgba(15,17,22,0.14)]",
+					"border-line-inverse bg-transparent text-primary-foreground group-disabled/button:text-inherit group-disabled/button:border-line-strong",
 			},
 		},
 		defaultVariants: { tone: "default" },

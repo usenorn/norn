@@ -76,7 +76,7 @@ test("closing the form with something typed keeps it, and it can be thrown away"
 	await expect(offered(page, title)).toHaveCount(0);
 });
 
-test("creating from a resumed draft removes that draft", async ({ page }) => {
+test("a submitted draft stays out of the composer while removal is pending", async ({ page }) => {
 	const anchor = `Anchor ${Date.now()}`;
 	const title = `Resumed then filed ${Date.now()}`;
 
@@ -89,12 +89,31 @@ test("creating from a resumed draft removes that draft", async ({ page }) => {
 
 	await expect(page.getByRole("textbox", { name: "Issue title" })).toHaveValue(title);
 
+	const removal = Promise.withResolvers<void>();
+	await page.route("**/v1/workspaces/*/issue-drafts/*", async (route) => {
+		await removal.promise;
+		await route.continue();
+	});
+	const removed = page.waitForResponse(
+		(response) => response.request().method() === "DELETE" && response.url().includes("/issue-drafts/")
+	);
+
 	await page.getByRole("button", { name: /Create issue/ }).click();
 
 	await expect(page.getByRole("link", { name: new RegExp(title) }).first()).toBeVisible();
 
 	await page.getByRole("button", { name: "New issue" }).first().click();
 
+	try {
+		await expect(offered(page, anchor)).toBeVisible();
+		await expect(offered(page, title)).toHaveCount(0);
+	} finally {
+		removal.resolve();
+	}
+
+	expect((await removed).ok()).toBe(true);
+	await page.keyboard.press("Escape");
+	await page.getByRole("button", { name: "New issue" }).first().click();
 	await expect(offered(page, anchor)).toBeVisible();
 	await expect(offered(page, title)).toHaveCount(0);
 });

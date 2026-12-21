@@ -18,16 +18,17 @@
 		workspace,
 		projects,
 		actions,
-	}: { memory: Memory; workspace: string; projects: Project[]; actions?: Snippet } = $props();
+		showStatus = true,
+	}: { memory: Memory; workspace: string; projects: Project[]; showStatus?: boolean; actions?: Snippet } = $props();
 </script>
 
 <div class="flex min-w-0 flex-col">
 	<a
 		href={memoryPath(workspace, memory.id)}
-		class="flex min-w-0 flex-col gap-1 px-3 py-2.5 motion-row hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:flex-row sm:items-center sm:gap-3"
+		class="flex min-w-0 flex-col gap-1.5 px-4 py-3 motion-row hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:flex-row sm:items-center sm:gap-3"
 	>
-		<span class="min-w-0 flex-1 text-sm text-pretty break-words text-ink-900">{memory.statement}</span>
-		<span class="flex flex-none flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+		<span class="min-w-0 flex-1 text-issue text-pretty wrap-anywhere text-foreground">{memory.statement}</span>
+		<span class="flex min-w-0 flex-wrap items-center sm:w-[42%] sm:flex-none gap-x-2 gap-y-1 text-xs text-muted-foreground">
 			<span>{memoryKindLabels[memory.kind]}</span>
 			<span aria-hidden="true">·</span>
 			<span class="max-w-60 truncate">{scopeLine(memory, projects)}</span>
@@ -37,7 +38,9 @@
 				<span aria-hidden="true">·</span>
 				<span>{memoryBasisLabels[memory.basis]}</span>
 			{/if}
-			<Pill tone={memoryStatusTones[memory.status]}>{memoryStatusLabels[memory.status]}</Pill>
+			{#if showStatus}
+				<Pill tone={memoryStatusTones[memory.status]}>{memoryStatusLabels[memory.status]}</Pill>
+			{/if}
 		</span>
 	</a>
 	{#if actions}

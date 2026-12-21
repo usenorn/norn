@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import StepList from "#lib/components/norn/step-list.svelte";
 	import RunState from "./run-state.svelte";
@@ -40,20 +42,20 @@
 
 <header class="flex min-w-0 flex-col gap-3">
 	<div class="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-		<h1 class="font-mono text-lg text-ink-900">{execution.reference}</h1>
+		<Heading as="h1" size="title">{execution.issueTitle || execution.reference}</Heading>
 		<RunState state={execution.state} />
-		<span class="tabular-nums text-xs text-muted-foreground">
+		<Metadata format="number">
 			{elapsedLabel(execution.state)}
 			{ran}
-		</span>
+		</Metadata>
 		{#if execution.attempt > 1}
-			<span class="tabular-nums text-2xs text-muted-foreground">attempt {execution.attempt}</span>
+			<Metadata size="micro" format="number">attempt {execution.attempt}</Metadata>
 		{/if}
 	</div>
 
-	{#if execution.issueTitle}
-		<p class="max-w-prose text-sm leading-normal break-words text-ink-900 text-pretty">
-			{execution.issueTitle}
+	{#if execution.issueTitle && execution.reference !== execution.issueReference}
+		<p class="text-xs text-muted-foreground">
+			{execution.reference}
 		</p>
 	{/if}
 
@@ -61,7 +63,7 @@
 		{standingLine(execution)}
 	</p>
 
-	<nav aria-label="Where this run is">
+	<nav aria-label="Where this run is" class="max-sm:[&_li:not([aria-current])]:hidden">
 		<StepList steps={lifecycleSteps(execution)} orientation="horizontal" />
 	</nav>
 
@@ -74,11 +76,11 @@
 		</p>
 	{/if}
 
-	<dl class="grid grid-cols-2 gap-x-4 gap-y-2.5 sm:grid-cols-3">
+	<dl class="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-line-subtle pt-3 sm:grid-cols-3 xl:grid-cols-5">
 		{#each facts as fact (fact.label)}
 			<div class="flex min-w-0 flex-col gap-0.5">
 				<dt><Eyebrow>{fact.label}</Eyebrow></dt>
-				<dd class="truncate text-xs text-ink-900" title={fact.value}>{fact.value}</dd>
+				<dd class="truncate text-sm text-ink-700" title={fact.value}>{fact.value}</dd>
 			</div>
 		{/each}
 	</dl>

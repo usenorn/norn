@@ -1,9 +1,11 @@
 <script lang="ts">
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { invalidate } from "$app/navigation";
 	import { page } from "$app/state";
 	import { keys } from "#lib/api/keys.js";
-	import CircleX from "@lucide/svelte/icons/circle-x";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
 	import { Label } from "#lib/components/ui/label/index.js";
@@ -115,32 +117,29 @@
 
 <section class="flex flex-col gap-4">
 	<div class="flex flex-col gap-1">
-		<h2 class="text-md font-semibold tracking-snug text-ink-900">Triage</h2>
-		<p class="text-sm leading-normal text-muted-foreground text-pretty">
-			Hold incoming issues for review instead of dropping them straight into the backlog, so what
-			the team is counting is work somebody agreed to.
-		</p>
+		<Heading>Triage</Heading>
+		{#if on}
+			<SupportingText>Selected sources go to triage for review. Other issues go straight to the backlog.</SupportingText>
+		{/if}
 	</div>
 
 	{#if failure}
-		<Alert.Root variant="destructive">
-			<CircleX aria-hidden="true" />
-			<Alert.Title>That did not stick</Alert.Title>
-			<Alert.Description>{triageFailureMessage(failure)}</Alert.Description>
-		</Alert.Root>
+		<Notice variant="destructive" title="Couldn’t save the triage rules">
+			{triageFailureMessage(failure)}
+		</Notice>
 	{/if}
 
 	{#if current.kind === "loading"}
-		<div class="h-24 animate-breathe rounded-lg bg-paper-2" aria-busy="true"></div>
+		<Skeleton class="h-24" aria-busy="true" />
 	{:else if current.kind === "unavailable"}
-		<p class="text-sm leading-normal text-muted-foreground">
+		<SupportingText>
 			We could not read this team's triage settings.
-		</p>
+		</SupportingText>
 	{:else if !on}
-		<div class="flex flex-col items-start gap-3 rounded-lg border border-line-default p-4">
-			<p class="text-md leading-normal text-muted-foreground text-pretty">
+		<div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line-default p-4">
+			<SupportingText size="body">
 				Everything filed into {team.name} goes straight to its backlog.
-			</p>
+			</SupportingText>
 			<Button
 				variant="secondary"
 				size="sm"
@@ -162,7 +161,7 @@
 					/>
 					<div class="flex min-w-0 flex-col gap-0.5">
 						<Label for="triage-{route.key}" class="text-md text-ink-900">{route.label}</Label>
-						<p class="text-sm leading-normal text-muted-foreground text-pretty">{route.note}</p>
+						<SupportingText>{route.note}</SupportingText>
 					</div>
 				</div>
 			{/each}

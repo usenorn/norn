@@ -1,10 +1,12 @@
 <script lang="ts">
+	import SectionDisclosure from "#lib/components/norn/section-disclosure.svelte";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import ActionGroup from "#lib/components/norn/action-group.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { tick, untrack } from "svelte";
-	import CalendarDays from "@lucide/svelte/icons/calendar-days";
 	import ChevronDown from "@lucide/svelte/icons/chevron-down";
 	import FileText from "@lucide/svelte/icons/file-text";
 	import ChevronRight from "@lucide/svelte/icons/chevron-right";
-	import Paperclip from "@lucide/svelte/icons/paperclip";
 	import X from "@lucide/svelte/icons/x";
 	import { defaults, setError, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
@@ -17,6 +19,7 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Switch } from "#lib/components/ui/switch/index.js";
+	import { isApplePlatform } from "#lib/shortcuts/shortcuts.js";
 	import Kbd from "#lib/components/norn/kbd.svelte";
 	import StatusIcon from "#lib/components/norn/status-icon.svelte";
 	import TeamKey from "#lib/components/norn/team-key.svelte";
@@ -121,6 +124,7 @@
 	let templateId = $state("");
 	let replacing = $state.raw<IssueTemplate | null>(null);
 	let drafts = $state.raw<IssueDraft[]>([]);
+	const retiring = new Set<string>();
 	let resumable = $state(false);
 	let opening = $state(0);
 	let filed = $state(false);
@@ -133,6 +137,7 @@
 	type Submission = {
 		key: string;
 		opening: number;
+		draftId: string;
 		workspaceId: string;
 		consumer: ((outcome: CreationOutcome) => void | Promise<void>) | undefined;
 		files: PendingFile[];
@@ -281,6 +286,7 @@
 			const own: Submission = live ?? {
 				key: crypto.randomUUID(),
 				opening,
+				draftId,
 				workspaceId,
 				consumer: onsettled,
 				files: attaching,
@@ -500,15 +506,14 @@
 				return;
 			}
 
-			settle(own);
-			filed = true;
-
-			if (draftId) {
-				const kept = draftId;
-
+			if (showing()) {
+				filed = true;
 				draftId = "";
-				void dropDraft(own.workspaceId, kept);
 			}
+
+			if (own.draftId) void retireDraft(own.workspaceId, own.draftId);
+
+			settle(own);
 
 			if (!mine()) {
 				cancel();
@@ -691,9 +696,7 @@
 			return;
 		}
 
-		const kept = await keepDraft(workspaceId, fields);
-
-		if (kept) draftId = kept.id;
+		await keepDraft(workspaceId, fields);
 	}
 
 	$effect(() => {
@@ -753,11 +756,25 @@
 		);
 	}
 
+	async function retireDraft(workspace: string, id: string) {
+		retiring.add(id);
+		drafts = drafts.filter((draft) => draft.id !== id);
+
+		const removed = await dropDraft(workspace, id);
+
+		retiring.delete(id);
+		if (!removed) showToast("Issue created. Couldn’t remove the saved draft.");
+	}
+
 	async function offerDrafts() {
+		const current = opening;
+		const pending = new Set(retiring);
 		const held = await readDrafts(workspaceId);
 
-		drafts = held;
-		resumable = held.length > 0;
+		if (current !== opening) return;
+
+		drafts = held.filter((draft) => !pending.has(draft.id) && !retiring.has(draft.id));
+		resumable = drafts.length > 0;
 	}
 
 	function resume(draft: IssueDraft) {
@@ -929,7 +946,7 @@
 
 <Dialog.Root bind:open={() => open, (next) => (open = next || !busy ? next : open)}>
 	<Dialog.Content
-		class="top-21 grid-rows-[minmax(0,1fr)] max-h-[calc(100dvh-7.5rem)] overflow-hidden p-0 sm:max-w-162"
+		variant="composer"
 		showCloseButton={false}
 		onOpenAutoFocus={(event) => {
 			event.preventDefault();
@@ -958,7 +975,7 @@
 				</div>
 			{/if}
 			<div
-				class="flex flex-none items-center gap-2 border-b border-line-subtle py-2.75 pr-2.5 pl-3.5"
+				class="flex h-12 flex-none items-center gap-2 border-b border-line-default bg-paper-3 pr-3 pl-4"
 			>
 				<PropertyPicker
 					options={teamOptions}
@@ -971,12 +988,12 @@
 							{...props}
 							variant="ghost"
 							size="sm"
+							class="min-w-0 shrink"
 							disabled={busy || Boolean(raised)}
-							class="gap-1.5 px-1.5 font-medium"
 						>
 							{#if team}
 								<TeamKey key={team.key} />
-								{team.name}
+								<span class="truncate">{team.name}</span>
 							{:else}
 								Choose a team
 							{/if}
@@ -986,7 +1003,7 @@
 				</PropertyPicker>
 
 				<ChevronRight class="size-3.25 text-muted-foreground" aria-hidden="true" />
-				<Dialog.Title class="text-md font-medium text-muted-foreground">New issue</Dialog.Title>
+				<Dialog.Title compact>New issue</Dialog.Title>
 
 				{#if templates.length > 0}
 					<PropertyPicker
@@ -1000,11 +1017,11 @@
 								{...props}
 								variant="ghost"
 								size="sm"
+								class="min-w-0 shrink"
 								disabled={busy || Boolean(raised)}
-								class="gap-1.5 px-1.5"
 							>
 								<FileText class="text-muted-foreground" aria-hidden="true" />
-								{chosenTemplate?.name ?? "Template"}
+								<span class="truncate">{chosenTemplate?.name ?? "Template"}</span>
 								<ChevronDown class="text-muted-foreground" aria-hidden="true" />
 							</Button>
 						{/snippet}
@@ -1023,15 +1040,15 @@
 				</Button>
 			</div>
 
-			<div class="min-h-0 flex-1 overflow-y-auto">
-				<div class="flex flex-col gap-2.5 px-4 pt-4 pb-3">
+			<div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
+				<div class="flex min-w-0 flex-col gap-1 px-5 pt-4 pb-3">
 					{#if replacing}
 						<div class="flex flex-col gap-2 rounded-md border border-line-strong p-2.5">
 							<p class="text-sm text-ink-900">
 								Using <span class="font-medium">{replacing.name}</span> replaces what you have
 								written here. Nothing is replaced until you say so.
 							</p>
-							<div class="flex flex-wrap items-center gap-2">
+							<ActionGroup>
 								<Button
 									type="button"
 									size="sm"
@@ -1049,15 +1066,15 @@
 								>
 									Keep what I wrote
 								</Button>
-							</div>
+							</ActionGroup>
 						</div>
 					{/if}
 
 					{#if chosenTemplate && chosenTemplate.requiredFields.length > 0}
-						<p class="text-sm text-muted-foreground">
+						<SupportingText>
 							{chosenTemplate.name} needs {chosenTemplate.requiredFields.join(", ")} before this
 							issue can be raised.
-						</p>
+						</SupportingText>
 					{/if}
 
 					{#if resumable && drafts.length > 0}
@@ -1077,28 +1094,37 @@
 									Start fresh
 								</Button>
 							</div>
-							<ul class="flex flex-col gap-0.5">
-								{#each drafts as draft (draft.id)}
-									<li class="flex items-center gap-2">
-										<button
-											type="button"
-											onclick={() => resume(draft)}
-											class="min-w-0 flex-1 cursor-pointer truncate rounded-sm px-1.5 py-1 text-left text-md text-ink-900 motion-control hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-										>
-											{draftLabel(draft)}
-										</button>
-										<Button
-											type="button"
-											variant="ghost"
-											size="sm"
-											aria-label="Throw away {draftLabel(draft)}"
-											onclick={() => forget(draft)}
-										>
-											<X aria-hidden="true" />
-										</Button>
-									</li>
-								{/each}
-							</ul>
+							{#snippet unfinished(items: IssueDraft[])}
+								<ul class="flex flex-col gap-0.5">
+									{#each items as draft (draft.id)}
+										<li class="flex items-center gap-2">
+											<Button
+												onclick={() => resume(draft)}
+												variant="row"
+												size="item"
+												class="flex-1"
+											>
+												<span class="truncate">{draftLabel(draft)}</span>
+											</Button>
+											<Button
+												type="button"
+												variant="ghost"
+												size="sm"
+												aria-label="Throw away {draftLabel(draft)}"
+												onclick={() => forget(draft)}
+											>
+												<X aria-hidden="true" />
+											</Button>
+										</li>
+									{/each}
+								</ul>
+							{/snippet}
+							{@render unfinished(drafts.slice(0, 1))}
+							{#if drafts.length > 1}
+								<SectionDisclosure title="Earlier drafts ({drafts.length - 1})">
+									{@render unfinished(drafts.slice(1))}
+								</SectionDisclosure>
+							{/if}
 						</div>
 					{/if}
 
@@ -1138,17 +1164,17 @@
 
 					{#if uploads.length > 0}
 						<UploadList {uploads} oncancel={(id) => aborts.get(id)?.()} />
-						<p class="text-xs text-muted-foreground">
+						<SupportingText size="caption">
 							The issue is created. Leave this open until the files finish, or they will not reach
 							it.
-						</p>
+						</SupportingText>
 					{:else if attaching.length > 0}
 						<ul class="flex flex-col gap-1">
 							{#each attaching as file (file.key)}
 								<li
 									class="flex items-center gap-2 rounded-md border border-line-subtle px-2 py-1.5 text-sm"
 								>
-									<Paperclip
+									<Chisel name="attach"
 										class="size-icon-row flex-none text-muted-foreground"
 										aria-hidden="true"
 									/>
@@ -1169,7 +1195,7 @@
 								</li>
 							{/each}
 						</ul>
-						<p class="text-xs text-muted-foreground">
+						<SupportingText size="caption">
 							{#if raised}
 								{attaching.length === 1 ? "This file" : "These files"} did not upload. The issue is
 								saved; Finish attaching tries {attaching.length === 1 ? "it" : "them"} again against
@@ -1178,11 +1204,11 @@
 								{attaching.length === 1 ? "This file is" : "These files are"} attached once the issue
 								is created.
 							{/if}
-						</p>
+						</SupportingText>
 					{/if}
 				</div>
 
-				<div class="flex flex-wrap gap-1.5 px-4 pb-3.5">
+				<div class="mt-auto grid shrink-0 grid-cols-2 gap-1.5 px-5 pb-2 sm:flex sm:flex-wrap">
 					<PropertyPicker
 						options={stateOptions}
 						placeholder="Set status…"
@@ -1291,56 +1317,58 @@
 								size="property"
 								disabled={busy || Boolean(raised)}
 							>
-								<CalendarDays class="text-muted-foreground" aria-hidden="true" />
+								<Chisel name="due-date" class="text-muted-foreground" aria-hidden="true" />
 								{$formData.dueOn ? onCalendarDate($formData.dueOn) : "Due date"}
 							</Button>
 						{/snippet}
 						{#snippet mark()}
-							<CalendarDays class="text-muted-foreground" aria-hidden="true" />
+							<Chisel name="due-date" class="text-muted-foreground" aria-hidden="true" />
 						{/snippet}
 					</PropertyPicker>
 				</div>
 
-				{#if failure}
-					<p class="px-4 pb-3 text-sm text-destructive" role="alert">{failure}</p>
-				{/if}
+				<div class="h-6 shrink-0 overflow-y-auto px-5 text-sm text-destructive" role="alert">
+					{failure ?? ""}
+				</div>
 			</div>
 
-			<div
-				class="flex flex-none flex-wrap items-center gap-x-3 gap-y-2 border-t border-line-subtle py-2.5 pr-3 pl-4"
-			>
-				<AttachmentPicker disabled={busy} onfiles={takeFiles} />
-				<label class="flex min-w-0 items-center gap-2 text-md text-foreground">
-					<Switch bind:checked={$formData.createMore} disabled={busy || Boolean(raised)} />
-					Create more
-				</label>
-				<span class="flex-1"></span>
-				<Button
-					type="button"
-					variant="ghost"
-					size="sm"
-					disabled={busy}
-					onclick={() => (open = false)}
-				>
-					Cancel
-				</Button>
-				<Button
-					type="submit"
-					size="sm"
-					class="ml-auto min-w-0"
-					disabled={busy || unconfirmed || !$formData.title.trim()}
-				>
-					{#if uploads.length > 0}
-						Attaching files
-					{:else if busy}
-						{raised ? "Finishing" : "Creating issue"}
-					{:else if raised}
-						Finish attaching
-					{:else}
-						Create issue
-					{/if}
-					<Kbd keys="⌘ ↵" tone="inverse" class="hidden sm:inline-flex" />
-				</Button>
+			<div class="flex flex-none flex-col gap-3 border-t border-line-default bg-paper-3 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+				<div class="flex items-center justify-between gap-3">
+					<AttachmentPicker disabled={busy} onfiles={takeFiles} />
+					<label class="flex items-center gap-2 text-md">
+						<Switch bind:checked={$formData.createMore} disabled={busy || Boolean(raised)} />
+						Create more
+					</label>
+				</div>
+				<div class="flex items-center justify-end gap-2">
+					<Button
+						type="button"
+						variant="ghost"
+						disabled={busy}
+						onclick={() => (open = false)}
+					>
+						Cancel
+					</Button>
+					<Button
+						type="submit"
+						class="min-w-32 sm:min-w-42"
+						loading={busy}
+						disabled={unconfirmed || !$formData.title.trim()}
+					>
+						{#if uploads.length > 0}
+							Attaching files
+						{:else if busy}
+							{raised ? "Finishing" : "Creating issue"}
+						{:else if raised}
+							Finish attaching
+						{:else}
+							Create issue
+						{/if}
+						{#if !busy}
+							<Kbd keys={isApplePlatform() ? "⌘ ↵" : "Ctrl ↵"} tone="inverse" class="hidden sm:inline-flex" />
+						{/if}
+					</Button>
+				</div>
 			</div>
 		</form>
 	</Dialog.Content>

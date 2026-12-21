@@ -1,8 +1,11 @@
 <script lang="ts">
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { page } from "$app/state";
-	import Archive from "@lucide/svelte/icons/archive";
-	import CircleX from "@lucide/svelte/icons/circle-x";
-	import Users from "@lucide/svelte/icons/users";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { provideTeamSettings } from "#lib/team/team-settings-context.js";
@@ -58,43 +61,45 @@
 	<span class="text-md text-muted-foreground" aria-hidden="true">/</span>
 {/snippet}
 
-<div class="flex min-h-0 flex-1 flex-col">
-	<div class="flex-none border-b border-line-default">
-		<nav
-			aria-label="Breadcrumb"
-			class="mx-auto flex h-11 w-full max-w-272 min-w-0 items-center gap-2 px-4 sm:px-6 lg:px-8"
-		>
-			<Users class="size-icon-toolbar shrink-0 text-muted-foreground" aria-hidden="true" />
-			{#if team && entry}
-				{@render crumb(workspacePath(slug, "/settings/teams"), "Teams")}
-				{@render crumb(teamSettingsPath(slug, team.key), team.name)}
-				<h1 class="min-w-0 truncate text-md font-semibold tracking-snug text-ink-900">
-					{entry.title}
-				</h1>
-			{:else if team}
-				{@render crumb(workspacePath(slug, "/settings/teams"), "Teams")}
-				<h1 class="min-w-0 truncate text-md font-semibold tracking-snug text-ink-900">{team.name}</h1>
-			{:else}
-				<a
-					href={workspacePath(slug, "/settings/teams")}
-					class="text-md font-medium tracking-snug whitespace-nowrap text-muted-foreground motion-control hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+<div class="relative flex min-h-0 flex-1 flex-col">
+	<SettingsBody reserveActions={entry?.section === "notifications"}>
+		{#snippet header()}
+			<div class="flex-none border-b border-line-default">
+				<nav
+					aria-label="Breadcrumb"
+					class="scrollbar-none flex h-14 min-w-0 items-center gap-2 overflow-x-auto md:h-17"
 				>
-					Teams
-				</a>
-			{/if}
-		</nav>
-	</div>
-
-	<SettingsBody width="compact">
+					<Chisel name="teams" class="size-icon-toolbar shrink-0 text-muted-foreground" aria-hidden="true" />
+					{#if team && entry}
+						{@render crumb(workspacePath(slug, "/settings/teams"), "Teams")}
+						{@render crumb(teamSettingsPath(slug, team.key), team.name)}
+						<Heading as="h1" class="min-w-0 truncate">
+							{entry.title}
+						</Heading>
+					{:else if team}
+						{@render crumb(workspacePath(slug, "/settings/teams"), "Teams")}
+						<Heading as="h1" class="min-w-0 truncate">{team.name}</Heading>
+					{:else}
+						<h1 class="sr-only">Team settings</h1>
+						<a
+							href={workspacePath(slug, "/settings/teams")}
+							class="text-md font-medium tracking-snug whitespace-nowrap text-muted-foreground motion-control hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+						>
+							Teams
+						</a>
+					{/if}
+				</nav>
+			</div>
+		{/snippet}
 		{#if settings.kind === "loading"}
-			<div class="h-40 animate-breathe rounded-lg bg-paper-2" aria-busy="true"></div>
+			<Skeleton class="h-40" aria-busy="true" />
 		{:else if settings.kind === "not_found"}
 			<div class="flex flex-col gap-2">
-				<h2 class="text-md font-semibold tracking-snug text-ink-900">No team here</h2>
-				<p class="text-sm leading-normal text-muted-foreground text-pretty">
+				<Heading>No team here</Heading>
+				<SupportingText>
 					There is no team at this address in {data.workspace.name}, or it is private and you are
 					not on it.
-				</p>
+				</SupportingText>
 				<div>
 					<Button variant="secondary" size="sm" href={workspacePath(slug, "/settings/teams")}>
 						Back to teams
@@ -102,15 +107,11 @@
 				</div>
 			</div>
 		{:else if !team}
-			<Alert.Root variant="destructive">
-				<CircleX aria-hidden="true" />
-				<Alert.Title>We could not load this team</Alert.Title>
-				<Alert.Description>Nothing changed. Wait a moment and try again.</Alert.Description>
-			</Alert.Root>
+			<LoadFailure resource="this team" />
 		{:else}
 			{#if archived}
 				<Alert.Root variant="destructive">
-					<Archive aria-hidden="true" />
+					<Chisel name="archive" />
 					<Alert.Title>This team is archived</Alert.Title>
 					<Alert.Description>
 						Its issues stay readable and {team.key}-1 style references still resolve. Nothing about
@@ -120,14 +121,10 @@
 			{/if}
 
 			{#if readOnly}
-				<Alert.Root variant="destructive">
-					<CircleX aria-hidden="true" />
-					<Alert.Title>You cannot change this team</Alert.Title>
-					<Alert.Description>
-						Only workspace administrators can change a team's settings. What you hear about from
-						it under Notifications is still yours to set.
-					</Alert.Description>
-				</Alert.Root>
+				<Notice variant="destructive" title="You cannot change this team">
+					Only workspace administrators can change a team's settings. What you hear about from
+					it under Notifications is still yours to set.
+				</Notice>
 			{/if}
 
 			{@render children()}

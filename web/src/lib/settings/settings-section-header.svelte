@@ -1,4 +1,8 @@
 <script lang="ts">
+	import Heading from "#lib/components/norn/heading.svelte";
+	import ActionGroup from "#lib/components/norn/action-group.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import type { Snippet } from "svelte";
 
 	let {
@@ -17,14 +21,14 @@
 </script>
 
 <div class="flex min-w-0 flex-col gap-0.5">
-	<div class="flex flex-wrap items-center gap-2">
-		<h2 {id} class="text-md font-semibold tracking-snug text-ink-900">
+	<ActionGroup>
+		<Heading {id} size="section">
 			{title}
 			{#if count !== undefined}
-				<span class="tabular-nums text-xs text-muted-foreground">{count}</span>
+				<Metadata format="number">{count}</Metadata>
 			{/if}
-		</h2>
+		</Heading>
 		{@render badge?.()}
-	</div>
-	<p class="text-sm leading-normal text-muted-foreground text-pretty">{@render children()}</p>
+	</ActionGroup>
+	<SupportingText>{@render children()}</SupportingText>
 </div>

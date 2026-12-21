@@ -1,6 +1,9 @@
 <script lang="ts">
-	import Bot from "@lucide/svelte/icons/bot";
-	import CircleX from "@lucide/svelte/icons/circle-x";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import Dot from "@lucide/svelte/icons/dot";
 	import Info from "@lucide/svelte/icons/info";
 	import Reply from "@lucide/svelte/icons/reply";
@@ -103,24 +106,24 @@
 {#snippet entry(comment: IssueComment, reply: boolean)}
 	<li
 		id="comment-{comment.id}"
-		class="flex scroll-mt-16 flex-col gap-1.75 rounded-sm py-3.25 target:rule-inset target:bg-accent {reply
-			? 'border-l border-line-subtle pl-4'
+		class="flex scroll-mt-16 flex-col gap-1.75 rounded-sm py-3.25 target:bg-surface-cursor {reply
+			? 'pl-4'
 			: 'border-t border-line-subtle'}"
 	>
 		<div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
 			<span class="flex items-center gap-1 text-md font-medium tracking-snug text-ink-900">
 				{#if comment.authorKind === "agent"}
-					<Bot class="size-3.5 text-muted-foreground" aria-label="An agent wrote this" />
+					<Chisel name="agents" class="size-3.5 text-muted-foreground" aria-label="An agent wrote this" />
 				{/if}
 				{authorLabel(comment)}
 			</span>
-			<span class="tabular-nums text-xs text-muted-foreground">
+			<Metadata format="number">
 				<time datetime={comment.createdAt}>{when(comment.createdAt)}</time>
-			</span>
+			</Metadata>
 			{#if comment.edited}
-				<span class="text-xs text-muted-foreground">
+				<Metadata>
 					edited{comment.editedAt ? ` ${when(comment.editedAt)}` : ""}
-				</span>
+				</Metadata>
 			{/if}
 		</div>
 
@@ -147,9 +150,9 @@
 			<Markdown source={comment.body} />
 
 			{#if comment.mentions.length > 0}
-				<p class="text-xs text-muted-foreground">
+				<SupportingText size="caption">
 					Mentioned {comment.mentions.map((mention) => mention.name).join(", ")}
-				</p>
+				</SupportingText>
 			{/if}
 		{/if}
 
@@ -195,7 +198,7 @@
 					disabled={working}
 					onclick={() => (replyingTo = replyingTo === comment.id ? "" : comment.id)}
 				>
-					<Reply aria-hidden="true" />
+					<Chisel name="reply" />
 					Reply
 				</Button>
 			{/if}
@@ -245,7 +248,7 @@
 		{/if}
 
 		{#if replyingTo === comment.id}
-			<div class="border-l border-line-subtle pl-4">
+			<div class="pl-4">
 				<CommentComposer
 					{workspaceId}
 					{workspace}
@@ -268,11 +271,9 @@
 
 <div class="flex flex-col gap-2">
 	{#if failure}
-		<Alert.Root variant="destructive">
-			<CircleX aria-hidden="true" />
-			<Alert.Title>That did not stick</Alert.Title>
-			<Alert.Description>{commentFailureMessage(failure)}</Alert.Description>
-		</Alert.Root>
+		<Notice variant="destructive" title="Couldn’t update the discussion">
+			{commentFailureMessage(failure)}
+		</Notice>
 	{/if}
 
 	{#if missed}
@@ -283,19 +284,18 @@
 	{/if}
 
 	{#if thread.kind === "loading"}
-		<div class="h-24 animate-breathe rounded-lg bg-paper-2" aria-busy="true"></div>
+		<Skeleton class="h-24" aria-busy="true" />
 	{:else if thread.kind === "unavailable"}
-		<p class="text-sm text-muted-foreground">We could not read this conversation.</p>
+		<SupportingText>We could not read this conversation.</SupportingText>
 	{:else}
 		{#if ready?.nextCursor}
-			<button
-				type="button"
+			<Button
 				disabled={working}
 				onclick={onmore}
-				class="flex h-7 w-full cursor-pointer items-center justify-center rounded-md border border-line-default tabular-nums text-xs text-muted-foreground motion-control hover:bg-accent hover:text-ink-600"
+				variant="secondary" size="sm" class="w-full"
 			>
 				{working ? "Loading" : "Load earlier comments"}
-			</button>
+			</Button>
 		{/if}
 
 		{#if stream.length > 0}
@@ -322,7 +322,7 @@
 	{/if}
 
 	{#if canEdit}
-		<div class="mt-1.5 flex gap-2.75 border-t border-line-default pt-4">
+		<div class="mt-1.5 flex gap-2.75 pt-2">
 			<div class="min-w-0 flex-1">
 				<CommentComposer
 					{workspaceId}
@@ -345,7 +345,7 @@
 			class="mt-2 flex min-h-11 items-center gap-2.25 rounded-md border border-line-default px-2.75"
 		>
 			<Info class="size-icon-row shrink-0 text-muted-foreground" aria-hidden="true" />
-			<span class="text-md text-muted-foreground">{lockedLine}</span>
+			<Metadata size="body">{lockedLine}</Metadata>
 		</div>
 	{/if}
 </div>

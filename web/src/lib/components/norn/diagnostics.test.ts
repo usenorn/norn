@@ -11,7 +11,7 @@ const entries = [
 const raised: { message: string; tone?: string }[] = [];
 
 vi.mock("#lib/toast/toasts.js", () => ({
-	showToast: (message: string) => raised.push({ message }),
+	showSuccess: (message: string) => raised.push({ message }),
 	showFailure: (message: string) => raised.push({ message, tone: "failure" }),
 }));
 

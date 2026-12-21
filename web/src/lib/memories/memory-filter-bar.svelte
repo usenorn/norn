@@ -1,6 +1,6 @@
 <script lang="ts">
+	import Chisel from "#lib/components/norn/chisel.svelte";
 	import ArrowLeft from "@lucide/svelte/icons/arrow-left";
-	import Funnel from "@lucide/svelte/icons/funnel";
 	import X from "@lucide/svelte/icons/x";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import PropertyPicker, { type PickerOption } from "#lib/issues/property-picker.svelte";
@@ -94,7 +94,7 @@
 	>
 		{#snippet trigger(props)}
 			<Button {...props} variant="ghost" size="sm" class="shrink-0">
-				<Funnel aria-hidden="true" />
+				<Chisel name="filter" />
 				Filter
 			</Button>
 		{/snippet}

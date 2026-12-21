@@ -3,7 +3,7 @@
 	import { unknownLine } from "#lib/api/attempt.js";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { showToast } from "#lib/toast/toasts.js";
+	import { showSuccess } from "#lib/toast/toasts.js";
 	import {
 		memoryEditPath,
 		memoryFailureMessage,
@@ -43,7 +43,7 @@
 		confirming = false;
 
 		if (outcome.kind === "done") {
-			showToast("Its sources are confirmed", { detail: "The memory now rests on their current versions." });
+			showSuccess("Its sources are confirmed", { detail: "The memory now rests on their current versions." });
 			await refreshMemory(workspaceId, memory.id);
 
 			return;

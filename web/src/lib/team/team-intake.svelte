@@ -1,12 +1,15 @@
 <script lang="ts">
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import ActionGroup from "#lib/components/norn/action-group.svelte";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { invalidate } from "$app/navigation";
 	import { page } from "$app/state";
-	import CircleX from "@lucide/svelte/icons/circle-x";
 	import Copy from "@lucide/svelte/icons/copy";
-	import RefreshCw from "@lucide/svelte/icons/refresh-cw";
 	import { api } from "#lib/api/index.js";
 	import { keys } from "#lib/api/keys.js";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import {
 		intakeFailureMessage,
@@ -144,60 +147,59 @@
 
 <section class="flex flex-col gap-4">
 	<div class="flex flex-col gap-1">
-		<h2 class="text-md font-semibold tracking-snug text-ink-900">Issues by email</h2>
-		<p class="text-sm leading-normal text-muted-foreground text-pretty">
+		<Heading>Issues by email</Heading>
+		<SupportingText>
 			Give {team.name} an address anyone can write to. Each message arrives as an issue, and it waits
 			in triage when this team holds incoming work for review.
-		</p>
+		</SupportingText>
 	</div>
 
 	{#if failure}
-		<Alert.Root variant="destructive">
-			<CircleX aria-hidden="true" />
-			<Alert.Title>That did not stick</Alert.Title>
-			<Alert.Description>{intakeFailureMessage(failure)}</Alert.Description>
-		</Alert.Root>
+		<Notice variant="destructive" title="Couldn’t update email intake">
+			{intakeFailureMessage(failure)}
+		</Notice>
 	{/if}
 
 	{#if current.kind === "loading"}
-		<div class="h-24 animate-breathe rounded-lg bg-paper-2" aria-busy="true"></div>
+		<Skeleton class="h-24" aria-busy="true" />
 	{:else if current.kind === "unavailable"}
-		<p class="text-sm leading-normal text-muted-foreground">
+		<SupportingText>
 			We could not read this team's address.
-		</p>
+		</SupportingText>
 	{:else if current.kind === "unconfigured"}
-		<p class="text-sm leading-normal text-muted-foreground text-pretty">
+		<SupportingText>
 			This instance takes no mail yet. An administrator sets the domain incoming mail arrives on.
-		</p>
+		</SupportingText>
 	{:else if !address}
 		<div class="flex flex-col items-start gap-3 rounded-lg border border-line-default p-4">
-			<p class="text-md leading-normal text-muted-foreground text-pretty">
+			<SupportingText size="body">
 				Nobody can write to {team.name} yet.
-			</p>
+			</SupportingText>
 			<Button variant="secondary" size="sm" {disabled} onclick={enable}>
 				{working ? "Turning on" : "Take issues by email"}
 			</Button>
 		</div>
 	{:else}
 		<div class="flex flex-col gap-3 rounded-lg border border-line-default p-4">
-			<div class="flex flex-wrap items-center gap-2">
-				<code
-					class="min-w-0 flex-1 truncate rounded-xs bg-paper-2 px-2 py-1.5 font-mono text-sm text-ink-900"
-				>
-					{address.email}
-				</code>
-				<Button variant="ghost" size="sm" onclick={copy}>
+			<code
+				class="min-w-0 wrap-anywhere rounded-xs bg-paper-2 px-2 py-1.5 font-mono text-sm text-ink-900"
+			>
+				{address.email}
+			</code>
+			<ActionGroup>
+				<Button variant="secondary" size="sm" onclick={copy}>
 					<Copy aria-hidden="true" />
 					{copied ? "Copied" : "Copy"}
 				</Button>
+				<span class="flex-1"></span>
 				<Button variant="ghost" size="sm" {disabled} onclick={rotate}>
-					<RefreshCw aria-hidden="true" />
+					<Chisel name="retry" />
 					{working ? "Working" : "New address"}
 				</Button>
-			</div>
-			<p class="text-sm leading-normal text-muted-foreground text-pretty">
+			</ActionGroup>
+			<SupportingText>
 				A new address retires this one at once, and mail sent to the old address is no longer filed.
-			</p>
+			</SupportingText>
 		</div>
 		<div class="flex flex-wrap gap-2">
 			<Button variant="ghost" size="sm" {disabled} onclick={stop}>

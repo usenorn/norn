@@ -21,7 +21,7 @@
 
 {#if view.kind === "loading"}
 	<div class="flex flex-col gap-8" role="status" aria-busy="true">
-		<span class="sr-only">Loading the draft preview</span>
+		<h1 class="sr-only">Loading the draft preview</h1>
 		<div class="flex flex-col gap-2">
 			<Skeleton class="h-7 w-2/3" />
 			<Skeleton class="h-4 w-full" />

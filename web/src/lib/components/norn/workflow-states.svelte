@@ -1,15 +1,16 @@
 <script lang="ts">
+	import OrderMenu from "#lib/components/norn/order-menu.svelte";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { goto, invalidate } from "$app/navigation";
 	import { keys } from "#lib/api/keys.js";
 	import { page } from "$app/state";
 	import { defaults, setError, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
-	import ChevronDown from "@lucide/svelte/icons/chevron-down";
-	import ChevronUp from "@lucide/svelte/icons/chevron-up";
-	import CircleX from "@lucide/svelte/icons/circle-x";
-	import Plus from "@lucide/svelte/icons/plus";
-	import X from "@lucide/svelte/icons/x";
-	import * as Alert from "#lib/components/ui/alert/index.js";
+	import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
 	import * as Form from "#lib/components/ui/form/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
@@ -33,7 +34,7 @@
 	} from "#lib/team/states.js";
 	import { workflowStateSchema } from "#lib/team/workflow-state-schema.js";
 	import type { Team } from "#lib/team/teams.js";
-	import { showToast } from "#lib/toast/toasts.js";
+	import { showSuccess } from "#lib/toast/toasts.js";
 
 	const formId = "workflow-state-form";
 
@@ -85,7 +86,7 @@
 						});
 
 				if (result.data) {
-					showToast(editing
+					showSuccess(editing
 						? `${result.data.name} was saved.`
 						: `${result.data.name} was added.`);
 					stopEditing();
@@ -174,7 +175,7 @@
 
 			if (data) {
 				submitted = data;
-				showToast(`${state.name} moved to position ${stateIds.indexOf(state.id) + 1} of ${stateIds.length}.`);
+				showSuccess(`${state.name} moved to position ${stateIds.indexOf(state.id) + 1} of ${stateIds.length}.`);
 				await invalidate(keys.page(page.route.id));
 
 				return;
@@ -207,7 +208,7 @@
 
 			if (data) {
 				submitted = data;
-				showToast(
+				showSuccess(
 					role === "default"
 						? `New issues now start in ${state.name}.`
 						: `${state.name} now counts as finished.`
@@ -284,7 +285,7 @@
 			}
 
 			const target = states.find((state) => state.id === reassignTo);
-			showToast(`${removalState.name} was removed. Its issues moved to ${target?.name ?? "another state"}.`);
+			showSuccess(`${removalState.name} was removed. Its issues moved to ${target?.name ?? "another state"}.`);
 			await closeRemoval();
 			await refresh();
 		} catch {
@@ -297,35 +298,33 @@
 
 <section class="flex flex-col gap-4">
 	<div class="flex flex-col gap-1">
-		<h2 class="text-md font-medium tracking-snug text-ink-900">States</h2>
-		<p class="text-sm leading-normal text-muted-foreground text-pretty">
+		<Heading size="label">States</Heading>
+		<SupportingText>
 			The steps an issue moves through in {team.name}. Name them however this team talks; the four
 			categories are what let progress add up across teams that use different words.
-		</p>
+		</SupportingText>
 	</div>
 
 	{#if failure && !composing}
-		<Alert.Root variant="destructive">
-			<CircleX aria-hidden="true" />
-			<Alert.Title>That did not work</Alert.Title>
-			<Alert.Description>{stateFailureMessage(failure)}</Alert.Description>
-		</Alert.Root>
+		<Notice variant="destructive" title="Couldn’t update workflow states">
+			{stateFailureMessage(failure)}
+		</Notice>
 	{/if}
 
 	{#if list.kind === "loading"}
-		<div class="h-40 animate-breathe rounded-lg bg-paper-2" aria-busy="true"></div>
+		<Skeleton class="h-40" aria-busy="true" />
 	{:else if list.kind === "unavailable"}
-		<p class="text-sm leading-normal text-muted-foreground">
+		<SupportingText>
 			We could not load this team's states.
-		</p>
+		</SupportingText>
 	{:else}
 		<ol class="flex flex-col rounded-lg border border-line-default">
 			{#each states as state, index (state.id)}
 				{@const blocked = removalBlocker(states, state)}
 				<li class="flex flex-col border-b border-line-subtle last:border-b-0">
-					<div class="flex flex-wrap items-center gap-2 px-3 py-2">
+					<div class="flex items-center gap-2 px-3 py-1.5">
 						<StatusIcon category={state.category} name={state.name} />
-						<span class="min-w-0 flex-[1_1_120px] truncate text-md text-ink-900">{state.name}</span>
+						<span class="min-w-0 flex-1 truncate text-md text-ink-900">{state.name}</span>
 
 						{#if state.isDefault}
 							<span
@@ -342,65 +341,47 @@
 							</span>
 						{/if}
 
-						<span class="shrink-0 text-sm text-muted-foreground">
+						<span class="shrink-0 text-sm text-muted-foreground max-sm:sr-only">
 							{categoryLabels[state.category]}
 						</span>
 
-						<span class="flex shrink-0 items-center gap-0.5">
-							<Button
-								variant="ghost"
-								size="icon-sm"
-								disabled={busy || index === 0}
-								aria-label="Move {state.name} up"
-								onclick={() => move(state, -1)}
-							>
-								<ChevronUp aria-hidden="true" />
-							</Button>
-							<Button
-								variant="ghost"
-								size="icon-sm"
-								disabled={busy || index === states.length - 1}
-								aria-label="Move {state.name} down"
-								onclick={() => move(state, 1)}
-							>
-								<ChevronDown aria-hidden="true" />
-							</Button>
-							<Button
-								variant="ghost"
-								size="sm"
-								disabled={opensLocked}
-								aria-label="Edit {state.name}"
-								onclick={() => startEditing(state)}
-							>
-								Edit
-							</Button>
-							<Button
-								variant="ghost"
-								size="icon-sm"
-								disabled={busy || blocked !== null}
-								aria-label={blocked
-									? `Cannot remove ${state.name}: ${stateFailureMessage(blocked)}`
-									: `Remove ${state.name}`}
-								title={blocked ? stateFailureMessage(blocked) : undefined}
-								href={removeHref(state)}
-							>
-								<X aria-hidden="true" />
-							</Button>
-						</span>
+						<OrderMenu
+							name={state.name}
+							{index}
+							total={states.length}
+							disabled={busy}
+							onmove={(delta) => move(state, delta)}
+						>
+							{#snippet edit()}
+								<DropdownMenu.Item disabled={opensLocked} onSelect={() => startEditing(state)}>Edit</DropdownMenu.Item>
+								{#if !state.isDefault}
+									<DropdownMenu.Item onSelect={() => promote(state, "default")}>Start new issues here</DropdownMenu.Item>
+								{/if}
+								{#if !state.isCompletion && state.category === "complete"}
+									<DropdownMenu.Item onSelect={() => promote(state, "completion")}>Count this as finished</DropdownMenu.Item>
+								{/if}
+							{/snippet}
+							{#snippet remove()}
+								<DropdownMenu.Item variant="destructive" disabled={blocked !== null} title={blocked ? stateFailureMessage(blocked) : undefined}>
+									{#snippet child({ props })}
+										<a {...props} href={blocked ? undefined : removeHref(state)}>
+											Remove
+											{#if blocked}
+												<span class="sr-only">{stateFailureMessage(blocked)}</span>
+											{/if}
+										</a>
+									{/snippet}
+								</DropdownMenu.Item>
+							{/snippet}
+						</OrderMenu>
 					</div>
-
-					{#if blocked}
-						<p class="px-3 pb-2 text-sm leading-normal text-muted-foreground text-pretty">
-							{stateFailureMessage(blocked)}
-						</p>
-					{/if}
 
 					{#if removalId === state.id}
 						<div class="flex flex-col gap-3 border-t border-line-subtle bg-paper-1 px-3 py-3">
 							{#if blocker}
-								<p class="text-sm leading-normal text-muted-foreground text-pretty">
+								<SupportingText>
 									{stateFailureMessage(blocker)}
-								</p>
+								</SupportingText>
 								<div>
 									<Button variant="secondary" size="sm" onclick={closeRemoval}>Close</Button>
 								</div>
@@ -409,10 +390,10 @@
 									<span class="text-sm font-medium text-ink-900">
 										Remove {state.name}
 									</span>
-									<p class="text-sm leading-normal text-muted-foreground text-pretty">
+									<SupportingText>
 										Choose where its issues go. Every issue in {state.name} moves there, and what
 										already happened to them stays in their history.
-									</p>
+									</SupportingText>
 								</div>
 
 								<Select.Root
@@ -450,38 +431,13 @@
 							{/if}
 						</div>
 					{/if}
-
-					{#if !state.isDefault || !state.isCompletion}
-						<div class="flex flex-wrap gap-2 px-3 pb-2">
-							{#if !state.isDefault}
-								<Button
-									variant="ghost"
-									size="sm"
-									disabled={busy}
-									onclick={() => promote(state, "default")}
-								>
-									Start new issues here
-								</Button>
-							{/if}
-							{#if !state.isCompletion && state.category === "complete"}
-								<Button
-									variant="ghost"
-									size="sm"
-									disabled={busy}
-									onclick={() => promote(state, "completion")}
-								>
-									Count this as finished
-								</Button>
-							{/if}
-						</div>
-					{/if}
 				</li>
 			{/each}
 		</ol>
 
 		<div>
 			<Button variant="secondary" disabled={opensLocked} onclick={startAdding}>
-				<Plus aria-hidden="true" />
+				<Chisel name="add" />
 				Add a state
 			</Button>
 		</div>
@@ -505,11 +461,9 @@
 		</Dialog.Header>
 
 		{#if failure}
-			<Alert.Root variant="destructive">
-				<CircleX aria-hidden="true" />
-				<Alert.Title>That did not work</Alert.Title>
-				<Alert.Description>{stateFailureMessage(failure)}</Alert.Description>
-			</Alert.Root>
+			<Notice variant="destructive" title="Couldn’t update workflow states">
+				{stateFailureMessage(failure)}
+			</Notice>
 		{/if}
 
 		<form id={formId} method="POST" use:enhance class="flex flex-col gap-4">
@@ -549,7 +503,7 @@
 						</Select.Root>
 					{/snippet}
 				</Form.Control>
-				<Form.Description class="text-sm text-muted-foreground">
+				<Form.Description>
 					{categoryHints[$formData.category]}
 				</Form.Description>
 				<Form.FieldErrors />

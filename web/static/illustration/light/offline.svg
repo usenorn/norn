@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="400px" height="280px" viewBox="0 0 400 280" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+    <title>offline</title>
+    <g id="04-·-offline" stroke="none" fill="none" fill-rule="evenodd" stroke-width="1">
+        <g id="Group" transform="translate(18, 25)">
+            <polygon id="Path" fill="#D7D1C4" fill-rule="nonzero" points="28 158 90 69 145 114 178 86 213 133 277 74 347 179 232 203"></polygon>
+            <polygon id="Path" fill="#F9F5EB" fill-rule="nonzero" points="178 86 159 129 181 119 202 117"></polygon>
+            <path d="M9,193 L355,193 L322,204 L48,209 L9,193 Z M68,224 L314,213 L291,227 L196,227 L178,236 L68,224 Z" id="Shape" fill="#2649A7" fill-rule="nonzero"></path>
+            <path d="M104,194 L193,195 L183,200 L138,201 L104,194 Z M192,206 L236,198 L272,198 L192,206 Z" id="Shape" fill="#F9F5EB" fill-rule="nonzero"></path>
+            <path d="M14,112 L134,95 L118,124 L138,128 L107,186 L145,197 L29,191 L14,112 Z M239,110 L341,123 L352,195 L222,200 L248,164 L232,148 L256,139 L239,110 Z" id="Shape" fill="#141312" fill-rule="nonzero"></path>
+            <path d="M30,129 L106,112 L53,133 L71,162 L30,129 Z M50,157 L113,120 L100,138 L104,145 L73,186 L50,157 Z M247,128 L294,134 L271,155 L276,143 L247,128 Z M259,160 L325,136 L284,173 L259,160 Z" id="Shape" fill="#F9F5EB" fill-rule="nonzero"></path>
+            <g id="Spruce" transform="translate(27.952, 9)" fill="#141312" fill-rule="nonzero">
+                <polygon id="Path" points="22.048 0 11.024 36.04 16.96 32.86 5.088 61.48 13.568 56.18 0 86.92 19.504 79.5 19.504 106 24.592 106 24.592 78.44 42.4 85.86 31.376 58.3 39.008 63.6 27.136 32.86 33.072 36.04"></polygon>
+            </g>
+            <g id="Spruce" transform="translate(74.894, 40)" fill="#141312" fill-rule="nonzero">
+                <polygon id="Path" points="15.106 0 7.553 23.8 11.62 21.7 3.486 40.6 9.296 37.1 0 57.4 13.363 52.5 13.363 70 16.849 70 16.849 51.8 29.05 56.7 21.497 38.5 26.726 42 18.592 21.7 22.659 23.8"></polygon>
+            </g>
+            <g id="Spruce" transform="translate(278.795, 9)" fill="#141312" fill-rule="nonzero">
+                <polygon id="Path" points="23.205 0 11.6025 40.46 17.85 36.89 5.355 69.02 14.28 63.07 0 97.58 20.5275 89.25 20.5275 119 25.8825 119 25.8825 88.06 44.625 96.39 33.0225 65.45 41.055 71.4 28.56 36.89 34.8075 40.46"></polygon>
+            </g>
+            <g id="Spruce" transform="translate(250.9788, 46)" fill="#141312" fill-rule="nonzero">
+                <polygon id="Path" points="16.0212 0 8.0106 26.86 12.324 24.49 3.6972 45.82 9.8592 41.87 0 64.78 14.1726 59.25 14.1726 79 17.8698 79 17.8698 58.46 30.81 63.99 22.7994 43.45 28.3452 47.4 19.7184 24.49 24.0318 26.86"></polygon>
+            </g>
+            <path d="M112,100 L112,52 L122,52 L122,97 L112,100 Z M244,115 L244,60 L254,60 L254,116 L244,115 Z" id="Shape" fill="#141312" fill-rule="nonzero"></path>
+            <path d="M0,80 C42,91.3333333 81,83.3333333 117,56 C134.333333,86 151.333333,96.3333333 168,87 M201,96 C218.333333,107.333333 234.333333,97 249,65 C288.333333,89.6666667 326.666667,97 364,87" id="Shape" stroke="#EE3724" stroke-width="7"></path>
+            <polygon id="Path" fill="#EE3724" fill-rule="nonzero" points="176 4 156 55 180 48 179 81 207 30 185 37 202 4"></polygon>
+            <path d="M130,0 C130,6.66666667 133.333333,10 140,10 C133.333333,10 130,13.3333333 130,20 C130,13.3333333 126.666667,10 120,10 C126.666667,10 130,6.66666667 130,0 Z" id="Path" fill="#2649A7" fill-rule="nonzero"></path>
+            <path d="M241,23 C241,30.3333333 244.666667,34 252,34 C244.666667,34 241,37.6666667 241,45 C241,37.6666667 237.333333,34 230,34 C237.333333,34 241,30.3333333 241,23 Z" id="Path" fill="#2649A7" fill-rule="nonzero"></path>
+        </g>
+    </g>
+</svg>

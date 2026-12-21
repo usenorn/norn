@@ -1,12 +1,18 @@
 <script lang="ts">
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import SectionPanel from "#lib/components/norn/section-panel.svelte";
+	import DirectoryRow from "#lib/settings/directory-row.svelte";
+	import CreateAction from "#lib/components/norn/create-action.svelte";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import RowGroup from "#lib/components/norn/row-group.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { page } from "$app/state";
 	import { superForm } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";
 	import CircleAlert from "@lucide/svelte/icons/circle-alert";
-	import CircleCheck from "@lucide/svelte/icons/circle-check";
-	import CircleX from "@lucide/svelte/icons/circle-x";
-	import Lock from "@lucide/svelte/icons/lock";
-	import Users from "@lucide/svelte/icons/users";
+	import Stitch from "#lib/components/norn/stitch.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Form from "#lib/components/ui/form/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
@@ -117,19 +123,17 @@
 
 <SettingsPage
 	title="Teams"
-	description="Ownership boundaries for issues, projects and permissions."
-	Icon={Users}
-	meta={listing.kind === "loading" ? "loading" : `${teams.length} total`}
-	width="compact"
+	description="Team identity and visibility"
+	meta={listing.kind === "loading" ? "loading" : String(teams.length)}
 >
 	{#snippet actions()}
 		{#if !creating}
-			<Button size="sm" href={workspacePath(slug, "/settings/teams?new")}>New team</Button>
+			<CreateAction href={workspacePath(slug, "/settings/teams?new")}>New team</CreateAction>
 		{/if}
 	{/snippet}
 			{#if listing.kind === "created"}
 				<Alert.Root variant="success">
-					<CircleCheck aria-hidden="true" />
+					<Stitch />
 					<Alert.Title>{listing.team.name} is ready</Alert.Title>
 					<Alert.Description>
 						Its issues will be numbered {listing.team.key}-1, {listing.team.key}-2, and so on.
@@ -143,31 +147,23 @@
 			{/if}
 
 			{#if listing.kind === "unavailable" || failure?.kind === "unavailable"}
-				<Alert.Root variant="destructive">
-					<CircleX aria-hidden="true" />
-					<Alert.Title>We could not load the teams</Alert.Title>
-					<Alert.Description>Nothing changed. Wait a moment and try again.</Alert.Description>
-				</Alert.Root>
+				<LoadFailure resource="teams" retry />
 			{/if}
 
 			{#if failure?.kind === "forbidden"}
-				<Alert.Root variant="destructive">
-					<CircleX aria-hidden="true" />
-					<Alert.Title>Only admins can create teams</Alert.Title>
-					<Alert.Description>
-						Ask a workspace administrator to create it for you.
-					</Alert.Description>
-				</Alert.Root>
+				<Notice variant="destructive" title="Only admins can create teams">
+					Ask a workspace administrator to create it for you.
+				</Notice>
 			{/if}
 
 			{#if creating}
-				<section class="flex flex-col gap-4 rounded-lg border border-line-default p-4">
+				<SectionPanel>
 					<div class="flex flex-col gap-1">
-						<h2 class="text-md font-semibold tracking-snug text-ink-900">Create a team</h2>
-						<p class="text-sm leading-normal text-muted-foreground text-pretty">
+						<Heading>Create a team</Heading>
+						<SupportingText>
 							Teams own issues. The key is stamped on every issue the team raises, and it is
 							permanent.
-						</p>
+						</SupportingText>
 					</div>
 
 					<form id={formId} method="POST" use:enhance class="flex flex-col gap-4">
@@ -201,7 +197,7 @@
 												spellcheck="false"
 												disabled={busy}
 												aria-invalid={keyTaken ? "true" : undefined}
-												class="uppercase"
+												variant="key"
 												oninput={claimKey}
 												bind:value={$formData.key}
 											/>
@@ -220,7 +216,7 @@
 								</p>
 								{#if failure.suggestions.length > 0}
 									<div class="flex flex-wrap items-center gap-1.5">
-										<span class="text-sm text-muted-foreground">Free:</span>
+										<Metadata size="label">Free:</Metadata>
 										{#each failure.suggestions as suggestion (suggestion)}
 											<Button
 												variant="chip"
@@ -234,12 +230,12 @@
 								{/if}
 							</div>
 						{:else}
-							<p class="text-sm leading-normal text-muted-foreground">
+							<SupportingText>
 								Issues will be numbered
 								<span class="font-mono text-ink-600">{$formData.key || "MOB"}-1</span>,
 								<span class="font-mono text-ink-600">{$formData.key || "MOB"}-2</span>, and so on.
 								Archiving a team never releases its key.
-							</p>
+							</SupportingText>
 						{/if}
 
 						<Form.Field {form} name="visibility">
@@ -267,7 +263,7 @@
 									</Select.Root>
 								{/snippet}
 							</Form.Control>
-							<Form.Description class="text-sm text-muted-foreground">
+							<Form.Description>
 								{visibilityNotes[$formData.visibility]}
 							</Form.Description>
 							<Form.FieldErrors />
@@ -284,7 +280,7 @@
 							</Button>
 						{/if}
 					</div>
-				</section>
+				</SectionPanel>
 			{/if}
 
 			{#if listing.kind === "loading"}
@@ -297,10 +293,10 @@
 					{/each}
 				</ul>
 			{:else if listing.kind === "empty"}
-				<p class="text-sm leading-normal text-muted-foreground text-pretty">
+				<SupportingText>
 					This workspace has no teams yet. Every issue belongs to one, so start with the group you
 					work in most.
-				</p>
+				</SupportingText>
 			{:else if listing.kind !== "unavailable"}
 				<section class="flex flex-col gap-3">
 					<div class="flex items-center gap-3 border-b border-line-default">
@@ -317,36 +313,27 @@
 					</div>
 
 					{#if shown.length === 0}
-						<p class="text-sm leading-normal text-muted-foreground">
+						<SupportingText>
 							{tab === "archived" ? "Nothing is archived." : "No active teams."}
-						</p>
+						</SupportingText>
 					{:else}
-						<ul class="flex flex-col rounded-lg border border-line-default">
+						<RowGroup as="ul">
 							{#each shown as team (team.id)}
-								<li class="border-b border-line-subtle last:border-b-0">
-									<a
+								<li>
+									<DirectoryRow
 										href={teamHref(team)}
-										class="flex flex-wrap items-center gap-2 px-3 py-2.5 motion-control hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+										title={team.name}
+										glyph={team.visibility === "private" ? "private" : "teams"}
+										description={visibilityLabels[team.visibility]}
 									>
-										{#if team.visibility === "private"}
-											<Lock class="size-icon-row shrink-0 text-muted-foreground" aria-hidden="true" />
-										{:else}
-											<Users
-												class="size-icon-row shrink-0 text-muted-foreground"
-												aria-hidden="true"
-											/>
-										{/if}
-										<span class="min-w-0 flex-[1_1_140px] truncate text-md text-ink-900">
-											{team.name}
-										</span>
-										<TeamKey key={team.key} />
-										{#if team.status === "archived"}
-											<Tag name="Archived" />
-										{/if}
-									</a>
+										{#snippet trailing()}
+											<TeamKey key={team.key} />
+											{#if team.status === "archived"}<Tag name="Archived" />{/if}
+										{/snippet}
+									</DirectoryRow>
 								</li>
 							{/each}
-						</ul>
+						</RowGroup>
 					{/if}
 				</section>
 			{/if}

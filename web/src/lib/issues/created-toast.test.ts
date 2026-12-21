@@ -7,7 +7,7 @@ const raised: { message: string; options: Raised }[] = [];
 const copied: { text: string; said: string }[] = [];
 
 vi.mock("#lib/toast/toasts.js", () => ({
-	showToast: (message: string, options: Raised) => raised.push({ message, options }),
+	showSuccess: (message: string, options: Raised) => raised.push({ message, options }),
 }));
 
 vi.mock("#lib/clipboard.js", () => ({

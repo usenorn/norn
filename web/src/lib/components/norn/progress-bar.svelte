@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Metadata from "#lib/components/norn/metadata.svelte";
 	import { cn } from "#lib/utils.js";
 	import { totalIssues, type IssueProgress } from "#lib/issues/board.js";
 
@@ -15,19 +16,19 @@
 {#if total > 0}
 	<span class={cn("inline-flex shrink-0 items-center gap-2 whitespace-nowrap", className)}>
 		<span
-			class="inline-block h-[3px] w-16 overflow-hidden rounded-xs bg-paper-3"
+			class="inline-block h-[3px] w-16 overflow-hidden rounded-track bg-paper-3"
 			role="progressbar"
 			aria-valuenow={progress.complete}
 			aria-valuemin={0}
 			aria-valuemax={total}
 			aria-label="{progress.complete} of {total} done"
 		>
-			<span class="motion-fill block h-[3px] rounded-xs bg-primary" style="width: {done}%"></span>
+			<span class="motion-fill block h-[3px] rounded-track bg-primary" style="width: {done}%"></span>
 		</span>
 		{#if label}
-			<span class="text-xs text-muted-foreground tabular-nums">
+			<Metadata format="number">
 				{progress.complete}/{total} done
-			</span>
+			</Metadata>
 		{/if}
 	</span>
 {/if}

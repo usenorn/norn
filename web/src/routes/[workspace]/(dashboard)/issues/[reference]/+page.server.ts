@@ -1,6 +1,7 @@
 import { redirect } from "@sveltejs/kit";
 import { keys } from "#lib/api/keys.js";
 import type { components } from "#lib/api/dashboard.gen.js";
+import type { CriteriaPanel } from "#lib/issues/criteria.js";
 import type { Cycle } from "#lib/cycles/cycles.js";
 import type { Project } from "#lib/projects/projects.js";
 import { candidateOf, type Issue, type IssueCandidate } from "#lib/issues/issues.js";
@@ -63,6 +64,7 @@ export type IssueDetail =
 			mirrorConflicts: MirrorConflict[];
 			shipping: IssueShipping;
 			docs: DocBacklinks;
+			criteria: CriteriaPanel;
 	  }
 	| { kind: "unavailable" };
 
@@ -126,6 +128,7 @@ export const load: PageServerLoad = async ({
 		changeset,
 		right,
 		docs,
+		criteria,
 	] = await Promise.all([
 		locals.api.GET("/workspaces/{workspaceId}/teams/{teamId}/states", {
 			params: { path: { workspaceId: workspace.id, teamId: issue.data.teamId } },
@@ -173,6 +176,7 @@ export const load: PageServerLoad = async ({
 		locals.api.GET("/workspaces/{workspaceId}/issues/{issueId}/changeset", { params: { path } }),
 		readDecisionRight(locals.api, workspace.id, path.issueId),
 		readIssueDocs(locals.api, workspace.id, path.issueId),
+		locals.api.GET("/workspaces/{workspaceId}/issues/{issueId}/criteria", { params: { path } }),
 	]);
 
 	if (
@@ -218,6 +222,7 @@ export const load: PageServerLoad = async ({
 			mirrorConflicts: mirrorConflicts.data ?? [],
 			shipping: shipping.data ?? { releases: [], deployments: [] },
 			docs,
+			criteria: readCriteria(criteria.data),
 		},
 	};
 };
@@ -226,6 +231,13 @@ function around(url: URL): { around?: string } {
 	const comment = url.searchParams.get("comment");
 
 	return comment ? { around: comment } : {};
+}
+
+function readCriteria(page: components["schemas"]["AcceptanceCriterionList"] | undefined): CriteriaPanel {
+	if (!page) return { kind: "unavailable" };
+	if (page.criteria.length === 0) return { kind: "empty" };
+
+	return { kind: "ready", criteria: page.criteria };
 }
 
 function readThread(page: components["schemas"]["IssueCommentPage"] | undefined): CommentThread {

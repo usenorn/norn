@@ -8,14 +8,13 @@
 </script>
 
 <div
-	class="hidden h-8.5 flex-none items-center gap-4 border-t border-line-subtle bg-card px-3.5 md:flex"
+	class="hidden h-10 min-w-0 flex-none items-center gap-3 border-t border-line-subtle bg-card px-4 md:flex"
 >
 	{#if lead}
 		<span class="flex shrink-0 items-center whitespace-nowrap">
 			{@render lead()}
 		</span>
 	{/if}
-	<span class="flex-1"></span>
-	<ShortcutHints {ids} class="shrink" />
+	<ShortcutHints {ids} class="flex-1 justify-end" />
 	<RoamIndicator />
 </div>

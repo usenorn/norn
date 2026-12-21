@@ -1,9 +1,14 @@
 <script lang="ts">
+	import { authStep } from "#lib/auth/auth-step.svelte.js";
+	import AccessPanel from "#lib/components/norn/access-panel.svelte";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { page } from "$app/state";
 	import { enhance as confirmEnhance } from "$app/forms";
 	import { superForm } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";
-	import CircleCheck from "@lucide/svelte/icons/circle-check";
+	import Stitch from "#lib/components/norn/stitch.svelte";
 	import CircleDashed from "@lucide/svelte/icons/circle-dashed";
 	import CircleX from "@lucide/svelte/icons/circle-x";
 	import Info from "@lucide/svelte/icons/info";
@@ -14,6 +19,7 @@
 	import WorkspaceMark from "#lib/components/norn/workspace-mark.svelte";
 	import * as Form from "#lib/components/ui/form/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
+	import { Label } from "#lib/components/ui/label/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import InstanceLine from "#lib/components/norn/instance-line.svelte";
 	import { minPasswordLength } from "#lib/auth/sign-up-schema.js";
@@ -72,7 +78,6 @@
 
 	const context = $derived<InvitationContext | undefined>(detail);
 
-	const inviterName = $derived(detail?.invitedBy?.name ?? detail?.workspace.name ?? "");
 
 	const invitedMeta = $derived(
 		detail
@@ -144,7 +149,7 @@
 			case "joined":
 				return "You're in";
 			case "unavailable":
-				return "Something went wrong";
+				return "Couldn’t open the invitation";
 		}
 	});
 
@@ -193,7 +198,7 @@
 		if (invitation.kind === "joined") {
 			return {
 				variant: "success" as const,
-				icon: CircleCheck,
+				icon: Stitch,
 				title: `You are a member of ${invitation.workspace.name}`,
 				body: "The invitation link is spent now and cannot be used again.",
 			};
@@ -210,6 +215,8 @@
 	});
 
 	const showForm = $derived(invitation.kind === "create_account");
+
+	authStep(() => invitation.kind);
 
 	const action = $derived.by(() => {
 		switch (invitation.kind) {
@@ -269,203 +276,192 @@
 <svelte:head><title>{title} · Norn</title></svelte:head>
 
 <div class="my-auto flex w-full flex-col items-center gap-4">
-	<div class="notch w-full max-w-100">
-		<div class="flex flex-col gap-4.5 p-6 pb-5.5">
-			{#if detail}
-				<div class="flex items-center gap-2.5 border-b border-line-subtle pb-4">
-					<Avatar.Root size="default" class="flex-none">
-						<Avatar.Fallback>{initialsOf(inviterName)}</Avatar.Fallback>
-					</Avatar.Root>
-					<div class="flex min-w-0 flex-col gap-0.5">
-						<span class="text-md text-ink-900">{invitedHeadline(detail)}</span>
-						<span class="tabular-nums text-xs break-all text-muted-foreground">{invitedMeta}</span>
-					</div>
+	<AccessPanel class="max-w-100">
+		{#if detail}
+			<div class="flex items-center gap-2.5">
+				<WorkspaceMark
+					name={detail.workspace.name}
+					logoUrl={detail.workspace.logoUrl}
+					class="size-7 flex-none text-base"
+				/>
+				<div class="flex min-w-0 flex-col gap-0.5">
+					<Heading as="h1" size="label">{invitedHeadline(detail)}</Heading>
+					<span class="tabular-nums text-xs break-all text-muted-foreground">{invitedMeta}</span>
+					<Metadata format="number">{workspaceMeta}</Metadata>
+				</div>
+			</div>
+		{:else}
+			<div class="flex flex-col gap-1.5">
+				<Heading as="h1" size="access">{title}</Heading>
+				<SupportingText size="body">{lede}</SupportingText>
+			</div>
+		{/if}
+
+		{#if notice}
+			{@const NoticeIcon = notice.icon}
+			<Alert.Root variant={notice.variant}>
+				<NoticeIcon aria-hidden="true" />
+				<Alert.Title>{notice.title}</Alert.Title>
+				<Alert.Description>{notice.body}</Alert.Description>
+			</Alert.Root>
+		{/if}
+
+		{#if showForm}
+			<form id={formId} method="POST" action="?/join" data-auth-long use:enhance class="flex flex-col gap-1">
+				<input type="hidden" name="timezone" value={timezone} />
+				<input type="hidden" name="token" value={data.token ?? ""} />
+				{#if $formData.terms}
+					<input type="hidden" name="terms" value="true" />
+				{/if}
+				<Form.Field {form} name="name">
+					<Form.Control>
+						{#snippet children({ props })}
+							<Form.Label>Your name</Form.Label>
+							<Input
+								{...props}
+								variant="access"
+								autocomplete="name"
+								placeholder="Rae Okafor"
+								disabled={busy}
+								bind:value={$formData.name}
+							/>
+						{/snippet}
+					</Form.Control>
+					<Form.FieldErrors />
+				</Form.Field>
+
+				<div class="flex flex-col gap-1">
+					<Label for="invited-email">Invited email · read only</Label>
+					<Input id="invited-email" variant="access" value={invitation.kind === "create_account" ? invitation.email : ""} disabled />
+					<Metadata size="label">This invitation is tied to this address.</Metadata>
 				</div>
 
-				<div class="flex items-center gap-2.5">
-					<WorkspaceMark
-						name={detail.workspace.name}
-						logoUrl={detail.workspace.logoUrl}
-						class="size-7 flex-none text-base"
-					/>
-					<div class="flex min-w-0 flex-col gap-px">
-						<span class="text-base font-medium tracking-snug text-ink-900">
-							{detail.workspace.name}
-						</span>
-						<span class="tabular-nums text-xs text-muted-foreground">{workspaceMeta}</span>
-					</div>
-				</div>
-			{:else}
-				<div class="flex flex-col gap-1.5">
-					<h1 class="text-2xl font-semibold tracking-title text-ink-900">{title}</h1>
-					<p class="text-md leading-normal text-muted-foreground text-pretty">{lede}</p>
-				</div>
-			{/if}
+				<Form.Field {form} name="password">
+					<Form.Control>
+						{#snippet children({ props })}
+							<Form.Label>Password</Form.Label>
+							<Input
+								{...props}
+								variant="access"
+								type="password"
+								autocomplete="new-password"
+								disabled={busy}
+								bind:value={$formData.password}
+							/>
+						{/snippet}
+					</Form.Control>
+					<Form.Description>{passwordHint}</Form.Description>
+					<Form.FieldErrors />
+				</Form.Field>
 
-			{#if notice}
-				{@const NoticeIcon = notice.icon}
-				<Alert.Root variant={notice.variant}>
-					<NoticeIcon aria-hidden="true" />
-					<Alert.Title>{notice.title}</Alert.Title>
-					<Alert.Description>{notice.body}</Alert.Description>
-				</Alert.Root>
-			{/if}
+				<Form.Field {form} name="repeat">
+					<Form.Control>
+						{#snippet children({ props })}
+							<Form.Label>Repeat password</Form.Label>
+							<Input
+								{...props}
+								variant="access"
+								type="password"
+								autocomplete="new-password"
+								disabled={busy}
+								bind:value={$formData.repeat}
+							/>
+						{/snippet}
+					</Form.Control>
+					<Form.FieldErrors />
+				</Form.Field>
+			</form>
+		{/if}
 
+		{#if invitation.kind === "confirm"}
+			<div
+				class="flex items-center gap-2.5 rounded-lg border border-line-default bg-paper-1 px-3 py-2.5"
+			>
+				<Avatar.Root size="sm" class="flex-none">
+					<Avatar.Fallback>{initialsOf(invitation.email)}</Avatar.Fallback>
+				</Avatar.Root>
+				<div class="flex min-w-0 flex-1 flex-col gap-px">
+					<span class="truncate text-md text-ink-900">{data.signedInAs || invitation.email}</span>
+					<span class="tabular-nums text-xs break-all text-muted-foreground">{invitation.email}</span>
+				</div>
+				<Button
+					href="/sign-in?add=1&return={encodeURIComponent(page.url.pathname + page.url.search)}"
+					variant="link"
+					size="inline"
+				>
+					Switch
+				</Button>
+			</div>
+		{/if}
+
+		<div class="flex flex-col gap-3">
 			{#if showForm}
-				<form id={formId} method="POST" action="?/join" use:enhance class="flex flex-col gap-4">
-					<input type="hidden" name="timezone" value={timezone} />
-					<input type="hidden" name="token" value={data.token ?? ""} />
-					{#if $formData.terms}
-						<input type="hidden" name="terms" value="true" />
-					{/if}
-					<Form.Field {form} name="name">
-						<Form.Control>
-							{#snippet children({ props })}
-								<Form.Label>Your name</Form.Label>
-								<Input
+				<Form.Field {form} name="terms">
+					<Form.Control>
+						{#snippet children({ props })}
+							<label
+								class="flex cursor-pointer items-start gap-2.25 text-sm leading-normal text-ink-600 text-pretty"
+							>
+								<Checkbox
 									{...props}
-									autocomplete="name"
-									placeholder="Rae Okafor"
+									bind:checked={$formData.terms}
 									disabled={busy}
-									bind:value={$formData.name}
+									class="mt-px flex-none"
 								/>
-							{/snippet}
-						</Form.Control>
-						<Form.FieldErrors />
-					</Form.Field>
-
-					<div class="flex flex-col gap-1">
-						<span class="caption text-ink-600">
-							Email
-						</span>
-						<Input value={invitation.kind === "create_account" ? invitation.email : ""} disabled />
-						<span class="text-sm text-muted-foreground">Fixed by the invitation.</span>
-					</div>
-
-					<Form.Field {form} name="password">
-						<Form.Control>
-							{#snippet children({ props })}
-								<Form.Label>Password</Form.Label>
-								<Input
-									{...props}
-									type="password"
-									autocomplete="new-password"
-									disabled={busy}
-									bind:value={$formData.password}
-								/>
-							{/snippet}
-						</Form.Control>
-						<Form.Description>{passwordHint}</Form.Description>
-						<Form.FieldErrors />
-					</Form.Field>
-
-					<Form.Field {form} name="repeat">
-						<Form.Control>
-							{#snippet children({ props })}
-								<Form.Label>Repeat password</Form.Label>
-								<Input
-									{...props}
-									type="password"
-									autocomplete="new-password"
-									disabled={busy}
-									bind:value={$formData.repeat}
-								/>
-							{/snippet}
-						</Form.Control>
-						<Form.FieldErrors />
-					</Form.Field>
-				</form>
+								<span>
+									I agree to the
+									<Button href="/terms" variant="link" size="inline">
+										terms of service
+									</Button>
+									and the
+									<Button href="/privacy" variant="link" size="inline">
+										privacy notice
+									</Button>.
+								</span>
+							</label>
+						{/snippet}
+					</Form.Control>
+					<Form.FieldErrors />
+				</Form.Field>
 			{/if}
 
 			{#if invitation.kind === "confirm"}
-				<div
-					class="flex items-center gap-2.5 rounded-lg border border-line-default bg-paper-1 px-3 py-2.5"
+				<form
+					id={confirmFormId}
+					method="POST"
+					action={`?/confirm&${sessionParam}=${invitation.slot}`}
+					use:confirmEnhance
 				>
-					<Avatar.Root size="sm" class="flex-none">
-						<Avatar.Fallback>{initialsOf(invitation.email)}</Avatar.Fallback>
-					</Avatar.Root>
-					<div class="flex min-w-0 flex-1 flex-col gap-px">
-						<span class="truncate text-md text-ink-900">{data.signedInAs || invitation.email}</span>
-						<span class="tabular-nums text-xs break-all text-muted-foreground">{invitation.email}</span>
-					</div>
-					<a
-						href="/sign-in?add=1&return={encodeURIComponent(page.url.pathname + page.url.search)}"
-						class="flex-none text-sm text-link hover:text-link-hover hover:underline"
-					>
-						Switch
-					</a>
-				</div>
+					<input type="hidden" name="timezone" value={timezone} />
+					<input type="hidden" name="token" value={data.token ?? ""} />
+				</form>
 			{/if}
 
-			<div class="flex flex-col gap-3">
-				{#if showForm}
-					<Form.Field {form} name="terms">
-						<Form.Control>
-							{#snippet children({ props })}
-								<label
-									class="flex cursor-pointer items-start gap-2.25 text-sm leading-normal text-ink-600 text-pretty"
-								>
-									<Checkbox
-										{...props}
-										bind:checked={$formData.terms}
-										disabled={busy}
-										class="mt-px flex-none"
-									/>
-									<span>
-										I agree to the
-										<a href="/terms" class="text-link hover:text-link-hover hover:underline">
-											terms of service
-										</a>
-										and the
-										<a href="/privacy" class="text-link hover:text-link-hover hover:underline">
-											privacy notice
-										</a>.
-									</span>
-								</label>
-							{/snippet}
-						</Form.Control>
-						<Form.FieldErrors />
-					</Form.Field>
-				{/if}
+			{#if action.href}
+				<Button href={action.href} size="access" class="w-full">{action.label}</Button>
+			{:else if action.form}
+				<Button type="submit" form={action.form} size="access" class="w-full" loading={busy}>
+					{action.label}
+				</Button>
+			{/if}
 
-				{#if invitation.kind === "confirm"}
-					<form
-						id={confirmFormId}
-						method="POST"
-						action={`?/confirm&${sessionParam}=${invitation.slot}`}
-						use:confirmEnhance
-					>
-						<input type="hidden" name="timezone" value={timezone} />
-						<input type="hidden" name="token" value={data.token ?? ""} />
-					</form>
-				{/if}
+			{#if invitation.kind === "address_mismatch"}
+				<Button
+					href={`/sign-in?add=1&return=${encodeURIComponent(page.url.pathname + page.url.search)}`}
+				>
+					Sign in as {invitation.email}
+				</Button>
+			{/if}
 
-				{#if action.href}
-					<Button href={action.href} class="w-full">{action.label}</Button>
-				{:else if action.form}
-					<Button type="submit" form={action.form} class="w-full" disabled={busy}>
-						{action.label}
-					</Button>
-				{/if}
-
-				{#if invitation.kind === "address_mismatch"}
-					<Button
-						href={`/sign-in?add=1&return=${encodeURIComponent(page.url.pathname + page.url.search)}`}
-					>
-						Sign in as {invitation.email}
-					</Button>
-				{/if}
-
-				{#if note}
-					<p class="text-center text-sm leading-normal text-muted-foreground text-pretty">{note}</p>
-				{/if}
-			</div>
+			{#if note}
+				<SupportingText align="center">{note}</SupportingText>
+			{/if}
 		</div>
-	</div>
+	</AccessPanel>
 
 	<div class="flex w-full max-w-form flex-col items-center gap-2">
 		{#if footer}
-			<p class="text-center text-sm leading-normal text-muted-foreground text-pretty">{footer}</p>
+			<SupportingText align="center">{footer}</SupportingText>
 		{/if}
 		<InstanceLine instance={auth} />
 	</div>

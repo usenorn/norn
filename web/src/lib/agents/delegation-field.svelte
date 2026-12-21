@@ -1,8 +1,9 @@
 <script lang="ts">
-	import Bot from "@lucide/svelte/icons/bot";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
 	import { onDateAndTime } from "#lib/time.js";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { fieldTrigger } from "#lib/issues/issue-field.svelte";
 	import type { DelegationPanel } from "./delegation";
 
 	let {
@@ -32,17 +33,17 @@
 	</span>
 	<div class="flex min-h-7 min-w-0 flex-1 flex-col justify-center gap-0.5">
 		{#if panel.kind === "loading"}
-			<span class="mt-1 h-3 w-24 animate-breathe rounded-xs bg-paper-3" aria-hidden="true"></span>
+			<Skeleton as="span" class="mt-1 h-3 w-24" aria-hidden="true" />
 		{:else if panel.kind === "unavailable"}
 			<span class="py-0.5 text-md text-muted-foreground">Not available</span>
 		{:else if panel.kind === "held"}
 			<span class="flex min-w-0 items-center gap-1.75 py-0.5 text-md text-ink-900">
-				<Bot class="size-icon-row flex-none text-muted-foreground" aria-hidden="true" />
+				<Chisel name="agents" class="size-icon-row flex-none text-muted-foreground" aria-hidden="true" />
 				<span class="truncate">{panel.delegation.agentName}</span>
 			</span>
-			<span class="text-2xs text-muted-foreground">
+			<Metadata size="micro">
 				Since {onDateAndTime(panel.delegation.delegatedAt, timezone)}
-			</span>
+			</Metadata>
 			{#if editable}
 				<Button
 					variant="ghost"
@@ -55,14 +56,14 @@
 				</Button>
 			{/if}
 		{:else if editable && !assigned}
-			<span class="py-0.5 text-md text-muted-foreground text-pretty">
-				Assign it to somebody first. An agent takes this on for whoever it is assigned to.
+			<span class="py-0.5 text-md text-muted-foreground" title="An agent works on behalf of the assignee.">
+				Assign someone first<span class="sr-only">. An agent works on behalf of the assignee.</span>
 			</span>
 		{:else if editable}
-			<button type="button" class={fieldTrigger()} disabled={working} onclick={ondelegate}>
-				<Bot class="size-icon-row flex-none text-muted-foreground" aria-hidden="true" />
+			<Button variant="row" size="field" disabled={working} onclick={ondelegate}>
+				<Chisel name="agents" class="size-icon-row flex-none text-muted-foreground" aria-hidden="true" />
 				<span class="truncate text-muted-foreground">Hand it to an agent</span>
-			</button>
+			</Button>
 		{:else}
 			<span class="py-0.5 text-md text-muted-foreground">Nobody</span>
 		{/if}

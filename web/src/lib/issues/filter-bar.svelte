@@ -1,11 +1,9 @@
 <script lang="ts">
+	import Chisel from "#lib/components/norn/chisel.svelte";
 	import type { Snippet } from "svelte";
 	import ArrowLeft from "@lucide/svelte/icons/arrow-left";
-	import CalendarDays from "@lucide/svelte/icons/calendar-days";
 	import Folder from "@lucide/svelte/icons/folder";
-	import Funnel from "@lucide/svelte/icons/funnel";
 	import Tags from "@lucide/svelte/icons/tags";
-	import Users from "@lucide/svelte/icons/users";
 	import X from "@lucide/svelte/icons/x";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import Kbd from "#lib/components/norn/kbd.svelte";
@@ -78,9 +76,9 @@
 	onpick={pick}
 >
 	{#snippet trigger(props)}
-		<Button {...props} variant="ghost" size="sm" class="shrink-0">
-			<Funnel aria-hidden="true" />
-			Filter
+		<Button {...props} variant="ghost">
+			<Chisel name="filter" />
+			<span class="@max-[720px]/register:sr-only">Filter</span>
 		</Button>
 	{/snippet}
 	{#snippet shortcut()}
@@ -92,7 +90,7 @@
 			{#if option.value === "state"}
 				<StatusIcon category="not_started" decorative />
 			{:else if option.value === "assignee"}
-				<Users class="text-muted-foreground" aria-hidden="true" />
+				<Chisel name="teams" class="text-muted-foreground" aria-hidden="true" />
 			{:else if option.value === "priority"}
 				<PriorityIcon priority="high" />
 			{:else if option.value === "label"}
@@ -100,7 +98,7 @@
 			{:else if option.value === "project"}
 				<Folder class="text-muted-foreground" aria-hidden="true" />
 			{:else}
-				<CalendarDays class="text-muted-foreground" aria-hidden="true" />
+				<Chisel name="due-date" class="text-muted-foreground" aria-hidden="true" />
 			{/if}
 		{:else if option.value === ""}
 			<ArrowLeft class="text-muted-foreground" aria-hidden="true" />
@@ -112,7 +110,7 @@
 
 {#each chips as chip (chip.kind)}
 	<span
-		class="inline-flex shrink-0 items-center gap-1.5 border-b-2 border-line-strong pb-0.5 text-sm whitespace-nowrap text-foreground"
+		class="inline-flex h-control-sm shrink-0 items-center gap-1.5 rounded-option border border-line-default bg-card px-2 text-sm whitespace-nowrap text-foreground"
 	>
 		{#if chip.color}
 			<LabelDot color={chip.color} />
@@ -121,7 +119,7 @@
 		<a
 			href={linkWith({ [chip.kind]: null })}
 			aria-label="Remove the {facetLabels[chip.kind].toLowerCase()} filter"
-			class="text-muted-foreground hover:text-ink-900"
+			class="grid size-5 place-items-center rounded-check hover:bg-surface-hover"
 		>
 			<X class="size-3" aria-hidden="true" />
 		</a>
@@ -129,9 +127,9 @@
 {/each}
 
 {#if chosen > 1}
-	<a href={cleared} class="shrink-0 text-sm text-muted-foreground hover:text-foreground">
+	<Button href={cleared} variant="ghost" size="sm">
 		Clear all
-	</a>
+	</Button>
 {/if}
 
 {@render actions?.()}

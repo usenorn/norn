@@ -1,12 +1,12 @@
 <script lang="ts" module>
-	import { type VariantProps, tv } from "tailwind-variants";
+	import { tv, type VariantProps } from "#lib/utils.js";
 
 	export const commandInputVariants = tv({
 		base: "flex flex-none items-center border-b border-line-subtle",
 		variants: {
 			variant: {
-				default: "h-8 gap-1.5 px-2.25",
-				palette: "h-11 gap-2.5 px-3",
+				default: "h-9 gap-2 px-3",
+				palette: "h-13 gap-3 px-4",
 			},
 		},
 		defaultVariants: {
@@ -18,8 +18,8 @@
 </script>
 
 <script lang="ts">
+	import Chisel from "#lib/components/norn/chisel.svelte";
 	import { Command as CommandPrimitive } from "bits-ui";
-	import SearchIcon from "@lucide/svelte/icons/search";
 	import type { Snippet } from "svelte";
 	import { cn } from "#lib/utils.js";
 
@@ -41,7 +41,7 @@
 	{#if leading}
 		{@render leading()}
 	{:else}
-		<SearchIcon class="size-3.25 shrink-0 text-muted-foreground" aria-hidden="true" />
+		<Chisel name="search" class="size-3.25 shrink-0 text-muted-foreground" aria-hidden="true" />
 	{/if}
 	<CommandPrimitive.Input
 		bind:ref

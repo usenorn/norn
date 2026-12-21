@@ -24,6 +24,14 @@ async function registerAgent(page: Page, name: string): Promise<string> {
 	return registered.agent.id;
 }
 
+async function editProjectInstructions(page: Page) {
+	await page.goto(at("/projects/billing"));
+	await expect(async () => {
+		await page.getByRole("button", { name: "Edit" }).click();
+		await expect(page.getByLabel("Instructions for agents on this project")).toBeVisible({ timeout: 500 });
+	}).toPass();
+}
+
 async function openInstructionsTab(page: Page) {
 	const tab = page.getByRole("tab", { name: "Instructions" });
 
@@ -44,23 +52,24 @@ test("instructions written at every level are there after a reload, and can be e
 	const workspaceBox = page.getByLabel("Instructions for agents in this workspace");
 
 	await page.goto(at("/settings"));
+	await page.getByRole("link", { name: /^Agent instructions/ }).click();
 	await workspaceBox.fill(workspaceWritten);
-	await page.getByRole("button", { name: "Save changes" }).click();
+	await expect(page.getByRole("button", { name: "Save changes" })).toBeEnabled();
+	await workspaceBox.press("ControlOrMeta+s");
 	await expect(page.getByText("Saved.")).toBeVisible();
 
 	await page.goto(at("/settings"));
+	await page.getByRole("link", { name: /^Agent instructions/ }).click();
 	await expect(workspaceBox).toHaveValue(workspaceWritten);
 
 	const projectBox = page.getByLabel("Instructions for agents on this project");
 
-	await page.goto(at("/projects/billing"));
-	await page.getByRole("button", { name: "Edit" }).click();
+	await editProjectInstructions(page);
 	await projectBox.fill(projectWritten);
 	await page.getByRole("button", { name: "Save changes" }).click();
 	await expect(page.getByRole("button", { name: "Edit" })).toBeVisible();
 
-	await page.goto(at("/projects/billing"));
-	await page.getByRole("button", { name: "Edit" }).click();
+	await editProjectInstructions(page);
 	await expect(projectBox).toHaveValue(projectWritten);
 
 	const agentId = await registerAgent(page, `instructed-${stamp}`);
@@ -92,11 +101,13 @@ test("instructions written at every level are there after a reload, and can be e
 	await expect(agentBox).toHaveValue(agentWritten);
 
 	await page.goto(at("/settings"));
+	await page.getByRole("link", { name: /^Agent instructions/ }).click();
 	await workspaceBox.fill("");
 	await page.getByRole("button", { name: "Save changes" }).click();
 	await expect(page.getByText("Saved.")).toBeVisible();
 
 	await page.goto(at("/settings"));
+	await page.getByRole("link", { name: /^Agent instructions/ }).click();
 	await expect(workspaceBox).toHaveValue("");
 });
 

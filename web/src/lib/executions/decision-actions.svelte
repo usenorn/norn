@@ -1,4 +1,6 @@
 <script lang="ts">
+	import ActionGroup from "#lib/components/norn/action-group.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 
@@ -53,9 +55,9 @@
 </script>
 
 <div class="flex min-w-0 flex-col gap-2">
-	<div class="flex flex-wrap items-center gap-2">
+	<ActionGroup>
 		{#if confirming}
-			<span class="text-xs text-muted-foreground">{confirmPrompt}</span>
+			<Metadata>{confirmPrompt}</Metadata>
 			<Button
 				size="sm"
 				disabled={working}
@@ -82,7 +84,7 @@
 				{requestLabel}
 			</Button>
 		{/if}
-	</div>
+	</ActionGroup>
 
 	{#if blocked && !asking}
 		<p id={blockedId} class="text-2xs text-muted-foreground">{blocked}</p>
@@ -98,7 +100,7 @@
 				aria-label={feedbackLabel}
 				placeholder={feedbackPlaceholder}
 			/>
-			<div class="flex flex-wrap items-center gap-2">
+			<ActionGroup>
 				<Button size="sm" disabled={working || feedback.trim() === ""} onclick={send}>
 					{sendLabel}
 				</Button>
@@ -113,8 +115,8 @@
 				>
 					Cancel
 				</Button>
-				<span class="text-2xs text-muted-foreground">{sendHint}</span>
-			</div>
+				<Metadata size="micro">{sendHint}</Metadata>
+			</ActionGroup>
 		</div>
 	{/if}
 </div>

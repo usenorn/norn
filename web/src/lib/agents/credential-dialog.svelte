@@ -1,8 +1,9 @@
 <script lang="ts">
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import Check from "@lucide/svelte/icons/check";
 	import Copy from "@lucide/svelte/icons/copy";
-	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
@@ -74,11 +75,9 @@
 
 {#snippet credential()}
 		{#if clipboard.kind === "unavailable"}
-			<Alert.Root variant="destructive">
-				<TriangleAlert aria-hidden="true" />
-				<Alert.Title>Could not copy</Alert.Title>
-				<Alert.Description>Select the credential and copy it manually.</Alert.Description>
-			</Alert.Root>
+			<Notice variant="destructive" title="Could not copy">
+				Select the credential and copy it manually.
+			</Notice>
 		{/if}
 
 		<div class="flex min-w-0 flex-col gap-2">
@@ -112,10 +111,10 @@
 
 		<div class="flex min-w-0 flex-col gap-2 border-t border-line-subtle pt-4">
 			<Eyebrow class="text-ink-600">Connect an AI client to {workspaceName}</Eyebrow>
-			<p class="text-sm leading-normal text-muted-foreground text-pretty">
+			<SupportingText>
 				This is the whole setup. Everything the client does arrives as {agent?.name}, bounded by
 				the permissions you chose, and stops the moment you disable it.
-			</p>
+			</SupportingText>
 			<CommandSnippet
 				{command}
 				label="Copy command"
@@ -142,14 +141,14 @@
 
 {#if inline}
 	<section
-		class="notch flex flex-col gap-6 p-6"
+		class="floating-panel flex flex-col gap-6 p-6"
 		aria-labelledby="agent-credential-title"
 		aria-describedby="agent-credential-description"
 	>
 		<header class="flex flex-col gap-1.5">
-			<h2 id="agent-credential-title" class="text-lg font-medium tracking-snug text-ink-900">
+			<Heading id="agent-credential-title">
 				{title}
-			</h2>
+			</Heading>
 			<p id="agent-credential-description" class="text-sm leading-normal text-muted-foreground">
 				{description}
 			</p>

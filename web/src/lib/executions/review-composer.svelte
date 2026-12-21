@@ -1,4 +1,6 @@
 <script lang="ts">
+	import ActionGroup from "#lib/components/norn/action-group.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
 	import { untrack } from "svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
@@ -65,7 +67,7 @@
 		{placeholder}
 		onkeydown={keyed}
 	/>
-	<div class="flex flex-wrap items-center gap-2">
+	<ActionGroup>
 		<Button size="sm" disabled={working || body.trim() === ""} onclick={() => send(primary)}>
 			{primary.label}
 		</Button>
@@ -80,6 +82,6 @@
 			</Button>
 		{/if}
 		<Button variant="ghost" size="sm" disabled={working} onclick={oncancel}>Cancel</Button>
-		<span class="text-2xs text-muted-foreground">Markdown works. Ctrl or ⌘ with Enter sends it.</span>
-	</div>
+		<Metadata size="micro">Markdown works. Ctrl or ⌘ with Enter sends it.</Metadata>
+	</ActionGroup>
 </div>

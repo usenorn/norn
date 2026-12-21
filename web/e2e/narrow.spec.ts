@@ -47,3 +47,29 @@ test.describe("on a touch screen", () => {
 		await expect(page.getByRole("dialog").getByRole("textbox", { name: "Issue title" })).toBeVisible();
 	});
 });
+
+test("both notification channels keep every switch aligned and reachable at 360px", async ({ page }) => {
+	await page.setViewportSize({ width: 360, height: 780 });
+
+	for (const screen of ["/settings/notifications", `/settings/teams/${fixture().teamKey}/notifications`]) {
+		await page.goto(at(screen));
+		const main = page.getByRole("main");
+		for (const channel of ["Email", "Inbox"]) {
+			await main.getByRole("link", { name: new RegExp(`^${channel}`) }).click();
+			await expect(main.getByRole("heading", { name: channel, exact: true })).toBeVisible();
+			const switches = main.getByRole("switch");
+			await expect(switches).toHaveCount(7);
+			const edges = await switches.evaluateAll((items) =>
+				items.map((item) => item.getBoundingClientRect().right)
+			);
+			expect(new Set(edges).size).toBe(1);
+			expect(edges[0]).toBeLessThan(360);
+			const mentions = main.getByRole("switch", { name: /^Mentions/ });
+			const initial = await mentions.isChecked();
+			await mentions.click();
+			await expect(mentions).toBeChecked({ checked: !initial });
+			await expect(mentions).toBeInViewport({ ratio: 1 });
+			await main.getByRole("link", { name: "Delivery channels" }).click();
+		}
+	}
+});

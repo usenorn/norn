@@ -1,8 +1,8 @@
 <script lang="ts" module>
-	import { type VariantProps, tv } from "tailwind-variants";
+	import { tv, type VariantProps } from "#lib/utils.js";
 
 	export const tooltipContentVariants = tv({
-		base: "notch text-md text-popover-foreground data-[state=delayed-open]:animate-pop data-[state=instant-open]:animate-pop data-closed:animate-dismiss z-50 w-fit max-w-xs origin-(--bits-tooltip-content-transform-origin) outline-hidden",
+		base: "floating-panel rounded-sm text-sm text-popover-foreground data-[state=delayed-open]:animate-pop data-[state=instant-open]:animate-pop data-closed:animate-dismiss z-50 w-fit max-w-xs origin-(--bits-tooltip-content-transform-origin) outline-hidden",
 		variants: {
 			size: {
 				flush: "",

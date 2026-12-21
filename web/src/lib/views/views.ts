@@ -1,8 +1,9 @@
+import { retryLine } from "#lib/api/attempt.js";
 import Bookmark from "@lucide/svelte/icons/bookmark";
 import Globe from "@lucide/svelte/icons/globe";
 import Users from "@lucide/svelte/icons/users";
 import type { components } from "#lib/api/dashboard.gen.js";
-import { workspacePath, type NavEntry } from "#lib/workspace/navigation.js";
+import { workspacePath } from "#lib/workspace/navigation.js";
 
 export type SavedView = components["schemas"]["SavedView"];
 export type SavedViewSharing = components["schemas"]["SavedViewSharing"];
@@ -36,18 +37,18 @@ export const sharingNotes: Record<SavedViewSharing, string> = {
 	workspace: "Everyone in this workspace sees it, each through their own permissions.",
 };
 
-const sharingIcons: Record<SavedViewSharing, NavEntry["icon"]> = {
-	personal: Bookmark,
-	team: Users,
-	workspace: Globe,
-};
+const sharingIcons = {
+	personal: { icon: Bookmark, thread: "save" },
+	team: { icon: Users, thread: "teams" },
+	workspace: { icon: Globe, thread: "public" },
+} as const;
 
 const failureMessages: Record<ViewFailure["kind"], string> = {
 	sharing_changed: "Someone changed who this view is shared with. Check the warning and try again.",
 	team_required: "Choose the team to share it with.",
 	gone: "That view has already been removed.",
 	forbidden: "Only whoever saved this view, or a workspace administrator, can change it.",
-	unavailable: "Nothing changed. Wait a moment and try again.",
+	unavailable: retryLine,
 };
 
 export function viewFailureMessage(failure: ViewFailure): string {
@@ -130,11 +131,11 @@ export function referenceLabel(reference: ViewReference): string {
 	}
 }
 
-export function viewEntries(workspace: string, views: SavedView[]): NavEntry[] {
+export function viewEntries(workspace: string, views: SavedView[]) {
 	return views.map((view) => ({
 		label: view.name,
 		href: viewPath(workspace, view),
-		icon: sharingIcons[view.sharing],
+		...sharingIcons[view.sharing],
 	}));
 }
 

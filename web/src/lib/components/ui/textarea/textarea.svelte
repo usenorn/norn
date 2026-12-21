@@ -1,13 +1,15 @@
 <script lang="ts" module>
-	import { type VariantProps, tv } from "tailwind-variants";
+	import { fieldFrame } from "../input/input.svelte";
+	import { tv, type VariantProps } from "#lib/utils.js";
 
 	export const textareaVariants = tv({
-		base: "flex field-sizing-content min-h-18 w-full rounded-none border-0 border-b bg-transparent px-1 py-1.5 text-md leading-normal text-ink-900 outline-none motion-control placeholder:text-muted-foreground disabled:pointer-events-none disabled:border-dashed disabled:text-ink-300",
+		base: "flex min-h-18 py-1.5 leading-normal",
 		variants: {
 			variant: {
-				default:
-					"resize-y border-input hover:border-ink-400 hover:bg-accent focus-visible:border-ring focus-visible:bg-accent focus-visible:rule-under aria-invalid:border-destructive aria-invalid:[--rule-under-color:var(--destructive)]",
-				seamless: "resize-none border-transparent",
+				default: [fieldFrame, "resize-y"],
+				code: [fieldFrame, "resize-y font-mono text-xs"],
+				compact: [fieldFrame, "min-h-14 resize-none"],
+				seamless: "field-sizing-content w-full resize-none bg-transparent px-1 text-md text-foreground outline-none placeholder:text-muted-foreground",
 			},
 		},
 		defaultVariants: { variant: "default" },

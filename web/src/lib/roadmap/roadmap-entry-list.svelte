@@ -50,7 +50,7 @@
 							{@render row(group.project)}
 							{#if group.issues.length > 0}
 								<ul
-									class="ml-6 flex flex-col divide-y divide-line-subtle border-l border-line-subtle"
+									class="ml-6 flex flex-col divide-y divide-line-subtle"
 									aria-label="Issues listed under {group.project.publicTitle}"
 								>
 									{#each group.issues as issue (issue.id)}

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { drainEarlyKeys, startEarlyKeys, stopEarlyKeys } from "./early-keys";
+import { drainEarlyKeys } from "./early-keys";
 
 function press(init: KeyboardEventInit & { on?: EventTarget } = {}) {
 	const { on, ...rest } = init;
@@ -34,14 +34,15 @@ function hydrated(): string[] {
 	return seen;
 }
 
-beforeEach(() => {
+beforeEach(async () => {
 	vi.useFakeTimers();
 	listed();
-	startEarlyKeys();
+	vi.resetModules();
+	await import("./capture-list-keys.js");
 });
 
 afterEach(() => {
-	stopEarlyKeys();
+	drained();
 	listeners.splice(0).forEach((off) => off());
 	vi.useRealTimers();
 	document.body.innerHTML = "";

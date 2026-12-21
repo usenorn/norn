@@ -1,12 +1,11 @@
 <script lang="ts">
-	import CircleX from "@lucide/svelte/icons/circle-x";
+	import Notice from "#lib/components/norn/notice.svelte";
 	import { beforeNavigate, invalidate } from "$app/navigation";
 	import { defaults, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
 	import { api } from "#lib/api/index.js";
 	import { attempt } from "#lib/api/attempt.js";
 	import { keys } from "#lib/api/keys.js";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Form from "#lib/components/ui/form/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Autosave, type SaveOutcome, type SaveState } from "#lib/editor/autosave.svelte.js";
@@ -148,17 +147,15 @@
 	const standing = $derived(shownSave ?? autosave.state);
 </script>
 
-<div class="flex flex-col gap-4">
+<div class="flex flex-col gap-1.5">
 	<div class="flex min-h-control-sm flex-wrap items-center gap-2">
 		<SaveStatus {standing} onretry={() => void autosave.flush()} />
 	</div>
 
 	{#if refusal}
-		<Alert.Root variant="destructive">
-			<CircleX aria-hidden="true" />
-			<Alert.Title>Your last change was not saved</Alert.Title>
-			<Alert.Description>{docFailureMessage(refusal)}</Alert.Description>
-		</Alert.Root>
+		<Notice variant="destructive" title="Your last change was not saved">
+			{docFailureMessage(refusal)}
+		</Notice>
 	{/if}
 
 	<form method="POST" use:enhance>
@@ -169,7 +166,7 @@
 					<Input
 						{...props}
 						bind:value={$titleData.title}
-						variant="title"
+						variant="heading"
 						placeholder="Untitled"
 						autocomplete="off"
 						disabled={standing.kind === "conflict"}

@@ -1,4 +1,7 @@
 <script lang="ts">
+	import ActionGroup from "#lib/components/norn/action-group.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { onDateAndTime } from "#lib/time.js";
 	import {
@@ -42,7 +45,7 @@
 </script>
 
 <div class="flex min-w-0 flex-col gap-1.5">
-	<div class="flex flex-wrap items-center gap-2">
+	<ActionGroup>
 		{#if canRestart(execution)}
 			<Button size="sm" disabled={working} onclick={onrestart}>Run it again</Button>
 		{/if}
@@ -55,7 +58,7 @@
 
 		{#if canCancel(execution)}
 			{#if confirming}
-				<span class="text-xs text-muted-foreground">{stopping.ask}</span>
+				<Metadata>{stopping.ask}</Metadata>
 				<Button
 					variant="destructive"
 					size="sm"
@@ -76,11 +79,11 @@
 				</Button>
 			{/if}
 		{/if}
-	</div>
+	</ActionGroup>
 
 	{#if shouldShowRetention(execution)}
-		<p class="text-2xs text-muted-foreground">
+		<SupportingText size="micro">
 			{retentionLine(clock, onDateAndTime(deadline, timezone))}
-		</p>
+		</SupportingText>
 	{/if}
 </div>

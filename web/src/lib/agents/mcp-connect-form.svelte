@@ -1,8 +1,7 @@
 <script lang="ts">
-	import CircleAlert from "@lucide/svelte/icons/circle-alert";
+	import Notice from "#lib/components/norn/notice.svelte";
 	import { superForm, type Infer, type SuperValidated } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import {
 		capabilityFailureMessage,
 		type AgentCapabilityFailure,
@@ -40,45 +39,31 @@
 
 <div aria-live="polite">
 	{#if $message}
-		<Alert.Root variant="destructive">
-			<CircleAlert aria-hidden="true" />
-			<Alert.Title>The sign-in could not start</Alert.Title>
-			<Alert.Description>{capabilityFailureMessage($message)}</Alert.Description>
-		</Alert.Root>
+		<Notice variant="destructive" title="The sign-in could not start">
+			{capabilityFailureMessage($message)}
+		</Notice>
 	{:else if outcome.kind === "connected"}
-		<Alert.Root variant="success">
-			<CircleAlert aria-hidden="true" />
-			<Alert.Title>Signed in</Alert.Title>
-			<Alert.Description>Runs now reach this server with the account you signed in with.</Alert.Description>
-		</Alert.Root>
+		<Notice variant="success" title="Signed in">
+			Runs now reach this server with the account you signed in with.
+		</Notice>
 	{:else if outcome.kind === "refused"}
-		<Alert.Root variant="warning">
-			<CircleAlert aria-hidden="true" />
-			<Alert.Title>The sign-in was cancelled</Alert.Title>
-			<Alert.Description>The provider did not grant access. Sign in again when you are ready.</Alert.Description>
-		</Alert.Root>
+		<Notice variant="warning" title="The sign-in was cancelled">
+			The provider did not grant access. Sign in again when you are ready.
+		</Notice>
 	{:else if outcome.kind === "expired"}
-		<Alert.Root variant="warning">
-			<CircleAlert aria-hidden="true" />
-			<Alert.Title>That sign-in took too long</Alert.Title>
-			<Alert.Description>It was already used, or it expired. Start it again.</Alert.Description>
-		</Alert.Root>
+		<Notice variant="warning" title="That sign-in took too long">
+			It was already used, or it expired. Start it again.
+		</Notice>
 	{:else if outcome.kind === "removed"}
-		<Alert.Root variant="muted">
-			<CircleAlert aria-hidden="true" />
-			<Alert.Title>The server was removed</Alert.Title>
-			<Alert.Description>It was deleted while the sign-in was open, so nothing was saved.</Alert.Description>
-		</Alert.Root>
+		<Notice variant="muted" title="The server was removed">
+			It was deleted while the sign-in was open, so nothing was saved.
+		</Notice>
 	{:else if outcome.kind === "failed"}
-		<Alert.Root variant="destructive">
-			<CircleAlert aria-hidden="true" />
-			<Alert.Title>The sign-in did not finish</Alert.Title>
-			<Alert.Description>
-				The provider did not hand back a token Norn could use.
-				{#if outcome.reference}
-					Reference <code class="font-mono text-2xs">{outcome.reference}</code>.
-				{/if}
-			</Alert.Description>
-		</Alert.Root>
+		<Notice variant="destructive" title="The sign-in did not finish">
+			The provider did not hand back a token Norn could use.
+			{#if outcome.reference}
+				Reference <code class="font-mono text-2xs">{outcome.reference}</code>.
+			{/if}
+		</Notice>
 	{/if}
 </div>

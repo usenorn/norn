@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Plus from "@lucide/svelte/icons/plus";
+	import Chisel from "#lib/components/norn/chisel.svelte";
 	import X from "@lucide/svelte/icons/x";
 	import type { SuperForm } from "sveltekit-superforms";
 	import * as Form from "#lib/components/ui/form/index.js";
@@ -60,7 +60,7 @@
 							placeholder={keyPlaceholder}
 							autocomplete="off"
 							spellcheck="false"
-							class="font-mono text-xs"
+							variant="code"
 						/>
 					{/snippet}
 				</Form.Control>
@@ -78,7 +78,7 @@
 							{disabled}
 							placeholder={variable.stored ? "Stored · leave empty to keep" : "Value"}
 							autocomplete="new-password"
-							class="font-mono text-xs"
+							variant="code"
 						/>
 					{/snippet}
 				</Form.Control>
@@ -99,7 +99,7 @@
 	{/each}
 
 	<Button type="button" variant="ghost" size="sm" class="w-fit" {disabled} onclick={add}>
-		<Plus aria-hidden="true" />
+		<Chisel name="add" />
 		{addLabel}
 	</Button>
 	<Form.FieldErrors />

@@ -1,5 +1,6 @@
 <script lang="ts">
-	import KeyRound from "@lucide/svelte/icons/key-round";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Chisel from "#lib/components/norn/chisel.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 
@@ -9,13 +10,13 @@
 <svelte:head><title>{workspace.name} requires single sign-on · Norn</title></svelte:head>
 
 <div class="my-auto flex w-full flex-col items-center gap-4 px-4 py-6">
-	<div class="notch flex w-full max-w-115 flex-col gap-4 p-5 sm:p-6">
+	<div class="floating-panel flex w-full max-w-115 flex-col gap-4 p-5 sm:p-6">
 		<div class="flex items-start gap-2">
-			<KeyRound class="mt-0.5 size-icon-toolbar shrink-0 text-muted-foreground" aria-hidden="true" />
+			<Chisel name="api-key" class="mt-0.5 size-icon-toolbar shrink-0 text-muted-foreground" aria-hidden="true" />
 			<div class="flex flex-col gap-1.5">
-				<h1 class="text-xl font-semibold tracking-title text-ink-900">
+				<Heading as="h1" size="subtitle">
 					{workspace.name} signs in through your provider
-				</h1>
+				</Heading>
 				<p class="text-md leading-normal text-ink-600 text-pretty">
 					You are signed in with a Norn password, which no longer opens this workspace. Signing
 					in through the provider gets you back in — everything here is still yours.

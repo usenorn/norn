@@ -116,7 +116,7 @@
 				/>
 			{/snippet}
 		</Form.Control>
-		<Form.Description class="text-sm text-muted-foreground">
+		<Form.Description>
 			Create one in Linear under Settings, Security and access. The key is stored encrypted, is
 			never shown again, and is read only while this run is drawing from the source.
 		</Form.Description>
@@ -145,14 +145,14 @@
 				{/snippet}
 			</Form.Control>
 			{#if chosen}
-				<Form.Description class="text-sm text-muted-foreground">{chosen.note}</Form.Description>
+				<Form.Description>{chosen.note}</Form.Description>
 			{/if}
 			<Form.FieldErrors />
 		</Form.Field>
 	{/if}
 
 	<div class="flex flex-wrap gap-2">
-		<Form.Button disabled={$submitting}>
+		<Form.Button loading={$submitting}>
 			{$submitting ? pendingLabel : submitLabel}
 		</Form.Button>
 		{#if oncancel}

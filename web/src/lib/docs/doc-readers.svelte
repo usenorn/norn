@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import PersonAvatar from "#lib/components/norn/person-avatar.svelte";
 	import type { DocReaders } from "./docs";
 
@@ -14,7 +15,7 @@
 		</div>
 	{:else if readers.kind === "people"}
 		{#if readers.people.length === 0}
-			<p class="text-xs text-muted-foreground">Nobody is in this audience yet.</p>
+			<SupportingText size="caption">Nobody is in this audience yet.</SupportingText>
 		{:else}
 			<ul class="flex flex-wrap items-center gap-1.5" aria-label="People who can read it">
 				{#each readers.people as person (person.accountId)}
@@ -29,6 +30,6 @@
 			</ul>
 		{/if}
 	{:else}
-		<p class="text-xs text-muted-foreground">We could not list who is in this audience right now.</p>
+		<SupportingText size="caption">We could not list who is in this audience right now.</SupportingText>
 	{/if}
 </div>

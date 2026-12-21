@@ -42,7 +42,10 @@ test("a bulk change that cannot be read back says so and can be asked again", as
 	await page.getByRole("button", { name: "Set status" }).click();
 	await page.getByRole("option").first().click();
 
-	await expect(page.getByText("Working through the selection")).toBeVisible();
+	const working = page.getByRole("status").filter({ hasText: "Working through the selection" });
+	await expect(working).toBeVisible();
+	await expect(working.locator('[data-slot="spinner"]')).toBeVisible();
+	await expect(working.locator('[data-slot="stitch"]')).toHaveCount(0);
 	await expect(page.getByText("We lost sight of this change")).toBeVisible({ timeout: 30_000 });
 
 	await page.unroute("**/v1/workspaces/*/bulk-actions/*");
@@ -68,6 +71,7 @@ test("a bulk change that cannot be read back says so and can be asked again", as
 	const panel = page.getByRole("alert").filter({ hasText: "Some issues did not change" });
 
 	await expect(panel).toBeVisible();
+	await expect(panel.locator('[data-slot="stitch"]')).toHaveCount(0);
 	await expect(panel.getByText(held.issues[1].reference, { exact: true })).toBeVisible();
 
 	const asked: string[][] = [];
@@ -95,4 +99,7 @@ test("a bulk change that cannot be read back says so and can be asked again", as
 
 	await expect.poll(() => asked.length).toBe(1);
 	expect(asked[0]).toEqual([held.issues[1].id]);
+	const done = page.getByRole("alert").filter({ hasText: "Done" });
+	await expect(done.locator('[data-slot="stitch"]')).toBeVisible();
+	await expect(done.locator('[data-slot="spinner"]')).toHaveCount(0);
 });

@@ -1,8 +1,11 @@
 <script lang="ts">
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import { indexBody } from "#lib/components/norn/index-body.js";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import Check from "@lucide/svelte/icons/check";
-	import CircleX from "@lucide/svelte/icons/circle-x";
 	import { page } from "$app/state";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import DocEditor from "#lib/docs/doc-editor.svelte";
 	import DocsHeader from "#lib/docs/docs-header.svelte";
@@ -39,27 +42,23 @@
 
 <div class="flex-1 overflow-y-auto">
 	<div
-		class="mx-auto flex w-full max-w-180 flex-col gap-5 px-4 py-4 pb-[calc(--spacing(10)+env(safe-area-inset-bottom))]"
+		class={indexBody({ layout: "editor" })}
 	>
 		{#if editing.kind === "loading"}
-			<div class="h-8 w-2/3 animate-breathe rounded-md bg-paper-2" aria-busy="true"></div>
-			<div class="h-80 animate-breathe rounded-lg bg-paper-2" aria-hidden="true"></div>
+			<Skeleton class="h-8 w-2/3" aria-busy="true" />
+			<Skeleton class="h-80" aria-hidden="true" />
 		{:else if editing.kind === "not_found"}
 			<div class="flex flex-col gap-2">
-				<h2 class="text-md font-medium tracking-snug text-ink-900">No doc here</h2>
-				<p class="text-sm leading-normal text-pretty text-muted-foreground">
+				<Heading size="label">No doc here</Heading>
+				<SupportingText>
 					There is no doc at this address in {data.workspace.name}, or it is not shared with you.
-				</p>
+				</SupportingText>
 				<div>
 					<Button variant="secondary" size="sm" href={docsPath(slug)}>All docs</Button>
 				</div>
 			</div>
 		{:else if editing.kind === "unavailable" || !doc}
-			<Alert.Root variant="destructive">
-				<CircleX aria-hidden="true" />
-				<Alert.Title>We could not open this doc for editing</Alert.Title>
-				<Alert.Description>Nothing changed. Wait a moment and try again.</Alert.Description>
-			</Alert.Root>
+			<LoadFailure resource="the doc editor" retry />
 		{:else}
 			{#key doc.id}
 				<DocEditor

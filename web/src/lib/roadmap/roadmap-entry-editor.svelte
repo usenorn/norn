@@ -1,7 +1,10 @@
 <script lang="ts">
+	import LoadingStack from "#lib/components/norn/loading-stack.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { onMount } from "svelte";
 	import { invalidate } from "$app/navigation";
-	import CircleAlert from "@lucide/svelte/icons/circle-alert";
 	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 	import { defaults, setError, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
@@ -301,11 +304,9 @@
 						</Alert.Description>
 					</Alert.Root>
 				{:else if standing.kind === "failed"}
-					<Alert.Root variant="destructive">
-						<CircleAlert aria-hidden="true" />
-						<Alert.Title>The entry was not saved</Alert.Title>
-						<Alert.Description>{failureMessage(standing.failure)}</Alert.Description>
-					</Alert.Root>
+					<Notice variant="destructive" title="The entry was not saved">
+						{failureMessage(standing.failure)}
+					</Notice>
 				{/if}
 			</div>
 
@@ -316,19 +317,19 @@
 				<h3 id="roadmap-entry-source"><Eyebrow>Internal · not public</Eyebrow></h3>
 
 				{#if sourceText.kind === "loading"}
-					<div class="flex flex-col gap-2" aria-busy="true" aria-label="Reading the project or issue">
+					<LoadingStack label="Reading the project or issue" class="gap-2">
 						<Skeleton class="h-4 w-48" />
 						<Skeleton class="h-10 w-full" />
-					</div>
+					</LoadingStack>
 				{:else if sourceText.kind === "unreadable"}
-					<p class="text-sm leading-normal text-muted-foreground text-pretty">
+					<SupportingText>
 						The project or issue cannot be read right now, so there is nothing to copy. Write the public copy
 						yourself.
-					</p>
+					</SupportingText>
 				{:else}
 					<p class="text-sm break-words text-ink-900">
 						{#if sourceText.reference}
-							<span class="font-mono text-xs text-muted-foreground">{sourceText.reference}</span>
+							<Metadata format="code">{sourceText.reference}</Metadata>
 						{/if}
 						{sourceText.label}
 					</p>
@@ -337,7 +338,7 @@
 							{sourceText.description}
 						</p>
 					{:else}
-						<p class="text-sm text-muted-foreground">No description.</p>
+						<SupportingText>No description.</SupportingText>
 					{/if}
 					<div class="flex flex-wrap gap-2">
 						<Button
@@ -395,7 +396,7 @@
 							disabled={busy}
 							onValueChange={(value) => ($formData.status = isStatus(value) ? value : null)}
 						>
-							<Select.Trigger {...props} class="w-full">
+							<Select.Trigger {...props}>
 								{$formData.status ? statusLabels[$formData.status] : "Take it from the project or issue"}
 							</Select.Trigger>
 							<Select.Content>
@@ -421,7 +422,7 @@
 						<Form.Control>
 							{#snippet children({ props })}
 								<Form.Label>Starts</Form.Label>
-								<Input {...props} type="date" class="font-mono" bind:value={$formData.timeline.startOn} disabled={busy} />
+								<Input {...props} type="date" variant="code" bind:value={$formData.timeline.startOn} disabled={busy} />
 							{/snippet}
 						</Form.Control>
 						<Form.FieldErrors />
@@ -430,13 +431,13 @@
 						<Form.Control>
 							{#snippet children({ props })}
 								<Form.Label>Ends</Form.Label>
-								<Input {...props} type="date" class="font-mono" bind:value={$formData.timeline.endOn} disabled={busy} />
+								<Input {...props} type="date" variant="code" bind:value={$formData.timeline.endOn} disabled={busy} />
 							{/snippet}
 						</Form.Control>
 						<Form.FieldErrors />
 					</Form.Field>
 				</div>
-				<p class="text-sm leading-normal text-muted-foreground text-pretty">
+				<SupportingText>
 					{#if datesEffect === "roadmap_off"}
 						Dates are turned off for the whole roadmap, so readers see none of these.
 					{:else if datesEffect === "entry_off"}
@@ -448,7 +449,7 @@
 					{:else}
 						No dates set, so readers see none.
 					{/if}
-				</p>
+				</SupportingText>
 			</Form.Fieldset>
 
 			{#if kind === "project"}
@@ -487,7 +488,7 @@
 									min={0}
 									max={100}
 									step={1}
-									class="w-28 font-mono"
+									variant="code" class="w-28"
 									bind:value={$formData.progressPercent}
 									disabled={busy}
 								/>
@@ -496,10 +497,10 @@
 						<Form.FieldErrors />
 					</Form.Field>
 				{:else if $formData.progressMode === "calculated"}
-					<p class="text-sm leading-normal text-muted-foreground text-pretty">
+					<SupportingText>
 						{coverage ??
 							"No issue selected under this project counts towards progress yet, so readers see no progress figure."}
-					</p>
+					</SupportingText>
 				{/if}
 			{/if}
 
@@ -524,7 +525,7 @@
 
 			<Dialog.Footer>
 				<Button type="button" variant="secondary" disabled={busy} onclick={onclose}>Cancel</Button>
-				<Form.Button disabled={busy || removedMeanwhile}>
+				<Form.Button loading={busy} disabled={removedMeanwhile}>
 					{#if busy}
 						Saving…
 					{:else if standing.kind === "stale"}

@@ -1,10 +1,10 @@
 <script lang="ts">
+	import LoadingStack from "#lib/components/norn/loading-stack.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { invalidate } from "$app/navigation";
 	import { page } from "$app/state";
-	import CircleAlert from "@lucide/svelte/icons/circle-alert";
 	import Server from "@lucide/svelte/icons/server";
-	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Empty from "#lib/components/ui/empty/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
@@ -152,41 +152,33 @@
 			<Button size="sm" onclick={() => (connecting = true)}>Connect a machine</Button>
 		{/if}
 	{/snippet}
-			<p class="text-sm leading-normal text-muted-foreground text-pretty">
+			<SupportingText>
 				A runner is one computer bound to one of your agents. It is where delegated work actually
 				runs: it holds the folders, starts the coding agent and puts the change up for review.
 				Machines are grouped by the agent they act as, because a runner is not an identity of its
 				own.
-			</p>
+			</SupportingText>
 
 			{#if shown}
-				<Alert.Root variant="destructive">
-					<TriangleAlert aria-hidden="true" />
-					<Alert.Title>That did not work</Alert.Title>
-					<Alert.Description>{failureMessage(shown)}</Alert.Description>
-				</Alert.Root>
+				<Notice variant="destructive" title="Couldn’t update the runner">
+					{failureMessage(shown)}
+				</Notice>
 			{/if}
 
 			{#if view.kind === "loading"}
-				<div class="flex flex-col gap-3" aria-busy="true" aria-label="Loading runners">
+				<LoadingStack label="Loading runners">
 					<Skeleton class="h-20 w-full" />
 					<Skeleton class="h-20 w-full" />
-				</div>
+				</LoadingStack>
 			{:else if view.kind === "forbidden"}
-				<Alert.Root variant="muted">
-					<CircleAlert aria-hidden="true" />
-					<Alert.Title>You may not read the machines here</Alert.Title>
-					<Alert.Description>
-						You see the machines of agents you own, and an administrator of {workspace.name} sees
-						every machine. Ask one of them if a machine you expected is missing.
-					</Alert.Description>
-				</Alert.Root>
+				<Notice variant="muted" title="You may not read the machines here">
+					You see the machines of agents you own, and an administrator of {workspace.name} sees
+					every machine. Ask one of them if a machine you expected is missing.
+				</Notice>
 			{:else if view.kind === "unavailable"}
-				<Alert.Root variant="destructive">
-					<TriangleAlert aria-hidden="true" />
-					<Alert.Title>Could not load the machines</Alert.Title>
-					<Alert.Description>Check your connection and reload.</Alert.Description>
-				</Alert.Root>
+				<Notice variant="destructive" title="Could not load the machines">
+					Check your connection and reload.
+				</Notice>
 			{:else if view.kind === "no_agents"}
 				<Empty.Root>
 					<Empty.Media variant="icon"><Server aria-hidden="true" /></Empty.Media>

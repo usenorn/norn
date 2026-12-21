@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Metadata from "#lib/components/norn/metadata.svelte";
 	import X from "@lucide/svelte/icons/x";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Progress } from "#lib/components/ui/progress/index.js";
@@ -33,9 +34,9 @@
 			<li class="flex flex-col gap-1 rounded-lg border border-line-subtle p-2">
 				<div class="flex items-center gap-2">
 					<span class="min-w-0 flex-1 truncate text-sm text-ink-900">{task.name}</span>
-					<span class="tabular-nums text-xs text-muted-foreground">
+					<Metadata format="number">
 						{labels[task.state]}
-					</span>
+					</Metadata>
 					{#if task.state === "failed" && onretry}
 						<Button variant="ghost" size="sm" onclick={() => onretry(task.id)}>Retry</Button>
 					{/if}

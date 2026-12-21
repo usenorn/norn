@@ -1,10 +1,15 @@
 <script lang="ts">
+	import { invalidate } from "$app/navigation";
+	import { keys } from "#lib/api/keys.js";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import ActionGroup from "#lib/components/norn/action-group.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import Check from "@lucide/svelte/icons/check";
-	import CircleX from "@lucide/svelte/icons/circle-x";
 	import ExternalLink from "@lucide/svelte/icons/external-link";
-	import Plus from "@lucide/svelte/icons/plus";
 	import X from "@lucide/svelte/icons/x";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Label } from "#lib/components/ui/label/index.js";
@@ -16,7 +21,6 @@
 		fileEvidence,
 		needsAddress,
 		provenLine,
-		readCriteria,
 		type AcceptanceCriterion,
 		type CriteriaPanel,
 		type CriterionEvidence,
@@ -26,20 +30,19 @@
 	let {
 		workspaceId,
 		issueId,
-		issueVersion,
+		panel,
 		canEdit = false,
 		when,
 	}: {
 		workspaceId: string;
 		issueId: string;
-		issueVersion: number;
+		panel: CriteriaPanel;
 		canEdit?: boolean;
 		when: (instant: string) => string;
 	} = $props();
 
 	const id = $props.id();
 
-	let panel = $state.raw<CriteriaPanel>({ kind: "loading" });
 	let failure = $state("");
 	let working = $state(false);
 	let filing = $state("");
@@ -60,24 +63,6 @@
 
 	const chosenKind = $derived(evidenceKinds.find((choice) => choice.kind === kind));
 
-	$effect(() => {
-		issueVersion;
-
-		void refresh();
-	});
-
-	async function refresh() {
-		const held = await readCriteria(workspaceId, issueId);
-
-		if (!held) {
-			panel = { kind: "unavailable" };
-
-			return;
-		}
-
-		panel = held.length === 0 ? { kind: "empty" } : { kind: "ready", criteria: held };
-	}
-
 	function start(criterion: AcceptanceCriterion) {
 		filing = criterion.id;
 		kind = "test";
@@ -90,7 +75,7 @@
 		if (label.trim() === "") return;
 
 		if (needsAddress(kind) && address.trim() === "") {
-			failure = "Say where this can be read, so somebody else can go and look.";
+			failure = "Enter a link to the evidence.";
 
 			return;
 		}
@@ -98,67 +83,62 @@
 		working = true;
 		failure = "";
 
-		const filed = await fileEvidence(workspaceId, issueId, {
-			criterionId: criterion.id,
-			kind,
-			label: label.trim(),
-			url: address.trim() || undefined,
-		});
+		try {
+			const filed = await fileEvidence(workspaceId, issueId, {
+				criterionId: criterion.id,
+				kind,
+				label: label.trim(),
+				url: address.trim() || undefined,
+			});
 
-		working = false;
+			if (!filed) {
+				failure = "Couldn’t save the evidence. Try again.";
 
-		if (!filed) {
-			failure = "That could not be filed. Try again in a moment.";
+				return;
+			}
 
-			return;
+			filing = "";
+			await invalidate(keys.issue(issueId));
+		} finally {
+			working = false;
 		}
-
-		filing = "";
-		await refresh();
 	}
 
 	async function forget(evidence: CriterionEvidence) {
 		working = true;
 		failure = "";
 
-		if (!(await dropEvidence(workspaceId, issueId, evidence.id))) {
-			failure = "That could not be taken back.";
-		}
+		try {
+			if (!(await dropEvidence(workspaceId, issueId, evidence.id))) {
+				failure = "Couldn’t remove the evidence. Try again.";
+			}
 
-		working = false;
-		await refresh();
+			await invalidate(keys.issue(issueId));
+		} finally {
+			working = false;
+		}
 	}
 </script>
 
 {#if panel.kind !== "empty"}
 	<section class="flex flex-col gap-1.5">
 		<div class="flex items-center gap-2.5">
-			<h2 class="min-w-0 flex-1">
-				<span
-					class="caption text-ink-600"
-				>
-					Acceptance criteria
-				</span>
-			</h2>
+			<Heading size="caption" class="min-w-0 flex-1">Acceptance criteria</Heading>
 			{#if counted}
-				<span class="tabular-nums text-2xs text-muted-foreground">{counted}</span>
+				<Metadata size="micro" format="number">{counted}</Metadata>
 			{/if}
 		</div>
 
 		{#if failure}
-			<Alert.Root variant="destructive">
-				<CircleX aria-hidden="true" />
-				<Alert.Title>That did not work</Alert.Title>
-				<Alert.Description>{failure}</Alert.Description>
-			</Alert.Root>
+			<Notice variant="destructive" title="Couldn’t update the criteria">
+				{failure}
+			</Notice>
 		{/if}
 
-		{#if panel.kind === "loading"}
-			<div class="h-16 animate-breathe rounded-lg bg-paper-2" aria-busy="true"></div>
-		{:else if panel.kind === "unavailable"}
-			<p class="text-md text-muted-foreground">
-				We could not read what proves this issue's criteria.
-			</p>
+		{#if panel.kind === "unavailable"}
+			<SupportingText size="body">
+				Couldn’t load the acceptance criteria.
+			</SupportingText>
 		{:else}
 			<ul class="flex flex-col gap-1.5">
 				{#each criteria as criterion (criterion.id)}
@@ -179,26 +159,28 @@
 							<ul class="flex flex-col gap-1">
 								{#each criterion.evidence as evidence (evidence.id)}
 									<li class="flex items-center gap-2">
-										<span class="tabular-nums text-2xs text-muted-foreground">
+										<Metadata size="micro" format="number">
 											{evidenceLabels[evidence.kind]}
-										</span>
+										</Metadata>
 										{#if evidence.url}
-											<a
+											<Button
 												href={evidence.url}
 												target="_blank"
 												rel="noreferrer"
-												class="inline-flex min-w-0 items-center gap-1 truncate text-sm text-link underline-offset-2 hover:underline"
+												variant="link"
+												size="inline"
+												class="inline-flex min-w-0 items-center gap-1 truncate whitespace-nowrap"
 											>
 												{evidence.label}
 												<ExternalLink class="size-3 shrink-0" aria-hidden="true" />
-											</a>
+											</Button>
 										{:else}
 											<span class="min-w-0 truncate text-sm text-ink-900">{evidence.label}</span>
 										{/if}
-										<span class="text-2xs text-muted-foreground">
+										<Metadata size="micro">
 											{evidence.recordedByName ?? "Somebody"} ·
 											<time datetime={evidence.recordedAt}>{when(evidence.recordedAt)}</time>
-										</span>
+										</Metadata>
 										{#if evidence.stale}
 											<span
 												class="shrink-0 rounded-sm border border-warning/40 px-1 py-0.5 tabular-nums text-2xs text-warning"
@@ -263,7 +245,7 @@
 									</div>
 								{/if}
 
-								<div class="flex flex-wrap items-center gap-2">
+								<ActionGroup>
 									<Button
 										size="sm"
 										disabled={working || label.trim() === ""}
@@ -279,7 +261,7 @@
 									>
 										Cancel
 									</Button>
-								</div>
+								</ActionGroup>
 							</div>
 						{:else if canEdit}
 							<div>
@@ -289,7 +271,7 @@
 									disabled={working}
 									onclick={() => start(criterion)}
 								>
-									<Plus aria-hidden="true" />
+									<Chisel name="add" />
 									Add evidence
 								</Button>
 							</div>

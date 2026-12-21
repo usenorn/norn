@@ -34,6 +34,7 @@ export type ListingRequest = {
 	scope: ListingScope;
 	url: URL;
 	cookies: Cookies;
+	rememberDisplay?: boolean;
 };
 
 function byPositionThenName(a: WorkflowState, b: WorkflowState): number {
@@ -53,7 +54,7 @@ export async function issuesListing(request: ListingRequest): Promise<IssuesList
 	const tab = readTab(chosen);
 	const today = calendarDate(now, timezone);
 
-	if (carriesDisplay(q)) {
+	if (request.rememberDisplay !== false && carriesDisplay(q)) {
 		cookies.set(remembered, writeDisplay(display, layout, tab).toString(), {
 			path: "/",
 			httpOnly: true,

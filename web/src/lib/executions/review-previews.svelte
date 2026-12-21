@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import ExternalLink from "@lucide/svelte/icons/external-link";
 	import Wrench from "@lucide/svelte/icons/wrench";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
@@ -36,14 +38,14 @@
 	<Eyebrow rule>Previews</Eyebrow>
 
 	{#if view.kind === "none_configured"}
-		<p class="text-xs text-muted-foreground text-pretty">{noPlanPreviewsLine}</p>
+		<SupportingText size="caption">{noPlanPreviewsLine}</SupportingText>
 	{:else}
 		<ul class="flex min-w-0 flex-col">
 			{#each view.previews as preview (preview.name)}
 				<li class="flex min-w-0 flex-col gap-1 border-b border-line-subtle py-2 last:border-b-0">
 					<div class="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1">
 						<span class="font-mono text-xs text-ink-900">{preview.name}</span>
-						<span class="text-2xs text-muted-foreground">on {preview.service}</span>
+						<Metadata size="micro">on {preview.service}</Metadata>
 						<Eyebrow
 							tone={preview.state === "ready" ? "success" : preview.state === "failed" ? "danger" : "muted"}
 						>

@@ -11,6 +11,7 @@
 </script>
 
 <script lang="ts">
+	import Metadata from "#lib/components/norn/metadata.svelte";
 	import type { Snippet } from "svelte";
 	import Check from "@lucide/svelte/icons/check";
 	import ChevronRight from "@lucide/svelte/icons/chevron-right";
@@ -97,7 +98,7 @@
 							{/if}
 							<span class="min-w-0 flex-1 truncate">{option.label}</span>
 							{#if option.hint}
-								<span class="font-mono text-2xs text-muted-foreground">{option.hint}</span>
+								<Metadata size="micro" format="code">{option.hint}</Metadata>
 							{/if}
 							{#if option.trailing}
 								<ChevronRight class="text-muted-foreground" aria-hidden="true" />

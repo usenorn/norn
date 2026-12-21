@@ -1,4 +1,5 @@
 <script lang="ts">
+	import IssueCardReference from "./issue-card-reference.svelte";
 	import type { Snippet } from "svelte";
 	import UnassignedAvatar from "#lib/components/norn/unassigned-avatar.svelte";
 	import PersonAvatar from "#lib/components/norn/person-avatar.svelte";
@@ -20,6 +21,7 @@
 		now = "",
 		timezone = "UTC",
 		selected = false,
+		selecting = selected,
 		cursor = false,
 		pending = false,
 		onselect,
@@ -42,6 +44,7 @@
 		now?: string;
 		timezone?: string;
 		selected?: boolean;
+		selecting?: boolean;
 		cursor?: boolean;
 		pending?: boolean;
 		onselect?: (extend: boolean) => void;
@@ -81,7 +84,7 @@
 	{ondragstart}
 	{ondragend}
 	class={cn(
-		"group/card relative flex flex-col pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none] has-[[data-row-anchor]:focus-visible]:outline-2 has-[[data-row-anchor]:focus-visible]:outline-offset-2 has-[[data-row-anchor]:focus-visible]:outline-ring gap-2 rounded-lg border border-line-default bg-card px-3 py-2.5 motion-control hover:border-ink-400 cursor-row active:bg-paper-2 data-[selected=true]:rule-lead data-[selected=true]:border-ink-400 data-[dragging=true]:opacity-40 data-[pending=true]:opacity-60",
+		"group/card relative flex flex-col pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none] has-[[data-row-anchor]:focus-visible]:outline-2 has-[[data-row-anchor]:focus-visible]:outline-offset-2 has-[[data-row-anchor]:focus-visible]:outline-ring gap-1.5 rounded-lg border border-line-subtle bg-card px-3 py-2 motion-control hover:border-ink-400 cursor-row active:bg-paper-2 data-[dragging=true]:opacity-40 data-[pending=true]:opacity-60",
 		draggable && !pending && "cursor-grab active:cursor-grabbing",
 		className
 	)}
@@ -92,7 +95,13 @@
 		{:else}
 			<StatusIcon category={issue.state.category} name={issue.state.name} />
 		{/if}
-		<span class="font-mono text-xs text-muted-foreground">{issue.reference}</span>
+		<IssueCardReference
+			reference={issue.reference}
+			{selected}
+			{selecting}
+			disabled={pending}
+			{onselect}
+		/>
 		<span class="flex-1"></span>
 		{#if priorityControl}
 			<span class="relative z-1 flex">{@render priorityControl(issue)}</span>
@@ -102,11 +111,12 @@
 	</div>
 
 	{#if pending}
-		<span class="text-md leading-snug font-medium tracking-snug text-ink-900">{issue.title}</span>
+		<span class="line-clamp-2 h-11 wrap-anywhere text-issue font-medium text-ink-900">{issue.title}</span>
 	{:else}
 		<a
 			data-row-anchor
 			{href}
+			title={issue.title}
 			draggable="false"
 			onclick={(event) => {
 				if (!onselect || !(event.metaKey || event.ctrlKey || event.shiftKey)) return;
@@ -114,7 +124,7 @@
 				event.preventDefault();
 				onselect(event.shiftKey);
 			}}
-			class="text-md leading-snug font-medium tracking-snug text-ink-900 outline-none after:absolute after:inset-0"
+			class="line-clamp-2 h-11 wrap-anywhere text-issue font-medium text-ink-900 outline-none after:absolute after:inset-0"
 		>
 			{issue.title}
 		</a>

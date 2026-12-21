@@ -1,4 +1,6 @@
 <script lang="ts">
+	import SectionDisclosure from "#lib/components/norn/section-disclosure.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { superForm, type Infer, type SuperValidated } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";
 	import Copy from "@lucide/svelte/icons/copy";
@@ -52,7 +54,7 @@
 			onoutcome({ kind: "idle" });
 		},
 	});
-	const { form: formData, enhance, submitting, message } = form;
+	const { form: formData, errors, enhance, submitting, message } = form;
 
 	const working = $derived(busy || testing || $submitting);
 
@@ -141,10 +143,10 @@
 			</Button>
 		</div>
 		<span class="font-mono text-sm break-all text-ink-900">{connection.metadataUrl}</span>
-		<p class="text-sm leading-normal text-muted-foreground text-pretty">
+		<SupportingText>
 			Give this address to your provider to register Norn. It carries the callback address and
 			Norn's signing certificate.
-		</p>
+		</SupportingText>
 	</div>
 
 	<div class="flex flex-col gap-1 rounded-lg border border-line-subtle p-3">
@@ -152,36 +154,32 @@
 		<span class="text-md text-ink-900">
 			{onDate(connection.certificateExpiresAt, workspace.timezone)} — {certificateLine(daysLeft)}
 		</span>
-		<p class="text-sm leading-normal text-muted-foreground text-pretty">
+		<SupportingText>
 			Norn warns every administrator by email as this date approaches, so nobody discovers it
 			through a failed sign-in.
-		</p>
+		</SupportingText>
 	</div>
 {/if}
 
 <form id={formId} method="POST" action="?/saml" use:enhance class="flex flex-col gap-4">
 	<input type="hidden" name="source" value={$formData.source} />
 
-	<Form.Field {form} name="source">
-		<Form.Control>
-			{#snippet children({ props })}
-				<Form.Label>Where the provider's details come from</Form.Label>
-				<div {...props} class="flex flex-wrap gap-2">
-					{#each [["url", "Metadata address"], ["paste", "Paste metadata"], ["manual", "Enter by hand"]] as [value, label] (value)}
-						<Button
-							type="button"
-							variant={$formData.source === value ? "default" : "secondary"}
-							size="sm"
-							disabled={working}
-							onclick={() => ($formData.source = value as typeof $formData.source)}
-						>
-							{label}
-						</Button>
-					{/each}
-				</div>
-			{/snippet}
-		</Form.Control>
-	</Form.Field>
+	<Form.Fieldset {form} name="source">
+		<Form.Legend>Where the provider's details come from</Form.Legend>
+		<div class="flex flex-wrap gap-2">
+			{#each [["url", "Metadata address"], ["paste", "Paste metadata"], ["manual", "Enter by hand"]] as [value, label] (value)}
+				<Button
+					type="button"
+					variant={$formData.source === value ? "default" : "secondary"}
+					size="sm"
+					disabled={working}
+					onclick={() => ($formData.source = value as typeof $formData.source)}
+				>
+					{label}
+				</Button>
+			{/each}
+		</div>
+	</Form.Fieldset>
 
 	{#if $formData.source === "url"}
 		<Form.Field {form} name="metadataUrl">
@@ -198,7 +196,7 @@
 					/>
 				{/snippet}
 			</Form.Control>
-			<Form.Description class="text-sm text-muted-foreground">
+			<Form.Description>
 				Norn fetches this and reads the entity ID, sign-in URL and signing certificate from it.
 			</Form.Description>
 			<Form.FieldErrors />
@@ -218,7 +216,7 @@
 					/>
 				{/snippet}
 			</Form.Control>
-			<Form.Description class="text-sm text-muted-foreground">
+			<Form.Description>
 				For a provider that will not let this instance reach its metadata address.
 			</Form.Description>
 			<Form.FieldErrors />
@@ -269,92 +267,93 @@
 					/>
 				{/snippet}
 			</Form.Control>
-			<Form.Description class="text-sm text-muted-foreground">
+			<Form.Description>
 				PEM or the bare base64 from the provider's metadata. Norn reads the expiry from it.
 			</Form.Description>
 			<Form.FieldErrors />
 		</Form.Field>
 	{/if}
 
-	<Form.Field {form} name="emailAttribute">
-		<Form.Control>
-			{#snippet children({ props })}
-				<Form.Label>Email attribute</Form.Label>
-				<Input
-					{...props}
-					placeholder="Recognised automatically"
-					autocapitalize="none"
-					spellcheck="false"
-					disabled={working}
-					bind:value={$formData.emailAttribute}
-				/>
-			{/snippet}
-		</Form.Control>
-		<Form.Description class="text-sm text-muted-foreground">
-			Leave blank unless your provider uses an unusual name. Norn already recognises email, mail,
-			the LDAP OID and the AD FS claim.
-		</Form.Description>
-		<Form.FieldErrors />
-	</Form.Field>
+	<SectionDisclosure title="Attribute mapping" expanded={Boolean($errors.emailAttribute || $errors.nameAttribute || $errors.groupsAttribute || $errors.adminGroup)}>
+		<Form.Field {form} name="emailAttribute">
+			<Form.Control>
+				{#snippet children({ props })}
+					<Form.Label>Email attribute</Form.Label>
+					<Input
+						{...props}
+						placeholder="Recognised automatically"
+						autocapitalize="none"
+						spellcheck="false"
+						disabled={working}
+						bind:value={$formData.emailAttribute}
+					/>
+				{/snippet}
+			</Form.Control>
+			<Form.Description>
+				Leave blank unless your provider uses an unusual name. Norn already recognises email, mail,
+				the LDAP OID and the AD FS claim.
+			</Form.Description>
+			<Form.FieldErrors />
+		</Form.Field>
 
-	<Form.Field {form} name="nameAttribute">
-		<Form.Control>
-			{#snippet children({ props })}
-				<Form.Label>Name attribute</Form.Label>
-				<Input
-					{...props}
-					placeholder="Recognised automatically"
-					autocapitalize="none"
-					spellcheck="false"
-					disabled={working}
-					bind:value={$formData.nameAttribute}
-				/>
-			{/snippet}
-		</Form.Control>
-		<Form.FieldErrors />
-	</Form.Field>
+		<Form.Field {form} name="nameAttribute">
+			<Form.Control>
+				{#snippet children({ props })}
+					<Form.Label>Name attribute</Form.Label>
+					<Input
+						{...props}
+						placeholder="Recognised automatically"
+						autocapitalize="none"
+						spellcheck="false"
+						disabled={working}
+						bind:value={$formData.nameAttribute}
+					/>
+				{/snippet}
+			</Form.Control>
+			<Form.FieldErrors />
+		</Form.Field>
 
-	<Form.Field {form} name="groupsAttribute">
-		<Form.Control>
-			{#snippet children({ props })}
-				<Form.Label>Groups attribute</Form.Label>
-				<Input
-					{...props}
-					placeholder="Recognised automatically"
-					autocapitalize="none"
-					spellcheck="false"
-					disabled={working}
-					bind:value={$formData.groupsAttribute}
-				/>
-			{/snippet}
-		</Form.Control>
-		<Form.Description class="text-sm text-muted-foreground">
-			Which attribute your provider releases group names under.
-		</Form.Description>
-		<Form.FieldErrors />
-	</Form.Field>
+		<Form.Field {form} name="groupsAttribute">
+			<Form.Control>
+				{#snippet children({ props })}
+					<Form.Label>Groups attribute</Form.Label>
+					<Input
+						{...props}
+						placeholder="Recognised automatically"
+						autocapitalize="none"
+						spellcheck="false"
+						disabled={working}
+						bind:value={$formData.groupsAttribute}
+					/>
+				{/snippet}
+			</Form.Control>
+			<Form.Description>
+				Which attribute your provider releases group names under.
+			</Form.Description>
+			<Form.FieldErrors />
+		</Form.Field>
 
-	<Form.Field {form} name="adminGroup">
-		<Form.Control>
-			{#snippet children({ props })}
-				<Form.Label>Administrator group</Form.Label>
-				<Input
-					{...props}
-					placeholder="norn-admins"
-					autocapitalize="none"
-					spellcheck="false"
-					disabled={working}
-					bind:value={$formData.adminGroup}
-				/>
-			{/snippet}
-		</Form.Control>
-		<Form.Description class="text-sm text-muted-foreground">
-			Optional. Members of this group become administrators on every sign-in, and everyone else
-			becomes a member. Norn will not demote the last administrator.
-		</Form.Description>
-		<Form.FieldErrors />
-	</Form.Field>
-
+		<Form.Field {form} name="adminGroup">
+			<Form.Control>
+				{#snippet children({ props })}
+					<Form.Label>Administrator group</Form.Label>
+					<Input
+						{...props}
+						placeholder="norn-admins"
+						autocapitalize="none"
+						spellcheck="false"
+						disabled={working}
+						bind:value={$formData.adminGroup}
+					/>
+				{/snippet}
+			</Form.Control>
+			<Form.Description>
+				Optional. Members of this group become administrators on every sign-in, and everyone else
+				becomes a member. Norn will not demote the last administrator.
+			</Form.Description>
+			<Form.FieldErrors />
+		</Form.Field>
+	</SectionDisclosure>
 
 	<Form.Field {form} name="allowIdpInitiated">
 		<Form.Control>

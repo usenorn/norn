@@ -3,6 +3,7 @@ import { at } from "./fixture";
 
 test("a workspace's settings show how much of its 1 GB it is storing", async ({ page }) => {
 	await page.goto(at("/settings"));
+	await page.getByRole("link", { name: /^Storage/ }).click();
 
 	const storage = page
 		.locator("section")

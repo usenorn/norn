@@ -1,26 +1,30 @@
 <script lang="ts">
+	import { referenceColumns } from "#lib/components/norn/work-row.js";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
+	import IssuePreview from "./issue-preview.svelte";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import CreateAction from "#lib/components/norn/create-action.svelte";
+	import PageBar from "#lib/components/norn/page-bar.svelte";
+	import ConsoleBar from "#lib/components/norn/console-bar.svelte";
+	import * as Empty from "#lib/components/ui/empty/index.js";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
 	import { tick, untrack } from "svelte";
 	import { goto, invalidate } from "$app/navigation";
 	import { keys } from "#lib/api/keys.js";
 	import { page } from "$app/state";
-	import Bookmark from "@lucide/svelte/icons/bookmark";
 	import ChevronDown from "@lucide/svelte/icons/chevron-down";
 	import CircleHelp from "@lucide/svelte/icons/circle-help";
-	import CircleX from "@lucide/svelte/icons/circle-x";
 	import Folder from "@lucide/svelte/icons/folder";
-	import Kanban from "@lucide/svelte/icons/kanban";
 	import Layers from "@lucide/svelte/icons/layers";
 	import List from "@lucide/svelte/icons/list";
-	import Plus from "@lucide/svelte/icons/plus";
 	import { SvelteSet } from "svelte/reactivity";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import UnassignedAvatar from "#lib/components/norn/unassigned-avatar.svelte";
 	import PersonAvatar from "#lib/components/norn/person-avatar.svelte";
-	import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import IssueRow from "#lib/components/norn/issue-row.svelte";
-	import Kbd from "#lib/components/norn/kbd.svelte";
 	import PriorityIcon from "#lib/components/norn/priority-icon.svelte";
 	import ProgressBar from "#lib/components/norn/progress-bar.svelte";
 	import StatusIcon from "#lib/components/norn/status-icon.svelte";
@@ -32,7 +36,7 @@
 	import ShortcutBar from "#lib/shortcuts/shortcut-bar.svelte";
 	import { bindShortcuts, useShortcuts } from "#lib/shortcuts/registry.svelte.js";
 	import { listCursor } from "#lib/shortcuts/list-cursor.svelte.js";
-	import { showFailure, showToast } from "#lib/toast/toasts.js";
+	import { showFailure, showSuccess, showToast } from "#lib/toast/toasts.js";
 	import { announceCreated } from "./created-toast";
 	import { attempt, outcomeLine, unknownLine, type Outcome } from "#lib/api/attempt.js";
 	import { statusIndexOf } from "#lib/issues/set-status.js";
@@ -128,10 +132,12 @@
 	let {
 		data,
 		basePath,
+		current,
 		preview,
 	}: {
 		data: IssuesListingData & IssuesListingScope;
 		basePath: string;
+		current?: string;
 		preview?: IssuesPreview;
 	} = $props();
 
@@ -220,7 +226,7 @@
 		new Map(members.map((member) => [member.accountId, member.displayName ?? ""]))
 	);
 	const flat = $derived(columns.flatMap((column) => column.issues));
-	const referenceWidth = $derived(Math.max(5, ...flat.map((issue) => issue.reference.length)) + 1);
+	const referenceWidth = $derived(referenceColumns(flat));
 	const offsets = $derived.by(() => {
 		const at = new Map<string, number>();
 		let seen = 0;
@@ -282,6 +288,8 @@
 	);
 
 	$effect(() => {
+		if (current) return;
+
 		rememberOrder(
 			returnTo,
 			flat.filter((issue) => !draftIDs.has(issue.id)).map((issue) => issue.reference)
@@ -305,7 +313,7 @@
 	});
 
 	function announce(message: string, undo?: () => Promise<void>, href?: string) {
-		showToast(message, { href, onaction: undo && (() => void undo()) });
+		showSuccess(message, { href, onaction: undo && (() => void undo()) });
 	}
 
 	function refusedLine(outcome: Outcome<unknown>): string {
@@ -930,7 +938,7 @@
 		creations = settledWith(creations, outcome);
 
 		if (outcome.kind === "refused") {
-			announce(outcome.failure);
+			showToast(outcome.failure);
 
 			if (outcome.input) raising.raise(outcome.input);
 
@@ -972,10 +980,19 @@
 		right: () => step(1),
 	}));
 
+	$effect(() => {
+		if (!current || !dragScroller) return;
+		const active = flat.findIndex((entry) => entry.reference === current);
+		if (active < 0) return;
+		cursor.to(active);
+		const selectedRow = dragScroller.querySelector<HTMLElement>(`[data-issue="${flat[active].id}"]`);
+		selectedRow?.scrollIntoView({ block: "nearest", inline: "nearest" });
+	});
+
 	registerCommandTargets("selection", () => ({
 		issues: flat
 			.filter((issue) =>
-				selected.size > 0 ? selected.has(issue.id) : issue === cursor.row && !draftIDs.has(issue.id)
+				selected.size > 0 ? selected.has(issue.id) : !current && issue === cursor.row && !draftIDs.has(issue.id)
 			)
 			.map((issue) => ({
 				id: issue.id,
@@ -1096,6 +1113,7 @@
 	);
 </script>
 
+
 {#snippet dropGap(key: string, index: number)}
 	<div
 		aria-hidden="true"
@@ -1150,15 +1168,15 @@
 		onpick={(value) => setState(issue, value)}
 	>
 		{#snippet trigger(props)}
-			<button
+			<Button
 				{...props}
-				type="button"
+				variant="row"
+				size="row"
 				aria-label="Change status on {issue.reference}"
 				disabled={draftIDs.has(issue.id)}
-				class="relative inline-flex h-6 w-5.5 cursor-pointer items-center justify-center rounded-sm hover:bg-paper-2 pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5"
 			>
 				<StatusIcon category={issue.state.category} name={issue.state.name} />
-			</button>
+			</Button>
 		{/snippet}
 		{#snippet mark(option)}
 			{@const state = states.find((candidate) => candidate.id === option.value)}
@@ -1200,12 +1218,12 @@
 		onpick={(value) => setAssignee(issue, value)}
 	>
 		{#snippet trigger(props)}
-			<button
+			<Button
 				{...props}
-				type="button"
+				variant="row"
+				size="row"
 				aria-label="Change assignee on {issue.reference}"
 				disabled={draftIDs.has(issue.id)}
-				class="relative inline-flex size-6 cursor-pointer items-center justify-center rounded-sm hover:bg-paper-2 pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5"
 			>
 				{#if held}
 					<PersonAvatar
@@ -1217,7 +1235,7 @@
 				{:else}
 					<UnassignedAvatar />
 				{/if}
-			</button>
+			</Button>
 		{/snippet}
 		{#snippet mark(option)}
 			{#if option.value}
@@ -1230,105 +1248,121 @@
 {/snippet}
 
 <div
-	class="relative flex min-h-0 flex-1 flex-col"
+	class="issue-register @container/register relative flex min-h-0 min-w-0 flex-1 flex-col"
 	style="--reference-width: {referenceWidth}ch"
 >
 	<div class="flex-none border-b border-line-default">
-		<div class="flex min-h-11 flex-wrap items-center gap-2 py-1.5 pr-3 pl-4 sm:flex-nowrap sm:py-0">
+		<PageBar>
 			<div class="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
-				<List
+				<Chisel name="list"
 					class="hidden size-icon-toolbar shrink-0 text-muted-foreground sm:block"
 					aria-hidden="true"
 				/>
-				<h1 class="sr-only text-md font-semibold tracking-snug whitespace-nowrap text-ink-900 sm:not-sr-only">Issues</h1>
+				<Heading as="h1" class="whitespace-nowrap">Issues</Heading>
 
 				{#if applied.kind === "applied"}
 					<span class="flex min-w-0 shrink items-center gap-1.5">
 						<span class="truncate text-md text-ink-900">{applied.view.name}</span>
-						<span class="shrink-0 caption text-ink-600">
+						<span class="hidden shrink-0 caption text-ink-600 @[640px]/register:inline">
 							{scopeOf(applied.view)}
 						</span>
+						<Button
+							href={applied.view.editable ? `${viewsPath(slug)}?edit=${applied.view.id}` : viewsPath(slug)}
+							variant="ghost"
+							size="icon-sm"
+							aria-label={applied.view.editable ? "Edit view" : "Manage views"}
+						>
+							<Chisel name={applied.view.editable ? "edit" : "more"} />
+						</Button>
 					</span>
 				{:else if team}
-					<span class="flex min-w-0 shrink items-center gap-1.5">
-						<TeamKey key={team.key} />
-						<span class="truncate text-md text-muted-foreground">{team.name}</span>
-					</span>
+					<TeamKey key={team.key} />
 				{/if}
 
 				{#if source}
-					<div
-						role="tablist"
-						class="scrollbar-none flex min-w-0 items-center gap-3 overflow-x-auto pr-4 mask-r-from-[calc(100%-1rem)] sm:ml-1 sm:pr-0 sm:mask-none"
-						aria-label="Which issues"
-					>
-						{#each issueTabs as tab (tab)}
-							<a
-								href={linkWith({ tab })}
-								role="tab"
-								aria-selected={data.tab === tab}
-								data-active={data.tab === tab}
-								class="relative inline-flex h-11 items-center gap-1.5 text-md font-medium whitespace-nowrap sm:h-7.5 text-muted-foreground motion-control after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-transparent after:motion-control hover:text-ink-900 hover:after:bg-line-strong data-[active=true]:text-ink-900 data-[active=true]:after:bg-primary"
-							>
-								{tabLabels[tab]}
-								{#if counts}
-									<span class="text-2xs text-muted-foreground tabular-nums">
-										{counts[tab]}
-									</span>
-								{/if}
-							</a>
-						{/each}
-					</div>
+					<Metadata size="label" format="number">{total}</Metadata>
 				{/if}
 
 				{#if openCycle && progress}
-					<span class="hidden shrink-0 items-center gap-2 whitespace-nowrap lg:inline-flex">
-						<span class="tabular-nums text-xs text-muted-foreground">
+					<span class="hidden shrink-0 items-center gap-2 whitespace-nowrap @[900px]/register:inline-flex">
+						<Metadata format="number">
 							{cycleWindow(openCycle.startsOn, openCycle.endsOn)}
-						</span>
+						</Metadata>
 						<ProgressBar {progress} />
 					</span>
 				{/if}
 			</div>
 
-			<div class="flex flex-none items-center gap-1">
-				<Button
-					href={linkWith({ layout: null })}
-					variant="outline"
-					size="icon-sm"
-					aria-label="List view"
-					title="List view"
-					aria-current={data.layout === "list" ? "true" : undefined}
-					class={data.layout === "list" ? "border-primary bg-primary text-primary-foreground" : ""}
-				>
-					<List class="size-icon-toolbar" aria-hidden="true" />
-				</Button>
-				<Button
-					href={linkWith({ layout: "board" })}
-					variant="outline"
-					size="icon-sm"
-					aria-label="Board view"
-					title="Board view"
-					aria-current={data.layout === "board" ? "true" : undefined}
-					class={data.layout === "board" ? "border-primary bg-primary text-primary-foreground" : ""}
-				>
-					<Kanban class="size-icon-toolbar" aria-hidden="true" />
-				</Button>
-				<Button
-					size="sm"
-					class="hidden sm:inline-flex"
+			<div class="flex flex-none items-center gap-1 sm:gap-2">
+				<div class="inline-flex shrink-0 gap-0.5 rounded-md border border-line-default bg-sidebar p-0.5">
+					<Button
+						href={linkWith({ layout: null })}
+						variant="segment"
+						size="icon-sm"
+						aria-label="List view"
+						title="List view"
+						aria-current={data.layout === "list" ? "true" : undefined}
+					>
+						<Chisel name="list" class="size-icon-toolbar" aria-hidden="true" />
+					</Button>
+					<Button
+						href={linkWith({ layout: "board" })}
+						variant="segment"
+						size="icon-sm"
+						aria-label="Board view"
+						title="Board view"
+						aria-current={data.layout === "board" ? "true" : undefined}
+					>
+						<Chisel name="board" class="size-icon-toolbar" aria-hidden="true" />
+					</Button>
+				</div>
+			<div class="flex shrink-0 items-center gap-1">
+				<DisplayMenu
+					{display}
+					defaults={surfaceDefaults.issues}
+					perTeam={ambiguous}
+					groupings={boardGroupings}
+					orderings={surfaceOrderings.issues}
+					{linkWith}
+				/>
+			</div>
+				<CreateAction
+					class="hidden sm:inline-flex @max-[435px]/register:hidden"
 					disabled={teams.length === 0}
 					onclick={() => raising.raise()}
-				>
-					<Plus aria-hidden="true" />
-					New issue
+				>New issue</CreateAction>
+				<Button size="icon" class="hidden sm:@max-[435px]/register:inline-flex" aria-label="New issue" disabled={teams.length === 0} onclick={() => raising.raise()}>
+					<Chisel name="add" />
 				</Button>
 			</div>
-		</div>
+		</PageBar>
 
-		<div
-			class="flex min-h-8.5 flex-wrap items-center gap-x-3 gap-y-1 border-t border-line-subtle py-1 pr-3 pl-3.5"
-		>
+		<ConsoleBar label="Filters and display">
+			{#if source}
+				<div
+					role="tablist"
+					class="flex shrink-0 items-center gap-3 @[440px]/register:gap-4"
+					aria-label="Which issues"
+				>
+					{#each issueTabs as tab (tab)}
+						<a
+							href={linkWith({ tab })}
+							role="tab"
+							aria-selected={data.tab === tab}
+							data-active={data.tab === tab}
+							class="relative inline-flex h-11 items-center gap-1.5 text-sm font-medium whitespace-nowrap text-muted-foreground motion-control after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-transparent after:motion-control hover:text-ink-900 hover:after:bg-line-strong data-[active=true]:text-ink-900 data-[active=true]:after:bg-thread"
+						>
+							{tabLabels[tab]}
+							{#if counts}
+								<Metadata size="micro" format="number">
+									{counts[tab]}
+								</Metadata>
+							{/if}
+						</a>
+					{/each}
+				</div>
+			{/if}
+			<div class="flex-1"></div>
 			<FilterBar
 				{facets}
 				offered={pickableFacets}
@@ -1341,57 +1375,33 @@
 				{#each applied.references as reference (reference.field + reference.value)}
 					<span
 						data-missing={reference.state !== "resolved"}
-						class="shrink-0 rounded-sm border border-line-default px-1.5 py-0.5 text-sm whitespace-nowrap text-muted-foreground data-[missing=true]:border-warning data-[missing=true]:text-warning"
+						class="shrink-0 rounded-sm border border-line-inverse bg-card px-1.5 py-0.5 text-sm whitespace-nowrap text-foreground data-[missing=true]:border-warning data-[missing=true]:text-warning"
 					>
 						{referenceLabel(reference)}
 					</span>
 				{/each}
-				<a
-					href={linkWith({ view: null })}
-					class="shrink-0 text-sm whitespace-nowrap text-link underline-offset-2 hover:text-link-hover hover:underline"
-				>
-					Clear view
-				</a>
-				<a
-					href={viewsPath(slug)}
-					class="shrink-0 text-sm whitespace-nowrap text-link underline-offset-2 hover:text-link-hover hover:underline"
-				>
-					Manage views
-				</a>
+				<Button href={linkWith({ view: null })} variant="ghost" size="sm">Clear view</Button>
 			{:else}
 				<Button
 					variant="ghost"
-					size="sm"
-					class={savable ? "shrink-0" : "hidden shrink-0 sm:inline-flex"}
+					class={savable ? "shrink-0" : "hidden shrink-0 @[720px]/register:inline-flex"}
 					disabled={!savable}
 					title={savable
 						? undefined
 						: "Filter or change the display first; this is already the default view"}
 					onclick={() => (saving = true)}
 				>
-					<Bookmark aria-hidden="true" />
-					Save as view
+					<Chisel name="save" />
+					<span class="@max-[720px]/register:sr-only">Save as view</span>
 				</Button>
 			{/if}
 
-			<div class="min-w-2 flex-1"></div>
-
-			<div class="flex shrink-0 items-center gap-1">
-			<DisplayMenu
-				{display}
-				defaults={surfaceDefaults.issues}
-				perTeam={ambiguous}
-				groupings={boardGroupings}
-				orderings={surfaceOrderings.issues}
-				{linkWith}
-			/>
-			</div>
-		</div>
+		</ConsoleBar>
 	</div>
 
 	<div class="relative flex min-h-0 flex-1 flex-col">
 		{#if saving}
-			<div class="px-4 pt-3">
+			<div class="floating-panel absolute inset-x-3 top-2 z-10 mx-auto max-w-140 p-4">
 				<form onsubmit={saveView} class="flex flex-wrap items-end gap-2">
 					<div class="flex min-w-0 flex-[1_1_200px] flex-col gap-1">
 						<label for="save-view-name" class="text-sm text-muted-foreground">
@@ -1402,7 +1412,6 @@
 							bind:value={viewName}
 							disabled={savingView}
 							placeholder="Urgent and unassigned"
-							class="h-7.5"
 						/>
 					</div>
 					<Button type="submit" size="sm" disabled={savingView || !viewName.trim()}>
@@ -1423,70 +1432,52 @@
 
 		{#if applied.kind === "gone"}
 			<div class="px-4 pt-3">
-				<Alert.Root>
-					<CircleX aria-hidden="true" />
-					<Alert.Title>That view is gone</Alert.Title>
-					<Alert.Description>
-						Someone removed it, or stopped sharing it with you.
-						<a href={linkWith({ view: null })} class="text-link underline-offset-2 hover:underline">
-							Show all issues instead
-						</a>.
-					</Alert.Description>
-				</Alert.Root>
+				<Notice variant="default" title="This view is unavailable">
+					It may have been deleted or is no longer shared with you.
+					<Button href={linkWith({ view: null })} variant="link" size="inline">Show all issues</Button>
+				</Notice>
 			</div>
 		{/if}
 
 		{#if broken.length > 0}
 			<div class="px-4 pt-3">
-				<Alert.Root>
-					<CircleX aria-hidden="true" />
-					<Alert.Title>This view points at something that is gone</Alert.Title>
-					<Alert.Description>
-						{broken.length === 1 ? "One thing" : `${broken.length} things`} this view filters on no
-						longer exists, so it may return less than it used to.
-						<a href={viewsPath(slug)} class="text-link underline-offset-2 hover:underline">
-							Manage views
-						</a>.
-					</Alert.Description>
-				</Alert.Root>
+				<Notice variant="default" title="A filter is no longer available">
+					Some filter values were removed. This view may show fewer issues.
+					<Button href={viewsPath(slug)} variant="link" size="inline">Manage views</Button>
+				</Notice>
 			</div>
 		{/if}
 
 		{#if viewFailure}
 			<div class="px-4 pt-3">
-				<Alert.Root variant="destructive">
-					<CircleX aria-hidden="true" />
-					<Alert.Title>We could not save that view</Alert.Title>
-					<Alert.Description>{viewFailure}</Alert.Description>
-				</Alert.Root>
+				<Notice variant="destructive" title="We could not save that view">
+					{viewFailure}
+				</Notice>
 			</div>
 		{/if}
 
 		{#if board.kind === "unavailable"}
-			<div class="my-auto flex flex-col items-center gap-3 px-6 py-10 text-center">
-				<p class="text-md font-medium tracking-snug text-ink-900">We could not load these issues</p>
-				<p class="max-w-75 text-md leading-normal text-muted-foreground">
-					Nothing changed. Wait a moment and try again.
-				</p>
+			<Empty.Root variant="inline">
+				<Empty.Title>Couldn’t load issues</Empty.Title>
 				<Retry />
-			</div>
+			</Empty.Root>
 		{:else if board.kind === "no_teams"}
-			<div class="my-auto flex flex-col items-center gap-3 px-6 py-10 text-center">
-				<p class="text-md font-medium tracking-snug text-ink-900">No teams yet</p>
-				<p class="max-w-75 text-md leading-normal text-muted-foreground">
-					Issues belong to a team. Make one first, and it arrives with a set of states ready to use.
-				</p>
+			<Empty.Root variant="inline">
+				<Empty.Title>No teams yet</Empty.Title>
+				<SupportingText size="body" class="max-w-75">
+					Create a team to start tracking issues.
+				</SupportingText>
 				<Button href={at("/settings/teams")} variant="secondary" size="sm">Create a team</Button>
-			</div>
+			</Empty.Root>
 		{:else if board.kind === "empty" && filtered}
-			<div class="my-auto flex flex-col items-center gap-3 px-6 py-10 text-center">
+			<Empty.Root variant="inline">
 				<p class="caption text-ink-600">
 					No issues match these filters
 				</p>
 				<Button href={cleared} variant="secondary" size="sm">Clear filters</Button>
-			</div>
+			</Empty.Root>
 		{:else if board.kind === "empty"}
-			<div class="my-auto flex flex-col items-center gap-3 px-6 py-10 text-center">
+			<Empty.Root variant="inline">
 				<p class="text-md font-medium tracking-snug text-ink-900">
 					{data.tab === "backlog"
 						? `Nothing in ${board.team}'s backlog`
@@ -1494,33 +1485,31 @@
 							? `Nothing active in ${board.team}`
 							: `Nothing in ${board.team}`}
 				</p>
-				<p class="max-w-75 text-md leading-normal text-muted-foreground">
+				<SupportingText size="body" class="max-w-75">
 					{#if applied.kind === "applied"}
-						Nothing you can see matches this view right now. Someone else opening it may well see
-						something &mdash; it is evaluated against whichever teams each person can see.
+						No issues from teams you can access match this view.
 					{:else if counts && counts.all > 0}
 						{data.tab === "backlog"
-							? "Nothing is waiting to be picked up; everything else is under way or finished."
+							? "All issues are in progress or finished."
 							: "Nothing is in progress or waiting to start."}
 						{#if data.tab === "backlog" && counts.active > 0}
-							<a
+							<Button
 								href={linkWith({ tab: "active" })}
-								class="mt-1 block text-link underline-offset-2 hover:text-link-hover hover:underline"
+								variant="link"
+								size="inline"
+								class="mt-1 block"
 							>
 								See the {counts.active} active {counts.active === 1 ? "issue" : "issues"}
-							</a>
+							</Button>
 						{/if}
 					{:else}
-						Raise the first one, and it starts in whichever state its team files new work into.
+						New issues start in the team’s default status.
 					{/if}
-				</p>
-				<Button size="sm" disabled={teams.length === 0} onclick={() => raising.raise()}>
-					<Plus aria-hidden="true" />
-					New issue
-				</Button>
-			</div>
+				</SupportingText>
+				<CreateAction disabled={teams.length === 0} onclick={() => raising.raise()}>New issue</CreateAction>
+			</Empty.Root>
 		{:else if data.layout === "list"}
-			<div bind:this={dragScroller} class="flex-1 overflow-auto">
+			<div bind:this={dragScroller} class="flex-1 overflow-auto motion-reveal px-1.5">
 				{#each columns as column (column.key)}
 					{@const shut = collapsed.has(column.key)}
 					<section
@@ -1533,14 +1522,14 @@
 						class="data-[dropping=true]:bg-accent"
 					>
 						<div
-							class="sticky top-0 z-1 flex h-7.5 items-center gap-2 border-b border-line-default bg-background pr-3 pl-1.5"
+							class="sticky top-0 z-2 flex h-9 items-center gap-2 bg-card pr-2"
 						>
-							<button
-								type="button"
+							<Button
+								variant="ghost"
+								size="sm"
 								aria-expanded={!shut}
 								onclick={() =>
 									shut ? collapsed.delete(column.key) : collapsed.add(column.key)}
-								class="relative inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-sm px-1 hover:bg-accent pointer-coarse:after:absolute pointer-coarse:after:-inset-y-2.5"
 							>
 								<ChevronDown
 									class="size-3.25 text-muted-foreground motion-control {shut
@@ -1554,10 +1543,10 @@
 								>
 									{columnName(column)}
 								</span>
-								<span class="text-2xs text-muted-foreground tabular-nums">
+								<Metadata size="micro" format="number">
 									{column.total}
-								</span>
-							</button>
+								</Metadata>
+							</Button>
 							<span class="h-px flex-1 bg-line-default" aria-hidden="true"></span>
 							<Button
 								variant="ghost"
@@ -1566,7 +1555,7 @@
 								disabled={teams.length === 0}
 								onclick={() => raising.raise(seedFor(column.key))}
 							>
-								<Plus aria-hidden="true" />
+								<Chisel name="add" />
 							</Button>
 						</div>
 						{#if !shut}
@@ -1580,7 +1569,7 @@
 										now={data.now}
 										timezone={data.workspace.timezone}
 										shown={display.shown}
-										cursor={cursor.holds(issue)}
+										cursor={current ? current === issue.reference : cursor.holds(issue)}
 										onarrive={() => cursor.to(flat.indexOf(issue))}
 										selected={selected.has(issue.id)}
 										pending={draftIDs.has(issue.id)}
@@ -1609,8 +1598,8 @@
 				{/each}
 			</div>
 		{:else}
-			<div bind:this={dragScroller} class="flex-1 overflow-auto bg-background p-4">
-				<div class="flex min-h-full items-stretch gap-3">
+			<div bind:this={dragScroller} class="flex-1 overflow-auto motion-reveal bg-card p-2">
+				<div class="flex min-h-full items-stretch gap-2">
 					{#each columns as column (column.key)}
 						<div
 							role="group"
@@ -1620,7 +1609,8 @@
 							ondrop={(event) => void onDrop(event, column.key)}
 							data-drop-key={column.key}
 							data-dropping={dropTarget?.key === column.key}
-							class="group/column flex w-60 flex-none sm:w-62.5 flex-col gap-2 rounded-lg border border-transparent p-1 motion-control data-[dropping=true]:border-dashed data-[dropping=true]:border-ink-400 data-[dropping=true]:bg-accent"
+							data-empty={column.issues.length === 0}
+							class="group/column flex w-64 flex-none flex-col max-sm:only:w-full sm:w-70 gap-2 rounded-lg border border-transparent bg-paper-3 p-1.5 data-[empty=true]:bg-paper-3/45 motion-control data-[dropping=true]:border-dashed data-[dropping=true]:border-ink-400 data-[dropping=true]:bg-accent"
 						>
 							<div class="flex h-7 items-center gap-2 px-1">
 								{@render columnMark(column)}
@@ -1629,9 +1619,9 @@
 								>
 									{columnName(column)}
 								</span>
-								<span class="text-2xs text-muted-foreground tabular-nums">
+								<Metadata size="micro" format="number">
 									{column.total}
-								</span>
+								</Metadata>
 								<span class="h-px flex-1 bg-line-default" aria-hidden="true"></span>
 								<Button
 									variant="ghost"
@@ -1640,16 +1630,17 @@
 									disabled={teams.length === 0}
 									onclick={() => raising.raise(seedFor(column.key))}
 								>
-									<Plus aria-hidden="true" />
+									<Chisel name="add" />
 								</Button>
 							</div>
 
-							<div role="list" class="flex flex-col gap-2">
+							<div role="list" class="flex flex-col gap-1">
 								{#each column.issues as issue, index (issue.id)}
 									{@render dropGap(column.key, index)}
 									<IssueCard
 										{issue}
-										cursor={cursor.holds(issue)}
+										selecting={selected.size > 0}
+										cursor={current ? current === issue.reference : cursor.holds(issue)}
 										onarrive={() => cursor.to(flat.indexOf(issue))}
 										href={issueHref(issue.reference)}
 										assignee={names.get(issue.assigneeAccountId ?? "") ?? ""}
@@ -1675,7 +1666,7 @@
 
 							{#if column.issues.length === 0 && column.load.kind === "complete"}
 								<p
-									class="border-t border-dashed border-line-strong px-0.5 py-3 caption text-ink-600"
+									class="border-t border-dashed border-line-default px-0.5 py-3 caption text-ink-600"
 								>
 									No issues
 								</p>
@@ -1688,15 +1679,16 @@
 								onload={() => void loadColumn(column)}
 							/>
 
-							<button
-								type="button"
+							<Button
+								variant="board"
+								size="default"
 								disabled={teams.length === 0}
 								onclick={() => raising.raise(seedFor(column.key))}
-								class="flex h-7.5 w-full cursor-pointer items-center gap-1.75 rounded-md border border-dashed border-line-strong px-2 text-sm text-ink-600 opacity-0 motion-control group-hover/column:opacity-100 focus-visible:opacity-100 hover:bg-accent hover:text-foreground disabled:pointer-events-none"
+								class="w-full justify-start"
 							>
-								<Plus class="size-3.5" aria-hidden="true" />
+								<Chisel name="add" class="size-3.5" aria-hidden="true" />
 								New issue
-							</button>
+							</Button>
 						</div>
 					{/each}
 				</div>
@@ -1735,12 +1727,13 @@
 		/>
 	{:else}
 		<ShortcutBar
-			ids={[
+			ids={current ? [] : [
 				...(flat.length > 0
 					? ([
 							"cursor-down",
 							...(data.layout === "board" ? (["cursor-left", "cursor-right"] as const) : []),
 							"cursor-open",
+							"issue-preview",
 							"status-set",
 							"select-toggle",
 							...(cycling.size > 0 ? (["bulk-cycle"] as const) : []),
@@ -1753,13 +1746,24 @@
 		>
 			{#snippet lead()}
 				{#if board.kind !== "unavailable"}
-					<span class="text-xs text-muted-foreground tabular-nums">
+					<Metadata format="number">
 						{total}
 						{total === 1 ? "issue" : "issues"}
-					</span>
+					</Metadata>
 				{/if}
 			{/snippet}
 		</ShortcutBar>
 	{/if}
 </div>
 
+{#if !current && cursor.row && !draftIDs.has(cursor.row.id)}
+	<IssuePreview
+		issue={cursor.row}
+		assignee={names.get(cursor.row.assigneeAccountId ?? "")}
+		href={issueHref(cursor.row.reference)}
+		selecting={selected.size > 0}
+		index={cursor.at}
+		total={flat.length}
+		onstep={(delta) => cursor.move(delta)}
+	/>
+{/if}

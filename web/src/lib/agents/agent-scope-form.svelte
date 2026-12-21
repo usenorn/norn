@@ -1,10 +1,13 @@
 <script lang="ts">
+	import { sectionPanel } from "#lib/components/norn/section-panel.svelte";
+	import AgentScopePicker from "./agent-scope-picker.svelte";
+	import * as NativeSelect from "#lib/components/ui/native-select/index.js";
 	import { defaults, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
 	import * as Form from "#lib/components/ui/form/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import type { Project } from "#lib/projects/projects.js";
-	import { agentScopeLabels, agentScopeHints, agentScopes, type AgentScope } from "./agents";
+	import { agentScopes, type AgentScope } from "./agents";
 	import { agentScopeSchema } from "./agent-scope-schema";
 
 	let {
@@ -60,34 +63,16 @@
 	id="agent-scope-form"
 	method="POST"
 	use:enhance
-	class="flex flex-col gap-4 rounded-lg border border-line-strong p-4"
+	class={sectionPanel({ tone: "emphasis" })}
 >
 	<Form.Fieldset {form} name="scope">
-		<Form.Legend>Who may hand it work</Form.Legend>
-		<div class="flex flex-col gap-2">
-			{#each offered as offer (offer)}
-				<div class="flex items-start gap-2">
-					<input
-						id={`agent-scope-${offer}`}
-						type="radio"
-						value={offer}
-						disabled={locked || $submitting}
-						checked={$formData.scope === offer}
-						onchange={() =>
-							formData.update((entered) => ({
-								...entered,
-								scope: offer,
-								projectId: offer === "project" ? entered.projectId : "",
-							}))}
-						class="mt-0.5 size-3.5 accent-ink-900"
-					/>
-					<label for={`agent-scope-${offer}`} class="flex flex-col gap-0.5">
-						<span class="text-sm leading-normal text-ink-900">{agentScopeLabels[offer]}</span>
-						<span class="text-xs leading-normal text-muted-foreground">{agentScopeHints[offer]}</span>
-					</label>
-				</div>
-			{/each}
-		</div>
+		<Form.Legend>Who can assign issues</Form.Legend>
+		<AgentScopePicker
+			options={offered}
+			bind:scope={$formData.scope}
+			bind:projectId={$formData.projectId}
+			disabled={locked || $submitting}
+		/>
 		<Form.FieldErrors />
 	</Form.Fieldset>
 
@@ -96,17 +81,17 @@
 			<Form.Control>
 				{#snippet children({ props })}
 					<Form.Label>Project</Form.Label>
-					<select
+					<NativeSelect.Root
 						{...props}
 						bind:value={$formData.projectId}
 						disabled={locked || $submitting}
-						class="h-9 max-w-sm rounded-md border border-line-subtle bg-transparent px-3 text-sm text-ink-900"
+						class="max-w-sm"
 					>
-						<option value="">Choose a project</option>
+						<NativeSelect.Option value="">Choose a project</NativeSelect.Option>
 						{#each projects as project (project.id)}
-							<option value={project.id}>{project.name}</option>
+							<NativeSelect.Option value={project.id}>{project.name}</NativeSelect.Option>
 						{/each}
-					</select>
+					</NativeSelect.Root>
 				{/snippet}
 			</Form.Control>
 			<Form.FieldErrors />

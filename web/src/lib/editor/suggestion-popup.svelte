@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Kbd from "#lib/components/norn/kbd.svelte";
+	import { Button } from "#lib/components/ui/button/index.js";
 	import Bot from "@lucide/svelte/icons/bot";
 	import CircleDot from "@lucide/svelte/icons/circle-dot";
 	import FolderKanban from "@lucide/svelte/icons/folder-kanban";
@@ -105,16 +107,13 @@
 				{#each group.rows as held (held.row.key)}
 					{@const Icon = held.row.icon ? icons[held.row.icon] : null}
 					<li>
-						<button
-							type="button"
+						<Button
+							variant="row"
+							size="item"
 							id={optionId(held.at)}
 							role="option"
 							aria-selected={held.at === index}
-							tabindex="-1"
-							class="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm {held.at ===
-							index
-								? 'bg-accent text-ink-900'
-								: 'text-ink-900'}"
+							tabindex={-1}
 							onmousedown={(event) => {
 								event.preventDefault();
 								onpick(held.at);
@@ -125,15 +124,13 @@
 							{/if}
 							<span class="min-w-0 flex-1 truncate">{held.row.label}</span>
 							{#if held.row.shortcut}
-								<kbd class="shrink-0 font-mono text-2xs text-muted-foreground">
-									{held.row.shortcut}
-								</kbd>
+								<Kbd keys={held.row.shortcut} />
 							{:else if held.row.hint}
 								<span class="max-w-32 shrink-0 truncate font-mono text-2xs text-muted-foreground">
 									{held.row.hint}
 								</span>
 							{/if}
-						</button>
+						</Button>
 					</li>
 				{/each}
 			{/each}

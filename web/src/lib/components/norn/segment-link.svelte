@@ -1,11 +1,11 @@
 <script lang="ts" module>
-	import { tv } from "tailwind-variants";
+	import { tv } from "#lib/utils.js";
 
 	export const segmentLinkVariants = tv({
-		base: "inline-flex h-8 flex-none cursor-pointer items-center gap-1.5 rounded-xs px-2 caption motion-control sm:h-5.5",
+		base: "inline-flex h-control-md flex-none cursor-pointer items-center gap-2 rounded-option px-3 caption motion-control sm:h-control-sm",
 		variants: {
 			current: {
-				true: "bg-primary text-primary-foreground",
+				true: "bg-surface-active text-foreground font-semibold",
 				false: "text-ink-600 hover:bg-accent",
 			},
 		},

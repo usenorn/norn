@@ -1,20 +1,25 @@
 <script lang="ts">
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import { indexBody } from "#lib/components/norn/index-body.js";
+	import RowGroup from "#lib/components/norn/row-group.svelte";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import PageBar from "#lib/components/norn/page-bar.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { page } from "$app/state";
 	import { goto } from "$app/navigation";
-	import CircleX from "@lucide/svelte/icons/circle-x";
 	import Layers from "@lucide/svelte/icons/layers";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import { listCursor } from "#lib/shortcuts/list-cursor.svelte.js";
 	import ShortcutBar from "#lib/shortcuts/shortcut-bar.svelte";
-	import { cyclePath, phaseLabel, type Cycle } from "#lib/cycles/cycles.js";
+	import { cyclePath, type Cycle } from "#lib/cycles/cycles.js";
 	import { cycleWindow } from "#lib/time.js";
 	import { workspacePath } from "#lib/workspace/navigation.js";
 	import { teamSettingsPath } from "#lib/team/teams.js";
 	import { teamCyclesPreviewStates } from "./preview";
 	import type { PageProps } from "./$types";
-	import Retry from "#lib/components/norn/retry.svelte";
 
 	let { data }: PageProps = $props();
 
@@ -56,27 +61,27 @@
 
 <div class="flex min-h-0 flex-1 flex-col">
 	<div class="flex-none border-b border-line-default">
-		<div class="flex h-11 items-center gap-2 pr-3 pl-4">
+		<PageBar>
 			<Layers class="size-icon-toolbar shrink-0 text-muted-foreground" aria-hidden="true" />
-			<h1 class="min-w-0 truncate text-md font-semibold tracking-snug text-ink-900">
+			<Heading as="h1" class="min-w-0 truncate">
 				{listing.kind === "ready" ? `${listing.teamName} cycles` : "Cycles"}
-			</h1>
-		</div>
+			</Heading>
+		</PageBar>
 	</div>
 
 	<div class="flex-1 overflow-auto">
 		<div
-			class="mx-auto flex w-full max-w-140 flex-col gap-6 px-4 py-6 pb-[calc(--spacing(10)+env(safe-area-inset-bottom))]"
+			class={indexBody({ layout: "collection" })}
 		>
 			{#if listing.kind === "loading"}
-				<div class="h-40 animate-breathe rounded-lg bg-paper-2" aria-busy="true"></div>
+				<Skeleton class="h-40" aria-busy="true" />
 			{:else if listing.kind === "not_found"}
 				<div class="flex flex-col gap-2">
-					<h2 class="text-md font-medium tracking-snug text-ink-900">No team here</h2>
-					<p class="text-sm leading-normal text-muted-foreground text-pretty">
+					<Heading size="label">No team here</Heading>
+					<SupportingText>
 						There is no team at this address in {data.workspace.name}, or it is private and you are
 						not on it.
-					</p>
+					</SupportingText>
 					<div>
 						<Button variant="secondary" size="sm" href={workspacePath(slug, "/settings/teams")}>
 							Back to teams
@@ -85,22 +90,17 @@
 				</div>
 			{:else if listing.kind === "unavailable"}
 				<div class="flex flex-col items-start gap-3">
-					<Alert.Root variant="destructive">
-						<CircleX aria-hidden="true" />
-						<Alert.Title>We could not load these cycles</Alert.Title>
-						<Alert.Description>Nothing changed. Wait a moment and try again.</Alert.Description>
-					</Alert.Root>
-					<Retry />
+					<LoadFailure resource="these cycles" retry />
 				</div>
 			{:else if listing.kind === "disabled"}
 				<div class="flex flex-col gap-2">
-					<h2 class="text-md font-medium tracking-snug text-ink-900">
+					<Heading size="label">
 						Cycles are off for {listing.teamName}
-					</h2>
-					<p class="text-sm leading-normal text-muted-foreground text-pretty">
+					</Heading>
+					<SupportingText>
 						Turn them on to batch work into two-week runs. Unfinished issues roll into the next
 						cycle.
-					</p>
+					</SupportingText>
 					<div>
 						<Button
 							variant="secondary"
@@ -113,9 +113,9 @@
 				</div>
 			{:else}
 				<div class="flex items-baseline justify-between gap-2">
-					<p class="text-sm leading-normal text-muted-foreground text-pretty">
+					<SupportingText>
 						Every cycle {listing.teamName} has run or has queued.
-					</p>
+					</SupportingText>
 					<Button
 						variant="ghost"
 						size="sm"
@@ -128,7 +128,7 @@
 				{#each grouped as section (section.label)}
 					<section class="flex flex-col gap-2">
 						<Eyebrow class="text-ink-600">{section.label}</Eyebrow>
-						<ul class="flex flex-col rounded-lg border border-line-subtle">
+						<RowGroup as="ul">
 							{#each section.cycles as cycle (cycle.id)}
 								<li
 									class="cursor-row border-b border-line-subtle last:border-b-0"
@@ -136,28 +136,21 @@
 								>
 									<a
 										href={cyclePath(slug, cycle)}
-										class="flex items-center justify-between gap-3 px-3 py-2.5 motion-control hover:bg-paper-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+										class="flex flex-col items-start justify-between gap-1 px-3 py-2.5 motion-control sm:flex-row sm:items-center sm:gap-3 hover:bg-paper-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
 									>
-										<span class="flex min-w-0 flex-col gap-0.5">
-											<span class="truncate text-md text-ink-900">{cycle.name}</span>
-											<span class="text-xs text-muted-foreground tabular-nums">
-												{cycleWindow(cycle.startsOn, cycle.endsOn)}
-											</span>
-										</span>
-										<span class="shrink-0 text-xs text-muted-foreground">
-											{phaseLabel(cycle.phase)}
-										</span>
+										<span class="min-w-0 max-w-full truncate text-md text-ink-900">{cycle.name}</span>
+										<Metadata format="number" class="shrink-0">{cycleWindow(cycle.startsOn, cycle.endsOn)}</Metadata>
 									</a>
 								</li>
 							{/each}
-						</ul>
+						</RowGroup>
 					</section>
 				{/each}
 
 				{#if grouped.length === 0}
-					<p class="text-sm leading-normal text-muted-foreground text-pretty">
+					<SupportingText>
 						No cycles yet. The next one appears as soon as the cadence is set.
-					</p>
+					</SupportingText>
 				{/if}
 			{/if}
 		</div>

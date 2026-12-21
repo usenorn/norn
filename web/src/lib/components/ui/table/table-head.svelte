@@ -10,6 +10,6 @@
 	}: WithElementRef<HTMLThAttributes> = $props();
 </script>
 
-<th bind:this={ref} data-slot="table-head" class={cn("h-6.75 border-b border-line-default bg-card px-2.5 text-left align-middle caption whitespace-nowrap text-ink-600 data-[align=right]:text-right", className)} {...restProps}>
+<th bind:this={ref} data-slot="table-head" class={cn("h-control-md border-b border-line-default bg-background px-row-x text-left align-middle caption whitespace-nowrap text-ink-600 data-[align=right]:text-right", className)} {...restProps}>
 	{@render children?.()}
 </th>

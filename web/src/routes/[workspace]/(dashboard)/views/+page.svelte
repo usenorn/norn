@@ -1,14 +1,19 @@
 <script lang="ts">
+	import OrderMenu from "#lib/components/norn/order-menu.svelte";
+	import Illustration from "#lib/components/norn/illustration.svelte";
+	import { indexBody } from "#lib/components/norn/index-body.js";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import PageBar from "#lib/components/norn/page-bar.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { goto, invalidate } from "$app/navigation";
 	import { keys } from "#lib/api/keys.js";
 	import { page } from "$app/state";
 	import { superForm } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";
-	import ChevronDown from "@lucide/svelte/icons/chevron-down";
-	import ChevronUp from "@lucide/svelte/icons/chevron-up";
-	import CircleX from "@lucide/svelte/icons/circle-x";
+	import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
 	import Bookmark from "@lucide/svelte/icons/bookmark";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Form from "#lib/components/ui/form/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -35,7 +40,7 @@
 	import { workspacePath } from "#lib/workspace/navigation.js";
 	import { viewsPreviewStates } from "./preview";
 	import type { PageProps } from "./$types";
-	import { showToast } from "#lib/toast/toasts.js";
+	import { showSuccess } from "#lib/toast/toasts.js";
 
 	const formId = "saved-view-form";
 
@@ -76,7 +81,7 @@
 			localFailure = null;
 		},
 		onResult: ({ result }) => {
-			if (result.type === "redirect") showToast(`${$formData.name} was saved.`);
+			if (result.type === "redirect") showSuccess(`${$formData.name} was saved.`);
 		},
 	});
 
@@ -140,7 +145,7 @@
 				return;
 			}
 
-			showToast(`${removing.name} was removed.`);
+			showSuccess(`${removing.name} was removed.`);
 			await closePanels();
 			await invalidate(keys.views(data.workspace.id));
 		} catch {
@@ -169,7 +174,7 @@
 				return;
 			}
 
-			showToast(`${view.name} moved to position ${savedViewIds.indexOf(view.id) + 1} of ${savedViewIds.length}.`);
+			showSuccess(`${view.name} moved to position ${savedViewIds.indexOf(view.id) + 1} of ${savedViewIds.length}.`);
 			await invalidate(keys.views(data.workspace.id));
 		} catch {
 			localFailure = { kind: "unavailable" };
@@ -205,34 +210,33 @@
 
 <div class="flex min-h-0 flex-1 flex-col">
 	<div class="flex-none border-b border-line-default">
-		<div class="flex h-11 items-center gap-2 pr-3 pl-4">
+		<PageBar>
 			<Bookmark class="size-icon-toolbar shrink-0 text-muted-foreground" aria-hidden="true" />
-			<h1 class="text-md font-semibold tracking-snug whitespace-nowrap text-ink-900">Views</h1>
-		</div>
+			<Heading as="h1" class="shrink-0">Views</Heading>
+		</PageBar>
 	</div>
 
 	<div class="flex-1 overflow-auto">
 		<div
-			class="mx-auto flex w-full max-w-140 flex-col gap-6 px-4 py-6 pb-[calc(--spacing(10)+env(safe-area-inset-bottom))]"
+			class={indexBody({ layout: "collection" })}
 		>
 
 			{#if failure}
-				<Alert.Root variant="destructive">
-					<CircleX aria-hidden="true" />
-					<Alert.Title>That did not work</Alert.Title>
-					<Alert.Description>{viewFailureMessage(failure)}</Alert.Description>
-				</Alert.Root>
+				<Notice variant="destructive" title="Couldn’t update the saved view">
+					{viewFailureMessage(failure)}
+				</Notice>
 			{/if}
 
 			{#if listing.kind === "loading"}
-				<div class="h-40 animate-breathe rounded-lg bg-paper-2" aria-busy="true"></div>
+				<Skeleton class="h-40" aria-busy="true" />
 			{:else if listing.kind === "unavailable"}
-				<p class="text-sm leading-normal text-muted-foreground">
+				<SupportingText>
 					We could not load your saved views. Nothing changed &mdash; wait a moment and try again.
-				</p>
+				</SupportingText>
 			{:else if listing.kind === "empty"}
-				<div class="flex flex-col gap-3">
-					<p class="text-md font-medium tracking-snug text-ink-900">No saved views yet</p>
+				<div class="flex flex-col items-center gap-3 py-10 text-center">
+					<Illustration subject="spool" />
+					<Heading size="title">No saved views yet</Heading>
 					<p class="max-w-100 text-md leading-normal text-muted-foreground text-pretty">
 						Set up the issues screen the way you want it &mdash; a team, a tab, a grouping &mdash;
 						then save it. Keep it to yourself, or share it with a team so everyone opens the same
@@ -247,46 +251,42 @@
 			{:else}
 				<ul class="flex flex-col divide-y divide-line-subtle rounded-lg border border-line-default">
 					{#each views as view, index (view.id)}
-						<li class="cursor-row flex flex-col" {...cursor.props(view)}>
-							<div class="flex flex-wrap items-center gap-2 px-3 py-2">
+						<li class="cursor-row flex flex-col motion-row hover:bg-accent" {...cursor.props(view)}>
+							<div class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-4 py-2.5 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
 								<a
 									href={viewPath(slug, view)}
-									class="min-w-0 flex-[1_1_140px] truncate text-md text-ink-900 hover:text-link"
+									class="min-w-0 flex-[1_1_140px] truncate text-issue font-medium text-foreground hover:text-link"
 								>
 									{view.name}
 								</a>
-								<span class="shrink-0 caption text-ink-600">
+								<span class="truncate caption text-ink-600">
 									{scopeOf(view)}
+									{#if !view.editable} · {view.createdByName ?? "Someone else"}{/if}
 								</span>
-								<div class="flex shrink-0 items-center gap-1">
-									<Button
-										variant="ghost"
-										size="icon-sm"
-										disabled={busy || index === 0}
-										aria-label="Move {view.name} up"
-										onclick={() => move(view, -1)}
-									>
-										<ChevronUp aria-hidden="true" />
-									</Button>
-									<Button
-										variant="ghost"
-										size="icon-sm"
-										disabled={busy || index === views.length - 1}
-										aria-label="Move {view.name} down"
-										onclick={() => move(view, 1)}
-									>
-										<ChevronDown aria-hidden="true" />
-									</Button>
-									{#if view.editable}
-										<Button variant="ghost" size="sm" href={panelHref("edit", view)}>Edit</Button>
-										<Button variant="ghost" size="sm" href={panelHref("remove", view)}>
-											Remove
-										</Button>
-									{:else}
-										<span class="px-2 text-sm text-muted-foreground">
-											{view.createdByName ?? "Someone else"}
-										</span>
-									{/if}
+								<div class="max-sm:col-start-2 max-sm:row-span-2 max-sm:row-start-1">
+									{#snippet edit()}
+										<DropdownMenu.Item>
+											{#snippet child({ props })}
+												<a {...props} href={panelHref("edit", view)}>Edit</a>
+											{/snippet}
+										</DropdownMenu.Item>
+									{/snippet}
+									{#snippet removeView()}
+										<DropdownMenu.Item variant="destructive">
+											{#snippet child({ props })}
+												<a {...props} href={panelHref("remove", view)}>Remove</a>
+											{/snippet}
+										</DropdownMenu.Item>
+									{/snippet}
+									<OrderMenu
+										name={view.name}
+										{index}
+										total={views.length}
+										disabled={busy}
+										onmove={(delta) => move(view, delta)}
+										edit={view.editable ? edit : undefined}
+										remove={view.editable ? removeView : undefined}
+									/>
 								</div>
 							</div>
 
@@ -396,10 +396,10 @@
 					{/each}
 				</ul>
 
-				<p class="text-sm leading-normal text-muted-foreground text-pretty">
+				<SupportingText>
 					This order is yours alone. Rearranging a shared view here never moves it in anyone else's
 					sidebar.
-				</p>
+				</SupportingText>
 			{/if}
 		</div>
 	</div>

@@ -1,4 +1,9 @@
 <script lang="ts">
+	import LoadingStack from "#lib/components/norn/loading-stack.svelte";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import * as NativeSelect from "#lib/components/ui/native-select/index.js";
+	import Heading from "#lib/components/norn/heading.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { page } from "$app/state";
 	import { defaults, setError, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
@@ -143,10 +148,10 @@
 >
 
 	{#if view.kind === "loading"}
-		<div class="flex flex-col gap-3" aria-busy="true" aria-label="Loading source control">
+		<LoadingStack label="Loading source control">
 			<Skeleton class="h-24 w-full" />
 			<Skeleton class="h-32 w-full" />
-		</div>
+		</LoadingStack>
 	{:else if view.kind === "forbidden"}
 		<Alert.Root>
 			<Alert.Title>You cannot manage connections</Alert.Title>
@@ -167,83 +172,14 @@
 
 		{#if shown}
 			<Alert.Root variant="destructive">
-				<Alert.Title>That did not work</Alert.Title>
+				<Alert.Title>Couldn’t update source control</Alert.Title>
 				<Alert.Description>{failureDetail || failureMessage(shown)}</Alert.Description>
 			</Alert.Root>
 		{/if}
 
-		<GithubAppPanel
-			workspaceId={workspace.id}
-			workspaceSlug={workspace.slug}
-			application={shownApplication}
-			notice={shownNotice}
-			connectedTo={githubConnection ? connectionLabel(githubConnection) : null}
-			repositoryCount={repositories.length}
-			connectHref={sourceControlConnectPath(workspace.slug)}
-		/>
-
-		<section class="flex flex-col gap-2 rounded-lg border border-line-subtle p-4">
-			<h2 class="text-md font-semibold tracking-snug text-ink-900">Platform identities</h2>
-			<p class="text-sm leading-normal text-muted-foreground text-pretty">
-				Say who each member is on each platform. Until somebody is mapped, an assignee does not
-				cross in either direction — Norn will not guess from a handle that resembles a name.
-			</p>
-			<Button
-				variant="secondary"
-				href={sourceControlIdentitiesPath(workspace.slug)}
-				class="self-start"
-			>
-				Manage identities
-			</Button>
-		</section>
-
-		<section class="flex flex-col gap-3">
-			<h2 class="text-md font-semibold tracking-snug text-ink-900">Connections</h2>
-
-			{#if connections.length === 0}
-				<p class="text-sm text-muted-foreground">
-					No credential is held yet. Add one below, then attach the repositories it reaches.
-				</p>
-			{:else}
-				<ul class="flex flex-col gap-3">
-					{#each connections as connection (connection.id)}
-						<li
-							class="flex flex-col gap-2 rounded-lg border border-line-subtle p-4 sm:flex-row sm:items-start sm:justify-between"
-						>
-							<div class="flex min-w-0 flex-col gap-1">
-								<p class="truncate text-sm font-medium text-ink-900">
-									{providerLabel(connection.provider)} · {connectionLabel(connection)}
-								</p>
-								{#if connection.status === "broken"}
-									<p class="flex items-center gap-1.5 text-sm text-destructive">
-										<TriangleAlert class="size-icon-row shrink-0" aria-hidden="true" />
-										Not working — {brokenLabel(connection)}.
-									</p>
-								{:else if connection.verifiedAt && connection.authKind === "app"}
-									<p class="text-sm text-muted-foreground">
-										Working. Acting as {connection.identityLogin ?? "an installation"}.
-									</p>
-								{:else if connection.verifiedAt}
-									<p class="text-sm text-muted-foreground">
-										Working. Token ending {connection.tokenHint}.
-									</p>
-								{/if}
-							</div>
-							<Button
-								variant="secondary"
-								href={sourceControlConnectionPath(workspace.slug, connection.id)}
-							>
-								Manage
-							</Button>
-						</li>
-					{/each}
-				</ul>
-			{/if}
-		</section>
-
 		<section class="flex flex-col gap-3">
 			<div class="flex flex-wrap items-center justify-between gap-2">
-				<h2 class="text-md font-semibold tracking-snug text-ink-900">Repositories</h2>
+				<Heading>Repositories</Heading>
 				{#if connections.length > 0 && repositories.length > 0}
 					<Button variant="secondary" href={sourceControlConnectPath(workspace.slug)}>
 						Connect a repository
@@ -262,7 +198,7 @@
 				</Alert.Root>
 			{:else if repositories.length === 0}
 				<Empty.Root>
-					<Empty.Media variant="icon"><GitBranch aria-hidden="true" /></Empty.Media>
+					<Empty.Media variant="icon"><Chisel name="branch" /></Empty.Media>
 					<Empty.Header>
 						<Empty.Title>No repositories connected</Empty.Title>
 						<Empty.Description>
@@ -286,9 +222,9 @@
 								<p class="truncate text-sm font-medium text-ink-900">
 									{providerLabel(repository.provider)} · {repository.fullName}
 								</p>
-								<p class="text-sm text-muted-foreground">
+								<SupportingText>
 									Watching for “{repository.mirrorLabel}”. {routingLabel(repository)}.
-								</p>
+								</SupportingText>
 								{#if !repository.hookInstalled && !deliversCentrally(repository.connectionId)}
 									<p class="flex items-center gap-1.5 text-sm text-warning">
 										<TriangleAlert class="size-icon-row shrink-0" aria-hidden="true" />
@@ -308,6 +244,75 @@
 			{/if}
 		</section>
 
+		<section class="flex flex-col gap-3">
+			<Heading>Connections</Heading>
+
+			{#if connections.length === 0}
+				<SupportingText>
+					No credential is held yet. Add one below, then attach the repositories it reaches.
+				</SupportingText>
+			{:else}
+				<ul class="flex flex-col gap-3">
+					{#each connections as connection (connection.id)}
+						<li
+							class="flex flex-col gap-2 rounded-lg border border-line-subtle p-4 sm:flex-row sm:items-start sm:justify-between"
+						>
+							<div class="flex min-w-0 flex-col gap-1">
+								<p class="truncate text-sm font-medium text-ink-900">
+									{providerLabel(connection.provider)} · {connectionLabel(connection)}
+								</p>
+								{#if connection.status === "broken"}
+									<p class="flex items-center gap-1.5 text-sm text-destructive">
+										<TriangleAlert class="size-icon-row shrink-0" aria-hidden="true" />
+										Not working — {brokenLabel(connection)}.
+									</p>
+								{:else if connection.verifiedAt && connection.authKind === "app"}
+									<SupportingText>
+										Working. Acting as {connection.identityLogin ?? "an installation"}.
+									</SupportingText>
+								{:else if connection.verifiedAt}
+									<SupportingText>
+										Working. Token ending {connection.tokenHint}.
+									</SupportingText>
+								{/if}
+							</div>
+							<Button
+								variant="secondary"
+								href={sourceControlConnectionPath(workspace.slug, connection.id)}
+							>
+								Manage
+							</Button>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		</section>
+
+		<section class="flex flex-col gap-2 rounded-lg border border-line-subtle p-4">
+			<Heading>Platform identities</Heading>
+			<SupportingText>
+				Say who each member is on each platform. Until somebody is mapped, an assignee does not
+				cross in either direction — Norn will not guess from a handle that resembles a name.
+			</SupportingText>
+			<Button
+				variant="secondary"
+				href={sourceControlIdentitiesPath(workspace.slug)}
+				class="self-start"
+			>
+				Manage identities
+			</Button>
+		</section>
+
+		<GithubAppPanel
+			workspaceId={workspace.id}
+			workspaceSlug={workspace.slug}
+			application={shownApplication}
+			notice={shownNotice}
+			connectedTo={githubConnection ? connectionLabel(githubConnection) : null}
+			repositoryCount={repositories.length}
+			connectHref={sourceControlConnectPath(workspace.slug)}
+		/>
+
 		<details class="rounded-lg border border-line-subtle p-4">
 			<summary
 				class="cursor-pointer text-md font-medium tracking-snug text-ink-900 marker:text-muted-foreground"
@@ -316,23 +321,22 @@
 			</summary>
 
 			<form method="POST" use:connectEnhance class="mt-4 flex flex-col gap-4">
-				<p class="text-sm leading-normal text-muted-foreground text-pretty">
+				<SupportingText>
 					GitLab and Gitea have no application to install, so they are reached with a token. GitHub
 					accepts one too, until an application is set up.
-				</p>
+				</SupportingText>
 
 			<Form.Field form={connectForm} name="provider">
 				<Form.Control>
 					{#snippet children({ props })}
 						<Form.Label>Platform</Form.Label>
-						<select
+						<NativeSelect.Root
 							{...props}
 							bind:value={$connectFields.provider}
-							class="h-9 rounded-md border border-line-subtle bg-transparent px-3 text-sm text-ink-900"
 						>
-							<option value="github">GitHub</option>
-							<option value="gitlab">GitLab</option>
-						</select>
+							<NativeSelect.Option value="github">GitHub</NativeSelect.Option>
+							<NativeSelect.Option value="gitlab">GitLab</NativeSelect.Option>
+						</NativeSelect.Root>
 					{/snippet}
 				</Form.Control>
 				<Form.FieldErrors />

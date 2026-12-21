@@ -148,7 +148,8 @@ export function listCursor<T>(surface: () => ListCursorSurface<T>): ListCursor<T
 		"cursor-open": () => cursor.open(),
 	});
 
-	afterNavigate(({ from }) => {
+	afterNavigate(({ from, to }) => {
+		if (to?.params?.reference) return;
 		const reference = from?.params?.reference;
 
 		if (!reference || !from?.route.id?.endsWith("/issues/[reference]")) return;

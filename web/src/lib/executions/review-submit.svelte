@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import ChevronDown from "@lucide/svelte/icons/chevron-down";
 	import * as Popover from "#lib/components/ui/popover/index.js";
 	import * as RadioGroup from "#lib/components/ui/radio-group/index.js";
@@ -82,13 +84,13 @@
 		</RadioGroup.Root>
 
 		{#if locked}
-			<p class="text-2xs text-muted-foreground">{locked}</p>
+			<SupportingText size="micro">{locked}</SupportingText>
 		{/if}
 
 		<div class="flex flex-wrap items-center justify-between gap-2">
-			<span class="text-2xs text-muted-foreground">
+			<Metadata size="micro">
 				{draftsLine(drafts)}
-			</span>
+			</Metadata>
 			<Button size="sm" disabled={working || empty} onclick={send}>
 				{submitLabel(verdict, drafts)}
 			</Button>

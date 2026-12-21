@@ -1,4 +1,10 @@
 <script lang="ts">
+	import Heading from "#lib/components/norn/heading.svelte";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import { indexBody } from "#lib/components/norn/index-body.js";
+	import ActionGroup from "#lib/components/norn/action-group.svelte";
+	import PageBar from "#lib/components/norn/page-bar.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { page } from "$app/state";
 	import { goto, invalidate } from "$app/navigation";
 	import ArrowLeft from "@lucide/svelte/icons/arrow-left";
@@ -405,7 +411,7 @@
 
 <div class="flex min-h-0 flex-1 flex-col">
 	<div class="flex-none border-b border-line-default">
-		<div class="flex h-11 items-center gap-2 pr-3 pl-4">
+		<PageBar>
 			{#if execution}
 				<a
 					href={workspacePath(workspace.slug, `/issues/${execution.issueReference}`)}
@@ -423,21 +429,22 @@
 					Issues
 				</a>
 			{/if}
-		</div>
+		</PageBar>
 	</div>
 
 	<div class="flex-1 overflow-auto">
 		<div
-			class="mx-auto flex w-full max-w-180 flex-col gap-6 px-4 py-6 pb-[calc(--spacing(10)+env(safe-area-inset-bottom))]"
+			class={indexBody({ layout: "activity" })}
 		>
 			{#if run.kind === "loading"}
+				<h1 class="sr-only">Run details</h1>
 				<p class="my-auto text-sm text-muted-foreground">Reading this run…</p>
 			{:else if run.kind === "not_found"}
 				<div class="my-auto flex flex-col gap-2">
-					<h1 class="text-lg text-ink-900">No such run</h1>
-					<p class="text-sm text-muted-foreground">
+					<Heading as="h1">No such run</Heading>
+					<SupportingText>
 						This run is not here. It may have been on an issue you cannot see.
-					</p>
+					</SupportingText>
 					<a
 						href={workspacePath(workspace.slug, "/issues")}
 						class="text-sm text-ink-900 underline underline-offset-2"
@@ -446,14 +453,9 @@
 					</a>
 				</div>
 			{:else if run.kind === "unavailable"}
+				<h1 class="sr-only">Run details</h1>
 				<div class="my-auto">
-					<Alert.Root variant="destructive">
-						<CircleAlert aria-hidden="true" class="size-4" />
-						<Alert.Title>We could not load this run</Alert.Title>
-						<Alert.Description>
-							Something went wrong and nothing changed. Wait a moment and try again.
-						</Alert.Description>
-					</Alert.Root>
+					<LoadFailure resource="this run" retry />
 				</div>
 			{:else if execution}
 				<RunHeader {execution} runner={run.runner} {now} />
@@ -461,7 +463,7 @@
 				{#if failure}
 					<Alert.Root variant="destructive">
 						<CircleAlert aria-hidden="true" class="size-4" />
-						<Alert.Title>That did not work</Alert.Title>
+						<Alert.Title>Couldn’t update this run</Alert.Title>
 						<Alert.Description>{failure}</Alert.Description>
 					</Alert.Root>
 				{/if}
@@ -510,16 +512,16 @@
 							changes. Give up leaves the run failed.
 						</p>
 						{#if right.canDecide}
-							<div class="flex flex-wrap items-center gap-2">
+							<ActionGroup>
 								<Button size="sm" disabled={working} onclick={retryPublication}>
 									Retry publication
 								</Button>
 								<Button variant="secondary" size="sm" disabled={working} onclick={abandonPublication}>
 									Give up
 								</Button>
-							</div>
+							</ActionGroup>
 						{:else}
-							<p class="text-xs text-muted-foreground">{waitingOnLine(right)}</p>
+							<SupportingText size="caption">{waitingOnLine(right)}</SupportingText>
 						{/if}
 					</AttentionPanel>
 				{/if}

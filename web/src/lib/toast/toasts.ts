@@ -43,6 +43,10 @@ export function showToast(message: string, options: Raised = {}) {
 	return id;
 }
 
+export function showSuccess(message: string, options: Omit<Raised, "tone"> = {}) {
+	return showToast(message, { ...options, tone: "success" });
+}
+
 export function showFailure(message: string, options: Omit<Raised, "tone"> = {}) {
 	return showToast(message, { ...options, tone: "failure", duration: failureFor });
 }

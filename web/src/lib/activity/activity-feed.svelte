@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import Bot from "@lucide/svelte/icons/bot";
 	import Cog from "@lucide/svelte/icons/cog";
 	import Plug from "@lucide/svelte/icons/plug";
@@ -45,11 +48,11 @@
 </script>
 
 {#if feed.kind === "loading"}
-	<div class="h-16 animate-breathe rounded-lg bg-paper-2" aria-busy="true"></div>
+	<Skeleton class="h-16" aria-busy="true" />
 {:else if feed.kind === "unavailable"}
-	<p class="text-sm text-muted-foreground">We could not read this history.</p>
+	<SupportingText>Couldn’t load the activity history.</SupportingText>
 {:else if feed.kind === "empty" || shown.length === 0}
-	<p class="text-sm text-muted-foreground">{emptyLine}</p>
+	<SupportingText>{emptyLine}</SupportingText>
 {:else}
 	<ol class="flex flex-col gap-3">
 		{#each shown as event (event.id)}
@@ -65,9 +68,9 @@
 						{/if}
 						{actorLabel(event)}
 					</span>
-					<span class="tabular-nums text-xs text-muted-foreground">
+					<Metadata format="number">
 						<time datetime={event.createdAt}>{when(event.createdAt)}</time>
-					</span>
+					</Metadata>
 					{#if event.bulkActionId}
 						<span class="caption text-ink-600">
 							In bulk
@@ -78,7 +81,7 @@
 				{#if event.changes.length === 1}
 					<span class="text-ink-900">{changeLine(event.changes[0])}</span>
 				{:else}
-					<ul class="flex flex-col gap-0.5 border-l border-line-subtle pl-3">
+					<ul class="flex flex-col gap-0.5 list-disc pl-4 marker:text-muted-foreground">
 						{#each event.changes as change (change.id)}
 							<li class="text-ink-900">{changeLine(change)}</li>
 						{/each}
@@ -97,10 +100,10 @@
 				<Button
 					variant="secondary"
 					size="sm"
-					disabled={paging.kind === "loading"}
+					loading={paging.kind === "loading"}
 					onclick={onmore}
 				>
-					{paging.kind === "loading" ? "Loading" : "Load more history"}
+					Load more history
 				</Button>
 			{/if}
 		</div>

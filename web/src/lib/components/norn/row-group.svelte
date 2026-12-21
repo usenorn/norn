@@ -4,15 +4,16 @@
 
 	let {
 		as = "div",
+		flat = false,
 		class: className,
 		children,
 		...restProps
-	}: HTMLAttributes<HTMLElement> & { as?: "div" | "ul" } = $props();
+	}: HTMLAttributes<HTMLElement> & { as?: "div" | "ul"; flat?: boolean } = $props();
 </script>
 
 <svelte:element
 	this={as}
-	class={cn("flex flex-col divide-y divide-line-default rounded-md border border-line-default", className)}
+	class={cn("flex min-w-0 flex-col divide-y divide-line-subtle [&>li]:min-w-0 [&>li:first-child]:rounded-t-lg [&>li:last-child]:rounded-b-lg", flat ? "border-t border-line-subtle" : "rounded-lg border border-line-default bg-card", className)}
 	{...restProps}
 >
 	{@render children?.()}

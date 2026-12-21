@@ -1,4 +1,8 @@
 <script lang="ts">
+	import Heading from "#lib/components/norn/heading.svelte";
+	import { indexBody } from "#lib/components/norn/index-body.js";
+	import ActionGroup from "#lib/components/norn/action-group.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { page } from "$app/state";
 	import { superForm } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";
@@ -42,16 +46,16 @@
 <MemoriesHeader workspace={slug} title="Supersede" />
 
 <div class="flex-1 overflow-y-auto">
-	<div class="mx-auto flex w-full max-w-150 flex-col gap-5 px-4 py-6 pb-[calc(--spacing(10)+env(safe-area-inset-bottom))]">
+	<div class={indexBody({ layout: "editor" })}>
 		{#if draft.kind !== "ready"}
 			<MemoryDraftStatus {draft} workspace={slug} workspaceName={data.workspace.name} />
 		{:else}
 			<div class="flex flex-col gap-1">
-				<h2 class="text-lg font-semibold tracking-snug text-ink-900">Record what replaces it</h2>
-				<p class="text-sm text-pretty text-muted-foreground">
+				<Heading>Record what replaces it</Heading>
+				<SupportingText>
 					The replacement is a new memory linked to this one. Once it is accepted, this one is kept as
 					superseded and agents recall the replacement instead.
-				</p>
+				</SupportingText>
 			</div>
 
 			<MemorySection title="It replaces">
@@ -80,10 +84,10 @@
 				<MemoryContentFields {form} projects={data.projects} disabled={busy} />
 				<AudienceFields {form} projects={data.projects} disabled={busy} />
 
-				<div class="flex flex-wrap items-center gap-2">
+				<ActionGroup>
 					<Button type="submit" disabled={busy}>{busy ? "Recording" : "Record the replacement"}</Button>
 					<Button variant="ghost" href={memoryPath(slug, draft.memory.id)} aria-disabled={busy}>Cancel</Button>
-				</div>
+				</ActionGroup>
 			</form>
 		{/if}
 	</div>
