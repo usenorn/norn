@@ -139,6 +139,12 @@ export function viewEntries(workspace: string, views: SavedView[]) {
 	}));
 }
 
+export function arranged(views: SavedView[], ids: string[]): SavedView[] {
+	const place = new Map(ids.map((id, index) => [id, index]));
+
+	return [...views].sort((a, b) => (place.get(a.id) ?? ids.length) - (place.get(b.id) ?? ids.length));
+}
+
 export function reordered(views: SavedView[], id: string, delta: number): string[] {
 	const ids = views.map((view) => view.id);
 	const from = ids.indexOf(id);

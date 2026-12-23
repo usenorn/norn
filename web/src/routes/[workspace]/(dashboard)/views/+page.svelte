@@ -5,13 +5,14 @@
 	import Heading from "#lib/components/norn/heading.svelte";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import Notice from "#lib/components/norn/notice.svelte";
+	import Retry from "#lib/components/norn/retry.svelte";
 	import PageBar from "#lib/components/norn/page-bar.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { goto, invalidate } from "$app/navigation";
 	import { keys } from "#lib/api/keys.js";
 	import { page } from "$app/state";
-	import { superForm } from "sveltekit-superforms";
-	import { zod4Client } from "sveltekit-superforms/adapters";
+	import { defaults, setError, setMessage, superForm } from "sveltekit-superforms";
+	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
 	import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
 	import Bookmark from "@lucide/svelte/icons/bookmark";
 	import * as Form from "#lib/components/ui/form/index.js";
@@ -19,11 +20,16 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { api } from "#lib/api/index.js";
+	import { attempt, type ApiResult } from "#lib/api/attempt.js";
+	import { Overlay } from "#lib/api/overlay.svelte.js";
+	import { Turns } from "#lib/api/turns.js";
 	import { listCursor } from "#lib/shortcuts/list-cursor.svelte.js";
 	import { holdShortcuts } from "#lib/shortcuts/registry.svelte.js";
 	import ShortcutBar from "#lib/shortcuts/shortcut-bar.svelte";
 	import { viewSchema } from "#lib/views/view-schema.js";
 	import {
+		arranged,
+		listingFor,
 		reordered,
 		scopeOf,
 		sharingLabels,
@@ -46,19 +52,21 @@
 
 	let { data }: PageProps = $props();
 
+	const changes = new Overlay<SavedView[]>();
+	const turns = new Turns();
+
 	const preview = $derived(
 		import.meta.env.DEV ? viewsPreviewStates[page.url.searchParams.get("state") ?? ""] : undefined
 	);
 
 	let localFailure = $state<ViewFailure | null>(null);
-	let localWorking = $state("");
 
 	const slug = $derived(data.workspace.slug);
 
-	const listing = $derived<ViewListing>(preview?.listing ?? data.listing);
+	const listing = $derived<ViewListing>(preview?.listing ?? listingFor(data.views && changes.over(data.views)));
 	const views = $derived(viewsOf(listing));
-	const teams = $derived(preview?.teams ?? data.teams);
-	const working = $derived(preview?.working ?? localWorking);
+	const teams = $derived(preview?.teams ?? data.teams ?? []);
+	const working = $derived(preview?.working ?? "");
 
 	const removalId = $derived(preview?.removing ?? page.url.searchParams.get("remove") ?? "");
 	const removing = $derived(views.find((view) => view.id === removalId) ?? null);
@@ -72,22 +80,55 @@
 
 	holdShortcuts(() => Boolean(editing || removing));
 
-	// svelte-ignore state_referenced_locally
-	const form = superForm(data.form, {
+	const form = superForm(defaults(zod4(viewSchema)), {
 		id: formId,
+		SPA: true,
 		validators: zod4Client(viewSchema),
 		resetForm: false,
 		onSubmit: () => {
 			localFailure = null;
 		},
-		onResult: ({ result }) => {
-			if (result.type === "redirect") showSuccess(`${$formData.name} was saved.`);
+		onUpdate: async ({ form: pending }) => {
+			const view = editing;
+
+			if (!pending.valid || !view) return;
+
+			const outcome = await attempt({
+				run: () =>
+					api.PATCH("/workspaces/{workspaceId}/saved-views/{savedViewId}", {
+						params: { path: { workspaceId: data.workspace.id, savedViewId: view.id } },
+						body: {
+							name: pending.data.name,
+							sharing: pending.data.sharing,
+							...(pending.data.sharing === "team" ? { teamId: pending.data.teamId } : {}),
+						},
+					}),
+			});
+
+			if (outcome.kind !== "done") {
+				const refused: ViewFailure =
+					outcome.kind === "refused" ? readViewFailure(outcome.problem) : { kind: "unavailable" };
+
+				if (refused.kind === "team_required") {
+					setError(pending, "teamId", viewFailureMessage(refused));
+				} else {
+					setMessage(pending, refused);
+				}
+
+				return;
+			}
+
+			const saved = outcome.value;
+
+			keep((held) => held.map((each) => (each.id === saved.id ? saved : each)));
+			showSuccess(`${saved.name} was saved.`);
+			await closePanels();
 		},
 	});
 
 	const { form: formData, enhance, submitting, message } = form;
 
-	const failure = $derived<ViewFailure | null>(preview?.failure ?? $message ?? localFailure);
+	const failure = $derived<ViewFailure | null>(preview?.failure ?? localFailure);
 	const busy = $derived(working !== "" || $submitting);
 
 	function clearFailure() {
@@ -95,13 +136,19 @@
 		message.set(undefined);
 	}
 
-	async function closePanels() {
+	function withoutPanels(): URL {
 		const next = new URL(page.url.href);
+
 		next.searchParams.delete("remove");
 		next.searchParams.delete("edit");
+
+		return next;
+	}
+
+	async function closePanels() {
 		clearFailure();
 
-		await goto(next, { replace: true, reset: false });
+		await goto(withoutPanels(), { replace: true, reset: false });
 	}
 
 	function panelHref(key: "remove" | "edit", view: SavedView): string {
@@ -122,65 +169,70 @@
 		);
 	});
 
-	async function confirmRemoval() {
-		if (!removing) return;
+	function keep(change: (views: SavedView[]) => SavedView[]) {
+		changes.settle(changes.begin(change), data.views);
+		void invalidate(keys.views(data.workspace.id));
+	}
 
-		localWorking = removing.id;
+	async function perform(
+		change: (views: SavedView[]) => SavedView[],
+		run: () => Promise<ApiResult<unknown>>
+	): Promise<boolean> {
+		const id = changes.begin(change);
+		const outcome = await turns.take("views", () => attempt({ run }));
+
+		if (outcome.kind !== "done") {
+			changes.drop(id);
+			localFailure =
+				outcome.kind === "refused" ? readViewFailure(outcome.problem) : { kind: "unavailable" };
+
+			return false;
+		}
+
+		changes.settle(id, data.views);
+		void invalidate(keys.views(data.workspace.id));
+
+		return true;
+	}
+
+	async function confirmRemoval() {
+		const view = removing;
+
+		if (!view) return;
+
 		clearFailure();
 
-		try {
-			const { error } = await api.DELETE(
-				"/workspaces/{workspaceId}/saved-views/{savedViewId}",
-				{
+		const removed = perform(
+			(held) => held.filter((each) => each.id !== view.id),
+			() =>
+				api.DELETE("/workspaces/{workspaceId}/saved-views/{savedViewId}", {
 					params: {
-						path: { workspaceId: data.workspace.id, savedViewId: removing.id },
-						query: { acknowledgedSharing: removing.sharing },
+						path: { workspaceId: data.workspace.id, savedViewId: view.id },
+						query: { acknowledgedSharing: view.sharing },
 					},
-				}
-			);
+				})
+		);
 
-			if (error) {
-				localFailure = readViewFailure(error);
+		await goto(withoutPanels(), { replace: true, reset: false });
 
-				return;
-			}
-
-			showSuccess(`${removing.name} was removed.`);
-			await closePanels();
-			await invalidate(keys.views(data.workspace.id));
-		} catch {
-			localFailure = { kind: "unavailable" };
-		} finally {
-			localWorking = "";
-		}
+		if (await removed) showSuccess(`${view.name} was removed.`);
 	}
 
 	async function move(view: SavedView, delta: number) {
 		const savedViewIds = reordered(views, view.id, delta);
+
 		if (savedViewIds.every((id, index) => id === views[index].id)) return;
 
-		localWorking = view.id;
 		clearFailure();
 
-		try {
-			const { data: ordered, error } = await api.PUT(
-				"/workspaces/{workspaceId}/saved-views/order",
-				{ params: { path: { workspaceId: data.workspace.id } }, body: { savedViewIds } }
-			);
-
-			if (error || !ordered) {
-				localFailure = readViewFailure(error);
-
-				return;
-			}
-
-			showSuccess(`${view.name} moved to position ${savedViewIds.indexOf(view.id) + 1} of ${savedViewIds.length}.`);
-			await invalidate(keys.views(data.workspace.id));
-		} catch {
-			localFailure = { kind: "unavailable" };
-		} finally {
-			localWorking = "";
-		}
+		await perform(
+			(held) => arranged(held, savedViewIds),
+			() =>
+				api.PUT("/workspaces/{workspaceId}/saved-views/order", {
+					params: { path: { workspaceId: data.workspace.id } },
+					body: { savedViewIds },
+				})
+		);
 	}
 
 	function removalCopy(view: SavedView): string {
@@ -230,9 +282,12 @@
 			{#if listing.kind === "loading"}
 				<Skeleton class="h-40" aria-busy="true" />
 			{:else if listing.kind === "unavailable"}
-				<SupportingText>
-					We could not load your saved views. Nothing changed &mdash; wait a moment and try again.
-				</SupportingText>
+				<div class="flex flex-col items-start gap-3">
+					<SupportingText>
+						We could not load your saved views. Nothing changed &mdash; wait a moment and try again.
+					</SupportingText>
+					<Retry />
+				</div>
 			{:else if listing.kind === "empty"}
 				<div class="flex flex-col items-center gap-3 py-10 text-center">
 					<Illustration subject="spool" />
@@ -293,8 +348,11 @@
 							{#if editing?.id === view.id}
 								<div class="flex flex-col gap-4 border-t border-line-subtle bg-paper-2 px-3 py-4">
 									<form method="POST" id={formId} use:enhance class="flex flex-col gap-4">
-										<input type="hidden" name="workspaceId" value={data.workspace.id} />
-										<input type="hidden" name="savedViewId" value={view.id} />
+										{#if $message}
+											<Notice variant="destructive" title="Couldn’t update the saved view">
+												{viewFailureMessage($message)}
+											</Notice>
+										{/if}
 										<Form.Field {form} name="name">
 											<Form.Control>
 												{#snippet children({ props })}
