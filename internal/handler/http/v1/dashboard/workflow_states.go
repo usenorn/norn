@@ -24,6 +24,22 @@ func (h *handler) ListWorkflowStates(
 	return api.ListWorkflowStates200JSONResponse(workflowStateDTOs(states)), nil
 }
 
+func (h *handler) ListWorkspaceWorkflowStates(
+	ctx context.Context,
+	request api.ListWorkspaceWorkflowStatesRequestObject,
+) (api.ListWorkspaceWorkflowStatesResponseObject, error) {
+	states, err := h.workflowStates.ListAcrossTeams(ctx, request.WorkspaceId)
+	if err != nil {
+		if problem, ok := problemFor(err); ok {
+			return problem, nil
+		}
+
+		return nil, err
+	}
+
+	return api.ListWorkspaceWorkflowStates200JSONResponse(workflowStateDTOs(states)), nil
+}
+
 func (h *handler) CreateWorkflowState(
 	ctx context.Context,
 	request api.CreateWorkflowStateRequestObject,

@@ -115,16 +115,11 @@ export function workspaceScope(event: RequestEvent): WorkspaceScopeReader {
 	);
 
 	const states = once(async () => {
-		const [{ workspaceId }, reachable] = await Promise.all([path(), teams()]);
-		const workflows = await Promise.all(
-			(reachable.data ?? []).map((team) =>
-				api().GET("/workspaces/{workspaceId}/teams/{teamId}/states", {
-					params: { path: { workspaceId, teamId: team.id } },
-				})
-			)
-		);
+		const { data } = await api().GET("/workspaces/{workspaceId}/states", {
+			params: { path: await path() },
+		});
 
-		return workflows.flatMap((workflow) => workflow.data ?? []);
+		return data ?? [];
 	});
 
 	return {

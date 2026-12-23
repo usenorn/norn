@@ -14,6 +14,7 @@ type WorkflowState interface {
 	Create(ctx context.Context, state entity.WorkflowState) (entity.WorkflowState, error)
 	CreateMany(ctx context.Context, states []entity.WorkflowState) ([]entity.WorkflowState, error)
 	ListByTeamID(ctx context.Context, teamID uuid.UUID) ([]entity.WorkflowState, error)
+	ListByTeamIDs(ctx context.Context, teamIDs []uuid.UUID) ([]entity.WorkflowState, error)
 	LockByTeamID(ctx context.Context, teamID uuid.UUID) ([]entity.WorkflowState, error)
 	ShareByTeamID(ctx context.Context, teamID uuid.UUID) ([]entity.WorkflowState, error)
 	ShareByIDs(ctx context.Context, stateIDs []uuid.UUID) ([]entity.WorkflowState, error)

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/aarondl/sqlboiler/v4/boil"
@@ -160,6 +161,35 @@ func (r *workflowStateRepository) ListByTeamID(
 	models, err := dbpostgres.WorkspaceWorkflowStates(r.ordered(teamID)...).All(ctx, r.db.Querier(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("list workflow states: %w", err)
+	}
+
+	return toEntities(models)
+}
+
+func (r *workflowStateRepository) ListByTeamIDs(
+	ctx context.Context,
+	teamIDs []uuid.UUID,
+) ([]entity.WorkflowState, error) {
+	if len(teamIDs) == 0 {
+		return nil, nil
+	}
+
+	held := make([]string, 0, len(teamIDs))
+
+	for _, teamID := range teamIDs {
+		held = append(held, teamID.String())
+	}
+
+	models, err := dbpostgres.WorkspaceWorkflowStates(
+		dbpostgres.WorkspaceWorkflowStateWhere.TeamID.IN(held),
+		qm.OrderBy(strings.Join([]string{
+			dbpostgres.WorkspaceWorkflowStateColumns.TeamID,
+			dbpostgres.WorkspaceWorkflowStateColumns.Position,
+			dbpostgres.WorkspaceWorkflowStateColumns.ID,
+		}, ", ")),
+	).All(ctx, r.db.Querier(ctx))
+	if err != nil {
+		return nil, fmt.Errorf("list workflow states of teams: %w", err)
 	}
 
 	return toEntities(models)

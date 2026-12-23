@@ -591,3 +591,47 @@ func TestRemovingAStateRecordsWhereItsIssuesWent(t *testing.T) {
 		)
 	}
 }
+
+func TestStatesAcrossTeamsStopAtTheTeamsTheActorCanSee(t *testing.T) {
+	h := newHarness(t)
+
+	workspaceID := uuid.New()
+	accountID := uuid.New()
+	visible := uuid.New()
+	hidden := uuid.New()
+
+	h.authorizer.EXPECT().
+		Decide(gomock.Any(), gomock.Any()).
+		Return(entity.Decision{
+			Actor: entity.Actor{Kind: entity.ActorKindUser, AccountID: accountID},
+			Role:  entity.MembershipRoleMember,
+			Scope: entity.TeamScope{WorkspaceID: workspaceID, TeamIDs: []uuid.UUID{visible}},
+		}, nil)
+
+	h.teams.EXPECT().
+		ListVisibleTo(gomock.Any(), workspaceID, accountID, entity.TeamStatus(""), false).
+		Return([]entity.Team{{ID: visible, WorkspaceID: workspaceID}, {ID: hidden, WorkspaceID: workspaceID}}, nil)
+
+	var asked []uuid.UUID
+
+	h.states.EXPECT().
+		ListByTeamIDs(gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, teamIDs []uuid.UUID) ([]entity.WorkflowState, error) {
+			asked = teamIDs
+
+			return seededStates(workspaceID, visible), nil
+		})
+
+	states, err := h.service.ListAcrossTeams(context.Background(), workspaceID)
+	if err != nil {
+		t.Fatalf("ListAcrossTeams: %v", err)
+	}
+
+	if len(asked) != 1 || asked[0] != visible {
+		t.Fatalf("read states for %v, want only the team in scope %v", asked, visible)
+	}
+
+	if len(states) == 0 {
+		t.Fatal("the visible team's states were dropped")
+	}
+}

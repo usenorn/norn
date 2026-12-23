@@ -12,6 +12,7 @@ import (
 
 type WorkflowStates interface {
 	List(ctx context.Context, workspaceID, teamID uuid.UUID) ([]entity.WorkflowState, error)
+	ListAcrossTeams(ctx context.Context, workspaceID uuid.UUID) ([]entity.WorkflowState, error)
 	Create(ctx context.Context, input CreateWorkflowStateInput) (entity.WorkflowState, error)
 	Update(ctx context.Context, workspaceID, teamID, stateID uuid.UUID, input UpdateWorkflowStateInput) (entity.WorkflowState, error)
 	Reorder(ctx context.Context, workspaceID, teamID uuid.UUID, orderedStateIDs []uuid.UUID) ([]entity.WorkflowState, error)

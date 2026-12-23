@@ -16531,6 +16531,11 @@ type ClientInterface interface {
 	// Corresponds with POST /workspaces/{workspaceId}/sso/saml/test (the `TestWorkspaceSamlConnection` operationId).
 	TestWorkspaceSamlConnection(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListWorkspaceWorkflowStates List the workflow states of every team the caller can see
+	//
+	// Corresponds with GET /workspaces/{workspaceId}/states (the `ListWorkspaceWorkflowStates` operationId).
+	ListWorkspaceWorkflowStates(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetWorkspaceStorage How much this workspace is storing, and how much it may
 	//
 	// Corresponds with GET /workspaces/{workspaceId}/storage (the `GetWorkspaceStorage` operationId).
@@ -25211,6 +25216,21 @@ func (c *Client) ReadSamlMetadata(ctx context.Context, workspaceId WorkspaceId, 
 // Corresponds with POST /workspaces/{workspaceId}/sso/saml/test (the `TestWorkspaceSamlConnection` operationId).
 func (c *Client) TestWorkspaceSamlConnection(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewTestWorkspaceSamlConnectionRequest(c.Server, workspaceId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListWorkspaceWorkflowStates List the workflow states of every team the caller can see
+//
+// Corresponds with GET /workspaces/{workspaceId}/states (the `ListWorkspaceWorkflowStates` operationId).
+func (c *Client) ListWorkspaceWorkflowStates(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListWorkspaceWorkflowStatesRequest(c.Server, workspaceId)
 	if err != nil {
 		return nil, err
 	}
@@ -43685,6 +43705,40 @@ func NewTestWorkspaceSamlConnectionRequest(server string, workspaceId WorkspaceI
 	return req, nil
 }
 
+// NewListWorkspaceWorkflowStatesRequest constructs an http.Request for the ListWorkspaceWorkflowStates method
+func NewListWorkspaceWorkflowStatesRequest(server string, workspaceId WorkspaceId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "workspaceId", workspaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/workspaces/%s/states", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetWorkspaceStorageRequest constructs an http.Request for the GetWorkspaceStorage method
 func NewGetWorkspaceStorageRequest(server string, workspaceId WorkspaceId) (*http.Request, error) {
 	var err error
@@ -50061,6 +50115,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /workspaces/{workspaceId}/sso/saml/test (the `TestWorkspaceSamlConnection` operationId).
 	TestWorkspaceSamlConnectionWithResponse(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*TestWorkspaceSamlConnectionResponse, error)
+
+	// ListWorkspaceWorkflowStatesWithResponse List the workflow states of every team the caller can see
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /workspaces/{workspaceId}/states (the `ListWorkspaceWorkflowStates` operationId).
+	ListWorkspaceWorkflowStatesWithResponse(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*ListWorkspaceWorkflowStatesResponse, error)
 
 	// GetWorkspaceStorageWithResponse How much this workspace is storing, and how much it may
 	//
@@ -77169,6 +77230,75 @@ func (r TestWorkspaceSamlConnectionResponse) ContentType() string {
 	return ""
 }
 
+type ListWorkspaceWorkflowStatesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]WorkflowState
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListWorkspaceWorkflowStatesResponse) GetJSON200() *[]WorkflowState {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListWorkspaceWorkflowStatesResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListWorkspaceWorkflowStatesResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListWorkspaceWorkflowStatesResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r ListWorkspaceWorkflowStatesResponse) GetApplicationproblemJSON500() *Problem {
+	return r.ApplicationproblemJSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r ListWorkspaceWorkflowStatesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListWorkspaceWorkflowStatesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListWorkspaceWorkflowStatesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListWorkspaceWorkflowStatesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetWorkspaceStorageResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -87855,6 +87985,19 @@ func (c *ClientWithResponses) TestWorkspaceSamlConnectionWithResponse(ctx contex
 		return nil, err
 	}
 	return ParseTestWorkspaceSamlConnectionResponse(rsp)
+}
+
+// ListWorkspaceWorkflowStatesWithResponse List the workflow states of every team the caller can see
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /workspaces/{workspaceId}/states (the `ListWorkspaceWorkflowStates` operationId).
+func (c *ClientWithResponses) ListWorkspaceWorkflowStatesWithResponse(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*ListWorkspaceWorkflowStatesResponse, error) {
+	rsp, err := c.ListWorkspaceWorkflowStates(ctx, workspaceId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListWorkspaceWorkflowStatesResponse(rsp)
 }
 
 // GetWorkspaceStorageWithResponse How much this workspace is storing, and how much it may
@@ -110193,6 +110336,60 @@ func ParseTestWorkspaceSamlConnectionResponse(rsp *http.Response) (*TestWorkspac
 	return response, nil
 }
 
+// ParseListWorkspaceWorkflowStatesResponse parses an HTTP response from a ListWorkspaceWorkflowStatesWithResponse call
+func ParseListWorkspaceWorkflowStatesResponse(rsp *http.Response) (*ListWorkspaceWorkflowStatesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListWorkspaceWorkflowStatesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []WorkflowState
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetWorkspaceStorageResponse parses an HTTP response from a GetWorkspaceStorageWithResponse call
 func ParseGetWorkspaceStorageResponse(rsp *http.Response) (*GetWorkspaceStorageResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -114478,6 +114675,9 @@ type ServerInterface interface {
 	// TestWorkspaceSamlConnection Start a real round trip to the provider that records verification
 	// (POST /workspaces/{workspaceId}/sso/saml/test)
 	TestWorkspaceSamlConnection(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId)
+	// ListWorkspaceWorkflowStates List the workflow states of every team the caller can see
+	// (GET /workspaces/{workspaceId}/states)
+	ListWorkspaceWorkflowStates(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId)
 	// GetWorkspaceStorage How much this workspace is storing, and how much it may
 	// (GET /workspaces/{workspaceId}/storage)
 	GetWorkspaceStorage(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId)
@@ -116854,6 +117054,12 @@ func (_ Unimplemented) ReadSamlMetadata(w http.ResponseWriter, r *http.Request, 
 // TestWorkspaceSamlConnection Start a real round trip to the provider that records verification
 // (POST /workspaces/{workspaceId}/sso/saml/test)
 func (_ Unimplemented) TestWorkspaceSamlConnection(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListWorkspaceWorkflowStates List the workflow states of every team the caller can see
+// (GET /workspaces/{workspaceId}/states)
+func (_ Unimplemented) ListWorkspaceWorkflowStates(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -129797,6 +130003,32 @@ func (siw *ServerInterfaceWrapper) TestWorkspaceSamlConnection(w http.ResponseWr
 	handler.ServeHTTP(w, r)
 }
 
+// ListWorkspaceWorkflowStates operation middleware
+func (siw *ServerInterfaceWrapper) ListWorkspaceWorkflowStates(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWorkspaceWorkflowStates(w, r, workspaceId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetWorkspaceStorage operation middleware
 func (siw *ServerInterfaceWrapper) GetWorkspaceStorage(w http.ResponseWriter, r *http.Request) {
 
@@ -132358,6 +132590,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/workspaces/{workspaceId}/tokens/{tokenId}", wrapper.RevokeWorkspaceAPIToken)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/workspaces/{workspaceId}/states", wrapper.ListWorkspaceWorkflowStates)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/workspaces/{workspaceId}/teams/{teamId}/states", wrapper.ListWorkflowStates)
@@ -166991,6 +167226,88 @@ func (response TestWorkspaceSamlConnection500ApplicationProblemPlusJSONResponse)
 	return err
 }
 
+type ListWorkspaceWorkflowStatesRequestObject struct {
+	WorkspaceId WorkspaceId `json:"workspaceId"`
+}
+
+type ListWorkspaceWorkflowStatesResponseObject interface {
+	VisitListWorkspaceWorkflowStatesResponse(w http.ResponseWriter) error
+}
+
+type ListWorkspaceWorkflowStates200JSONResponse []WorkflowState
+
+func (response ListWorkspaceWorkflowStates200JSONResponse) VisitListWorkspaceWorkflowStatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWorkspaceWorkflowStates401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListWorkspaceWorkflowStates401ApplicationProblemPlusJSONResponse) VisitListWorkspaceWorkflowStatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWorkspaceWorkflowStates403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response ListWorkspaceWorkflowStates403ApplicationProblemPlusJSONResponse) VisitListWorkspaceWorkflowStatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWorkspaceWorkflowStates404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListWorkspaceWorkflowStates404ApplicationProblemPlusJSONResponse) VisitListWorkspaceWorkflowStatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWorkspaceWorkflowStates500ApplicationProblemPlusJSONResponse Problem
+
+func (response ListWorkspaceWorkflowStates500ApplicationProblemPlusJSONResponse) VisitListWorkspaceWorkflowStatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetWorkspaceStorageRequestObject struct {
 	WorkspaceId WorkspaceId `json:"workspaceId"`
 }
@@ -173159,6 +173476,9 @@ type StrictServerInterface interface {
 	// TestWorkspaceSamlConnection Start a real round trip to the provider that records verification
 	// (POST /workspaces/{workspaceId}/sso/saml/test)
 	TestWorkspaceSamlConnection(ctx context.Context, request TestWorkspaceSamlConnectionRequestObject) (TestWorkspaceSamlConnectionResponseObject, error)
+	// ListWorkspaceWorkflowStates List the workflow states of every team the caller can see
+	// (GET /workspaces/{workspaceId}/states)
+	ListWorkspaceWorkflowStates(ctx context.Context, request ListWorkspaceWorkflowStatesRequestObject) (ListWorkspaceWorkflowStatesResponseObject, error)
 	// GetWorkspaceStorage How much this workspace is storing, and how much it may
 	// (GET /workspaces/{workspaceId}/storage)
 	GetWorkspaceStorage(ctx context.Context, request GetWorkspaceStorageRequestObject) (GetWorkspaceStorageResponseObject, error)
@@ -184097,6 +184417,32 @@ func (sh *strictHandler) TestWorkspaceSamlConnection(w http.ResponseWriter, r *h
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(TestWorkspaceSamlConnectionResponseObject); ok {
 		if err := validResponse.VisitTestWorkspaceSamlConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListWorkspaceWorkflowStates operation middleware
+func (sh *strictHandler) ListWorkspaceWorkflowStates(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId) {
+	var request ListWorkspaceWorkflowStatesRequestObject
+
+	request.WorkspaceId = workspaceId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListWorkspaceWorkflowStates(ctx, request.(ListWorkspaceWorkflowStatesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListWorkspaceWorkflowStates")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListWorkspaceWorkflowStatesResponseObject); ok {
+		if err := validResponse.VisitListWorkspaceWorkflowStatesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

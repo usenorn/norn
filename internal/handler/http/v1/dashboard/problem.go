@@ -1934,6 +1934,10 @@ func (r problemResponse) VisitListWorkflowStatesResponse(w http.ResponseWriter) 
 	return r.write(w)
 }
 
+func (r problemResponse) VisitListWorkspaceWorkflowStatesResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
+
 func (r problemResponse) VisitUpdateWorkspaceIssueResponse(w http.ResponseWriter) error {
 	return r.write(w)
 }

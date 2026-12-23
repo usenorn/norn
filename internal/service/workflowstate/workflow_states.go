@@ -193,6 +193,37 @@ func (s *workflowStatesService) List(
 	return s.states.ListByTeamID(ctx, teamID)
 }
 
+func (s *workflowStatesService) ListAcrossTeams(
+	ctx context.Context,
+	workspaceID uuid.UUID,
+) ([]entity.WorkflowState, error) {
+	decision, err := s.decide(ctx, workspaceID, entity.ActionRead)
+	if err != nil {
+		return nil, err
+	}
+
+	teams, err := s.teams.ListVisibleTo(
+		ctx,
+		workspaceID,
+		decision.Actor.AccountID,
+		"",
+		decision.Scope.IncludePrivate,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	covered := make([]uuid.UUID, 0, len(teams))
+
+	for _, team := range teams {
+		if decision.Scope.Covers(team.ID) {
+			covered = append(covered, team.ID)
+		}
+	}
+
+	return s.states.ListByTeamIDs(ctx, covered)
+}
+
 func (s *workflowStatesService) Create(
 	ctx context.Context,
 	input service.CreateWorkflowStateInput,
