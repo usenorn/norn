@@ -123,6 +123,8 @@
 		stayedPut,
 		type DropTarget,
 		type PendingMove,
+		keyOf,
+		type IssueMove,
 	} from "#lib/issues/drop.js";
 	import type { IssueChange } from "#lib/issues/issue-edits.svelte.js";
 	import { expectedVersion, remember } from "#lib/issues/versions.js";
@@ -139,7 +141,7 @@
 	import type { WorkflowState } from "#lib/team/states.js";
 	import { assignees } from "#lib/workspace/members.js";
 	import { workspacePath } from "#lib/workspace/navigation.js";
-	import { cycleWindow } from "#lib/time.js";
+	import { cycleWindow, onCalendarDate } from "#lib/time.js";
 	import { cyclingTeams, openCycles, type TeamCyclesRead } from "#lib/cycles/cycles.js";
 	import type { IssuesListingData, IssuesListingScope, IssuesPreview } from "./listing";
 	import { gather } from "#lib/api/listed.js";
@@ -431,7 +433,11 @@
 		else void invalidate(keys.issues(data.workspace.id));
 	}
 
-	async function patch(issue: Issue, body: IssueChange): Promise<Outcome<unknown>> {
+	async function patch(
+		issue: Issue,
+		body: IssueChange,
+		regroups = true
+	): Promise<Outcome<unknown>> {
 		const outcome = await attempt<unknown>({
 			run: () =>
 				api.PATCH("/workspaces/{workspaceId}/issues/{issueId}", {
@@ -447,7 +453,7 @@
 			showFailure(refusedLine(outcome), { href: at(`/issues/${issue.reference}`) });
 		}
 
-		catchUp();
+		if (regroups || outcome.kind !== "done") catchUp();
 
 		return outcome;
 	}
@@ -723,7 +729,9 @@
 		if (!movedInto(placed.move)) return;
 
 		const dropped = moves.begin(placed.pending);
-		const outcome = await turns.take(issue.id, () => patch(asLoaded(issue), placed.move as IssueChange));
+		const outcome = await turns.take(issue.id, () =>
+			patch(asLoaded(issue), placed.move as IssueChange, changedProperty(placed.move))
+		);
 
 		if (outcome.kind !== "done") {
 			moves.drop(dropped);
@@ -736,7 +744,9 @@
 		if (!changedProperty(placed.move)) return;
 
 		announce(
-			movedMessage(issue, target.key),
+			[movedMessage(issue, target.key), ...carriedLines(issue, placed.move)]
+				.filter(Boolean)
+				.join(" · "),
 			async () => {
 				moves.drop(dropped);
 
@@ -759,7 +769,25 @@
 		);
 	}
 
+	function carriedLines(issue: Issue, move: IssueMove): string[] {
+		const lines: string[] = [];
+
+		if (move.priority && display.grouping !== "priority" && move.priority !== issue.priority) {
+			lines.push(`priority is now ${priorityLabel(move.priority).toLowerCase()}`);
+		}
+
+		if (move.dueOn && move.dueOn !== issue.dueOn) {
+			lines.push(`due ${onCalendarDate(move.dueOn)}`);
+		} else if (move.clear?.includes("dueOn") && issue.dueOn) {
+			lines.push("due date cleared");
+		}
+
+		return lines;
+	}
+
 	function movedMessage(issue: Issue, key: string): string {
+		if (keyOf(display.grouping, issue) === key) return issue.reference;
+
 		const name = columns.find((column) => column.key === key)?.name ?? "another column";
 
 		switch (display.grouping) {
