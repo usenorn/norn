@@ -3,14 +3,17 @@
 	import RowGroup from "#lib/components/norn/row-group.svelte";
 	import Chisel from "#lib/components/norn/chisel.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
-	import Notice from "#lib/components/norn/notice.svelte";
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import Retry from "#lib/components/norn/retry.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { invalidate } from "$app/navigation";
 	import { settingsControlsReady } from "#lib/settings/controls.svelte.js";
 	import { keys } from "#lib/api/keys.js";
 	import { page } from "$app/state";
-	import { superForm } from "sveltekit-superforms";
-	import { zod4Client } from "sveltekit-superforms/adapters";
+	import { defaults, setError, superForm } from "sveltekit-superforms";
+	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
 	import Check from "@lucide/svelte/icons/check";
 	import Merge from "@lucide/svelte/icons/merge";
 	import Search from "@lucide/svelte/icons/search";
@@ -31,24 +34,30 @@
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import SettingsPage from "#lib/settings/settings-page.svelte";
 	import { api } from "#lib/api/index.js";
+	import { retryLine } from "#lib/api/attempt.js";
+	import { SettingEdits } from "#lib/api/setting-edits.svelte.js";
 	import DeleteLabelDialog from "#lib/labels/delete-label-dialog.svelte";
 	import LabelEditor from "#lib/labels/label-editor.svelte";
 	import MergeLabelDialog from "#lib/labels/merge-label-dialog.svelte";
 	import {
 		groupsOf,
 		issueCount,
+		kept,
 		labelFailureMessage,
 		labelsOf,
 		matches,
 		mergeTargets,
+		readLabelFailure,
 		refusedLabelFailure,
 		sectioned,
 		uncountedLabel,
+		ungrouped,
 		usageLabel,
 		usageOf,
+		withGroups,
+		withLabels,
 		type Label,
 		type LabelBoard,
-		type LabelFailure,
 		type LabelGroup,
 		type LabelUsage,
 		type UsageRead,
@@ -69,14 +78,13 @@
 			: undefined
 	);
 
-	let directFailure = $state<LabelFailure | null>(null);
 	let editingId = $state("");
 	let editorOpen = $state(false);
 	const editorReady = settingsControlsReady();
 	let nameField = $state<HTMLInputElement | null>(null);
-	let working = $state("");
 	let query = $state("");
-	let createdGroups = $state<LabelGroup[]>([]);
+	let ungrouping = $state.raw<LabelGroup | null>(null);
+	let ungroupOpen = $state(false);
 
 	let mergeSource = $state<Label | null>(null);
 	let mergeOpen = $state(false);
@@ -87,14 +95,12 @@
 	let renamingGroupId = $state("");
 	let renamedGroup = $state("");
 
-	const board = $derived<LabelBoard>(preview?.board ?? data.board);
-	const labels = $derived(labelsOf(board));
-	const groups = $derived.by<LabelGroup[]>(() => {
-		const known = groupsOf(board);
-		const held = new Set(known.map((group) => group.id));
+	const edits = new SettingEdits<LabelBoard>(() => invalidate(keys.labels(data.workspace.id)));
 
-		return [...known, ...createdGroups.filter((group) => !held.has(group.id))];
-	});
+	const loaded = $derived<LabelBoard>(preview?.board ?? data.board);
+	const board = $derived(edits.over(loaded));
+	const labels = $derived(labelsOf(board));
+	const groups = $derived(groupsOf(board));
 	const teams = $derived(preview?.teams ?? data.teams);
 	const usage = $derived<LabelUsage>(preview?.usage ?? data.usage);
 	const uncounted = $derived(usage.kind === "uncounted");
@@ -103,7 +109,6 @@
 	const found = $derived(labels.filter((label) => matches(label, query)));
 	const sections = $derived(sectioned(found, groups));
 	const editing = $derived(labels.find((label) => label.id === editingId) ?? null);
-	const busy = $derived(working !== "");
 
 	let opened = $state("");
 
@@ -129,66 +134,80 @@
 		return teams.find((team) => team.id === teamId)?.key ?? "";
 	}
 
-	async function refresh() {
-		createdGroups = [];
-
-		await Promise.all([
-			invalidate(keys.page(page.route.id)),
-			invalidate(keys.labels(data.workspace.id)),
-		]);
-	}
-
-	function readFailure(error: unknown, status: number): LabelFailure {
-		return refusedLabelFailure(error, status);
-	}
-
-	// svelte-ignore state_referenced_locally
-	const form = superForm(data.form, {
+	const form = superForm(defaults(zod4(labelSchema)), {
 		id: labelFormId,
+		SPA: true,
 		validators: zod4Client(labelSchema),
 		resetForm: false,
-		onSubmit: clearFailure,
-		onError: () => (directFailure = { kind: "unavailable" }),
-		onUpdated: ({ form: result }) => {
-			if (!result.valid || result.message) return;
+		invalidateAll: false,
+		applyAction: false,
+		onUpdate: async ({ form: pendingForm }) => {
+			if (!pendingForm.valid) return;
 
-			showSuccess(editing ? `${result.data.name} was saved.` : `${result.data.name} was added.`);
+			const { name, description, color, groupId, teamId } = pendingForm.data;
+			const path = { workspaceId: data.workspace.id };
+			const target = editing;
+
+			let taken = false;
+
+			const line = await edits.perform({
+				control: "save",
+				loaded: () => loaded,
+				run: () =>
+					target
+						? api.PATCH("/workspaces/{workspaceId}/labels/{labelId}", {
+								params: { path: { ...path, labelId: target.id } },
+								body: { name, description, color, groupId: groupId || null },
+							})
+						: api.POST("/workspaces/{workspaceId}/labels", {
+								params: { path },
+								body: {
+									name,
+									description,
+									color,
+									...(groupId ? { groupId } : {}),
+									...(teamId ? { teamId } : {}),
+								},
+							}),
+				confirmed: (saved) => (value) => withLabels(value, (held) => kept(held, saved)),
+				refused: (problem) => {
+					const failure = readLabelFailure(problem);
+
+					taken = failure.kind === "name_taken";
+
+					return labelFailureMessage(failure);
+				},
+			});
+
+			if (line !== null) {
+				setError(pendingForm, taken ? "name" : "", line);
+
+				return;
+			}
+
+			showSuccess(target ? `${name} was saved.` : `${name} was added.`);
 			closeEditor();
-			createdGroups = [];
 		},
 	});
-	const { form: formData, enhance, submitting, message } = form;
-
-	const failure = $derived<LabelFailure | null>(directFailure ?? $message ?? null);
-
-	function clearFailure() {
-		directFailure = null;
-		message.set(undefined);
-	}
+	const { enhance, submitting, reset } = form;
 
 	function openCreate() {
 		editingId = "";
-		clearFailure();
-		formData.set(
-			{ name: "", description: "", color: "cyan", groupId: "", teamId: "" },
-			{ taint: false }
-		);
+		reset({ data: { name: "", description: "", color: "cyan", groupId: "", teamId: "" } });
 		editorOpen = true;
 	}
 
 	function openEdit(label: Label) {
 		editingId = label.id;
-		clearFailure();
-		formData.set(
-			{
+		reset({
+			data: {
 				name: label.name,
 				description: label.description,
 				color: label.color,
 				groupId: label.groupId ?? "",
 				teamId: label.teamId ?? "",
 			},
-			{ taint: false }
-		);
+		});
 		editorOpen = true;
 	}
 
@@ -200,7 +219,6 @@
 	function openMerge(label: Label) {
 		mergeSource = label;
 		mergeOpen = true;
-		clearFailure();
 	}
 
 	async function countUsage(label: Label) {
@@ -223,7 +241,7 @@
 			);
 
 			if (error || !read) {
-				settle({ kind: "refused", failure: readFailure(error, response?.status ?? 0) });
+				settle({ kind: "refused", failure: refusedLabelFailure(error, response?.status ?? 0) });
 
 				return;
 			}
@@ -237,7 +255,6 @@
 	function openRemoval(label: Label) {
 		removalTarget = label;
 		removalOpen = true;
-		clearFailure();
 		void countUsage(label);
 	}
 
@@ -252,83 +269,90 @@
 		if (label) openMerge(label);
 	}
 
-	async function confirmRemoval() {
+	async function confirmRemoval(): Promise<string | null> {
 		const label = removalTarget;
 		const counted = removalUsage;
 
-		if (!label || counted.kind !== "counted") return;
+		if (!label || counted.kind !== "counted") return null;
 
-		working = label.id;
-		clearFailure();
+		const line = await edits.perform({
+			control: "remove",
+			loaded: () => loaded,
+			run: () =>
+				api.DELETE("/workspaces/{workspaceId}/labels/{labelId}", {
+					params: {
+						path: { workspaceId: data.workspace.id, labelId: label.id },
+						query: { acknowledgedIssues: counted.issues },
+					},
+				}),
+			confirmed: () => (value) =>
+				withLabels(value, (held) => held.filter((row) => row.id !== label.id)),
+			refused: (problem) => {
+				const failure = readLabelFailure(problem);
 
-		try {
-			const { error, response } = await api.DELETE("/workspaces/{workspaceId}/labels/{labelId}", {
-				params: {
-					path: { workspaceId: data.workspace.id, labelId: label.id },
-					query: { acknowledgedIssues: counted.issues },
-				},
-			});
-
-			if (error) {
-				const conflict = readFailure(error, response?.status ?? 0);
-				directFailure = conflict;
-
-				if (conflict.kind === "usage_changed") {
-					removalUsage = { kind: "counted", issues: conflict.issues };
+				if (failure.kind === "usage_changed") {
+					removalUsage = { kind: "counted", issues: failure.issues };
 				}
 
-				return;
-			}
+				return labelFailureMessage(failure);
+			},
+		});
 
-			showSuccess(`${label.name} was removed from ${issueCount(counted.issues)}.`);
-			removalOpen = false;
-			removalTarget = null;
-			await refresh();
-		} catch {
-			directFailure = { kind: "unavailable" };
-		} finally {
-			working = "";
-		}
+		if (line === null) showSuccess(`${label.name} was removed from ${issueCount(counted.issues)}.`);
+
+		return line;
 	}
 
-	async function confirmMerge(targetId: string) {
+	async function confirmMerge(targetId: string): Promise<string | null> {
 		const source = mergeSource;
+		const target = labels.find((label) => label.id === targetId);
 
-		if (!source || !targetId) return;
+		if (!source || !target) return null;
 
-		working = source.id;
-		clearFailure();
-
-		try {
-			const { data: kept, error, response } = await api.POST(
-				"/workspaces/{workspaceId}/labels/{labelId}/merge",
-				{
+		const line = await edits.perform({
+			control: "merge",
+			loaded: () => loaded,
+			run: () =>
+				api.POST("/workspaces/{workspaceId}/labels/{labelId}/merge", {
 					params: { path: { workspaceId: data.workspace.id, labelId: source.id } },
-					body: { intoLabelId: targetId },
-				}
-			);
+					body: { intoLabelId: target.id },
+				}),
+			confirmed: (survivor) => (value) =>
+				withLabels(value, (held) => kept(held.filter((row) => row.id !== source.id), survivor)),
+			refused: (problem) => labelFailureMessage(readLabelFailure(problem)),
+		});
 
-			if (error) {
-				directFailure = readFailure(error, response?.status ?? 0);
+		if (line === null) showSuccess(`${source.name} was merged into ${target.name}.`);
 
-				return;
-			}
+		return line;
+	}
 
-			showSuccess(`${source.name} was merged into ${kept?.name ?? "the other label"}.`);
-			mergeOpen = false;
-			mergeSource = null;
-			await refresh();
-		} catch {
-			directFailure = { kind: "unavailable" };
-		} finally {
-			working = "";
-		}
+	async function createGroup(name: string): Promise<{ group: LabelGroup } | { line: string }> {
+		let made: LabelGroup | undefined;
+
+		const line = await edits.perform({
+			control: "new-group",
+			loaded: () => loaded,
+			run: () =>
+				api.POST("/workspaces/{workspaceId}/label-groups", {
+					params: { path: { workspaceId: data.workspace.id } },
+					body: { name },
+				}),
+			confirmed: (group) => {
+				made = group;
+
+				return (value) => withGroups(value, (held) => kept(held, group));
+			},
+			refused: (problem) => labelFailureMessage(readLabelFailure(problem)),
+		});
+
+		return made ? { group: made } : { line: line ?? retryLine };
 	}
 
 	function startRenamingGroup(group: LabelGroup) {
+		edits.forgive(group.id);
 		renamingGroupId = group.id;
 		renamedGroup = group.name;
-		clearFailure();
 	}
 
 	function stopRenamingGroup() {
@@ -345,59 +369,64 @@
 			return;
 		}
 
-		working = group.id;
-		clearFailure();
+		if (edits.saving(group.id)) return;
 
-		try {
-			const { error, response } = await api.PATCH(
-				"/workspaces/{workspaceId}/label-groups/{groupId}",
-				{
+		const line = await edits.perform({
+			control: group.id,
+			loaded: () => loaded,
+			run: () =>
+				api.PATCH("/workspaces/{workspaceId}/label-groups/{groupId}", {
 					params: { path: { workspaceId: data.workspace.id, groupId: group.id } },
 					body: { name },
-				}
-			);
+				}),
+			confirmed: (saved) => (value) => withGroups(value, (held) => kept(held, saved)),
+			refused: (problem) => labelFailureMessage(readLabelFailure(problem)),
+		});
 
-			if (error) {
-				directFailure = readFailure(error, response?.status ?? 0);
+		if (line !== null) return;
 
-				return;
-			}
+		showSuccess(`${group.name} is now ${name}.`);
+		stopRenamingGroup();
+	}
 
-			showSuccess(`${group.name} is now ${name}.`);
+	function onRenameKey(event: KeyboardEvent, group: LabelGroup) {
+		if (event.key === "Enter") {
+			event.preventDefault();
+			void confirmGroupRename(group);
+		}
+
+		if (event.key === "Escape" && !edits.saving(group.id)) {
+			event.preventDefault();
 			stopRenamingGroup();
-			await refresh();
-		} catch {
-			directFailure = { kind: "unavailable" };
-		} finally {
-			working = "";
 		}
 	}
 
-	async function removeGroup(group: LabelGroup) {
-		working = group.id;
-		clearFailure();
+	function askToUngroup(group: LabelGroup) {
+		ungrouping = group;
+		ungroupOpen = true;
+	}
 
-		try {
-			const { error, response } = await api.DELETE(
-				"/workspaces/{workspaceId}/label-groups/{groupId}",
-				{
+	async function ungroup(): Promise<string | null> {
+		const group = ungrouping;
+
+		if (!group) return null;
+
+		const line = await edits.perform({
+			control: "ungroup",
+			loaded: () => loaded,
+			run: () =>
+				api.DELETE("/workspaces/{workspaceId}/label-groups/{groupId}", {
 					params: { path: { workspaceId: data.workspace.id, groupId: group.id } },
-				}
-			);
+				}),
+			confirmed: () => (value) => ungrouped(value, group.id),
+			refused: (problem) => labelFailureMessage(readLabelFailure(problem)),
+		});
 
-			if (error) {
-				directFailure = readFailure(error, response?.status ?? 0);
-
-				return;
-			}
-
+		if (line === null) {
 			showSuccess(`${group.name} was removed. Its labels are still here, no longer exclusive.`);
-			await refresh();
-		} catch {
-			directFailure = { kind: "unavailable" };
-		} finally {
-			working = "";
 		}
+
+		return line;
 	}
 </script>
 
@@ -412,12 +441,14 @@
 		<Popover.Root
 			open={editorOpen}
 			onOpenChange={(next) => {
+				if ($submitting) return;
+
 				editorOpen = next;
 
 				if (!next) editingId = "";
 			}}
 		>
-			<Popover.Trigger disabled={!editorReady() || busy || board.kind !== "ready"}>
+			<Popover.Trigger disabled={!editorReady() || board.kind !== "ready"}>
 				{#snippet child({ props })}
 					<Button {...props} onclick={openCreate}>
 						<Chisel name="add" />
@@ -439,32 +470,22 @@
 					<Popover.Title>{editing ? "Edit label" : "New label"}</Popover.Title>
 				</Popover.Header>
 
-				<form id={labelFormId} method="POST" action="?/label" use:enhance>
-					<input type="hidden" name="workspaceId" value={data.workspace.id} />
-					<input type="hidden" name="labelId" value={editingId} />
-
+				<form id={labelFormId} method="POST" use:enhance>
 					<LabelEditor
 						bind:nameField
 						{form}
 						formId={labelFormId}
-						workspaceId={data.workspace.id}
 						{groups}
 						{teams}
 						editing={editing !== null}
 						submitting={$submitting}
-						ongroupcreated={(group) => (createdGroups = [...createdGroups, group])}
+						oncreategroup={createGroup}
 						oncancel={closeEditor}
 					/>
 				</form>
 			</Popover.Content>
 		</Popover.Root>
 	{/snippet}
-
-	{#if failure}
-		<Notice variant="destructive" title="Couldn’t update labels">
-			{labelFailureMessage(failure)}
-		</Notice>
-	{/if}
 
 	{#if board.kind === "loading"}
 		<LoadingStack label="Loading labels" class="gap-2">
@@ -473,9 +494,7 @@
 			{/each}
 		</LoadingStack>
 	{:else if board.kind === "unavailable"}
-		<Notice variant="destructive" title="Could not load the labels">
-			Check your connection and reload.
-		</Notice>
+		<LoadFailure resource="the labels" retry source={keys.labels(data.workspace.id)} />
 	{:else if labels.length === 0}
 		<Empty.Root>
 			<Empty.Media variant="icon"><Tags aria-hidden="true" /></Empty.Media>
@@ -487,7 +506,7 @@
 				</Empty.Description>
 			</Empty.Header>
 			<Empty.Content>
-				<Button disabled={!editorReady() || busy} onclick={openCreate}>
+				<Button disabled={!editorReady()} onclick={openCreate}>
 					<Chisel name="add" />
 					New label
 				</Button>
@@ -515,8 +534,9 @@
 					<Alert.Title>Issue counts are unavailable</Alert.Title>
 					<Alert.Description>
 						The count of issues carrying each label could not be read, so every label shows {uncountedLabel}
-						instead of a number. Reload to try again. Everything else on this page still works.
+						instead of a number. Everything else on this page still works.
 					</Alert.Description>
+					<Alert.Action><Retry source={keys.labels(data.workspace.id)} /></Alert.Action>
 				</Alert.Root>
 			{/if}
 
@@ -534,24 +554,28 @@
 				{#each sections as section (section.group?.id ?? "ungrouped")}
 					<div class="flex flex-col gap-2">
 						<div class="flex items-center gap-2">
-							{#if renamingGroupId === section.group?.id}
+							{#if section.group && renamingGroupId === section.group.id}
+								{@const renaming = edits.saving(section.group.id)}
 								<Input
 									bind:value={renamedGroup}
-									disabled={busy}
+									disabled={renaming}
 									aria-label="Group name"
 									class="w-44"
+									autofocus
+									onkeydown={(event) => onRenameKey(event, section.group!)}
 								/>
 								<Button
 									size="icon-sm"
-									disabled={busy}
+									loading={renaming}
 									aria-label="Save group name"
 									onclick={() => confirmGroupRename(section.group!)}
 								>
-									<Check aria-hidden="true" />
+									{#if !renaming}<Check aria-hidden="true" />{/if}
 								</Button>
-								<Button variant="ghost" size="sm" disabled={busy} onclick={stopRenamingGroup}>
+								<Button variant="ghost" size="sm" disabled={renaming} onclick={stopRenamingGroup}>
 									Cancel
 								</Button>
+								<ControlFailure line={edits.failure(section.group.id)} />
 							{:else}
 								<Heading>{section.group ? section.group.name : "Ungrouped"}</Heading>
 								{#if section.group}
@@ -567,7 +591,7 @@
 								</Metadata>
 								{#if section.group}
 									<DropdownMenu.Root>
-										<DropdownMenu.Trigger disabled={busy}>
+										<DropdownMenu.Trigger>
 											{#snippet child({ props })}
 												<Button
 													{...props}
@@ -586,7 +610,7 @@
 											</DropdownMenu.Item>
 											<DropdownMenu.Item
 												variant="destructive"
-												onSelect={() => removeGroup(section.group!)}
+												onSelect={() => askToUngroup(section.group!)}
 											>
 												<Ungroup aria-hidden="true" />
 												Ungroup these labels
@@ -607,7 +631,6 @@
 											title={label.name}
 											description={label.description}
 											onclick={() => openEdit(label)}
-											disabled={busy}
 										>
 											{#snippet mark()}<LabelDot color={label.color} class="size-3" />{/snippet}
 											{#snippet trailing()}
@@ -616,7 +639,7 @@
 											{/snippet}
 										</DirectoryRow>
 										<DropdownMenu.Root>
-											<DropdownMenu.Trigger disabled={busy}>
+											<DropdownMenu.Trigger>
 												{#snippet child({ props })}
 													<Button
 														{...props}
@@ -690,7 +713,6 @@
 	source={mergeSource}
 	{labels}
 	{usage}
-	merging={busy}
 	onconfirm={confirmMerge}
 />
 
@@ -699,8 +721,15 @@
 	label={removalTarget}
 	{labels}
 	usage={removalUsage}
-	removing={busy}
 	onconfirm={confirmRemoval}
 	onretry={retryUsage}
 	onmergeinstead={mergeInstead}
+/>
+
+<ConfirmDialog
+	bind:open={ungroupOpen}
+	title="Ungroup {ungrouping?.name}?"
+	description="The group goes away and its labels stop being exclusive, so an issue can carry several of them. The labels themselves stay."
+	action="Ungroup labels"
+	onconfirm={ungroup}
 />

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Notice from "#lib/components/norn/notice.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import ArrowRight from "@lucide/svelte/icons/arrow-right";
@@ -14,28 +15,50 @@
 		source,
 		labels,
 		usage,
-		merging,
 		onconfirm,
 	}: {
 		open?: boolean;
 		source: Label | null;
 		labels: Label[];
 		usage: LabelUsage;
-		merging: boolean;
-		onconfirm: (targetId: string) => void;
+		onconfirm: (targetId: string) => Promise<string | null>;
 	} = $props();
 
 	let targetId = $state("");
+	let merging = $state(false);
+	let failure = $state<string | null>(null);
 
 	const targets = $derived(source ? mergeTargets(source, labels) : []);
 	const target = $derived(targets.find((candidate) => candidate.id === targetId) ?? null);
 
 	$effect(() => {
-		if (!open) targetId = "";
+		if (open) return;
+
+		targetId = "";
+		failure = null;
 	});
+
+	async function merge() {
+		if (merging) return;
+
+		merging = true;
+		failure = null;
+
+		try {
+			failure = await onconfirm(targetId);
+			if (failure === null) open = false;
+		} finally {
+			merging = false;
+		}
+	}
 </script>
 
-<Dialog.Root bind:open>
+<Dialog.Root
+	{open}
+	onOpenChange={(next) => {
+		if (!merging) open = next;
+	}}
+>
 	<Dialog.Content class="sm:max-w-120">
 		<Dialog.Header>
 			<Eyebrow>Merge labels</Eyebrow>
@@ -112,10 +135,14 @@
 			{/if}
 		{/if}
 
+		{#if failure}
+			<Notice variant="destructive" title="That did not go through">{failure}</Notice>
+		{/if}
+
 		<Dialog.Footer>
 			<Button variant="ghost" disabled={merging} onclick={() => (open = false)}>Cancel</Button>
 			{#if targets.length > 0}
-				<Button disabled={merging || !targetId} onclick={() => onconfirm(targetId)}>
+				<Button loading={merging} disabled={!targetId} onclick={merge}>
 					{merging ? "Merging" : "Merge labels"}
 				</Button>
 			{/if}

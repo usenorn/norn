@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { at, fixture } from "./fixture";
+import { hold, refuse } from "./queues";
 
 const origin = `http://localhost:${process.env.NORN_PREVIEW_PORT ?? 4173}`;
 
@@ -281,5 +282,124 @@ test.describe("the labels settings page", () => {
 
 		await expect(page).toHaveURL(new RegExp(`/issues\\?label=${created.id}$`));
 		await expect(page.getByText(fixture().issues[2].title)).toBeVisible();
+	});
+
+	test("a name that is taken is said on the field and nothing typed is lost", async ({ page }) => {
+		const name = `Taken ${Date.now()}`;
+
+		await seedLabel(page, name, "Here first");
+		await page.goto(at("/settings/labels"));
+		await page.getByRole("button", { name: "New label" }).click();
+		await page.getByPlaceholder("Label name").fill(name);
+		await page.getByPlaceholder("What it is for (optional)").fill("Second one");
+		await page.getByRole("button", { name: "Create", exact: true }).click();
+
+		await expect(page.getByText("A label with that name already exists in this scope.")).toBeVisible();
+		await expect(page.getByPlaceholder("Label name")).toHaveValue(name);
+		await expect(page.getByPlaceholder("What it is for (optional)")).toHaveValue("Second one");
+	});
+
+	test("Enter in the new group field makes the group, not the label", async ({ page }) => {
+		const stamp = Date.now();
+		const labelled = `Unsent ${stamp}`;
+
+		await page.goto(at("/settings/labels"));
+		await page.getByRole("button", { name: "New label" }).click();
+		await page.getByPlaceholder("Label name").fill(labelled);
+		await page.getByRole("button", { name: "Group", exact: true }).click();
+		await page.getByRole("option", { name: "New group…" }).click();
+
+		const field = page.getByRole("textbox", { name: "New group name" });
+
+		await field.press("Escape");
+		await expect(field).toHaveCount(0);
+		await expect(page.getByPlaceholder("Label name")).toHaveValue(labelled);
+
+		await page.getByRole("button", { name: "Group", exact: true }).click();
+		await page.getByRole("option", { name: "New group…" }).click();
+		await field.fill(`Keyed ${stamp}`);
+		await field.press("Enter");
+
+		await expect(page.getByRole("button", { name: "Group", exact: true })).toContainText(`Keyed ${stamp}`);
+		await expect(page.getByPlaceholder("Label name")).toHaveValue(labelled);
+		await expect(row(page, labelled)).toHaveCount(0);
+	});
+
+	test("ungrouping asks first and keeps the labels", async ({ page }) => {
+		const stamp = Date.now();
+		const answer = await page.request.post(`/v1/workspaces/${fixture().workspaceId}/label-groups`, {
+			headers: headers(),
+			data: { name: `Loose ${stamp}` },
+		});
+		const group = (await answer.json()) as { id: string };
+		const label = `Member ${stamp}`;
+
+		await page.request.post(`/v1/workspaces/${fixture().workspaceId}/labels`, {
+			headers: headers(),
+			data: { name: label, color: "cyan", groupId: group.id },
+		});
+		await page.goto(at("/settings/labels"));
+
+		const actions = page.getByRole("button", { name: `Actions for Loose ${stamp}`, exact: true });
+
+		await actions.click();
+		await page.getByRole("menuitem", { name: "Ungroup these labels" }).click();
+
+		const dialog = page.getByRole("alertdialog");
+
+		await dialog.getByRole("button", { name: "Cancel" }).click();
+		await expect(dialog).toHaveCount(0);
+		await expect(actions).toBeVisible();
+
+		await actions.click();
+		await page.getByRole("menuitem", { name: "Ungroup these labels" }).click();
+		await dialog.getByRole("button", { name: "Ungroup labels" }).click();
+		await expect(dialog).toHaveCount(0);
+		await expect(actions).toHaveCount(0);
+		await expect(row(page, label)).toBeVisible();
+	});
+
+	test("a refused deletion is explained inside the dialog", async ({ page }) => {
+		const name = `Stuck ${Date.now()}`;
+		const label = await seedLabel(page, name, "Will not go");
+
+		await refuse(page, new RegExp(`/labels/${label.id}(\\?|$)`), 403);
+		await page.goto(at("/settings/labels"));
+		await openRowMenu(page, name);
+		await page.getByRole("menuitem", { name: "Delete label" }).click();
+
+		const dialog = page.getByRole("alertdialog");
+
+		await dialog.getByRole("button", { name: "Delete anyway" }).click();
+		await expect(dialog.getByText("Only workspace admins can change labels.")).toBeVisible();
+		await dialog.getByRole("button", { name: "Cancel" }).click();
+		await expect(row(page, name)).toBeVisible();
+	});
+
+	test("renaming a group works from the keyboard and leaves other labels usable", async ({ page }) => {
+		const stamp = Date.now();
+		const answer = await page.request.post(`/v1/workspaces/${fixture().workspaceId}/label-groups`, {
+			headers: headers(),
+			data: { name: `Before ${stamp}` },
+		});
+		const group = (await answer.json()) as { id: string };
+		const other = `Bystander ${stamp}`;
+
+		await seedLabel(page, other, "");
+
+		const release = await hold(page, new RegExp(`/label-groups/${group.id}$`));
+
+		await page.goto(at("/settings/labels"));
+		await page.getByRole("button", { name: `Actions for Before ${stamp}`, exact: true }).click();
+		await page.getByRole("menuitem", { name: "Rename group" }).click();
+
+		const field = page.getByRole("textbox", { name: "Group name" });
+
+		await field.fill(`After ${stamp}`);
+		await field.press("Enter");
+		await expect(page.getByRole("button", { name: "Save group name" })).toBeDisabled();
+		await expect(rowAction(page, other)).toBeEnabled();
+		release();
+		await expect(page.getByRole("button", { name: `Actions for After ${stamp}`, exact: true })).toBeVisible();
 	});
 });

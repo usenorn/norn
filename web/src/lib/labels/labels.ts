@@ -136,6 +136,35 @@ export function refusedLabelFailure(problem: unknown, status: number): LabelFail
 	return status === 403 ? { kind: "forbidden" } : { kind: "unavailable" };
 }
 
+export function readLabelFailure(problem: unknown): LabelFailure {
+	const status =
+		problem && typeof problem === "object" && "status" in problem ? Number(problem.status) : 0;
+
+	return refusedLabelFailure(problem, status);
+}
+
+export function withLabels(board: LabelBoard, change: (labels: Label[]) => Label[]): LabelBoard {
+	return board.kind === "ready" ? { ...board, labels: change(board.labels) } : board;
+}
+
+export function withGroups(board: LabelBoard, change: (groups: LabelGroup[]) => LabelGroup[]): LabelBoard {
+	return board.kind === "ready" ? { ...board, groups: change(board.groups) } : board;
+}
+
+export function kept<T extends { id: string }>(held: T[], saved: T): T[] {
+	return held.some((row) => row.id === saved.id)
+		? held.map((row) => (row.id === saved.id ? saved : row))
+		: [...held, saved];
+}
+
+export function ungrouped(board: LabelBoard, groupId: string): LabelBoard {
+	return withLabels(
+		withGroups(board, (groups) => groups.filter((group) => group.id !== groupId)),
+		(labels) =>
+			labels.map((label) => (label.groupId === groupId ? { ...label, groupId: undefined } : label))
+	);
+}
+
 export type LabelCounts = Record<string, number>;
 
 export type LabelUsage = { kind: "counted"; counts: LabelCounts } | { kind: "uncounted" };

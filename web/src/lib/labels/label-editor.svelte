@@ -8,54 +8,44 @@
 	import Tag from "#lib/components/norn/tag.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
-	import { api } from "#lib/api/index.js";
-	import {
-		colorLabels,
-		labelColors,
-		labelFailureMessage,
-		refusedLabelFailure,
-		type LabelColor,
-		type LabelFailure,
-		type LabelGroup,
-	} from "./labels";
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
+	import { colorLabels, labelColors, type LabelColor, type LabelGroup } from "./labels";
 	import type { LabelInput } from "./label-schema";
 	import type { Team } from "#lib/team/teams.js";
 
 	const newGroup = "__new__";
-	const minimumName = 2;
 
 	let {
 		form,
 		formId,
 		nameField = $bindable(null),
-		workspaceId,
 		groups,
 		teams,
 		editing,
 		submitting,
-		ongroupcreated,
+		oncreategroup,
 		oncancel,
 	}: {
-		form: SuperForm<LabelInput, LabelFailure>;
+		form: SuperForm<LabelInput>;
 		formId: string;
 		nameField: HTMLInputElement | null;
-		workspaceId: string;
 		groups: LabelGroup[];
 		teams: Team[];
 		editing: boolean;
 		submitting: boolean;
-		ongroupcreated: (group: LabelGroup) => void;
+		oncreategroup: (name: string) => Promise<{ group: LabelGroup } | { line: string }>;
 		oncancel: () => void;
 	} = $props();
 
 	const formData = $derived(form.form);
+	const errors = $derived(form.errors);
 
 	let namingGroup = $state(false);
 	let groupName = $state("");
 	let creatingGroup = $state(false);
 	let groupError = $state("");
 
-	const tooShort = $derived($formData.name.trim().length < minimumName);
+	const unnamed = $derived($formData.name.trim() === "");
 	const busy = $derived(submitting || creatingGroup);
 
 	function startNamingGroup() {
@@ -79,29 +69,35 @@
 			return;
 		}
 
+		if (creatingGroup) return;
+
 		creatingGroup = true;
 		groupError = "";
 
 		try {
-			const { data, error, response } = await api.POST("/workspaces/{workspaceId}/label-groups", {
-				params: { path: { workspaceId } },
-				body: { name },
-			});
+			const made = await oncreategroup(name);
 
-			if (error || !data) {
-				groupError = labelFailureMessage(refusedLabelFailure(error, response?.status ?? 0));
+			if ("line" in made) {
+				groupError = made.line;
 
 				return;
 			}
 
-			ongroupcreated(data);
-			$formData.groupId = data.id;
+			$formData.groupId = made.group.id;
 			stopNamingGroup();
-		} catch {
-			groupError = labelFailureMessage({ kind: "unavailable" });
 		} finally {
 			creatingGroup = false;
 		}
+	}
+
+	function onGroupKey(event: KeyboardEvent) {
+		if (event.key !== "Enter" && event.key !== "Escape") return;
+
+		event.preventDefault();
+		event.stopPropagation();
+
+		if (event.key === "Enter") void createGroup();
+		else if (!creatingGroup) stopNamingGroup();
 	}
 </script>
 
@@ -171,6 +167,8 @@
 						<div class="flex items-center gap-2">
 							<Input
 								bind:value={groupName}
+								onkeydown={onGroupKey}
+								autofocus
 								disabled={creatingGroup}
 								placeholder="Severity"
 								aria-label="New group name"
@@ -179,11 +177,11 @@
 							<Button
 								type="button"
 								size="icon-sm"
-								disabled={creatingGroup}
+								loading={creatingGroup}
 								aria-label="Create group"
 								onclick={createGroup}
 							>
-								<Check aria-hidden="true" />
+								{#if !creatingGroup}<Check aria-hidden="true" />{/if}
 							</Button>
 							<Button
 								type="button"
@@ -276,9 +274,11 @@
 	</div>
 </div>
 
+<div class="pt-3 empty:hidden"><ControlFailure line={$errors._errors?.[0]} /></div>
+
 <div class="flex items-center justify-end gap-2 pt-3">
 	<Button type="button" variant="ghost" size="sm" disabled={busy} onclick={oncancel}>Cancel</Button>
-	<Button type="submit" form={formId} size="sm" disabled={busy || tooShort}>
+	<Button type="submit" form={formId} size="sm" loading={submitting} disabled={creatingGroup || unnamed}>
 		{submitting ? "Saving" : editing ? "Save" : "Create"}
 	</Button>
 </div>

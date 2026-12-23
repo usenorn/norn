@@ -37,6 +37,10 @@ export class SettingEdits<T extends object> {
 		return this.#failures[control] || null;
 	}
 
+	forgive(control: string) {
+		this.#failures = { ...this.#failures, [control]: "" };
+	}
+
 	async perform<R>(edit: SettingEdit<T, R>): Promise<string | null> {
 		const id = this.#overlay.begin(edit.change ?? unchanged);
 
