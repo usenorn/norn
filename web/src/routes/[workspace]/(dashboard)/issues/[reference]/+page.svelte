@@ -82,6 +82,7 @@
 		readIssueFailure,
 		type DescribedIssue,
 		type Issue as ListedIssue,
+		type IssueCandidate,
 		type IssueFailure,
 		type IssuePriority,
 		type IssueStatus,
@@ -115,6 +116,7 @@
 	import NewIssueDialog from "#lib/issues/new-issue-dialog.svelte";
 	import type { CreationOutcome } from "#lib/issues/creating.js";
 	import type { NewIssuePrefill } from "#lib/issues/new-issue-schema.js";
+	import IssuePicker from "#lib/issues/issue-picker.svelte";
 	import IssueRelations from "#lib/issues/issue-relations.svelte";
 	import LinkedDocs from "#lib/docs/linked-docs.svelte";
 	import CommentThreadView from "#lib/comments/comment-thread.svelte";
@@ -1029,7 +1031,9 @@
 		}
 	}
 
-	async function setParent(parentId: string | null) {
+	async function setParent(parent: IssueCandidate | null) {
+		const parentId = parent?.id ?? null;
+
 		if (!issue || (issue.parentId ?? null) === parentId) return;
 
 		const target = issue;
@@ -1040,7 +1044,7 @@
 			target,
 			{
 				parentId: parentId ?? undefined,
-				parentReference: ready?.candidates.find((candidate) => candidate.id === parentId)?.reference,
+				parentReference: parent?.reference,
 			},
 			(version) =>
 				api.POST("/workspaces/{workspaceId}/issues/{issueId}/parent", {
@@ -3192,7 +3196,7 @@
 							<IssueRelations
 								{issue}
 								groups={ready.relations}
-								candidates={ready.candidates}
+								workspaceId={data.workspace.id}
 								{at}
 								editable={canEdit}
 								adding={pending.busy("relation")}
@@ -3546,22 +3550,20 @@
 					<IssueField
 						label="Parent"
 						valueText={issue.parentReference || "No parent"}
-						placeholder="Search issues…"
 						editable={canEdit}
-						bind:open={parentPicking}
-						options={[
-							{ value: "", label: "No parent", checked: !issue.parentId },
-							...ready.candidates
-								.filter((candidate) => candidate.id !== issue.id)
-								.slice(0, 60)
-								.map((candidate) => ({
-									value: candidate.id,
-									label: `${candidate.reference} ${candidate.title}`,
-									checked: candidate.id === issue.parentId,
-								})),
-						]}
-						onpick={(parentId) => setParent(parentId === "" ? null : parentId)}
 					>
+						{#snippet picker(trigger)}
+							<IssuePicker
+								workspaceId={data.workspace.id}
+								bind:open={parentPicking}
+								leading={[{ value: "", label: "No parent", checked: !issue.parentId }]}
+								excluded={[issue.id]}
+								chosen={issue.parentId}
+								onpick={setParent}
+								onlead={() => setParent(null)}
+								{trigger}
+							/>
+						{/snippet}
 						{#snippet glyph()}
 							<CornerDownLeft class="size-icon-row text-muted-foreground" aria-hidden="true" />
 						{/snippet}

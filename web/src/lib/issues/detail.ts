@@ -15,7 +15,7 @@ import type { IssueQuestion } from "#lib/questions/questions.js";
 import type { CodeLink, IssueShipping, MirrorConflict } from "#lib/source-control/source-control.js";
 import type { WorkflowState } from "#lib/team/states.js";
 import type { CriteriaPanel } from "./criteria.js";
-import type { DescribedIssue, Issue, IssueCandidate } from "./issues.js";
+import type { DescribedIssue, Issue } from "./issues.js";
 
 export type Member = components["schemas"]["Membership"];
 
@@ -25,7 +25,6 @@ export type IssueSurroundings = {
 	children: Issue[];
 	relations: components["schemas"]["IssueRelationGroup"][];
 	childProgress: components["schemas"]["IssueProgress"];
-	candidates: IssueCandidate[];
 	cycles: Cycle[];
 	projects: Project[];
 	comments: CommentThread;
@@ -118,7 +117,6 @@ const arriving: IssueSurroundings = {
 	children: [],
 	relations: [],
 	childProgress: { notStarted: 0, active: 0, complete: 0, abandoned: 0 },
-	candidates: [],
 	cycles: [],
 	projects: [],
 	comments: { kind: "loading" },

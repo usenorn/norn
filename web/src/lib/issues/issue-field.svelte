@@ -14,6 +14,7 @@
 		empty = "No matches",
 		onpick,
 		control,
+		picker,
 		glyph,
 		mark,
 		value,
@@ -28,11 +29,25 @@
 		empty?: string;
 		onpick?: (value: string) => void;
 		control?: Snippet;
+		picker?: Snippet<[Snippet<[Record<string, unknown>]>]>;
 		glyph?: Snippet;
 		mark?: Snippet<[PickerOption]>;
 		value: Snippet;
 	} = $props();
 </script>
+
+{#snippet trigger(props: Record<string, unknown>)}
+	<Button
+		{...props}
+		variant="row"
+		size="field"
+		aria-label="{label}: {valueText ?? 'change'}"
+		data-property={label}
+	>
+		{@render glyph?.()}
+		{@render value()}
+	</Button>
+{/snippet}
 
 <div class="relative flex min-h-7 items-start gap-1.5 py-0.5">
 	<span
@@ -42,6 +57,8 @@
 	</span>
 	{#if control}
 		{@render control()}
+	{:else if editable && picker}
+		{@render picker(trigger)}
 	{:else if editable && options && placeholder !== undefined && onpick}
 		<PropertyPicker
 			{options}
@@ -51,20 +68,8 @@
 			bind:open
 			{onpick}
 			{mark}
-		>
-			{#snippet trigger(props)}
-				<Button
-					{...props}
-					variant="row"
-					size="field"
-					aria-label="{label}: {valueText ?? 'change'}"
-					data-property={label}
-				>
-					{@render glyph?.()}
-					{@render value()}
-				</Button>
-			{/snippet}
-		</PropertyPicker>
+			{trigger}
+		/>
 	{:else}
 		<span class="flex min-h-6 min-w-0 flex-1 items-center gap-1.75 py-0.5 text-md text-ink-900">
 			{@render glyph?.()}

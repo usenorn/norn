@@ -6,14 +6,15 @@
 	import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
 	import StatusIcon from "#lib/components/norn/status-icon.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
+	import IssuePicker from "#lib/issues/issue-picker.svelte";
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
 	import { relationKinds, relationHeading, type IssueRelationGroup } from "#lib/issues/issues.js";
-	import type { Issue, IssueCandidate, IssueRelation, IssueRelationKind } from "#lib/issues/issues.js";
+	import type { Issue, IssueRelation, IssueRelationKind } from "#lib/issues/issues.js";
 
 	let {
 		issue,
 		groups,
-		candidates,
+		workspaceId,
 		at,
 		editable = true,
 		adding = false,
@@ -22,7 +23,7 @@
 	}: {
 		issue: Issue;
 		groups: IssueRelationGroup[];
-		candidates: IssueCandidate[];
+		workspaceId: string;
 		at: (path: string) => string;
 		editable?: boolean;
 		adding?: boolean;
@@ -33,12 +34,10 @@
 	let chosen = $state<IssueRelationKind>("blocks");
 	let closeDuplicate = $state(false);
 
-	const related = $derived(
-		new Set(groups.flatMap((group) => group.relations.map((relation) => relation.issue.id)))
-	);
-	const attachable = $derived(
-		candidates.filter((candidate) => candidate.id !== issue.id && !related.has(candidate.id))
-	);
+	const related = $derived([
+		issue.id,
+		...groups.flatMap((group) => group.relations.map((relation) => relation.issue.id)),
+	]);
 </script>
 
 <div class="flex flex-col gap-1.5">
@@ -114,31 +113,19 @@
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 
-		<DropdownMenu.Root>
-			<DropdownMenu.Trigger>
-				{#snippet child({ props })}
-					<Button {...props} variant="ghost" size="sm" loading={adding}>
-						Choose an issue
-						<ChevronDown aria-hidden="true" />
-					</Button>
-				{/snippet}
-			</DropdownMenu.Trigger>
-			<DropdownMenu.Content align="start" class="max-h-80 overflow-auto">
-				{#if attachable.length === 0}
-					<DropdownMenu.Label>Nothing left to link to</DropdownMenu.Label>
-				{:else}
-					<DropdownMenu.Group>
-						<DropdownMenu.GroupHeading>Link to</DropdownMenu.GroupHeading>
-						{#each attachable as candidate (candidate.id)}
-							<DropdownMenu.Item onSelect={() => onadd(chosen, candidate.id, closeDuplicate)}>
-								<Metadata format="code">{candidate.reference}</Metadata>
-								<span class="truncate">{candidate.title}</span>
-							</DropdownMenu.Item>
-						{/each}
-					</DropdownMenu.Group>
-				{/if}
-			</DropdownMenu.Content>
-		</DropdownMenu.Root>
+		<IssuePicker
+			{workspaceId}
+			placeholder="Search issues to link…"
+			excluded={related}
+			onpick={(candidate) => onadd(chosen, candidate.id, closeDuplicate)}
+		>
+			{#snippet trigger(props)}
+				<Button {...props} variant="ghost" size="sm" loading={adding}>
+					Choose an issue
+					<ChevronDown aria-hidden="true" />
+				</Button>
+			{/snippet}
+		</IssuePicker>
 
 		{#if chosen === "duplicates"}
 			<label class="flex items-center gap-2 text-sm text-muted-foreground">

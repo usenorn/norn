@@ -6,15 +6,15 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import StatusIcon from "#lib/components/norn/status-icon.svelte";
 	import PropertyPicker, { type PickerOption } from "#lib/issues/property-picker.svelte";
-	import type { IssueCandidate } from "#lib/issues/issues.js";
+	import IssuePicker from "#lib/issues/issue-picker.svelte";
 	import type { Project } from "#lib/projects/projects.js";
 	import { workspacePath } from "#lib/workspace/navigation.js";
 	import LinkRow from "./link-row.svelte";
-	import { unlinkedIssues, unlinkedProjects, type DocLinks } from "./docs";
+	import { unlinkedProjects, type DocLinks } from "./docs";
 
 	let {
 		links,
-		candidates,
+		workspaceId,
 		projects,
 		workspace,
 		editable,
@@ -23,7 +23,7 @@
 		onunlink,
 	}: {
 		links: DocLinks;
-		candidates: IssueCandidate[];
+		workspaceId: string;
 		projects: Project[];
 		workspace: string;
 		editable: boolean;
@@ -32,20 +32,11 @@
 		onunlink: (linkId: string) => void;
 	} = $props();
 
-	let issueOpen = $state(false);
 	let projectOpen = $state(false);
 
 	const held = $derived(links.kind === "ready" ? links.links : []);
 
-	const issueOptions = $derived(
-		unlinkedIssues(held, candidates).map(
-			(candidate): PickerOption => ({
-				value: candidate.id,
-				label: `${candidate.reference} ${candidate.title}`,
-				hint: candidate.state.name,
-			})
-		)
-	);
+	const linkedIssues = $derived(held.flatMap((link) => (link.issue ? [link.issue.id] : [])));
 
 	const projectOptions = $derived(
 		unlinkedProjects(held, projects).map((project): PickerOption => ({ value: project.id, label: project.name }))
@@ -95,12 +86,11 @@
 
 	{#if editable && links.kind === "ready"}
 		<div class="flex flex-wrap items-center gap-1.5 pt-0.5">
-			<PropertyPicker
-				options={issueOptions}
+			<IssuePicker
+				{workspaceId}
 				placeholder="Link an issue…"
-				empty="No issues left to link"
-				bind:open={issueOpen}
-				onpick={(issueId) => onlink({ issueId })}
+				excluded={linkedIssues}
+				onpick={(candidate) => onlink({ issueId: candidate.id })}
 			>
 				{#snippet trigger(props)}
 					<Button {...props} variant="ghost" size="sm" disabled={working}>
@@ -108,7 +98,7 @@
 						Link an issue
 					</Button>
 				{/snippet}
-			</PropertyPicker>
+			</IssuePicker>
 			<PropertyPicker
 				options={projectOptions}
 				placeholder="Link a project…"

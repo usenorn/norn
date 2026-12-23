@@ -10,12 +10,11 @@ import { readIssueDocs } from "#lib/docs/docs.server.js";
 import { readDecisionRight } from "#lib/executions/decision.server.js";
 import type { CriteriaPanel } from "#lib/issues/criteria.js";
 import type { IssueAround, IssueOpened } from "#lib/issues/detail.js";
-import { candidateOf, type DescribedIssue } from "#lib/issues/issues.js";
+import type { DescribedIssue } from "#lib/issues/issues.js";
 import type { PageServerLoad } from "./$types";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const candidateLimit = 200;
 
 export type IssuePageData = { opened: IssueOpened; around: IssueAround | Promise<IssueAround> | null };
 
@@ -76,7 +75,6 @@ async function surroundingsOf(
 		groups,
 		activity,
 		children,
-		candidates,
 		relations,
 		cycles,
 		projects,
@@ -103,9 +101,6 @@ async function surroundingsOf(
 			params: { path },
 		}),
 		api.GET("/workspaces/{workspaceId}/issues/{issueId}/children", { params: { path } }),
-		api.GET("/workspaces/{workspaceId}/issues", {
-			params: { path: { workspaceId }, query: { limit: candidateLimit } },
-		}),
 		api.GET("/workspaces/{workspaceId}/issues/{issueId}/relations", { params: { path } }),
 		api.GET("/workspaces/{workspaceId}/cycles", {
 			params: { path: { workspaceId }, query: { teamId: issue.teamId } },
@@ -148,7 +143,6 @@ async function surroundingsOf(
 			activity: readActivity(activity.data),
 			children: children.data.issues,
 			childProgress: children.data.progress,
-			candidates: (candidates.data?.issues ?? []).map(candidateOf),
 			relations: relations.data.groups,
 			cycles: (cycles.data ?? []).filter((cycle) => cycle.phase !== "closed"),
 			projects: (projects.data ?? []).filter((project) => !project.archived),

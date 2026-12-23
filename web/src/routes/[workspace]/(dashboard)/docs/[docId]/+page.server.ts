@@ -5,13 +5,11 @@ import { keys } from "#lib/api/keys.js";
 import { archiveDocSchema, archiveFormId } from "#lib/docs/doc-schema.js";
 import { docPath, docsPath, readDocFailure, type DocDetail, type DocFailure } from "#lib/docs/docs.js";
 import { readAgents, readDoc, readDocLinks, readReaders } from "#lib/docs/docs.server.js";
-import { candidateOf, type IssueCandidate } from "#lib/issues/issues.js";
 import { docPreviewStates } from "./preview";
 import type { Actions, PageServerLoad } from "./$types";
 
 type ArchiveForm = Infer<typeof archiveDocSchema>;
 
-const candidateLimit = 200;
 
 export const load: PageServerLoad = async ({ depends, route, locals, params, url }) => {
 	depends(keys.page(route.id));
@@ -37,9 +35,7 @@ export const load: PageServerLoad = async ({ depends, route, locals, params, url
 		{ id: archiveFormId, errors: false }
 	);
 
-	const linkable = doc.viewer.canEdit && doc.status === "active";
-
-	const [revisions, readers, links, candidates] = await Promise.all([
+	const [revisions, readers, links] = await Promise.all([
 		locals.api.GET("/workspaces/{workspaceId}/docs/{docId}/revisions", {
 			params: { path: { workspaceId: workspace.id, docId: doc.id }, query: { limit: 1 } },
 		}),
@@ -48,24 +44,15 @@ export const load: PageServerLoad = async ({ depends, route, locals, params, url
 			name: doc.authorName,
 		}),
 		readDocLinks(locals.api, workspace.id, doc.id),
-		linkable ? readCandidates(locals.api, workspace.id) : Promise.resolve([]),
 	]);
 
 	const latest = revisions.data?.revisions[0];
 	const agents = latest?.source === "agent" ? await readAgents(locals.api, workspace.id) : [];
 
-	const detail: DocDetail = { kind: "ready", doc, latest, agents, readers, links, candidates };
+	const detail: DocDetail = { kind: "ready", doc, latest, agents, readers, links };
 
 	return { detail, archiveForm };
 };
-
-async function readCandidates(api: App.Locals["api"], workspaceId: string): Promise<IssueCandidate[]> {
-	const { data } = await api.GET("/workspaces/{workspaceId}/issues", {
-		params: { path: { workspaceId }, query: { limit: candidateLimit } },
-	});
-
-	return (data?.issues ?? []).map(candidateOf);
-}
 
 export const actions: Actions = {
 	archive: async ({ locals, params, request }) => {

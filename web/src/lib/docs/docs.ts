@@ -1,7 +1,6 @@
 import { retryLine } from "#lib/api/attempt.js";
 import type { components } from "#lib/api/dashboard.gen.js";
 import type { Agent } from "#lib/agents/agents.js";
-import type { IssueCandidate } from "#lib/issues/issues.js";
 import type { Project } from "#lib/projects/projects.js";
 import { workspacePath } from "#lib/workspace/navigation.js";
 
@@ -205,14 +204,7 @@ export type DocDetail =
 			agents: Agent[];
 			readers: DocReaders;
 			links: DocLinks;
-			candidates: IssueCandidate[];
 	  };
-
-export function unlinkedIssues(links: DocLink[], candidates: IssueCandidate[]): IssueCandidate[] {
-	const linked = new Set(links.flatMap((link) => (link.issue ? [link.issue.id] : [])));
-
-	return candidates.filter((candidate) => !linked.has(candidate.id));
-}
 
 export function unlinkedProjects(links: DocLink[], projects: Project[]): Project[] {
 	const linked = new Set(links.flatMap((link) => (link.project ? [link.project.id] : [])));

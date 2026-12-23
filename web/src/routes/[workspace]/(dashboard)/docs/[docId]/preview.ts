@@ -37,19 +37,6 @@ export const docPreviewStates: Record<string, DocPreview> = import.meta.env.DEV
 							},
 						],
 					},
-					candidates: [
-						{
-							id: "00000000-0000-4000-8000-000000000e02",
-							reference: "OPS-219",
-							title: "Write the escalation policy down",
-							state: {
-								id: "00000000-0000-4000-8000-000000000f01",
-								name: "Todo",
-								category: "not_started",
-								position: 1,
-							},
-						},
-					],
 					doc: {
 						id: "00000000-0000-4000-8000-000000000a01",
 						title: "On-call runbook",
@@ -91,7 +78,6 @@ export const docPreviewStates: Record<string, DocPreview> = import.meta.env.DEV
 				detail: {
 					kind: "ready",
 					links: { kind: "ready", links: [] },
-					candidates: [],
 					doc: {
 						id: "00000000-0000-4000-8000-000000000a01",
 						title: "On-call runbook",
@@ -115,7 +101,6 @@ export const docPreviewStates: Record<string, DocPreview> = import.meta.env.DEV
 				detail: {
 					kind: "ready",
 					links: { kind: "unavailable" },
-					candidates: [],
 					doc: {
 						id: "00000000-0000-4000-8000-000000000a01",
 						title: "On-call runbook",
@@ -139,7 +124,6 @@ export const docPreviewStates: Record<string, DocPreview> = import.meta.env.DEV
 				detail: {
 					kind: "ready",
 					links: { kind: "ready", links: [] },
-					candidates: [],
 					doc: {
 						id: "00000000-0000-4000-8000-000000000a03",
 						title: "Checkout rebuild decisions",
@@ -193,7 +177,6 @@ export const docPreviewStates: Record<string, DocPreview> = import.meta.env.DEV
 				detail: {
 					kind: "ready",
 					links: { kind: "ready", links: [] },
-					candidates: [],
 					doc: {
 						id: "00000000-0000-4000-8000-000000000a04",
 						title: "Interview notes",
@@ -217,7 +200,6 @@ export const docPreviewStates: Record<string, DocPreview> = import.meta.env.DEV
 				detail: {
 					kind: "ready",
 					links: { kind: "ready", links: [] },
-					candidates: [],
 					doc: {
 						id: "00000000-0000-4000-8000-000000000a05",
 						title: "Old deploy checklist",

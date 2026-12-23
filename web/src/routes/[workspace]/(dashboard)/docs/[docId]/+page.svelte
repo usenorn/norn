@@ -330,7 +330,7 @@
 				</h2>
 				<DocLinks
 					links={ready.links}
-					candidates={ready.candidates}
+					workspaceId={data.workspace.id}
 					projects={data.reachable}
 					workspace={slug}
 					{editable}

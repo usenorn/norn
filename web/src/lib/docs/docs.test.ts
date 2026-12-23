@@ -1,13 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { Project } from "#lib/projects/projects.js";
-import type { IssueCandidate } from "#lib/issues/issues.js";
 import {
 	ancestry,
 	descendants,
 	docTree,
 	readDocFailure,
 	revisionAuthor,
-	unlinkedIssues,
 	unlinkedProjects,
 	type DocLink,
 	type DocSummary,
@@ -142,12 +140,6 @@ describe("unlinked choices", () => {
 			createdAt: "2026-10-01T09:00:00Z",
 		},
 	];
-
-	it("offers only the issues the doc does not already link to", () => {
-		const candidates = [{ id: "i1" }, { id: "i2" }] as IssueCandidate[];
-
-		expect(unlinkedIssues(links, candidates).map((candidate) => candidate.id)).toEqual(["i2"]);
-	});
 
 	it("offers only the projects the doc does not already link to", () => {
 		const offered = unlinkedProjects(links, [...projects, { id: "p2", name: "Billing" }] as Project[]);
