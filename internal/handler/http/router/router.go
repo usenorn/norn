@@ -104,10 +104,10 @@ func New(
 	)
 	mcpOps.Handle(mcpserver.Path, mcpEdge)
 
-	streams := base.With(middleware.Session(sessions, sessionCfg))
+	streams := base.With(middleware.EndWhenDraining, middleware.Session(sessions, sessionCfg))
 	streams.Get(events.Path, eventsEdge.Serve)
 
-	base.Get(runnerchannel.Path, runnerChannel.Serve)
+	base.With(middleware.EndWhenDraining).Get(runnerchannel.Path, runnerChannel.Serve)
 
 	gateway := base.With(
 		chimiddleware.Timeout(cfg.RequestTimeout),

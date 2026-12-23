@@ -13,6 +13,7 @@ import (
 	"github.com/usenorn/norn/internal/entity"
 	"github.com/usenorn/norn/internal/observability/logging"
 	"github.com/usenorn/norn/internal/observability/metrics"
+	"github.com/usenorn/norn/internal/pkg/draining"
 	"github.com/usenorn/norn/internal/service"
 )
 
@@ -48,6 +49,7 @@ func (a *App) Run(ctx context.Context) error {
 
 	a.announceLicence(ctx)
 
+	requests := draining.Into(context.WithoutCancel(ctx), ctx)
 	server := &http.Server{
 		Addr:              a.cfg.Addr,
 		Handler:           a.router,
@@ -55,7 +57,7 @@ func (a *App) Run(ctx context.Context) error {
 		ReadTimeout:       a.cfg.ReadTimeout,
 		WriteTimeout:      a.cfg.WriteTimeout,
 		IdleTimeout:       a.cfg.IdleTimeout,
-		BaseContext:       func(net.Listener) context.Context { return ctx },
+		BaseContext:       func(net.Listener) context.Context { return requests },
 	}
 
 	serving := make(chan error, 2)
