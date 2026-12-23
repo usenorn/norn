@@ -1,4 +1,10 @@
-import { noAuditFilters, type AuditFilters, type AuditRecord } from "#lib/audit/audit.js";
+import {
+	auditFilters,
+	auditPage,
+	auditQuery,
+	type AuditFilters,
+	type AuditRecord,
+} from "#lib/audit/audit.js";
 import { keys } from "#lib/api/keys.js";
 import type { PageServerLoad } from "./$types";
 
@@ -7,54 +13,39 @@ export type AuditPageData = {
 	filters: AuditFilters;
 };
 
-export const load: PageServerLoad = async ({ depends, route, locals }): Promise<AuditPageData> => {
+export const load: PageServerLoad = async ({
+	depends,
+	route,
+	locals,
+	url,
+}): Promise<AuditPageData> => {
 	depends(keys.page(route.id));
 
+	const filters = auditFilters(url.searchParams);
 	const { workspace } = await locals.scope.reach();
-
-	const availability = await locals.api.GET("/workspaces/{workspaceId}/audit/availability", {
-		params: { path: { workspaceId: workspace.id } },
+	const { data, error, response } = await locals.api.GET("/workspaces/{workspaceId}/audit", {
+		params: {
+			path: { workspaceId: workspace.id },
+			query: { ...auditQuery(filters, workspace.timezone), limit: auditPage },
+		},
 	});
 
-	const retentionDays = availability.data?.retentionDays ?? 0;
+	if (data) {
+		const { events, nextCursor, retentionDays } = data;
 
-	if (availability.error) {
 		return {
-			filters: noAuditFilters,
-			record: { kind: availability.error.status === 403 ? "forbidden" : "unavailable" },
+			filters,
+			record:
+				events.length === 0
+					? { kind: "empty", retentionDays }
+					: { kind: "ready", events, nextCursor, retentionDays },
 		};
 	}
 
-	if (!availability.data?.available) {
-		return {
-			filters: noAuditFilters,
-			record: { kind: "unlicensed", retentionDays },
-		};
-	}
-
-	const page = await locals.api.GET("/workspaces/{workspaceId}/audit", {
-		params: { path: { workspaceId: workspace.id } },
-	});
-
-	if (page.error) {
-		if (page.response.status === 403) {
-			return { filters: noAuditFilters, record: { kind: "forbidden" } };
-		}
-
-		return { filters: noAuditFilters, record: { kind: "unavailable" } };
-	}
-
-	if (!page.data || page.data.events.length === 0) {
-		return { filters: noAuditFilters, record: { kind: "empty", retentionDays } };
-	}
+	if (response.status === 403) return { filters, record: { kind: "forbidden" } };
 
 	return {
-		filters: noAuditFilters,
-		record: {
-			kind: "ready",
-			events: page.data.events,
-			nextCursor: page.data.nextCursor,
-			retentionDays: page.data.retentionDays,
-		},
+		filters,
+		record: { kind: error && "code" in error && error.code === "audit_unlicensed" ? "unlicensed" : "unavailable" },
 	};
 };

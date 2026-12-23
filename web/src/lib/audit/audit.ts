@@ -1,4 +1,7 @@
 import type { components } from "#lib/api/dashboard.gen.js";
+import { instantAt, shiftDays } from "#lib/time.js";
+
+export const auditPage = 50;
 
 export type AuditEvent = components["schemas"]["AuditEvent"];
 export type AuditAction = components["schemas"]["AuditAction"];
@@ -9,7 +12,7 @@ export type AuditRecord =
 	| { kind: "loading" }
 	| { kind: "empty"; retentionDays: number }
 	| { kind: "ready"; events: AuditEvent[]; nextCursor?: string; retentionDays: number }
-	| { kind: "unlicensed"; retentionDays: number }
+	| { kind: "unlicensed" }
 	| { kind: "forbidden" }
 	| { kind: "unavailable" };
 
@@ -28,6 +31,62 @@ export const noAuditFilters: AuditFilters = {
 	from: "",
 	to: "",
 };
+
+type Sought = Pick<URLSearchParams, "get">;
+
+const calendarDay = /^\d{4}-\d{2}-\d{2}$/;
+
+function dayOf(search: Sought, name: "from" | "to"): string {
+	const day = search.get(name) ?? "";
+
+	return calendarDay.test(day) && !Number.isNaN(Date.parse(day)) ? day : "";
+}
+
+export function auditFilters(search: Sought): AuditFilters {
+	return {
+		action: auditActions.find((action) => action === search.get("action")) ?? "",
+		actor: search.get("actor") ?? "",
+		resourceKind: search.get("resource") ?? "",
+		from: dayOf(search, "from"),
+		to: dayOf(search, "to"),
+	};
+}
+
+export function auditFilterSearch(filters: AuditFilters): string {
+	const params = new URLSearchParams();
+
+	if (filters.action) params.set("action", filters.action);
+	if (filters.actor) params.set("actor", filters.actor);
+	if (filters.resourceKind) params.set("resource", filters.resourceKind);
+	if (filters.from) params.set("from", filters.from);
+	if (filters.to) params.set("to", filters.to);
+
+	return params.size ? `?${params}` : "";
+}
+
+export function auditQuery(filters: AuditFilters, timezone: string) {
+	return {
+		...(filters.action ? { action: [filters.action] } : {}),
+		...(filters.actor ? { actor: filters.actor } : {}),
+		...(filters.resourceKind ? { resourceKind: filters.resourceKind } : {}),
+		...(filters.from ? { from: instantAt(filters.from, 0, timezone) } : {}),
+		...(filters.to ? { to: instantAt(shiftDays(filters.to, 1), 0, timezone) } : {}),
+	};
+}
+
+export function auditExportPath(
+	workspaceId: string,
+	filters: AuditFilters,
+	timezone: string
+): string {
+	const params = new URLSearchParams();
+
+	for (const [name, value] of Object.entries(auditQuery(filters, timezone))) {
+		for (const each of [value].flat()) params.append(name, each);
+	}
+
+	return `/v1/workspaces/${workspaceId}/audit/export${params.size ? `?${params}` : ""}`;
+}
 
 export function filtersApplied(filters: AuditFilters): boolean {
 	return Object.values(filters).some((value) => value !== "");

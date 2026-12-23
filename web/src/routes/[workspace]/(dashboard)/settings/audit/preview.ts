@@ -96,7 +96,7 @@ export const auditPreviewStates: Record<string, AuditPreview> = import.meta.env.
 				},
 			},
 			unlicensed: {
-				record: { kind: "unlicensed", retentionDays: 365 },
+				record: { kind: "unlicensed" },
 			},
 			forbidden: { record: { kind: "forbidden" } },
 			unavailable: { record: { kind: "unavailable" } },

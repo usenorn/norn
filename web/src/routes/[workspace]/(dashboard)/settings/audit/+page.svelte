@@ -5,7 +5,8 @@
 	import Heading from "#lib/components/norn/heading.svelte";
 	import Notice from "#lib/components/norn/notice.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import { page } from "$app/state";
+	import { goto } from "$app/navigation";
+	import { navigating, page } from "$app/state";
 	import Download from "@lucide/svelte/icons/download";
 	import ScrollText from "@lucide/svelte/icons/scroll-text";
 	import * as Empty from "#lib/components/ui/empty/index.js";
@@ -19,12 +20,23 @@
 	import { Label } from "#lib/components/ui/label/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import SettingsPage from "#lib/settings/settings-page.svelte";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import LoadMore from "#lib/components/norn/load-more.svelte";
+	import { formatBytes } from "#lib/attachments/attachments.js";
+	import { AuditExport } from "#lib/audit/audit-export.svelte.js";
+	import { attempt } from "#lib/api/attempt.js";
+	import { Further } from "#lib/api/further.svelte.js";
 	import { api } from "#lib/api/index.js";
 	import { sessionHeader } from "#lib/account/accounts.js";
 	import {
 		actionLabel,
 		actorLabel,
 		auditActions,
+		auditExportPath,
+		auditFilterSearch,
+		auditFilters,
+		auditPage,
+		auditQuery,
 		authLabel,
 		detailPairs,
 		filtersApplied,
@@ -45,126 +57,60 @@
 		import.meta.env.DEV ? auditPreviewStates[page.url.searchParams.get("state") ?? ""] : undefined
 	);
 
-	let loaded = $state<AuditRecord | null>(null);
-	let filters = $state<AuditFilters>({ ...noAuditFilters });
-	let working = $state(false);
-	let exporting = $state(false);
-	let exportFailed = $state(false);
-
 	const workspace = $derived(page.data.workspace);
-	const record = $derived<AuditRecord>(loaded ?? preview?.record ?? data.record);
-	const busy = $derived(preview?.busy ?? working);
-	const shown = $derived(preview?.filters ?? filters);
-	const retention = $derived(
-		record.kind === "ready" || record.kind === "empty" || record.kind === "unlicensed"
-			? record.retentionDays
-			: 0
+	const record = $derived<AuditRecord>(preview?.record ?? data.record);
+	const arriving = $derived(
+		navigating.to && !navigating.shallow && navigating.to.url.pathname === page.url.pathname
+			? auditFilters(navigating.to.url.searchParams)
+			: null
 	);
-	const events = $derived(record.kind === "ready" ? record.events : []);
+	const settled = $derived(preview?.filters ?? data.filters);
+	const filters = $derived(arriving ?? settled);
+	const filtering = $derived(auditFilterSearch(filters) !== auditFilterSearch(settled));
+	const retention = $derived(
+		record.kind === "ready" || record.kind === "empty" ? record.retentionDays : 0
+	);
+	const history = new Further<AuditEvent>(() => ({
+		source: record,
+		scope: `${workspace.id}${auditFilterSearch(settled)}`,
+		nextCursor: record.kind === "ready" ? record.nextCursor : undefined,
+		read: readMore,
+		keyOf: (event) => event.id,
+	}));
+	const events = $derived(record.kind === "ready" ? history.after(record.events) : []);
+	const exporting = new AuditExport();
+	const running = $derived(preview?.busy || exporting.state.kind === "running");
 	const selected = $derived(events.find((event) => event.id === page.url.searchParams.get("section")));
 	const readable = $derived(record.kind === "ready" || record.kind === "empty");
 
-	function query(cursor?: string) {
-		const applied = preview?.filters ?? filters;
+	$effect(() => () => exporting.stop());
 
-		return {
-			limit: 50,
-			...(cursor ? { cursor } : {}),
-			...(applied.action ? { action: [applied.action] } : {}),
-			...(applied.actor ? { actor: applied.actor } : {}),
-			...(applied.resourceKind ? { resourceKind: applied.resourceKind } : {}),
-			...(applied.from ? { from: new Date(`${applied.from}T00:00:00Z`).toISOString() } : {}),
-			...(applied.to ? { to: new Date(`${applied.to}T00:00:00Z`).toISOString() } : {}),
-		};
-	}
-
-	async function read(cursor?: string) {
-		working = true;
-
-		const { data: found, error, response } = await api.GET("/workspaces/{workspaceId}/audit", {
-			params: { path: { workspaceId: workspace.id }, query: query(cursor) },
+	async function readMore(cursor: string) {
+		const outcome = await attempt({
+			run: () =>
+				api.GET("/workspaces/{workspaceId}/audit", {
+					params: {
+						path: { workspaceId: workspace.id },
+						query: { ...auditQuery(settled, workspace.timezone), limit: auditPage, cursor },
+					},
+				}),
 		});
 
-		working = false;
-
-		if (error) {
-			if (response.status === 503) {
-				loaded = { kind: "unlicensed", retentionDays: retention };
-			} else if (response.status === 403) {
-				loaded = { kind: "forbidden" };
-			} else {
-				loaded = { kind: "unavailable" };
-			}
-
-			return;
-		}
-
-		if (!found) return;
-
-		const carried = cursor && record.kind === "ready" ? record.events : [];
-		const combined = [...carried, ...found.events];
-
-		loaded =
-			combined.length === 0
-				? { kind: "empty", retentionDays: found.retentionDays }
-				: {
-						kind: "ready",
-						events: combined,
-						nextCursor: found.nextCursor,
-						retentionDays: found.retentionDays,
-					};
+		return outcome.kind === "done"
+			? { rows: outcome.value.events, nextCursor: outcome.value.nextCursor }
+			: null;
 	}
 
-	function clearFilters() {
-		filters = { ...noAuditFilters };
-		void read();
+	function filter(change: Partial<AuditFilters>) {
+		void goto(`${page.url.pathname}${auditFilterSearch({ ...filters, ...change })}`, {
+			reset: false,
+		});
 	}
 
-	function exportPath(): string {
-		const applied = preview?.filters ?? filters;
-		const params = new URLSearchParams();
-
-		if (applied.action) params.set("action", applied.action);
-		if (applied.actor) params.set("actor", applied.actor);
-		if (applied.resourceKind) params.set("resourceKind", applied.resourceKind);
-		if (applied.from) params.set("from", new Date(`${applied.from}T00:00:00Z`).toISOString());
-		if (applied.to) params.set("to", new Date(`${applied.to}T00:00:00Z`).toISOString());
-
-		const search = params.toString();
-
-		return `/v1/workspaces/${workspace.id}/audit/export${search ? `?${search}` : ""}`;
-	}
-
-	async function exportRecord() {
-		exporting = true;
-		exportFailed = false;
-
-		try {
-			const response = await fetch(exportPath(), {
-				credentials: "same-origin",
-				headers: { [sessionHeader]: page.data.acting?.slot ?? "" },
-			});
-
-			if (!response.ok) {
-				exportFailed = true;
-
-				return;
-			}
-
-			const blob = await response.blob();
-			const url = URL.createObjectURL(blob);
-			const link = document.createElement("a");
-
-			link.href = url;
-			link.download = "norn-audit.ndjson";
-			link.click();
-
-			URL.revokeObjectURL(url);
-		} catch {
-			exportFailed = true;
-		} finally {
-			exporting = false;
-		}
+	function exportRecord() {
+		void exporting.start(auditExportPath(workspace.id, settled, workspace.timezone), {
+			[sessionHeader]: page.data.acting?.slot ?? "",
+		});
 	}
 
 	function occurred(event: AuditEvent): string {
@@ -181,21 +127,20 @@
 >
 	{#snippet actions()}
 		{#if readable}
-			<Button
-				variant="ghost"
-				size="sm"
-				disabled={exporting || busy}
-				onclick={exportRecord}
-			>
-				<Download aria-hidden="true" />
-				{exporting ? "Exporting…" : "Export"}
+			{#if exporting.state.kind === "running" && exporting.state.received > 0}
+				<Metadata size="label">{formatBytes(exporting.state.received)}</Metadata>
+			{/if}
+			<Button variant="ghost" size="sm" loading={running} disabled={filtering} onclick={exportRecord}>
+				{#if !running}<Download aria-hidden="true" />{/if}
+				{running ? "Exporting…" : "Export"}
 			</Button>
+			{#if exporting.state.kind === "running"}
+				<Button variant="ghost" size="sm" onclick={() => exporting.stop()}>Stop</Button>
+			{/if}
 		{/if}
 	{/snippet}
-	{#if exportFailed}
-		<Notice variant="destructive" title="The export did not finish">
-			Check your connection and try again.
-		</Notice>
+	{#if exporting.state.kind === "failed"}
+		<Notice variant="destructive" title="The export did not finish">{exporting.state.line}</Notice>
 	{/if}
 
 	{#if record.kind === "loading"}
@@ -227,10 +172,6 @@
 			Audit access is granted per person and is separate from administering {workspace.name}.
 			Ask an administrator to grant it on the members screen.
 		</Notice>
-	{:else if record.kind === "unavailable"}
-		<Notice variant="destructive" title="Could not load the audit log">
-			Check your connection and reload.
-		</Notice>
 	{:else if selected}
 		<DirectoryBack label="Audit log" href={settingsDetailHref(page.url)} />
 		<SectionPanel>
@@ -259,9 +200,8 @@
 					<Label for="audit-action">Action</Label>
 					<Select.Root
 						type="single"
-						bind:value={filters.action}
-						onValueChange={() => read()}
-						disabled={busy}
+						value={filters.action}
+						onValueChange={(value) => filter({ action: value as AuditFilters["action"] })}
 					>
 						<Select.Trigger id="audit-action">
 							{filters.action ? actionLabel(filters.action) : "Any action"}
@@ -279,9 +219,8 @@
 					<Label for="audit-resource">Resource</Label>
 					<Select.Root
 						type="single"
-						bind:value={filters.resourceKind}
-						onValueChange={() => read()}
-						disabled={busy}
+						value={filters.resourceKind}
+						onValueChange={(resourceKind) => filter({ resourceKind })}
 					>
 						<Select.Trigger id="audit-resource">
 							{filters.resourceKind ? filters.resourceKind.replace(/_/g, " ") : "Any resource"}
@@ -300,9 +239,8 @@
 					<Input
 						id="audit-from"
 						type="date"
-						bind:value={filters.from}
-						onchange={() => read()}
-						disabled={busy}
+						value={filters.from}
+						onchange={(event) => filter({ from: event.currentTarget.value })}
 					/>
 				</div>
 
@@ -311,31 +249,32 @@
 					<Input
 						id="audit-to"
 						type="date"
-						bind:value={filters.to}
-						onchange={() => read()}
-						disabled={busy}
+						value={filters.to}
+						onchange={(event) => filter({ to: event.currentTarget.value })}
 					/>
 				</div>
 			</div>
 
-			{#if filtersApplied(shown)}
+			{#if filtersApplied(filters)}
 				<div class="flex items-center gap-3">
-					<Button variant="ghost" size="sm" onclick={clearFilters} disabled={busy}>
+					<Button variant="ghost" size="sm" onclick={() => filter(noAuditFilters)}>
 						Clear filters
 					</Button>
 				</div>
 			{/if}
 		</section>
 
-		{#if record.kind === "empty"}
+		{#if record.kind === "unavailable"}
+			<LoadFailure resource="the audit log" retry />
+		{:else if record.kind === "empty"}
 			<Empty.Root>
 				<Empty.Media variant="icon"><ScrollText aria-hidden="true" /></Empty.Media>
 				<Empty.Header>
 					<Empty.Title>
-						{filtersApplied(shown) ? "Nothing matches those filters" : "Nothing recorded yet"}
+						{filtersApplied(filters) ? "Nothing matches those filters" : "Nothing recorded yet"}
 					</Empty.Title>
 					<Empty.Description>
-						{#if filtersApplied(shown)}
+						{#if filtersApplied(filters)}
 							Widen the date range or clear the filters.
 						{:else}
 							Sign-ins, membership changes, tokens and configuration changes appear here as they
@@ -346,6 +285,7 @@
 				</Empty.Header>
 			</Empty.Root>
 		{:else}
+			<div class={["motion-control", filtering && "opacity-60"]} aria-busy={filtering}>
 			<RowGroup>
 				{#each events as event (event.id)}
 					<DirectoryRow
@@ -368,20 +308,12 @@
 					</DirectoryRow>
 				{/each}
 			</RowGroup>
-
-			<div class="flex items-center justify-between gap-3">
-				<SupportingText size="caption">Records are kept for {retention} days.</SupportingText>
-				{#if record.kind === "ready" && record.nextCursor}
-					<Button
-						variant="secondary"
-						size="sm"
-						disabled={busy}
-						onclick={() => read(record.kind === "ready" ? record.nextCursor : undefined)}
-					>
-						{busy ? "Loading…" : "Load more"}
-					</Button>
-				{/if}
 			</div>
+
+			{#if history.nextCursor}
+				<LoadMore loading={history.loading} failed={history.failed} onmore={() => history.more()} />
+			{/if}
+			<SupportingText size="caption">Records are kept for {retention} days.</SupportingText>
 		{/if}
 	{/if}
 </SettingsPage>
