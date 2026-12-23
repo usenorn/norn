@@ -3,6 +3,7 @@ package issue
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/usenorn/norn/internal/entity"
@@ -436,6 +437,11 @@ const seekSource = `
 FROM workspace_issues i
 JOIN workspace_workflow_states s ON s.id = i.state_id`
 
+const tallySource = `
+FROM workspace_issues i`
+
+var readsState = regexp.MustCompile(`\bs\.`)
+
 type seekColumn struct {
 	column string
 	cast   string
@@ -612,12 +618,16 @@ func tallyStatement(
 	b := &builder{}
 	where := b.where(scope, page, page.Filter) + b.legacy(page)
 
-	joins := groupSource
+	joins := tallySource
+	if readsState.MatchString(key + where) {
+		joins = groupSource
+	}
+
 	if groupBy == entity.IssueGroupByLabel {
 		joins += groupLabelJoin
 	}
 
-	return "SELECT " + key + ", " + tallyExpression + joins + "\nWHERE " + where + "\nGROUP BY 1", b.args
+	return "SELECT " + key + ", " + tallyExpression + joins + "\nWHERE " + where + "\nGROUP BY 1\nORDER BY 1", b.args
 }
 
 const tallyExpression = "count(*)"

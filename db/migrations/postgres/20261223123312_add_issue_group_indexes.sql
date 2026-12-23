@@ -1,6 +1,7 @@
 -- +goose Up
 CREATE INDEX workspace_issues_state_rank_idx
-    ON workspace_issues (workspace_id, state_id, rank, id);
+    ON workspace_issues (workspace_id, state_id, rank, id)
+    INCLUDE (team_id, status, triage_state);
 
 CREATE INDEX workspace_issues_priority_rank_idx
     ON workspace_issues (workspace_id, priority, rank, id);
