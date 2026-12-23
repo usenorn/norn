@@ -1,6 +1,8 @@
 <script lang="ts">
 	import Chisel from "#lib/components/norn/chisel.svelte";
 	import ActionGroup from "#lib/components/norn/action-group.svelte";
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
+	import { Spinner } from "#lib/components/ui/spinner/index.js";
 	import Puzzle from "@lucide/svelte/icons/puzzle";
 	import Unplug from "@lucide/svelte/icons/unplug";
 	import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
@@ -13,6 +15,7 @@
 		shared,
 		usedBy,
 		busy,
+		failure,
 		canManage,
 		canDetach,
 		onaction,
@@ -21,6 +24,7 @@
 		shared: boolean;
 		usedBy?: string[];
 		busy: boolean;
+		failure: string | null;
 		canManage: boolean;
 		canDetach: boolean;
 		onaction: (action: SkillAction) => void;
@@ -41,6 +45,13 @@
 		</ActionGroup>
 		<p class="mt-0.5 line-clamp-2 text-xs leading-normal text-muted-foreground text-pretty">{skill.description}</p>
 		<p class="mt-1 font-mono text-2xs break-all text-muted-foreground">{skillSummary(skill)}</p>
+		{#if busy}
+			<p class="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
+				<Spinner size={12} aria-hidden="true" />
+				Checking the source for changes…
+			</p>
+		{/if}
+		<ControlFailure line={failure} />
 		{#if usedBy}
 			<p class="mt-1 text-xs text-muted-foreground">
 				{usedBy.length === 0 ? "No agent uses it yet" : `Used by ${usedBy.join(", ")}`}

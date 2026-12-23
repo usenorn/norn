@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from "svelte";
 	import Notice from "#lib/components/norn/notice.svelte";
 	import { superForm, type Infer, type SuperValidated } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";
@@ -19,8 +20,18 @@
 		submitting?: boolean;
 	} = $props();
 
+	let element = $state<HTMLFormElement | null>(null);
+	let started = $state<string | null>(null);
+
 	// svelte-ignore state_referenced_locally
-	const form = superForm(data, { id: mcpConnectFormId, validators: zod4Client(mcpConnectSchema) });
+	const form = superForm(data, {
+		id: mcpConnectFormId,
+		validators: zod4Client(mcpConnectSchema),
+		invalidateAll: false,
+		onError: () => {
+			message.set({ kind: "unavailable" });
+		},
+	});
 	const { form: formData, enhance, message, submitting: sending } = form;
 
 	$effect(() => {
@@ -30,11 +41,20 @@
 	export function choose(serverId: string) {
 		$formData.serverId = serverId;
 	}
+
+	export async function start(serverId: string) {
+		choose(serverId);
+		started = serverId;
+		await tick();
+		element?.requestSubmit();
+		started = null;
+	}
 </script>
 
-<form method="POST" action="?/connect" id={mcpConnectFormId} use:enhance hidden>
+<form bind:this={element} method="POST" action="?/connect" id={mcpConnectFormId} use:enhance hidden>
 	<input type="hidden" name="workspaceId" value={$formData.workspaceId} />
 	<input type="hidden" name="returnTo" value={$formData.returnTo} />
+	{#if started}<input type="hidden" name="serverId" value={started} />{/if}
 </form>
 
 <div aria-live="polite">

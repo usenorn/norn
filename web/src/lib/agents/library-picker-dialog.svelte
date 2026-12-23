@@ -26,7 +26,8 @@
 		agentId,
 		skills,
 		servers,
-		onattached,
+		onskill,
+		onserver,
 	}: {
 		open?: boolean;
 		kind: AgentCapabilityKind;
@@ -35,7 +36,8 @@
 		agentId: string;
 		skills: AgentSkill[];
 		servers: AgentMcpServer[];
-		onattached: () => void;
+		onskill: (skill: AgentSkill) => void;
+		onserver: (server: AgentMcpServer) => void;
 	} = $props();
 
 	let attaching = $state<string | null>(null);
@@ -71,7 +73,11 @@
 				return;
 			}
 
-			onattached();
+			const skill = kind === "skill" ? skills.find((item) => item.id === id) : undefined;
+			const server = kind === "mcp" ? servers.find((item) => item.id === id) : undefined;
+
+			if (skill) onskill(skill);
+			if (server) onserver(server);
 			open = false;
 		} catch {
 			failure = { kind: "unavailable" };
@@ -81,7 +87,12 @@
 	}
 </script>
 
-<Dialog.Root bind:open>
+<Dialog.Root
+	{open}
+	onOpenChange={(next) => {
+		if (attaching === null) open = next;
+	}}
+>
 	<Dialog.Content variant="scrollable" class="sm:max-w-120">
 		<Dialog.Header>
 			<Dialog.Title>{kind === "skill" ? "Use a library skill" : "Use a library MCP server"}</Dialog.Title>
@@ -122,9 +133,10 @@
 							variant="secondary"
 							size="sm"
 							disabled={attaching !== null}
+							loading={attaching === item.id}
 							onclick={() => attach(item.id)}
 						>
-							{attaching === item.id ? "Adding…" : "Use"}
+							Use
 						</Button>
 					</li>
 				{/each}
