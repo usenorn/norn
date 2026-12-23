@@ -53,6 +53,7 @@
 		inline = false,
 		closeHref,
 		disabled = false,
+		refusal,
 		onclose,
 		onissued,
 	}: {
@@ -68,6 +69,7 @@
 		inline?: boolean;
 		closeHref?: string;
 		disabled?: boolean;
+		refusal?: AgentFailure;
 		onclose: () => void;
 		onissued: (agent: Agent, value: string) => void | Promise<void>;
 	} = $props();
@@ -78,6 +80,9 @@
 		validators: zod4Client(registerAgentSchema),
 		resetForm: false,
 		invalidateAll: false,
+		onError: () => {
+			message.set({ kind: "unavailable" });
+		},
 	});
 	const { form: formData, enhance, submitting, message } = form;
 
@@ -86,7 +91,9 @@
 
 	const busy = $derived(disabled || $submitting);
 	const outcome = $derived<RegistrationOutcome | null>($message ?? null);
-	const refused = $derived(outcome && outcome.kind !== "issued" ? outcome : null);
+	const refused = $derived(
+		outcome && outcome.kind !== "issued" ? outcome : (refusal ?? null)
+	);
 	const failure = $derived<AgentFailure | null>(
 		refused?.kind === "scope_exceeds"
 			? { kind: "scope_exceeds", scopes: beyondGrant($formData.scopes, grantable) }
@@ -94,25 +101,28 @@
 	);
 
 	$effect(() => {
-		if (!inline && open && !wasOpen) {
-			form.reset({ keepMessage: false });
-			formData.update(
-				(entered) => ({
-					...entered,
-					icon: "bot",
-					scopes: [],
-					scope: "member",
-					projectId: "",
-					allTeams: true,
-					teamIds: [],
-					actionLimit: defaultAgentActionLimit,
-				}),
-				{ taint: false }
-			);
-		}
+		if (!inline && open && !wasOpen) message.set(undefined);
 
 		wasOpen = open;
 	});
+
+	function startOver() {
+		form.reset({ keepMessage: false });
+		formData.update(
+			(entered) => ({
+				...entered,
+				name: "",
+				icon: "bot",
+				scopes: [],
+				scope: "member",
+				projectId: "",
+				allTeams: true,
+				teamIds: [],
+				actionLimit: defaultAgentActionLimit,
+			}),
+			{ taint: false }
+		);
+	}
 
 	$effect(() => {
 		const issued = outcome?.kind === "issued" ? outcome : null;
@@ -122,7 +132,7 @@
 		deliveredAgentId = issued.agent.id;
 		const pending = onissued(issued.agent, issued.value);
 		message.set(undefined);
-		form.reset({ keepMessage: false });
+		startOver();
 		onclose();
 		void pending;
 	});

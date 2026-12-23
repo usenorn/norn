@@ -4,13 +4,13 @@
 	import RowGroup from "#lib/components/norn/row-group.svelte";
 	import Chisel from "#lib/components/norn/chisel.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import Notice from "#lib/components/norn/notice.svelte";
 	import { goto, invalidate } from "$app/navigation";
 	import { page } from "$app/state";
 	import RotateCw from "@lucide/svelte/icons/rotate-cw";
 	import ShieldCheck from "@lucide/svelte/icons/shield-check";
 	import UserX from "@lucide/svelte/icons/user-x";
-	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
 	import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
 	import * as Empty from "#lib/components/ui/empty/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
@@ -18,12 +18,13 @@
 	import * as InputGroup from "#lib/components/ui/input-group/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import SettingsPage from "#lib/settings/settings-page.svelte";
+	import AgentLifecycle from "#lib/agents/agent-lifecycle.svelte";
+	import type { AgentLifecycleAction } from "#lib/agents/agent-record.js";
 	import AgentIcon from "#lib/agents/agent-icon.svelte";
 	import CredentialDialog from "#lib/agents/credential-dialog.svelte";
 	import RegisterAgentDialog from "#lib/agents/register-agent-dialog.svelte";
 	import WorkspaceAgentHolds from "#lib/agents/workspace-agent-holds.svelte";
 	import Tag from "#lib/components/norn/tag.svelte";
-	import { api } from "#lib/api/index.js";
 	import { keys } from "#lib/api/keys.js";
 	import { listCursor } from "#lib/shortcuts/list-cursor.svelte.js";
 	import { bindShortcut, holdShortcuts } from "#lib/shortcuts/registry.svelte.js";
@@ -33,10 +34,8 @@
 		agentExecutionLabels,
 		agentPath,
 		approvalsPath,
-		failureMessage,
 		reachSummary,
 		type Agent,
-		type AgentFailure,
 		type AgentListing,
 		type WorkspaceAgent,
 	} from "#lib/agents/agents.js";
@@ -45,16 +44,6 @@
 	import type { PageProps } from "./$types";
 
 	type StatusFilter = "all" | Agent["status"];
-	type AgentConfirmation = {
-		kind: "rotate" | "disable" | "enable";
-		owned: WorkspaceAgent;
-	};
-	type AgentMutation =
-		| { kind: "idle" }
-		| { kind: "rotating"; agentId: string }
-		| { kind: "disabling"; agentId: string }
-		| { kind: "enabling"; agentId: string };
-
 	const statusLabels: Record<StatusFilter, string> = {
 		all: "All agents",
 		active: "Active",
@@ -78,13 +67,10 @@
 	let query = $state("");
 	let status = $state<StatusFilter>("all");
 	let registerOpen = $state(false);
-	let confirmation = $state.raw<AgentConfirmation | null>(null);
-	let mutation = $state.raw<AgentMutation>({ kind: "idle" });
-	let localFailure = $state<AgentFailure | null>(null);
-	let issuedAgent = $state.raw<Agent | null>(null);
-	let issuedValue = $state("");
-	let issuedByRotation = $state(false);
-	let announced = $state("");
+	let issued = $state.raw<{ agent: Agent; value: string } | null>(null);
+	let asked = $state.raw<{ action: AgentLifecycleAction; agent: Agent } | null>(null);
+	let confirming = $state(false);
+	let changed = $state.raw<{ over: AgentListing; agents: WorkspaceAgent[] } | null>(null);
 	let deliveredPreview = $state("");
 
 	const workspace = $derived(data.workspace);
@@ -96,7 +82,11 @@
 	const docHolds = $derived(preview?.docHolds !== undefined ? preview.docHolds : data.docHolds);
 	const projectNames = $derived(new Map(projects.map((project) => [project.id, project.name])));
 	const allAgents = $derived(
-		listing.kind === "ready" || listing.kind === "registered" ? listing.agents : []
+		changed?.over === listing
+			? changed.agents
+			: listing.kind === "ready" || listing.kind === "registered"
+				? listing.agents
+				: []
 	);
 	const normalizedQuery = $derived(query.trim().toLowerCase());
 	const visibleAgents = $derived(
@@ -110,8 +100,6 @@
 		})
 	);
 	const showRegister = $derived(listing.kind !== "forbidden" && listing.kind !== "unavailable");
-	const busy = $derived(preview?.busy || mutation.kind !== "idle");
-	const failure = $derived(preview?.failure ?? localFailure);
 	const activeCount = $derived(allAgents.filter((owned) => owned.agent.status === "active").length);
 
 	const cursor = listCursor(() => ({
@@ -121,10 +109,10 @@
 	}));
 
 	bindShortcut("agent-register", () => {
-		if (showRegister && !busy && !inlineRegistration) registerOpen = true;
+		if (showRegister && !inlineRegistration) registerOpen = true;
 	});
 	holdShortcuts(
-		() => inlineRegistration || registerOpen || confirmation !== null || issuedAgent !== null
+		() => inlineRegistration || registerOpen || confirming || issued !== null
 	);
 
 	$effect(() => {
@@ -133,9 +121,7 @@
 		if (!registered || registered.value === deliveredPreview) return;
 
 		deliveredPreview = registered.value;
-		issuedAgent = registered.agent;
-		issuedValue = registered.value;
-		issuedByRotation = false;
+		issued = { agent: registered.agent, value: registered.value };
 	});
 
 	function chooseStatus(value: string) {
@@ -144,156 +130,34 @@
 
 	function openRegister(event: MouseEvent) {
 		event.preventDefault();
-
-		if (!busy) registerOpen = true;
+		registerOpen = true;
 	}
 
-	function mutationFailure(problem: unknown): AgentFailure {
-		if (!problem || typeof problem !== "object") return { kind: "unavailable" };
-		if ("status" in problem && problem.status === 403) return { kind: "forbidden" };
-		if (!("code" in problem)) return { kind: "unavailable" };
-
-		switch (problem.code) {
-			case "agent_owner_invalid":
-				return { kind: "lifecycle_owner_invalid" };
-			case "agent_disabled":
-				return { kind: "disabled" };
-			case "agent_active":
-				return { kind: "active" };
-			case "agent_authority_missing":
-				return { kind: "authority_missing" };
-			default:
-				return { kind: "unavailable" };
-		}
+	function ask(action: AgentLifecycleAction, agent: Agent) {
+		asked = { action, agent };
+		confirming = true;
 	}
 
-	async function refresh(agentId: string) {
-		await Promise.all([
-			invalidate(keys.agents(workspace.id)),
-			invalidate(keys.agent(workspace.id, agentId)),
-		]);
+	function apply(agent: Agent) {
+		changed = {
+			over: listing,
+			agents: allAgents.map((owned) => (owned.agent.id === agent.id ? { ...owned, agent } : owned)),
+		};
 	}
 
-	function refreshAfterMutation(agentId: string) {
-		void refresh(agentId).catch(() => undefined);
-	}
-
-	async function rotate(owned: WorkspaceAgent) {
-		mutation = { kind: "rotating", agentId: owned.agent.id };
-		localFailure = null;
-
-		try {
-			const { data: issued, error } = await api.POST(
-				"/workspaces/{workspaceId}/agents/{agentId}/credential",
-				{ params: { path: { workspaceId: workspace.id, agentId: owned.agent.id } } }
-			);
-
-			if (error || !issued) {
-				localFailure = mutationFailure(error);
-
-				return;
-			}
-
-			confirmation = null;
-			issuedAgent = issued.agent;
-			issuedValue = issued.value;
-			issuedByRotation = true;
-			announced = `${issued.agent.name} has a new credential.`;
-			refreshAfterMutation(owned.agent.id);
-		} catch {
-			localFailure = { kind: "unavailable" };
-		} finally {
-			mutation = { kind: "idle" };
-			confirmation = null;
-		}
-	}
-
-	async function disable(owned: WorkspaceAgent) {
-		mutation = { kind: "disabling", agentId: owned.agent.id };
-		localFailure = null;
-
-		try {
-			const { error } = await api.DELETE("/workspaces/{workspaceId}/agents/{agentId}", {
-				params: { path: { workspaceId: workspace.id, agentId: owned.agent.id } },
-			});
-
-			if (error) {
-				localFailure = mutationFailure(error);
-
-				return;
-			}
-
-			confirmation = null;
-			announced = `${owned.agent.name} is disabled.`;
-			refreshAfterMutation(owned.agent.id);
-		} catch {
-			localFailure = { kind: "unavailable" };
-		} finally {
-			mutation = { kind: "idle" };
-			confirmation = null;
-		}
-	}
-
-	async function enable(owned: WorkspaceAgent) {
-		mutation = { kind: "enabling", agentId: owned.agent.id };
-		localFailure = null;
-
-		try {
-			const { data: issued, error } = await api.POST(
-				"/workspaces/{workspaceId}/agents/{agentId}/enable",
-				{ params: { path: { workspaceId: workspace.id, agentId: owned.agent.id } } }
-			);
-
-			if (error || !issued) {
-				localFailure = mutationFailure(error);
-
-				return;
-			}
-
-			confirmation = null;
-			issuedAgent = issued.agent;
-			issuedValue = issued.value;
-			issuedByRotation = true;
-			announced = `${issued.agent.name} is active with a new credential.`;
-			refreshAfterMutation(owned.agent.id);
-		} catch {
-			localFailure = { kind: "unavailable" };
-		} finally {
-			mutation = { kind: "idle" };
-			confirmation = null;
-		}
-	}
-
-	async function registered(agent: Agent, value: string) {
-		issuedAgent = agent;
-		issuedValue = value;
-		issuedByRotation = false;
-		announced = `${agent.name} is registered.`;
-		await invalidate(keys.agents(workspace.id));
-	}
-
-	function confirm() {
-		const pending = confirmation;
-
-		if (!pending) return;
-		if (pending.kind === "rotate") void rotate(pending.owned);
-		if (pending.kind === "disable") void disable(pending.owned);
-		if (pending.kind === "enable") void enable(pending.owned);
+	function registered(agent: Agent, value: string) {
+		issued = { agent, value };
+		void invalidate(keys.agents(workspace.id));
 	}
 
 	function formatted(instant: string): string {
 		return onDate(instant, workspace.timezone);
 	}
-
-	function closeCredential() {
-		issuedAgent = null;
-		issuedValue = "";
-	}
 </script>
 
 {#snippet registration(inline: boolean)}
 	<RegisterAgentDialog
-		open={!inline && registerOpen}
+		open={!inline && (registerOpen || preview?.busy === true || preview?.failure !== undefined)}
 		workspaceId={workspace.id}
 		workspaceName={workspace.name}
 		origin={page.url.origin}
@@ -304,7 +168,8 @@
 		initial={submitted?.form ?? data.form}
 		{inline}
 		closeHref={page.url.pathname}
-		disabled={busy}
+		disabled={preview?.busy}
+		refusal={preview?.failure}
 		onclose={() => (registerOpen = false)}
 		onissued={registered}
 	/>
@@ -332,7 +197,7 @@
 				Approvals
 			</a>
 			{#if showRegister}
-				<Button href={registerHref} size="sm" disabled={busy} onclick={openRegister}>
+				<Button href={registerHref} size="sm" onclick={openRegister}>
 					<Chisel name="add" />
 					Register
 				</Button>
@@ -340,25 +205,15 @@
 		</div>
 	{/snippet}
 
-			<p class="sr-only" aria-live="polite" aria-atomic="true">{announced}</p>
-
 			{#if inlineRegistration && showRegister}
 				{@render registration(true)}
 			{:else}
-				{#if failure}
-					<Notice variant="destructive" title="Agent action failed">
-						{failureMessage(failure)}
-					</Notice>
-				{/if}
-
 				{#if listing.kind === "forbidden"}
 					<Notice variant="muted" title="You may not manage agents here">
 						Ask an administrator of {workspace.name}.
 					</Notice>
 				{:else if listing.kind === "unavailable"}
-					<Notice variant="destructive" title="Could not load the agents">
-						Check your connection and reload.
-					</Notice>
+					<LoadFailure resource="the agents" retry />
 				{:else}
 					<section class="flex flex-col gap-4" aria-label="Agent roster">
 						<div class="flex items-center gap-2" role="search">
@@ -372,7 +227,6 @@
 									placeholder="Agent or owner"
 									autocapitalize="none"
 									spellcheck="false"
-									disabled={busy}
 								/>
 							</InputGroup.Root>
 							<div class="w-30 shrink-0 sm:w-40">
@@ -380,7 +234,6 @@
 									type="single"
 									value={status}
 									onValueChange={chooseStatus}
-									disabled={busy}
 								>
 									<Select.Trigger id="agent-status" aria-label="Status">{statusLabels[status]}</Select.Trigger>
 									<Select.Content>
@@ -476,7 +329,7 @@
 											{/snippet}
 										</DirectoryRow>
 										<DropdownMenu.Root>
-											<DropdownMenu.Trigger disabled={busy}>
+											<DropdownMenu.Trigger>
 												{#snippet child({ props })}
 													<Button
 														{...props}
@@ -491,21 +344,21 @@
 											<DropdownMenu.Content align="end">
 												{#if owned.agent.status === "active"}
 													<DropdownMenu.Item
-														onSelect={() => (confirmation = { kind: "rotate", owned })}
+														onSelect={() => ask("rotate", owned.agent)}
 													>
 														<RotateCw aria-hidden="true" />
 														Rotate credential
 													</DropdownMenu.Item>
 													<DropdownMenu.Item
 														variant="destructive"
-														onSelect={() => (confirmation = { kind: "disable", owned })}
+														onSelect={() => ask("disable", owned.agent)}
 													>
 														<UserX aria-hidden="true" />
 														Disable agent
 													</DropdownMenu.Item>
 												{:else}
 													<DropdownMenu.Item
-														onSelect={() => (confirmation = { kind: "enable", owned })}
+														onSelect={() => ask("enable", owned.agent)}
 													>
 														<ShieldCheck aria-hidden="true" />
 														Enable agent
@@ -531,68 +384,18 @@
 {/if}
 
 <CredentialDialog
-	open={issuedAgent !== null}
-	agent={issuedAgent}
-	value={issuedValue}
+	open={issued !== null}
+	agent={issued?.agent ?? null}
+	value={issued?.value ?? ""}
 	origin={page.url.origin}
 	workspaceName={workspace.name}
-	rotated={issuedByRotation}
-	onclose={closeCredential}
+	onclose={() => (issued = null)}
 />
 
-<AlertDialog.Root
-	open={confirmation !== null}
-	onOpenChange={(open) => {
-		if (!open && mutation.kind === "idle") confirmation = null;
-	}}
->
-	<AlertDialog.Content size="sm">
-		<AlertDialog.Header>
-			<AlertDialog.Title>
-				{#if confirmation?.kind === "rotate"}
-					Rotate {confirmation.owned.agent.name}'s credential?
-				{:else if confirmation?.kind === "disable"}
-					Disable {confirmation.owned.agent.name}?
-				{:else if confirmation?.kind === "enable"}
-					Enable {confirmation.owned.agent.name}?
-				{/if}
-			</AlertDialog.Title>
-			<AlertDialog.Description>
-				{#if confirmation?.kind === "rotate"}
-					The current credential stops working immediately. The replacement is shown once.
-				{:else if confirmation?.kind === "disable"}
-					Its credential stops working immediately. Its saved authority stays available if you
-					enable it later.
-				{:else if confirmation?.kind === "enable"}
-					Its latest saved authority is restored and a fresh credential is shown once.
-				{/if}
-			</AlertDialog.Description>
-		</AlertDialog.Header>
-		<AlertDialog.Footer>
-			{#if busy}
-				<Button variant="outline" disabled>Cancel</Button>
-			{:else}
-				<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
-			{/if}
-			<AlertDialog.Action
-				variant={confirmation?.kind === "disable" ? "destructive" : "default"}
-				disabled={busy}
-				onclick={confirm}
-			>
-				{#if mutation.kind === "rotating"}
-					Rotating…
-				{:else if mutation.kind === "disabling"}
-					Disabling…
-				{:else if mutation.kind === "enabling"}
-					Enabling…
-				{:else if confirmation?.kind === "rotate"}
-					Rotate credential
-				{:else if confirmation?.kind === "disable"}
-					Disable agent
-				{:else if confirmation?.kind === "enable"}
-					Enable agent
-				{/if}
-			</AlertDialog.Action>
-		</AlertDialog.Footer>
-	</AlertDialog.Content>
-</AlertDialog.Root>
+<AgentLifecycle
+	bind:open={confirming}
+	action={asked?.action ?? "rotate"}
+	agent={asked?.agent ?? null}
+	{workspace}
+	onchanged={apply}
+/>

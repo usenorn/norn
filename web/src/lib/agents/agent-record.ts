@@ -18,6 +18,25 @@ export type AgentLifecycleFailure =
 	| { kind: "authority_missing" }
 	| { kind: "unavailable" };
 
+export function agentLifecycleFailure(problem: unknown, status: number): AgentLifecycleFailure {
+	if (status === 403) return { kind: "forbidden" };
+
+	const { code } = (problem ?? {}) as { code?: string };
+
+	switch (code) {
+		case "agent_owner_invalid":
+			return { kind: "owner_invalid" };
+		case "agent_disabled":
+			return { kind: "disabled" };
+		case "agent_active":
+			return { kind: "active" };
+		case "agent_authority_missing":
+			return { kind: "authority_missing" };
+		default:
+			return { kind: "unavailable" };
+	}
+}
+
 export function agentLifecycleFailureMessage(failure: AgentLifecycleFailure): string {
 	switch (failure.kind) {
 		case "forbidden":

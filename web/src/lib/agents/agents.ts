@@ -30,7 +30,6 @@ export type AgentListing =
 export type AgentFailure =
 	| { kind: "name_taken" }
 	| { kind: "owner_invalid" }
-	| { kind: "lifecycle_owner_invalid" }
 	| { kind: "disabled" }
 	| { kind: "active" }
 	| { kind: "authority_missing" }
@@ -305,8 +304,6 @@ export function failureMessage(failure: AgentFailure): string {
 			return "An agent in this workspace already has that name.";
 		case "owner_invalid":
 			return "Your account is not an active person in this workspace, so it cannot own an agent here.";
-		case "lifecycle_owner_invalid":
-			return "This agent's owner is no longer an active person in this workspace. Register a replacement agent.";
 		case "disabled":
 			return "That agent has been disabled.";
 		case "active":

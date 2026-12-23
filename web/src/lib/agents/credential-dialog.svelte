@@ -156,8 +156,13 @@
 		{@render credential()}
 	</section>
 {:else}
-	<Dialog.Root {open} onOpenChange={(next) => !next && onclose()}>
-		<Dialog.Content class="sm:max-w-140">
+	<Dialog.Root {open}>
+		<Dialog.Content
+			class="sm:max-w-140"
+			showCloseButton={false}
+			onEscapeKeydown={(event) => event.preventDefault()}
+			onInteractOutside={(event) => event.preventDefault()}
+		>
 			<Dialog.Header>
 				<Dialog.Title>{title}</Dialog.Title>
 				<Dialog.Description>{description}</Dialog.Description>
