@@ -12,10 +12,10 @@ export type Raised = {
 
 const failureFor = 8000;
 
-let showing: number | string | undefined;
+let passing: number | string | undefined;
 
 export function showToast(message: string, options: Raised = {}) {
-	if (showing !== undefined) toast.dismiss(showing);
+	if (passing !== undefined) toast.dismiss(passing);
 
 	const id = toast.custom(Toast, {
 		unstyled: true,
@@ -34,13 +34,21 @@ export function showToast(message: string, options: Raised = {}) {
 				}),
 			onnavigate: () => toast.dismiss(id),
 		},
-		onDismiss: () => (showing = undefined),
-		onAutoClose: () => (showing = undefined),
+		onDismiss: () => release(id),
+		onAutoClose: () => release(id),
 	});
 
-	showing = id;
+	passing = mustStay(options) ? undefined : id;
 
 	return id;
+}
+
+export function mustStay(options: Raised): boolean {
+	return options.onaction !== undefined || options.href !== undefined || options.tone === "failure";
+}
+
+function release(id: number | string) {
+	if (passing === id) passing = undefined;
 }
 
 export function showSuccess(message: string, options: Omit<Raised, "tone"> = {}) {
