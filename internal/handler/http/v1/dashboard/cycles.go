@@ -71,11 +71,11 @@ func (h *handler) GetWorkspaceCycle(
 	return api.GetWorkspaceCycle200JSONResponse(cycleDTO(view)), nil
 }
 
-func (h *handler) GetWorkspaceCycleScope(
+func (h *handler) GetWorkspaceCycleOutcome(
 	ctx context.Context,
-	request api.GetWorkspaceCycleScopeRequestObject,
-) (api.GetWorkspaceCycleScopeResponseObject, error) {
-	scope, err := h.cycles.Scope(ctx, request.WorkspaceId, request.CycleId)
+	request api.GetWorkspaceCycleOutcomeRequestObject,
+) (api.GetWorkspaceCycleOutcomeResponseObject, error) {
+	outcome, err := h.cycles.Outcome(ctx, request.WorkspaceId, request.CycleId)
 	if err != nil {
 		if problem, ok := problemFor(err); ok {
 			return problem, nil
@@ -84,7 +84,7 @@ func (h *handler) GetWorkspaceCycleScope(
 		return nil, err
 	}
 
-	return api.GetWorkspaceCycleScope200JSONResponse(cycleScopeDTO(scope)), nil
+	return api.GetWorkspaceCycleOutcome200JSONResponse(cycleOutcomeDTO(outcome)), nil
 }
 
 func (h *handler) GetWorkspaceCycleReport(

@@ -2410,7 +2410,7 @@ func (r problemResponse) VisitSetWorkspaceCycleOwnerResponse(w http.ResponseWrit
 	return r.write(w)
 }
 
-func (r problemResponse) VisitGetWorkspaceCycleScopeResponse(w http.ResponseWriter) error {
+func (r problemResponse) VisitGetWorkspaceCycleOutcomeResponse(w http.ResponseWriter) error {
 	return r.write(w)
 }
 

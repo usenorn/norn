@@ -3,6 +3,7 @@ package cycle
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -521,13 +522,7 @@ func (s *cyclesService) Scope(
 		return service.CycleScope{}, err
 	}
 
-	joined := map[uuid.UUID]bool{}
-
-	for _, change := range changes {
-		if change.Change == entity.CycleScopeChangeAdded {
-			joined[change.IssueID] = true
-		}
-	}
+	joined := joinedLate(changes)
 
 	scope := service.CycleScope{
 		Original: make([]entity.Issue, 0, len(issues)),
@@ -548,6 +543,89 @@ func (s *cyclesService) Scope(
 	return scope, nil
 }
 
+func joinedLate(changes []entity.CycleScopeChange) map[uuid.UUID]bool {
+	joined := map[uuid.UUID]bool{}
+
+	for _, change := range changes {
+		if change.Change == entity.CycleScopeChangeAdded {
+			joined[change.IssueID] = true
+		}
+	}
+
+	return joined
+}
+
+func addedIssues(members []entity.Issue, changes []entity.CycleScopeChange) []uuid.UUID {
+	joined := joinedLate(changes)
+	added := make([]uuid.UUID, 0, len(joined))
+
+	for _, issue := range members {
+		if joined[issue.ID] {
+			added = append(added, issue.ID)
+		}
+	}
+
+	return added
+}
+
+func (s *cyclesService) Outcome(
+	ctx context.Context,
+	workspaceID, cycleID uuid.UUID,
+) (entity.CycleOutcome, error) {
+	decision, err := s.decide(ctx, workspaceID, entity.ActionRead)
+	if err != nil {
+		return entity.CycleOutcome{}, err
+	}
+
+	cycle, err := s.cycles.GetVisible(ctx, workspaceID, cycleID, decision.Scope)
+	if err != nil {
+		return entity.CycleOutcome{}, err
+	}
+
+	if !cycle.Frozen() {
+		return entity.CycleOutcome{}, nil
+	}
+
+	results, err := s.results.ListByCycleID(ctx, cycle.ID)
+	if err != nil {
+		return entity.CycleOutcome{}, err
+	}
+
+	visible, err := s.issues.ListVisibleByIDs(ctx, decision.Scope, departedIssues(nil, results, nil))
+	if err != nil {
+		return entity.CycleOutcome{}, err
+	}
+
+	held, _ := recorded(results, visible)
+
+	return entity.OutcomeOf(held), nil
+}
+
+func recorded(
+	results []entity.CycleResult,
+	visible []entity.Issue,
+) ([]entity.CycleResult, []entity.Issue) {
+	known := make(map[uuid.UUID]entity.Issue, len(visible))
+	for _, issue := range visible {
+		known[issue.ID] = issue
+	}
+
+	held := make([]entity.CycleResult, 0, len(results))
+	shown := make([]entity.Issue, 0, len(results))
+
+	for _, result := range results {
+		issue, ok := known[result.IssueID]
+		if !ok {
+			continue
+		}
+
+		held = append(held, result)
+		shown = append(shown, issue)
+	}
+
+	return held, shown
+}
+
 func (s *cyclesService) membership(
 	ctx context.Context,
 	cycle entity.Cycle,
@@ -555,9 +633,10 @@ func (s *cyclesService) membership(
 ) ([]entity.Issue, error) {
 	cycleID := cycle.ID
 	page := entity.IssuePage{
-		Limit:   entity.IssuePageMaxSize,
+		Limit:   entity.CycleMembershipPage,
 		CycleID: &cycleID,
 		Sort:    entity.DefaultIssueSort(),
+		Brief:   true,
 	}
 
 	held := make([]entity.Issue, 0)
@@ -778,38 +857,24 @@ func (s *cyclesService) Report(
 		return service.CycleReport{}, err
 	}
 
-	candidates, err := s.issues.ListVisibleByIDs(
-		ctx, decision.Scope, everyCandidate(members, results, changes),
+	departed, err := s.issues.ListVisibleByIDs(
+		ctx, decision.Scope, departedIssues(members, results, changes),
 	)
 	if err != nil {
 		return service.CycleReport{}, err
 	}
+
+	candidates := slices.Concat(members, departed)
 
 	burndown, err := s.burndown(ctx, cycle, candidates, changes, today, zone)
 	if err != nil {
 		return service.CycleReport{}, err
 	}
 
-	held := make([]entity.CycleResult, 0, len(results))
-	shown := members
+	held, shown := []entity.CycleResult{}, members
 
 	if cycle.Frozen() {
-		known := map[uuid.UUID]entity.Issue{}
-		for _, issue := range candidates {
-			known[issue.ID] = issue
-		}
-
-		shown = make([]entity.Issue, 0, len(results))
-
-		for _, result := range results {
-			issue, visible := known[result.IssueID]
-			if !visible {
-				continue
-			}
-
-			held = append(held, result)
-			shown = append(shown, issue)
-		}
+		held, shown = recorded(results, candidates)
 	}
 
 	phase := cycle.PhaseOn(today)
@@ -822,6 +887,8 @@ func (s *cyclesService) Report(
 	return service.CycleReport{
 		View:     service.CycleView{Cycle: cycle, Phase: phase},
 		Issues:   shown,
+		Added:    addedIssues(members, changes),
+		Changes:  changes,
 		Results:  held,
 		Burndown: burndown,
 		Stale:    stale,
@@ -873,13 +940,13 @@ func (s *cyclesService) stale(
 	return stale, nil
 }
 
-func everyCandidate(
+func departedIssues(
 	members []entity.Issue,
 	results []entity.CycleResult,
 	changes []entity.CycleScopeChange,
 ) []uuid.UUID {
 	seen := map[uuid.UUID]bool{}
-	candidates := make([]uuid.UUID, 0, len(members)+len(results)+len(changes))
+	departed := make([]uuid.UUID, 0)
 
 	add := func(issueID uuid.UUID) {
 		if issueID == uuid.Nil || seen[issueID] {
@@ -887,11 +954,11 @@ func everyCandidate(
 		}
 
 		seen[issueID] = true
-		candidates = append(candidates, issueID)
+		departed = append(departed, issueID)
 	}
 
 	for _, issue := range members {
-		add(issue.ID)
+		seen[issue.ID] = true
 	}
 
 	for _, result := range results {
@@ -902,7 +969,7 @@ func everyCandidate(
 		add(change.IssueID)
 	}
 
-	return candidates
+	return departed
 }
 
 func (s *cyclesService) clock(

@@ -15,6 +15,7 @@ const (
 	IssueTitleMaxLen      = 200
 	IssuePageDefaultSize  = 50
 	IssuePageMaxSize      = 200
+	CycleMembershipPage   = 2000
 	IssueGroupPageMaxSize = 50
 	IssueGroupSeekFloor   = 4000
 )

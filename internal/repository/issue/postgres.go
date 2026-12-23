@@ -180,7 +180,7 @@ LEFT JOIN workspace_projects pr ON pr.id = i.project_id
 LEFT JOIN accounts td ON td.id = i.triage_decided_by_account_id`
 
 const visibleIssuesByIDsQuery = `
-SELECT` + issueColumns + issueJoins + `
+SELECT` + briefIssueColumns + issueJoins + `
 WHERE i.id = ANY($1::uuid[])
   AND i.workspace_id = $2
   AND ($3::boolean IS TRUE OR i.team_id = ANY($4::uuid[]))

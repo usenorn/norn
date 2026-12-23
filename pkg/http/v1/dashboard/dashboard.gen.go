@@ -7348,6 +7348,16 @@ type CycleConflictProblem struct {
 // CycleConflictProblemCode defines model for CycleConflictProblem.Code.
 type CycleConflictProblemCode string
 
+// CycleOutcome defines model for CycleOutcome.
+type CycleOutcome struct {
+	// CarriedOn How many unfinished issues went to the next cycle.
+	CarriedOn int32 `json:"carriedOn"`
+	Complete  int32 `json:"complete"`
+
+	// Frozen Whether this cycle's results were recorded when it closed. The counts mean nothing otherwise.
+	Frozen bool `json:"frozen"`
+}
+
 // CycleOwnerRequest defines model for CycleOwnerRequest.
 type CycleOwnerRequest struct {
 	// OwnerAccountId The team member coordinating this cycle. Null leaves it unassigned.
@@ -7363,10 +7373,11 @@ type CycleReport struct {
 	Cycle    Cycle         `json:"cycle"`
 
 	// Frozen Whether this cycle's results were recorded when it closed.
-	Frozen  bool          `json:"frozen"`
-	Issues  []Issue       `json:"issues"`
-	Phase   CyclePhase    `json:"phase"`
-	Results []CycleResult `json:"results"`
+	Frozen  bool           `json:"frozen"`
+	Issues  []IssueSummary `json:"issues"`
+	Phase   CyclePhase     `json:"phase"`
+	Results []CycleResult  `json:"results"`
+	Scope   CycleScope     `json:"scope"`
 
 	// Stale Unfinished issues of a running or ended cycle that have not changed status for five calendar days.
 	Stale []CycleStale `json:"stale"`
@@ -7392,9 +7403,9 @@ type CycleRolloverOverride struct {
 
 // CycleScope defines model for CycleScope.
 type CycleScope struct {
-	Added    []Issue            `json:"added"`
-	Changes  []CycleScopeChange `json:"changes"`
-	Original []Issue            `json:"original"`
+	// AddedIssueIds The issues the cycle holds that joined after it started.
+	AddedIssueIds []openapi_types.UUID `json:"addedIssueIds"`
+	Changes       []CycleScopeChange   `json:"changes"`
 }
 
 // CycleScopeChange defines model for CycleScopeChange.
@@ -14367,6 +14378,11 @@ type ClientInterface interface {
 	// Corresponds with POST /workspaces/{workspaceId}/cycles/{cycleId}/close (the `CloseWorkspaceCycle` operationId).
 	CloseWorkspaceCycle(ctx context.Context, workspaceId WorkspaceId, cycleId CycleId, body CloseWorkspaceCycleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetWorkspaceCycleOutcome Read what a cycle achieved, without the work it held
+	//
+	// Corresponds with GET /workspaces/{workspaceId}/cycles/{cycleId}/outcome (the `GetWorkspaceCycleOutcome` operationId).
+	GetWorkspaceCycleOutcome(ctx context.Context, workspaceId WorkspaceId, cycleId CycleId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// SetWorkspaceCycleOwnerWithBody Name the person coordinating a cycle, or leave it unassigned
 	//
 	// Takes any type of body and a specified content type.
@@ -14385,11 +14401,6 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /workspaces/{workspaceId}/cycles/{cycleId}/report (the `GetWorkspaceCycleReport` operationId).
 	GetWorkspaceCycleReport(ctx context.Context, workspaceId WorkspaceId, cycleId CycleId, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// GetWorkspaceCycleScope Separate the cycle's original scope from what changed after it started
-	//
-	// Corresponds with GET /workspaces/{workspaceId}/cycles/{cycleId}/scope (the `GetWorkspaceCycleScope` operationId).
-	GetWorkspaceCycleScope(ctx context.Context, workspaceId WorkspaceId, cycleId CycleId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetWorkspaceDecisionChannel Read where your decision requests reach you besides Reviews
 	//
@@ -19617,6 +19628,21 @@ func (c *Client) CloseWorkspaceCycle(ctx context.Context, workspaceId WorkspaceI
 	return c.Client.Do(req)
 }
 
+// GetWorkspaceCycleOutcome Read what a cycle achieved, without the work it held
+//
+// Corresponds with GET /workspaces/{workspaceId}/cycles/{cycleId}/outcome (the `GetWorkspaceCycleOutcome` operationId).
+func (c *Client) GetWorkspaceCycleOutcome(ctx context.Context, workspaceId WorkspaceId, cycleId CycleId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetWorkspaceCycleOutcomeRequest(c.Server, workspaceId, cycleId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // SetWorkspaceCycleOwnerWithBody Name the person coordinating a cycle, or leave it unassigned
 //
 // Takes any type of body and a specified content type.
@@ -19656,21 +19682,6 @@ func (c *Client) SetWorkspaceCycleOwner(ctx context.Context, workspaceId Workspa
 // Corresponds with GET /workspaces/{workspaceId}/cycles/{cycleId}/report (the `GetWorkspaceCycleReport` operationId).
 func (c *Client) GetWorkspaceCycleReport(ctx context.Context, workspaceId WorkspaceId, cycleId CycleId, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetWorkspaceCycleReportRequest(c.Server, workspaceId, cycleId)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// GetWorkspaceCycleScope Separate the cycle's original scope from what changed after it started
-//
-// Corresponds with GET /workspaces/{workspaceId}/cycles/{cycleId}/scope (the `GetWorkspaceCycleScope` operationId).
-func (c *Client) GetWorkspaceCycleScope(ctx context.Context, workspaceId WorkspaceId, cycleId CycleId, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetWorkspaceCycleScopeRequest(c.Server, workspaceId, cycleId)
 	if err != nil {
 		return nil, err
 	}
@@ -31229,6 +31240,47 @@ func NewCloseWorkspaceCycleRequestWithBody(server string, workspaceId WorkspaceI
 	return req, nil
 }
 
+// NewGetWorkspaceCycleOutcomeRequest constructs an http.Request for the GetWorkspaceCycleOutcome method
+func NewGetWorkspaceCycleOutcomeRequest(server string, workspaceId WorkspaceId, cycleId CycleId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "workspaceId", workspaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "cycleId", cycleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/workspaces/%s/cycles/%s/outcome", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewSetWorkspaceCycleOwnerRequest calls the generic SetWorkspaceCycleOwner builder with application/json body
 func NewSetWorkspaceCycleOwnerRequest(server string, workspaceId WorkspaceId, cycleId CycleId, body SetWorkspaceCycleOwnerJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -31307,47 +31359,6 @@ func NewGetWorkspaceCycleReportRequest(server string, workspaceId WorkspaceId, c
 	}
 
 	operationPath := fmt.Sprintf("/workspaces/%s/cycles/%s/report", pathParam0, pathParam1)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewGetWorkspaceCycleScopeRequest constructs an http.Request for the GetWorkspaceCycleScope method
-func NewGetWorkspaceCycleScopeRequest(server string, workspaceId WorkspaceId, cycleId CycleId) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "workspaceId", workspaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	var pathParam1 string
-
-	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "cycleId", cycleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/workspaces/%s/cycles/%s/scope", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -47680,6 +47691,13 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /workspaces/{workspaceId}/cycles/{cycleId}/close (the `CloseWorkspaceCycle` operationId).
 	CloseWorkspaceCycleWithResponse(ctx context.Context, workspaceId WorkspaceId, cycleId CycleId, body CloseWorkspaceCycleJSONRequestBody, reqEditors ...RequestEditorFn) (*CloseWorkspaceCycleResponse, error)
 
+	// GetWorkspaceCycleOutcomeWithResponse Read what a cycle achieved, without the work it held
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /workspaces/{workspaceId}/cycles/{cycleId}/outcome (the `GetWorkspaceCycleOutcome` operationId).
+	GetWorkspaceCycleOutcomeWithResponse(ctx context.Context, workspaceId WorkspaceId, cycleId CycleId, reqEditors ...RequestEditorFn) (*GetWorkspaceCycleOutcomeResponse, error)
+
 	// SetWorkspaceCycleOwnerWithBodyWithResponse Name the person coordinating a cycle, or leave it unassigned
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -47700,13 +47718,6 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /workspaces/{workspaceId}/cycles/{cycleId}/report (the `GetWorkspaceCycleReport` operationId).
 	GetWorkspaceCycleReportWithResponse(ctx context.Context, workspaceId WorkspaceId, cycleId CycleId, reqEditors ...RequestEditorFn) (*GetWorkspaceCycleReportResponse, error)
-
-	// GetWorkspaceCycleScopeWithResponse Separate the cycle's original scope from what changed after it started
-	//
-	// Returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with GET /workspaces/{workspaceId}/cycles/{cycleId}/scope (the `GetWorkspaceCycleScope` operationId).
-	GetWorkspaceCycleScopeWithResponse(ctx context.Context, workspaceId WorkspaceId, cycleId CycleId, reqEditors ...RequestEditorFn) (*GetWorkspaceCycleScopeResponse, error)
 
 	// GetWorkspaceDecisionChannelWithResponse Read where your decision requests reach you besides Reviews
 	//
@@ -58623,6 +58634,75 @@ func (r CloseWorkspaceCycleResponse) ContentType() string {
 	return ""
 }
 
+type GetWorkspaceCycleOutcomeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CycleOutcome
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetWorkspaceCycleOutcomeResponse) GetJSON200() *CycleOutcome {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetWorkspaceCycleOutcomeResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetWorkspaceCycleOutcomeResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetWorkspaceCycleOutcomeResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GetWorkspaceCycleOutcomeResponse) GetApplicationproblemJSON500() *Problem {
+	return r.ApplicationproblemJSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetWorkspaceCycleOutcomeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetWorkspaceCycleOutcomeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetWorkspaceCycleOutcomeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetWorkspaceCycleOutcomeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type SetWorkspaceCycleOwnerResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -58769,75 +58849,6 @@ func (r GetWorkspaceCycleReportResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetWorkspaceCycleReportResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type GetWorkspaceCycleScopeResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *CycleScope
-	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
-	ApplicationproblemJSON401 *Problem
-	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
-	ApplicationproblemJSON403 *Forbidden
-	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
-	ApplicationproblemJSON404 *Problem
-	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
-	ApplicationproblemJSON500 *Problem
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r GetWorkspaceCycleScopeResponse) GetJSON200() *CycleScope {
-	return r.JSON200
-}
-
-// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
-func (r GetWorkspaceCycleScopeResponse) GetApplicationproblemJSON401() *Problem {
-	return r.ApplicationproblemJSON401
-}
-
-// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
-func (r GetWorkspaceCycleScopeResponse) GetApplicationproblemJSON403() *Forbidden {
-	return r.ApplicationproblemJSON403
-}
-
-// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r GetWorkspaceCycleScopeResponse) GetApplicationproblemJSON404() *Problem {
-	return r.ApplicationproblemJSON404
-}
-
-// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
-func (r GetWorkspaceCycleScopeResponse) GetApplicationproblemJSON500() *Problem {
-	return r.ApplicationproblemJSON500
-}
-
-// GetBody returns the raw response body bytes
-func (r GetWorkspaceCycleScopeResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r GetWorkspaceCycleScopeResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r GetWorkspaceCycleScopeResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r GetWorkspaceCycleScopeResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -83550,6 +83561,19 @@ func (c *ClientWithResponses) CloseWorkspaceCycleWithResponse(ctx context.Contex
 	return ParseCloseWorkspaceCycleResponse(rsp)
 }
 
+// GetWorkspaceCycleOutcomeWithResponse Read what a cycle achieved, without the work it held
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /workspaces/{workspaceId}/cycles/{cycleId}/outcome (the `GetWorkspaceCycleOutcome` operationId).
+func (c *ClientWithResponses) GetWorkspaceCycleOutcomeWithResponse(ctx context.Context, workspaceId WorkspaceId, cycleId CycleId, reqEditors ...RequestEditorFn) (*GetWorkspaceCycleOutcomeResponse, error) {
+	rsp, err := c.GetWorkspaceCycleOutcome(ctx, workspaceId, cycleId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetWorkspaceCycleOutcomeResponse(rsp)
+}
+
 // SetWorkspaceCycleOwnerWithBodyWithResponse Name the person coordinating a cycle, or leave it unassigned
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -83587,19 +83611,6 @@ func (c *ClientWithResponses) GetWorkspaceCycleReportWithResponse(ctx context.Co
 		return nil, err
 	}
 	return ParseGetWorkspaceCycleReportResponse(rsp)
-}
-
-// GetWorkspaceCycleScopeWithResponse Separate the cycle's original scope from what changed after it started
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /workspaces/{workspaceId}/cycles/{cycleId}/scope (the `GetWorkspaceCycleScope` operationId).
-func (c *ClientWithResponses) GetWorkspaceCycleScopeWithResponse(ctx context.Context, workspaceId WorkspaceId, cycleId CycleId, reqEditors ...RequestEditorFn) (*GetWorkspaceCycleScopeResponse, error) {
-	rsp, err := c.GetWorkspaceCycleScope(ctx, workspaceId, cycleId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseGetWorkspaceCycleScopeResponse(rsp)
 }
 
 // GetWorkspaceDecisionChannelWithResponse Read where your decision requests reach you besides Reviews
@@ -95482,6 +95493,60 @@ func ParseCloseWorkspaceCycleResponse(rsp *http.Response) (*CloseWorkspaceCycleR
 	return response, nil
 }
 
+// ParseGetWorkspaceCycleOutcomeResponse parses an HTTP response from a GetWorkspaceCycleOutcomeWithResponse call
+func ParseGetWorkspaceCycleOutcomeResponse(rsp *http.Response) (*GetWorkspaceCycleOutcomeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetWorkspaceCycleOutcomeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CycleOutcome
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseSetWorkspaceCycleOwnerResponse parses an HTTP response from a SetWorkspaceCycleOwnerWithResponse call
 func ParseSetWorkspaceCycleOwnerResponse(rsp *http.Response) (*SetWorkspaceCycleOwnerResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -95566,60 +95631,6 @@ func ParseGetWorkspaceCycleReportResponse(rsp *http.Response) (*GetWorkspaceCycl
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest CycleReport
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON401 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
-		var dest Forbidden
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON403 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON404 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON500 = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseGetWorkspaceCycleScopeResponse parses an HTTP response from a GetWorkspaceCycleScopeWithResponse call
-func ParseGetWorkspaceCycleScopeResponse(rsp *http.Response) (*GetWorkspaceCycleScopeResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &GetWorkspaceCycleScopeResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest CycleScope
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -114142,15 +114153,15 @@ type ServerInterface interface {
 	// CloseWorkspaceCycle Close an ended cycle, deciding where unfinished issues go
 	// (POST /workspaces/{workspaceId}/cycles/{cycleId}/close)
 	CloseWorkspaceCycle(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, cycleId CycleId)
+	// GetWorkspaceCycleOutcome Read what a cycle achieved, without the work it held
+	// (GET /workspaces/{workspaceId}/cycles/{cycleId}/outcome)
+	GetWorkspaceCycleOutcome(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, cycleId CycleId)
 	// SetWorkspaceCycleOwner Name the person coordinating a cycle, or leave it unassigned
 	// (PUT /workspaces/{workspaceId}/cycles/{cycleId}/owner)
 	SetWorkspaceCycleOwner(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, cycleId CycleId)
 	// GetWorkspaceCycleReport Read what a cycle holds, what it achieved and how it burned down
 	// (GET /workspaces/{workspaceId}/cycles/{cycleId}/report)
 	GetWorkspaceCycleReport(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, cycleId CycleId)
-	// GetWorkspaceCycleScope Separate the cycle's original scope from what changed after it started
-	// (GET /workspaces/{workspaceId}/cycles/{cycleId}/scope)
-	GetWorkspaceCycleScope(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, cycleId CycleId)
 	// GetWorkspaceDecisionChannel Read where your decision requests reach you besides Reviews
 	// (GET /workspaces/{workspaceId}/decision-channel)
 	GetWorkspaceDecisionChannel(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId)
@@ -115762,6 +115773,12 @@ func (_ Unimplemented) CloseWorkspaceCycle(w http.ResponseWriter, r *http.Reques
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// GetWorkspaceCycleOutcome Read what a cycle achieved, without the work it held
+// (GET /workspaces/{workspaceId}/cycles/{cycleId}/outcome)
+func (_ Unimplemented) GetWorkspaceCycleOutcome(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, cycleId CycleId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // SetWorkspaceCycleOwner Name the person coordinating a cycle, or leave it unassigned
 // (PUT /workspaces/{workspaceId}/cycles/{cycleId}/owner)
 func (_ Unimplemented) SetWorkspaceCycleOwner(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, cycleId CycleId) {
@@ -115771,12 +115788,6 @@ func (_ Unimplemented) SetWorkspaceCycleOwner(w http.ResponseWriter, r *http.Req
 // GetWorkspaceCycleReport Read what a cycle holds, what it achieved and how it burned down
 // (GET /workspaces/{workspaceId}/cycles/{cycleId}/report)
 func (_ Unimplemented) GetWorkspaceCycleReport(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, cycleId CycleId) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
-// GetWorkspaceCycleScope Separate the cycle's original scope from what changed after it started
-// (GET /workspaces/{workspaceId}/cycles/{cycleId}/scope)
-func (_ Unimplemented) GetWorkspaceCycleScope(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, cycleId CycleId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -120775,6 +120786,41 @@ func (siw *ServerInterfaceWrapper) CloseWorkspaceCycle(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// GetWorkspaceCycleOutcome operation middleware
+func (siw *ServerInterfaceWrapper) GetWorkspaceCycleOutcome(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "cycleId" -------------
+	var cycleId CycleId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "cycleId", chi.URLParam(r, "cycleId"), &cycleId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cycleId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetWorkspaceCycleOutcome(w, r, workspaceId, cycleId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SetWorkspaceCycleOwner operation middleware
 func (siw *ServerInterfaceWrapper) SetWorkspaceCycleOwner(w http.ResponseWriter, r *http.Request) {
 
@@ -120836,41 +120882,6 @@ func (siw *ServerInterfaceWrapper) GetWorkspaceCycleReport(w http.ResponseWriter
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetWorkspaceCycleReport(w, r, workspaceId, cycleId)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// GetWorkspaceCycleScope operation middleware
-func (siw *ServerInterfaceWrapper) GetWorkspaceCycleScope(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "workspaceId" -------------
-	var workspaceId WorkspaceId
-
-	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "cycleId" -------------
-	var cycleId CycleId
-
-	err = runtime.BindStyledParameterWithOptions("simple", "cycleId", chi.URLParam(r, "cycleId"), &cycleId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cycleId", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetWorkspaceCycleScope(w, r, workspaceId, cycleId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -133159,7 +133170,7 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Put(options.BaseURL+"/workspaces/{workspaceId}/cycles/{cycleId}/owner", wrapper.SetWorkspaceCycleOwner)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/workspaces/{workspaceId}/cycles/{cycleId}/scope", wrapper.GetWorkspaceCycleScope)
+		r.Get(options.BaseURL+"/workspaces/{workspaceId}/cycles/{cycleId}/outcome", wrapper.GetWorkspaceCycleOutcome)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/workspaces/{workspaceId}/cycles/{cycleId}/close", wrapper.CloseWorkspaceCycle)
@@ -143530,6 +143541,89 @@ func (response CloseWorkspaceCycle500ApplicationProblemPlusJSONResponse) VisitCl
 	return err
 }
 
+type GetWorkspaceCycleOutcomeRequestObject struct {
+	WorkspaceId WorkspaceId `json:"workspaceId"`
+	CycleId     CycleId     `json:"cycleId"`
+}
+
+type GetWorkspaceCycleOutcomeResponseObject interface {
+	VisitGetWorkspaceCycleOutcomeResponse(w http.ResponseWriter) error
+}
+
+type GetWorkspaceCycleOutcome200JSONResponse CycleOutcome
+
+func (response GetWorkspaceCycleOutcome200JSONResponse) VisitGetWorkspaceCycleOutcomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceCycleOutcome401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetWorkspaceCycleOutcome401ApplicationProblemPlusJSONResponse) VisitGetWorkspaceCycleOutcomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceCycleOutcome403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response GetWorkspaceCycleOutcome403ApplicationProblemPlusJSONResponse) VisitGetWorkspaceCycleOutcomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceCycleOutcome404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetWorkspaceCycleOutcome404ApplicationProblemPlusJSONResponse) VisitGetWorkspaceCycleOutcomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceCycleOutcome500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetWorkspaceCycleOutcome500ApplicationProblemPlusJSONResponse) VisitGetWorkspaceCycleOutcomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SetWorkspaceCycleOwnerRequestObject struct {
 	WorkspaceId WorkspaceId `json:"workspaceId"`
 	CycleId     CycleId     `json:"cycleId"`
@@ -143716,89 +143810,6 @@ func (response GetWorkspaceCycleReport404ApplicationProblemPlusJSONResponse) Vis
 type GetWorkspaceCycleReport500ApplicationProblemPlusJSONResponse Problem
 
 func (response GetWorkspaceCycleReport500ApplicationProblemPlusJSONResponse) VisitGetWorkspaceCycleReportResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(500)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetWorkspaceCycleScopeRequestObject struct {
-	WorkspaceId WorkspaceId `json:"workspaceId"`
-	CycleId     CycleId     `json:"cycleId"`
-}
-
-type GetWorkspaceCycleScopeResponseObject interface {
-	VisitGetWorkspaceCycleScopeResponse(w http.ResponseWriter) error
-}
-
-type GetWorkspaceCycleScope200JSONResponse CycleScope
-
-func (response GetWorkspaceCycleScope200JSONResponse) VisitGetWorkspaceCycleScopeResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetWorkspaceCycleScope401ApplicationProblemPlusJSONResponse struct {
-	ProblemApplicationProblemPlusJSONResponse
-}
-
-func (response GetWorkspaceCycleScope401ApplicationProblemPlusJSONResponse) VisitGetWorkspaceCycleScopeResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetWorkspaceCycleScope403ApplicationProblemPlusJSONResponse struct {
-	ForbiddenApplicationProblemPlusJSONResponse
-}
-
-func (response GetWorkspaceCycleScope403ApplicationProblemPlusJSONResponse) VisitGetWorkspaceCycleScopeResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetWorkspaceCycleScope404ApplicationProblemPlusJSONResponse Problem
-
-func (response GetWorkspaceCycleScope404ApplicationProblemPlusJSONResponse) VisitGetWorkspaceCycleScopeResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetWorkspaceCycleScope500ApplicationProblemPlusJSONResponse Problem
-
-func (response GetWorkspaceCycleScope500ApplicationProblemPlusJSONResponse) VisitGetWorkspaceCycleScopeResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -173049,15 +173060,15 @@ type StrictServerInterface interface {
 	// CloseWorkspaceCycle Close an ended cycle, deciding where unfinished issues go
 	// (POST /workspaces/{workspaceId}/cycles/{cycleId}/close)
 	CloseWorkspaceCycle(ctx context.Context, request CloseWorkspaceCycleRequestObject) (CloseWorkspaceCycleResponseObject, error)
+	// GetWorkspaceCycleOutcome Read what a cycle achieved, without the work it held
+	// (GET /workspaces/{workspaceId}/cycles/{cycleId}/outcome)
+	GetWorkspaceCycleOutcome(ctx context.Context, request GetWorkspaceCycleOutcomeRequestObject) (GetWorkspaceCycleOutcomeResponseObject, error)
 	// SetWorkspaceCycleOwner Name the person coordinating a cycle, or leave it unassigned
 	// (PUT /workspaces/{workspaceId}/cycles/{cycleId}/owner)
 	SetWorkspaceCycleOwner(ctx context.Context, request SetWorkspaceCycleOwnerRequestObject) (SetWorkspaceCycleOwnerResponseObject, error)
 	// GetWorkspaceCycleReport Read what a cycle holds, what it achieved and how it burned down
 	// (GET /workspaces/{workspaceId}/cycles/{cycleId}/report)
 	GetWorkspaceCycleReport(ctx context.Context, request GetWorkspaceCycleReportRequestObject) (GetWorkspaceCycleReportResponseObject, error)
-	// GetWorkspaceCycleScope Separate the cycle's original scope from what changed after it started
-	// (GET /workspaces/{workspaceId}/cycles/{cycleId}/scope)
-	GetWorkspaceCycleScope(ctx context.Context, request GetWorkspaceCycleScopeRequestObject) (GetWorkspaceCycleScopeResponseObject, error)
 	// GetWorkspaceDecisionChannel Read where your decision requests reach you besides Reviews
 	// (GET /workspaces/{workspaceId}/decision-channel)
 	GetWorkspaceDecisionChannel(ctx context.Context, request GetWorkspaceDecisionChannelRequestObject) (GetWorkspaceDecisionChannelResponseObject, error)
@@ -177247,6 +177258,33 @@ func (sh *strictHandler) CloseWorkspaceCycle(w http.ResponseWriter, r *http.Requ
 	}
 }
 
+// GetWorkspaceCycleOutcome operation middleware
+func (sh *strictHandler) GetWorkspaceCycleOutcome(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, cycleId CycleId) {
+	var request GetWorkspaceCycleOutcomeRequestObject
+
+	request.WorkspaceId = workspaceId
+	request.CycleId = cycleId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetWorkspaceCycleOutcome(ctx, request.(GetWorkspaceCycleOutcomeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetWorkspaceCycleOutcome")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetWorkspaceCycleOutcomeResponseObject); ok {
+		if err := validResponse.VisitGetWorkspaceCycleOutcomeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // SetWorkspaceCycleOwner operation middleware
 func (sh *strictHandler) SetWorkspaceCycleOwner(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, cycleId CycleId) {
 	var request SetWorkspaceCycleOwnerRequestObject
@@ -177301,33 +177339,6 @@ func (sh *strictHandler) GetWorkspaceCycleReport(w http.ResponseWriter, r *http.
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetWorkspaceCycleReportResponseObject); ok {
 		if err := validResponse.VisitGetWorkspaceCycleReportResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// GetWorkspaceCycleScope operation middleware
-func (sh *strictHandler) GetWorkspaceCycleScope(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, cycleId CycleId) {
-	var request GetWorkspaceCycleScopeRequestObject
-
-	request.WorkspaceId = workspaceId
-	request.CycleId = cycleId
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.GetWorkspaceCycleScope(ctx, request.(GetWorkspaceCycleScopeRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "GetWorkspaceCycleScope")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(GetWorkspaceCycleScopeResponseObject); ok {
-		if err := validResponse.VisitGetWorkspaceCycleScopeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

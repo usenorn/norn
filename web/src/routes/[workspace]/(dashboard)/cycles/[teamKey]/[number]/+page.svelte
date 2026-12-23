@@ -96,7 +96,7 @@
 
 	const ready = $derived(detail.kind === "ready" ? detail : undefined);
 	const cycle = $derived(ready?.cycle);
-	const scope = $derived(ready?.scope);
+	const scope = $derived(ready?.report.scope);
 	const standing = $derived(cycle ? cycleStanding(cycle, today) : undefined);
 	const readOnly = $derived(standing?.kind === "closed");
 
@@ -107,7 +107,7 @@
 	const unfinished = $derived(results ? unfinishedIssues(results) : []);
 	const burndown = $derived(ready?.report.burndown);
 
-	const addedIds = $derived(new Set((scope?.added ?? []).map((issue) => issue.id)));
+	const addedIds = $derived(new Set(scope?.addedIssueIds ?? []));
 	const joined = $derived(scope ? scopeChangesOf(scope, "added") : []);
 	const removed = $derived(scope ? scopeChangesOf(scope, "removed") : []);
 	const movedOn = $derived(
@@ -115,14 +115,10 @@
 	);
 
 	const previousDone = $derived(
-		ready?.previous?.frozen
-			? ready.previous.results.filter((result) => result.category === "complete").length
-			: null
+		ready?.previous?.frozen ? ready.previous.complete : null
 	);
 	const carriedIn = $derived(
-		ready?.previous?.frozen
-			? ready.previous.results.filter((result) => result.decision === "next").length
-			: null
+		ready?.previous?.frozen ? ready.previous.carriedOn : null
 	);
 
 	const rows = $derived(groups.flatMap((group) => group.issues));
@@ -422,7 +418,7 @@
 
 	async function closedNow(cycleId: string): Promise<"closed" | "open" | "unreadable"> {
 		try {
-			const report = await api.GET("/workspaces/{workspaceId}/cycles/{cycleId}/report", {
+			const report = await api.GET("/workspaces/{workspaceId}/cycles/{cycleId}", {
 				params: { path: { workspaceId: data.workspace.id, cycleId } },
 			});
 

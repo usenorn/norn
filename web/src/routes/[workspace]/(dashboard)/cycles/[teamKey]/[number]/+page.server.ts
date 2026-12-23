@@ -66,10 +66,7 @@ export const load: PageServerLoad = async ({ depends, route, locals, params, url
 
 	const previous = earlier.length > 0 ? earlier[0] : undefined;
 
-	const [scope, report, progress, states, members, before] = await Promise.all([
-		locals.api.GET("/workspaces/{workspaceId}/cycles/{cycleId}/scope", {
-			params: { path: { workspaceId: workspace.id, cycleId: cycle.id } },
-		}),
+	const [report, progress, states, members, before] = await Promise.all([
 		locals.api.GET("/workspaces/{workspaceId}/cycles/{cycleId}/report", {
 			params: { path: { workspaceId: workspace.id, cycleId: cycle.id } },
 		}),
@@ -83,19 +80,18 @@ export const load: PageServerLoad = async ({ depends, route, locals, params, url
 			params: { path: { workspaceId: workspace.id, teamId: team.id } },
 		}),
 		previous
-			? locals.api.GET("/workspaces/{workspaceId}/cycles/{cycleId}/report", {
+			? locals.api.GET("/workspaces/{workspaceId}/cycles/{cycleId}/outcome", {
 					params: { path: { workspaceId: workspace.id, cycleId: previous.id } },
 				})
 			: Promise.resolve(undefined),
 	]);
 
-	if (scope.error || !scope.data || report.error || !report.data) return unavailable;
+	if (report.error || !report.data) return unavailable;
 
 	return {
 		detail: {
 			kind: "ready",
 			cycle,
-			scope: scope.data,
 			report: report.data,
 			others: cycles.data.filter((candidate) => candidate.id !== cycle.id),
 			previous: before?.data,

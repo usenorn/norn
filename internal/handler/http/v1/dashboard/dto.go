@@ -752,10 +752,10 @@ func cadenceDTO(view service.CadenceView) api.CycleCadence {
 	}
 }
 
-func cycleScopeDTO(scope service.CycleScope) api.CycleScope {
-	changes := make([]api.CycleScopeChange, 0, len(scope.Changes))
+func cycleScopeDTO(added []uuid.UUID, changes []entity.CycleScopeChange) api.CycleScope {
+	dtos := make([]api.CycleScopeChange, 0, len(changes))
 
-	for _, change := range scope.Changes {
+	for _, change := range changes {
 		dto := api.CycleScopeChange{
 			Id:             change.ID,
 			IssueId:        change.IssueID,
@@ -770,13 +770,17 @@ func cycleScopeDTO(scope service.CycleScope) api.CycleScope {
 			dto.ActorAccountId = &actor
 		}
 
-		changes = append(changes, dto)
+		dtos = append(dtos, dto)
 	}
 
-	return api.CycleScope{
-		Original: issueDTOs(scope.Original),
-		Added:    issueDTOs(scope.Added),
-		Changes:  changes,
+	return api.CycleScope{AddedIssueIds: added, Changes: dtos}
+}
+
+func cycleOutcomeDTO(outcome entity.CycleOutcome) api.CycleOutcome {
+	return api.CycleOutcome{
+		Frozen:    outcome.Frozen,
+		Complete:  int32(outcome.Complete),
+		CarriedOn: int32(outcome.CarriedOn),
 	}
 }
 
@@ -2845,7 +2849,8 @@ func cycleReportDTO(report service.CycleReport) api.CycleReport {
 	return api.CycleReport{
 		Cycle:    cycleDTO(report.View),
 		Phase:    api.CyclePhase(report.View.Phase),
-		Issues:   issueDTOs(report.Issues),
+		Issues:   issueSummaryDTOs(report.Issues),
+		Scope:    cycleScopeDTO(report.Added, report.Changes),
 		Results:  cycleResultDTOs(report.Results),
 		Burndown: cycleBurndownDTO(report.Burndown),
 		Stale:    cycleStaleDTOs(report.Stale),

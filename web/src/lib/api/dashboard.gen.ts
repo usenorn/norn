@@ -3279,15 +3279,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/cycles/{cycleId}/scope": {
+    "/workspaces/{workspaceId}/cycles/{cycleId}/outcome": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Separate the cycle's original scope from what changed after it started */
-        get: operations["getWorkspaceCycleScope"];
+        /** Read what a cycle achieved, without the work it held */
+        get: operations["getWorkspaceCycleOutcome"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8725,7 +8725,8 @@ export interface components {
         CycleReport: {
             cycle: components["schemas"]["Cycle"];
             phase: components["schemas"]["CyclePhase"];
-            issues: components["schemas"]["Issue"][];
+            issues: components["schemas"]["IssueSummary"][];
+            scope: components["schemas"]["CycleScope"];
             results: components["schemas"]["CycleResult"][];
             burndown: components["schemas"]["CycleBurndown"];
             /** @description Unfinished issues of a running or ended cycle that have not changed status for five calendar days. */
@@ -8749,9 +8750,20 @@ export interface components {
             changedAt: string;
         };
         CycleScope: {
-            original: components["schemas"]["Issue"][];
-            added: components["schemas"]["Issue"][];
+            /** @description The issues the cycle holds that joined after it started. */
+            addedIssueIds: string[];
             changes: components["schemas"]["CycleScopeChange"][];
+        };
+        CycleOutcome: {
+            /** @description Whether this cycle's results were recorded when it closed. The counts mean nothing otherwise. */
+            frozen: boolean;
+            /** Format: int32 */
+            complete: number;
+            /**
+             * Format: int32
+             * @description How many unfinished issues went to the next cycle.
+             */
+            carriedOn: number;
         };
         CloseCycleRequest: {
             rollover?: components["schemas"]["CycleRollover"];
@@ -18595,7 +18607,7 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
-    getWorkspaceCycleScope: {
+    getWorkspaceCycleOutcome: {
         parameters: {
             query?: never;
             header?: never;
@@ -18607,13 +18619,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The cycle's scope and its changes */
+            /** @description The cycle's outcome */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CycleScope"];
+                    "application/json": components["schemas"]["CycleOutcome"];
                 };
             };
             401: components["responses"]["Problem"];

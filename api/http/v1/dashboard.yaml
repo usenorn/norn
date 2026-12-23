@@ -4952,20 +4952,20 @@ paths:
         '422': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
 
-  /workspaces/{workspaceId}/cycles/{cycleId}/scope:
+  /workspaces/{workspaceId}/cycles/{cycleId}/outcome:
     get:
       tags: [cycles]
-      operationId: getWorkspaceCycleScope
-      summary: Separate the cycle's original scope from what changed after it started
+      operationId: getWorkspaceCycleOutcome
+      summary: Read what a cycle achieved, without the work it held
       parameters:
         - $ref: '#/components/parameters/WorkspaceId'
         - $ref: '#/components/parameters/CycleId'
       responses:
         '200':
-          description: The cycle's scope and its changes
+          description: The cycle's outcome
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CycleScope' }
+              schema: { $ref: '#/components/schemas/CycleOutcome' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/Problem' }
@@ -13436,13 +13436,14 @@ components:
 
     CycleReport:
       type: object
-      required: [cycle, phase, issues, results, burndown, stale, frozen]
+      required: [cycle, phase, issues, scope, results, burndown, stale, frozen]
       properties:
         cycle: { $ref: '#/components/schemas/Cycle' }
         phase: { $ref: '#/components/schemas/CyclePhase' }
         issues:
           type: array
-          items: { $ref: '#/components/schemas/Issue' }
+          items: { $ref: '#/components/schemas/IssueSummary' }
+        scope: { $ref: '#/components/schemas/CycleScope' }
         results:
           type: array
           items: { $ref: '#/components/schemas/CycleResult' }
@@ -13473,17 +13474,28 @@ components:
 
     CycleScope:
       type: object
-      required: [original, added, changes]
+      required: [addedIssueIds, changes]
       properties:
-        original:
+        addedIssueIds:
           type: array
-          items: { $ref: '#/components/schemas/Issue' }
-        added:
-          type: array
-          items: { $ref: '#/components/schemas/Issue' }
+          description: The issues the cycle holds that joined after it started.
+          items: { type: string, format: uuid }
         changes:
           type: array
           items: { $ref: '#/components/schemas/CycleScopeChange' }
+
+    CycleOutcome:
+      type: object
+      required: [frozen, complete, carriedOn]
+      properties:
+        frozen:
+          type: boolean
+          description: Whether this cycle's results were recorded when it closed. The counts mean nothing otherwise.
+        complete: { type: integer, format: int32 }
+        carriedOn:
+          type: integer
+          format: int32
+          description: How many unfinished issues went to the next cycle.
 
     CloseCycleRequest:
       type: object

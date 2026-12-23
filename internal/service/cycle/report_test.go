@@ -521,3 +521,55 @@ func TestACycleThatIsClosedOrHasNotStartedNamesNobodyAsStale(t *testing.T) {
 		})
 	}
 }
+
+func TestAnOutcomeCountsOnlyTheRecordedWorkTheReaderCanSee(t *testing.T) {
+	h := newHarness(t)
+	h.allowAnything()
+
+	closedAt := time.Now().UTC()
+	startsOn, endsOn := yesterdayCycle(h)
+	ended := h.cycle(9, startsOn, endsOn)
+	ended.ClosedAt = &closedAt
+	ended.ResultsRecordedAt = &closedAt
+
+	finished := h.issue(entity.StateCategoryComplete)
+	carried := h.issue(entity.StateCategoryActive)
+	hidden := h.issue(entity.StateCategoryComplete)
+
+	h.cycles.EXPECT().GetVisible(gomock.Any(), h.workspaceID, ended.ID, gomock.Any()).Return(ended, nil)
+	h.results.EXPECT().ListByCycleID(gomock.Any(), ended.ID).Return([]entity.CycleResult{
+		closedResult(ended.ID, finished, entity.CycleRolloverKeep),
+		closedResult(ended.ID, carried, entity.CycleRolloverNext),
+		closedResult(ended.ID, hidden, entity.CycleRolloverKeep),
+	}, nil)
+	h.issues.EXPECT().ListVisibleByIDs(gomock.Any(), gomock.Any(), gomock.Any()).
+		Return([]entity.Issue{finished, carried}, nil)
+
+	outcome, err := h.service.Outcome(context.Background(), h.workspaceID, ended.ID)
+	if err != nil {
+		t.Fatalf("Outcome: %v", err)
+	}
+
+	if want := (entity.CycleOutcome{Frozen: true, Complete: 1, CarriedOn: 1}); outcome != want {
+		t.Fatalf("outcome is %+v, want %+v: an issue the reader cannot see must not be counted", outcome, want)
+	}
+}
+
+func TestACycleThatNeverRecordedItsResultsHasNoOutcome(t *testing.T) {
+	h := newHarness(t)
+	h.allowAnything()
+
+	startsOn, endsOn := yesterdayCycle(h)
+	ended := h.cycle(9, startsOn, endsOn)
+
+	h.cycles.EXPECT().GetVisible(gomock.Any(), h.workspaceID, ended.ID, gomock.Any()).Return(ended, nil)
+
+	outcome, err := h.service.Outcome(context.Background(), h.workspaceID, ended.ID)
+	if err != nil {
+		t.Fatalf("Outcome: %v", err)
+	}
+
+	if outcome.Frozen {
+		t.Fatalf("an unrecorded cycle reports a frozen outcome: %+v", outcome)
+	}
+}
