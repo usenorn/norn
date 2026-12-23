@@ -18,6 +18,7 @@ export const keys = {
 	telegramBots: (workspaceId: string) => `norn:telegram-bots:${workspaceId}`,
 	teams: (workspaceId: string) => `norn:teams:${workspaceId}`,
 	members: (workspaceId: string) => `norn:members:${workspaceId}`,
+	memberAccess: (workspaceId: string) => `norn:member-access:${workspaceId}`,
 	labels: (workspaceId: string) => `norn:labels:${workspaceId}`,
 	states: (workspaceId: string) => `norn:states:${workspaceId}`,
 	projects: (workspaceId: string) => `norn:projects:${workspaceId}`,

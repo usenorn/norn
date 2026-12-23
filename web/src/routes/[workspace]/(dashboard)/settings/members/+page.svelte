@@ -6,10 +6,9 @@
 	import Notice from "#lib/components/norn/notice.svelte";
 	import RowGroup from "#lib/components/norn/row-group.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import { goto } from "$app/navigation";
-	import { page } from "$app/state";
-	import Stitch from "#lib/components/norn/stitch.svelte";
-	import Plug from "@lucide/svelte/icons/plug";
+	import { z } from "zod";
+	import { goto, invalidate } from "$app/navigation";
+	import { navigating, page } from "$app/state";
 	import UserRound from "@lucide/svelte/icons/user-round";
 	import Ascending from "@lucide/svelte/icons/arrow-down-az";
 	import Descending from "@lucide/svelte/icons/arrow-up-za";
@@ -17,23 +16,32 @@
 	import DirectoryBack from "#lib/settings/directory-back.svelte";
 	import DirectoryRow from "#lib/settings/directory-row.svelte";
 	import { settingsDetailHref } from "#lib/settings/navigation.js";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import PersonAvatar from "#lib/components/norn/person-avatar.svelte";
 	import * as Empty from "#lib/components/ui/empty/index.js";
 	import { Switch } from "#lib/components/ui/switch/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
 	import * as Tabs from "#lib/components/ui/tabs/index.js";
 	import Tag from "#lib/components/norn/tag.svelte";
-	import TeamKey from "#lib/components/norn/team-key.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as InputGroup from "#lib/components/ui/input-group/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import SettingsPage from "#lib/settings/settings-page.svelte";
 	import { withSlot } from "#lib/account/accounts.js";
 	import { api } from "#lib/api/index.js";
+	import { attempt, outcomeLine, retryLine } from "#lib/api/attempt.js";
+	import { Further } from "#lib/api/further.svelte.js";
+	import { keys } from "#lib/api/keys.js";
+	import { SettingEdits } from "#lib/api/setting-edits.svelte.js";
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
+	import LoadMore from "#lib/components/norn/load-more.svelte";
+	import { Spinner } from "#lib/components/ui/spinner/index.js";
+	import { showSuccess } from "#lib/toast/toasts.js";
+	import MemberRemovalPanel from "#lib/workspace/member-removal.svelte";
+	import { foundMember } from "#lib/workspace/member.remote.js";
+	import MemberTokens from "#lib/workspace/member-tokens.svelte";
 	import {
 		authMethodLabel,
-		hasMore,
 		isDeactivated,
 		isDirectoryManaged,
 		joinedOn,
@@ -44,8 +52,7 @@
 		memberPageSize,
 		memberSegments,
 		membersOf,
-		membershipFailureMessage,
-		membershipFailureTitle,
+		membershipFailureLine,
 		membershipRoles,
 		removalFailureFor,
 		roleFailureFor,
@@ -54,43 +61,39 @@
 		searchDebounceMs,
 		segmentFrom,
 		segmentLabels,
-		type MemberAction,
+		withMember,
+		withoutMember,
+		type ChangeMemberRoleProblem,
+		type FoundMember,
 		type MemberListing,
-		type MemberPaging,
 		type MemberRemoval,
+		type MemberRows,
 		type MemberSegment,
 		type Membership,
-		type MembershipFailure,
-		type MembershipNotice,
 		type MembershipRole,
+		type RemoveMemberProblem,
 	} from "#lib/workspace/members.js";
 	import { workspacePath } from "#lib/workspace/navigation.js";
 	import { membersPreviewStates } from "./preview";
 	import type { PageProps } from "./$types";
 
-	type Accumulated = { source: MemberListing; members: Membership[]; nextCursor?: string };
-
 	let { data }: PageProps = $props();
 
-	let unlinked = $state<string[]>([]);
-	let unlinking = $state("");
+	const edits = new SettingEdits<MemberRows>(async () => {
+		await Promise.all([invalidate(keys.members(data.workspace.id)), asked?.refresh()]);
+	});
+
+	let unlinked = $state.raw<{ over: string[]; accountIds: string[] } | null>(null);
+	let unlinking = $state.raw<Membership | null>(null);
+	let unlinkOpen = $state(false);
 
 	const linked = $derived(
-		new Set((data.linked ?? []).filter((accountId) => !unlinked.includes(accountId)))
+		data.linked.filter((id) => unlinked?.over !== data.linked || !unlinked.accountIds.includes(id))
 	);
 
 	const preview = $derived(
 		import.meta.env.DEV ? membersPreviewStates[page.url.searchParams.get("state") ?? ""] : undefined
 	);
-
-	let accumulated = $state.raw<Accumulated | null>(null);
-	let localPaging = $state<MemberPaging>({ kind: "idle" });
-	let localRemoval = $state<MemberRemoval>({ kind: "closed" });
-	let localAction = $state<MemberAction>({ kind: "idle" });
-	let localFailure = $state<MembershipFailure | null>(null);
-	let localNotice = $state<MembershipNotice | null>(null);
-	let reassignTo = $state("");
-	let announcement = $state("");
 
 	let draft = $state(page.url.searchParams.get("q") ?? "");
 	let pushed = page.url.searchParams.get("q") ?? "";
@@ -104,62 +107,93 @@
 	const viewerId = $derived(preview?.viewerId ?? data.member.id);
 	const committed = $derived(page.url.searchParams.get("q") ?? "");
 
-	const segment = $derived<MemberSegment>(
-		preview?.segment ?? segmentFrom(page.url.searchParams.get("kind"))
+	const arrivingAt = $derived(
+		navigating.to && !navigating.shallow && navigating.to.url.pathname === page.url.pathname
+			? navigating.to.url.searchParams
+			: null
 	);
+	const loadedSegment = $derived(preview?.segment ?? segmentFrom(page.url.searchParams.get("kind")));
+	const segment = $derived<MemberSegment>(
+		arrivingAt ? segmentFrom(arrivingAt.get("kind")) : loadedSegment
+	);
+	const switching = $derived(segment !== loadedSegment);
+	const searching = $derived(arrivingAt !== null && (arrivingAt.get("q") ?? "") !== committed);
 	const agentsPath = $derived(workspacePath(slug, "/settings/agents"));
 	const clearSearchPath = $derived(
 		workspacePath(slug, `/settings/members${segment === "agents" ? "?kind=agents" : ""}`)
 	);
 
-	const base = $derived<MemberListing>(preview?.listing ?? data.listing);
 	const listing = $derived<MemberListing>(
-		accumulated && accumulated.source === base && base.kind === "results"
-			? { kind: "results", members: accumulated.members, nextCursor: accumulated.nextCursor }
-			: base
+		switching ? { kind: "loading" } : (preview?.listing ?? data.listing)
 	);
+	const source = $derived<MemberListing>(preview?.listing ?? data.listing);
 
-	const members = $derived(membersOf(listing));
-	const paging = $derived<MemberPaging>(preview?.paging ?? localPaging);
-	const action = $derived<MemberAction>(preview?.action ?? localAction);
-	const failure = $derived<MembershipFailure | null>(preview?.failure ?? localFailure);
-	const notice = $derived<MembershipNotice | null>(preview?.notice ?? localNotice);
-	const busy = $derived(action.kind !== "idle" || localRemoval.kind === "removing");
+	const further = new Further<Membership>(() => ({
+		source,
+		scope: `${loadedSegment}:${committed}`,
+		nextCursor: source.kind === "results" ? source.nextCursor : undefined,
+		read: readMore,
+		keyOf: (member) => member.accountId,
+	}));
 
-	let revokedTokens = $state<string[]>([]);
-	let revokingToken = $state<string | null>(null);
-
-	const tokens = $derived(
-		data.tokens?.filter((owned) => !revokedTokens.includes(owned.token.id)) ?? null
+	const selectedId = $derived(preview?.selected ?? page.url.searchParams.get("section"));
+	const held = $derived(further.after(membersOf(source)));
+	const known = $derived(data.members.find((member) => member.accountId === selectedId) ?? null);
+	const lookedUp = $derived(
+		selectedId !== null && !known && !held.some((member) => member.accountId === selectedId)
 	);
+	const askable = $derived(lookedUp && z.uuid().safeParse(selectedId).success);
+	const asked = $derived(
+		askable && selectedId
+			? foundMember({ workspaceId: data.workspace.id, accountId: selectedId })
+			: null
+	);
+	const found = $derived<FoundMember | null>(
+		lookedUp && !askable
+			? { kind: "nobody" }
+			: asked?.error
+				? { kind: "unavailable" }
+				: (asked?.current ?? null)
+	);
+	const loaded = $derived<MemberRows>({
+		members: held,
+		elsewhere: known ?? (found?.kind === "member" ? found.member : null),
+	});
+	const rows = $derived(edits.over(loaded));
+	const members = $derived(rows.members);
+	const morePages = $derived(preview?.paging !== undefined || further.nextCursor !== undefined);
 
-	async function revokeToken(tokenId: string) {
-		revokingToken = tokenId;
+	let removedId = $state<string | null>(null);
 
-		try {
-			const { error } = await api.DELETE("/workspaces/{workspaceId}/tokens/{tokenId}", {
-				params: { path: { workspaceId: workspace.id, tokenId } },
-			});
-
-			if (!error) revokedTokens = [...revokedTokens, tokenId];
-		} finally {
-			revokingToken = null;
+	const leavingId = $derived((arrivingAt ?? page.url.searchParams).get("remove"));
+	const removal = $derived.by<MemberRemoval>(() => {
+		if (preview?.removal) return preview.removal;
+		if (arrivingAt?.get("remove") && leavingId !== page.url.searchParams.get("remove")) {
+			return { kind: "loading", accountId: arrivingAt.get("remove")! };
 		}
-	}
 
-	const removalId = $derived(page.url.searchParams.get("remove"));
-	const removal = $derived<MemberRemoval>(preview?.removal ?? localRemoval);
-	const removalMember = $derived("member" in removal ? removal.member : null);
+		return leavingId && leavingId !== removedId ? data.removal : { kind: "closed" };
+	});
+	const removalId = $derived(
+		removal.kind === "closed"
+			? null
+			: "member" in removal
+				? removal.member.accountId
+				: removal.accountId
+	);
 
 	const selected = $derived(
-		removalId ? undefined : members.find((member) => member.accountId === page.url.searchParams.get("section"))
+		removalId
+			? undefined
+			: (members.find((member) => member.accountId === selectedId) ??
+				(rows.elsewhere?.accountId === selectedId ? rows.elsewhere : undefined))
 	);
 	let roleFilter = $state<MembershipRole | "all">("all");
 	let reverse = $state(false);
 	const visible = $derived.by(() => {
-		const rows = members.filter((member) => removalId || roleFilter === "all" || member.role === roleFilter);
-		rows.sort((left, right) => memberName(left).localeCompare(memberName(right), "en"));
-		return reverse ? rows.reverse() : rows;
+		const kept = members.filter((member) => member.accountId === removalId || roleFilter === "all" || member.role === roleFilter);
+		kept.sort((left, right) => memberName(left).localeCompare(memberName(right), "en"));
+		return reverse ? kept.reverse() : kept;
 	});
 	const directoryInView = $derived(members.some(isDirectoryManaged));
 
@@ -173,22 +207,7 @@
 	$effect(() => () => clearTimeout(debounce));
 
 	$effect(() => {
-		const id = removalId;
-
-		if (!id) {
-			localRemoval = { kind: "closed" };
-			reassignTo = "";
-
-			return;
-		}
-
-		if (localRemoval.kind !== "closed" && "accountId" in localRemoval && localRemoval.accountId === id) {
-			return;
-		}
-
-		if (removalMember?.accountId === id) return;
-
-		openRemoval(id);
+		if (preview?.notice) showSuccess(preview.notice);
 	});
 
 	async function commit(value: string) {
@@ -231,215 +250,142 @@
 		commit(draft);
 	}
 
-	async function loadMore() {
-		if (listing.kind !== "results" || !listing.nextCursor) return;
-
-		localPaging = { kind: "loading" };
-
-		try {
-			const { data: next } = await api.GET("/workspaces/{workspaceId}/members", {
-				params: {
-					path: { workspaceId: workspace.id },
-					query: {
-						query: committed || undefined,
-						limit: memberPageSize,
-						cursor: listing.nextCursor,
-						kind: kindsFor(segment),
+	async function readMore(cursor: string) {
+		const outcome = await attempt({
+			run: () =>
+				api.GET("/workspaces/{workspaceId}/members", {
+					params: {
+						path: { workspaceId: workspace.id },
+						query: {
+							query: committed || undefined,
+							limit: memberPageSize,
+							cursor,
+							kind: kindsFor(loadedSegment),
+						},
 					},
-				},
-			});
+				}),
+		});
 
-			if (!next) {
-				localPaging = { kind: "unavailable" };
-
-				return;
-			}
-
-			accumulated = {
-				source: base,
-				members: [...members, ...next.members],
-				nextCursor: next.nextCursor,
-			};
-			localPaging = { kind: "idle" };
-			announcement = copy.loaded(next.members.length);
-		} catch {
-			localPaging = { kind: "unavailable" };
-		}
-	}
-
-	function replace(next: Membership[]) {
-		accumulated = {
-			source: base,
-			members: next,
-			nextCursor: listing.kind === "results" ? listing.nextCursor : undefined,
-		};
+		return outcome.kind === "done"
+			? { rows: outcome.value.members, nextCursor: outcome.value.nextCursor }
+			: null;
 	}
 
 	async function changeRole(member: Membership, role: MembershipRole) {
 		if (role === member.role) return;
 
-		localAction = { kind: "changing_role", accountId: member.accountId };
-		localFailure = null;
-		localNotice = null;
-
-		try {
-			const { data: updated, error } = await api.PATCH(
-				"/workspaces/{workspaceId}/members/{accountId}",
-				{
-					params: { path: { workspaceId: workspace.id, accountId: member.accountId } },
+		const { accountId } = member;
+		const line = await edits.perform({
+			control: `role:${accountId}`,
+			loaded: () => loaded,
+			change: (value) => withMember(value, accountId, (held) => ({ ...held, role })),
+			run: () =>
+				api.PATCH("/workspaces/{workspaceId}/members/{accountId}", {
+					params: { path: { workspaceId: workspace.id, accountId } },
 					body: { role },
-				}
-			);
+				}),
+			confirmed: (updated) => (value) =>
+				withMember(value, accountId, (held) => ({ ...held, ...updated })),
+			refused: (problem) =>
+				membershipFailureLine(roleFailureFor(problem as ChangeMemberRoleProblem, member)),
+		});
 
-			if (updated) {
-				replace(members.map((row) => (row.accountId === updated.accountId ? updated : row)));
-				localNotice = { kind: "role_changed", name: memberName(updated), role };
-				announcement = `${memberName(updated)} is now ${roleLabels[role]}.`;
+		if (line !== null) return;
 
-				return;
-			}
-
-			localFailure = roleFailureFor(error, member);
-		} catch {
-			localFailure = { kind: "unavailable" };
-		} finally {
-			localAction = { kind: "idle" };
-		}
+		showSuccess(`${memberName(member)} is now ${roleLabels[role]}`, {
+			detail: "They see the change the next time they load a page.",
+		});
 	}
 
-	async function changeAuditAccess(member: Membership, reads: boolean) {
-		localAction = { kind: "changing_role", accountId: member.accountId };
-		localFailure = null;
-		localNotice = null;
+	async function changeAuditAccess(member: Membership, readsAudit: boolean) {
+		const { accountId } = member;
+		const line = await edits.perform({
+			control: `audit:${accountId}`,
+			loaded: () => loaded,
+			change: (value) => withMember(value, accountId, (held) => ({ ...held, readsAudit })),
+			run: () =>
+				api.PUT("/workspaces/{workspaceId}/members/{accountId}/audit-access", {
+					params: { path: { workspaceId: workspace.id, accountId } },
+					body: { readsAudit },
+				}),
+			confirmed: (updated) => (value) =>
+				withMember(value, accountId, (held) => ({ ...held, ...updated })),
+			refused: () => `${memberName(member)}’s audit log access did not change. ${retryLine}`,
+		});
 
-		try {
-			const { data: updated, error } = await api.PUT(
-				"/workspaces/{workspaceId}/members/{accountId}/audit-access",
-				{
+		if (line !== null) return;
+
+		showSuccess(
+			readsAudit
+				? `${memberName(member)} can read the audit log.`
+				: `${memberName(member)} can no longer read the audit log.`
+		);
+	}
+
+	function askToUnlink(member: Membership) {
+		unlinking = member;
+		unlinkOpen = true;
+	}
+
+	async function unlinkProvider(): Promise<string | null> {
+		if (!unlinking) return null;
+
+		const member = unlinking;
+		const outcome = await attempt({
+			run: () =>
+				api.DELETE("/workspaces/{workspaceId}/sso/identities/{accountId}", {
 					params: { path: { workspaceId: workspace.id, accountId: member.accountId } },
-					body: { readsAudit: reads },
-				}
+				}),
+		});
+
+		if (outcome.kind !== "done") {
+			return outcomeLine(
+				outcome,
+				outcome.kind === "refused" && outcome.status === 403
+					? membershipFailureLine({ kind: "forbidden" })
+					: retryLine
 			);
-
-			if (updated) {
-				replace(members.map((row) => (row.accountId === updated.accountId ? updated : row)));
-				announcement = reads
-					? `${memberName(updated)} can read the audit log.`
-					: `${memberName(updated)} can no longer read the audit log.`;
-
-				return;
-			}
-
-			localFailure = roleFailureFor(error, member);
-		} catch {
-			localFailure = { kind: "unavailable" };
-		} finally {
-			localAction = { kind: "idle" };
 		}
+
+		unlinked = {
+			over: data.linked,
+			accountIds: [
+				...(unlinked?.over === data.linked ? unlinked.accountIds : []),
+				member.accountId,
+			],
+		};
+		showSuccess(`${memberName(member)} was unlinked from the provider.`);
+		void invalidate(keys.memberAccess(workspace.id));
+
+		return null;
 	}
 
-	async function openRemoval(accountId: string) {
-		const known = members.find((row) => row.accountId === accountId);
+	async function remove(member: Membership): Promise<string | null> {
+		const line = await edits.perform({
+			control: "remove",
+			loaded: () => loaded,
+			run: () =>
+				api.DELETE("/workspaces/{workspaceId}/members/{accountId}", {
+					params: { path: { workspaceId: workspace.id, accountId: member.accountId } },
+				}),
+			confirmed: () => (value) => withoutMember(value, member.accountId),
+			refused: (problem) =>
+				membershipFailureLine(removalFailureFor(problem as RemoveMemberProblem, member)),
+		});
 
-		if (!known) {
-			localRemoval = { kind: "not_in_view", accountId };
+		if (line !== null) return line;
 
-			return;
-		}
+		removedId = member.accountId;
+		showSuccess(`${memberName(member)} was removed from ${workspace.name}`);
+		await closeRemoval();
 
-		localRemoval = { kind: "loading", accountId };
-
-		try {
-			const { data: preflight } = await api.GET(
-				"/workspaces/{workspaceId}/members/{accountId}/removal",
-				{ params: { path: { workspaceId: workspace.id, accountId } } }
-			);
-
-			if (!preflight) {
-				localRemoval = { kind: "unavailable", accountId };
-
-				return;
-			}
-
-			localRemoval = {
-				kind: "ready",
-				member: preflight.member,
-				teams: preflight.teams,
-				soleAdmin: preflight.soleAdmin,
-			};
-		} catch {
-			localRemoval = { kind: "unavailable", accountId };
-		}
-	}
-
-	async function unlinkProvider(member: Membership) {
-		unlinking = member.accountId;
-		localFailure = null;
-		localNotice = null;
-
-		try {
-			const { error } = await api.DELETE(
-				"/workspaces/{workspaceId}/sso/identities/{accountId}",
-				{ params: { path: { workspaceId: workspace.id, accountId: member.accountId } } }
-			);
-
-			if (error) {
-				localFailure = { kind: "unavailable" };
-
-				return;
-			}
-
-			unlinked = [...unlinked, member.accountId];
-			announcement = `${memberName(member)} was unlinked from the provider.`;
-		} catch {
-			localFailure = { kind: "unavailable" };
-		} finally {
-			unlinking = "";
-		}
-	}
-
-	async function confirmRemoval() {
-		if (removal.kind !== "ready") return;
-
-		const member = removal.member;
-		const target = members.find((row) => row.accountId === reassignTo);
-
-		localRemoval = { ...removal, kind: "removing" };
-		localFailure = null;
-		localNotice = null;
-
-		try {
-			const { error } = await api.DELETE("/workspaces/{workspaceId}/members/{accountId}", {
-				params: {
-					path: { workspaceId: workspace.id, accountId: member.accountId },
-					query: reassignTo ? { reassignTo } : {},
-				},
-			});
-
-			if (error) {
-				localFailure = removalFailureFor(error, member);
-				localRemoval = { ...removal, kind: "ready" };
-
-				return;
-			}
-
-			replace(members.filter((row) => row.accountId !== member.accountId));
-			localNotice = {
-				kind: "removed",
-				name: memberName(member),
-				reassigned: target ? memberName(target) : null,
-			};
-			announcement = `${memberName(member)} was removed.`;
-			await closeRemoval();
-		} catch {
-			localFailure = { kind: "unavailable" };
-			localRemoval = { ...removal, kind: "ready" };
-		}
+		return null;
 	}
 
 	async function closeRemoval() {
 		const next = new URL(page.url.href);
 		next.searchParams.delete("remove");
+		next.searchParams.delete("section");
 
 		await goto(next, { replace: true, reset: false });
 	}
@@ -461,8 +407,6 @@
 					noMatchesTitle: "No matching agent or integration",
 					noMatchesDescription: (query: string) =>
 						`Nothing machine-run in ${workspace.name} matches “${query}”.`,
-					loadMore: "Load more agents",
-					loaded: (count: number) => `${count} more loaded.`,
 					end: "That’s everything machine-run.",
 				}
 			: {
@@ -473,14 +417,12 @@
 					noMatchesTitle: "No matching people",
 					noMatchesDescription: (query: string) =>
 						`Nobody in ${workspace.name} matches “${query}”.`,
-					loadMore: "Load more people",
-					loaded: (count: number) => `${count} more people loaded.`,
 					end: "That’s everyone.",
 				}
 	);
 
 	function rowLocked(member: Membership): boolean {
-		return busy || isDirectoryManaged(member) || member.accountId === viewerId;
+		return isDirectoryManaged(member) || member.accountId === viewerId;
 	}
 </script>
 
@@ -489,7 +431,7 @@
 <SettingsPage
 	title="Members"
 	description="People, roles and access"
-	meta={hasMore(listing) ? `${members.length}+` : String(members.length)}
+	meta={morePages ? `${members.length}+` : String(members.length)}
 >
 	{#snippet actions()}
 		{#if segment === "agents"}
@@ -508,31 +450,6 @@
 			</Tabs.List>
 		</Tabs.Root>
 	{/snippet}
-	<p class="sr-only" aria-live="polite" aria-atomic="true">{announcement}</p>
-
-	{#if notice}
-		<Alert.Root variant="success">
-			<Stitch />
-			{#if notice.kind === "role_changed"}
-				<Alert.Title>{notice.name} is now {roleLabels[notice.role]}</Alert.Title>
-				<Alert.Description>They see the change the next time they load a page.</Alert.Description>
-			{:else}
-				<Alert.Title>{notice.name} was removed from {workspace.name}</Alert.Title>
-				<Alert.Description>
-					{notice.reassigned
-						? `Their work is now assigned to ${notice.reassigned}.`
-						: "Nothing was reassigned."}
-				</Alert.Description>
-			{/if}
-		</Alert.Root>
-	{/if}
-
-	{#if failure}
-		<Notice variant="destructive" title={membershipFailureTitle(failure)}>
-			{membershipFailureMessage(failure)}
-		</Notice>
-	{/if}
-
 	{#if selected}
 		<DirectoryBack label={segment === "agents" ? "All agents and integrations" : "All members"} href={settingsDetailHref(page.url)} />
 		<SectionPanel>
@@ -557,7 +474,7 @@
 					<Heading as="h3" size="label">Workspace role</Heading>
 					<SupportingText>{roleNotes[member.role]}</SupportingText>
 				</div>
-				<div class="w-40">
+				<div class="flex w-40 items-center gap-2">
 					<Select.Root
 						type="single"
 						value={member.role}
@@ -572,7 +489,14 @@
 						</Select.Content>
 					</Select.Root>
 				</div>
+				{#if preview?.changing || edits.saving(`role:${member.accountId}`)}
+					<Spinner size={14} aria-label="Saving the role" />
+				{/if}
 			</div>
+			<ControlFailure
+				line={edits.failure(`role:${member.accountId}`) ??
+					(preview?.failure ? membershipFailureLine(preview.failure) : null)}
+			/>
 			{#if !machine(member.kind)}
 				<div class="flex items-center justify-between gap-5">
 					<div class="flex flex-col gap-1">
@@ -581,26 +505,26 @@
 					</div>
 					<Switch
 						checked={member.readsAudit ?? false}
-						disabled={busy}
 						onCheckedChange={(checked) => changeAuditAccess(member, checked)}
 						aria-label="Audit log access for {memberName(member)}"
 					/>
 				</div>
+				<ControlFailure line={edits.failure(`audit:${member.accountId}`)} />
 			{/if}
 			<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
 				<Metadata size="label">
 					<time datetime={member.joinedAt}>{joinedOn(member.joinedAt, workspace.timezone)}</time>
 				</Metadata>
 				<Metadata size="label">{lastActive(member.lastActiveAt, data.now, workspace.timezone)}</Metadata>
-				{#if linked.has(member.accountId)}
+				{#if linked.includes(member.accountId)}
 					<Metadata size="label">Linked to your provider</Metadata>
 					<Button
 						variant="link"
 						size="inline"
-						disabled={unlinking === member.accountId}
-						onclick={() => unlinkProvider(member)}
+						aria-label="Unlink {memberName(member)} from the provider"
+						onclick={() => askToUnlink(member)}
 					>
-						{unlinking === member.accountId ? "Unlinking" : "Unlink"}
+						Unlink
 					</Button>
 				{:else if authMethodLabel(member.lastAuthMethod)}
 					<Metadata size="label">{authMethodLabel(member.lastAuthMethod)}</Metadata>
@@ -611,7 +535,7 @@
 					variant="secondary"
 					size="sm"
 					class="self-start"
-					disabled={busy || isDirectoryManaged(member)}
+					disabled={isDirectoryManaged(member)}
 					aria-label="Remove {memberName(member)} from {workspace.name}"
 					href={removeHref(member)}
 				>
@@ -619,11 +543,38 @@
 				</Button>
 			{/if}
 		</SectionPanel>
+	{:else if selectedId && !removalId}
+		<DirectoryBack label={segment === "agents" ? "All agents and integrations" : "All members"} href={settingsDetailHref(page.url)} />
+		{#if found?.kind === "nobody"}
+			<Notice variant="muted" title="That person is not here">
+				They are not a member of {workspace.name}, or were removed since this link was made.
+			</Notice>
+		{:else if found?.kind === "unavailable"}
+			<Notice variant="destructive" title="Couldn’t load this member">
+				<Button variant="secondary" size="sm" loading={asked?.loading} onclick={() => asked?.refresh()}>
+					Try again
+				</Button>
+			</Notice>
+		{:else}
+			<div class="flex items-center gap-3" aria-busy="true" aria-label="Loading this member">
+				<Skeleton class="size-8 shrink-0" />
+				<div class="flex flex-1 flex-col gap-2">
+					<Skeleton class="h-3 w-36" />
+					<Skeleton class="h-2.5 w-52 max-w-full" />
+				</div>
+			</div>
+		{/if}
 	{:else}
 		<section class="flex flex-col gap-4">
 			<div class="flex items-center gap-2" role="search">
 				<InputGroup.Root>
-					<InputGroup.Addon><Chisel name="search" aria-hidden="true" /></InputGroup.Addon>
+					<InputGroup.Addon>
+						{#if searching}
+							<Spinner size={16} aria-label="Searching" />
+						{:else}
+							<Chisel name="search" aria-hidden="true" />
+						{/if}
+					</InputGroup.Addon>
 					<InputGroup.Input
 						id="member-search"
 						type="search"
@@ -632,14 +583,13 @@
 						autocapitalize="none"
 						spellcheck="false"
 						placeholder={copy.searchPlaceholder}
-						disabled={busy}
 						value={draft}
 						oninput={(event) => type(event.currentTarget.value)}
 						onkeydown={flush}
 					/>
 				</InputGroup.Root>
 				<div class="w-28 shrink-0 sm:w-40">
-					<Select.Root type="single" bind:value={roleFilter} disabled={busy || !!removalId}>
+					<Select.Root type="single" bind:value={roleFilter} disabled={!!removalId}>
 						<Select.Trigger aria-label="Filter by role">
 							{roleFilter === "all" ? "All roles" : roleLabels[roleFilter]}
 						</Select.Trigger>
@@ -662,6 +612,10 @@
 					{#if reverse}<Descending />{:else}<Ascending />{/if}
 				</Button>
 			</div>
+
+			{#if removal.kind !== "closed" && (listing.kind !== "results" || !members.some((member) => member.accountId === removalId))}
+				{@render leaving(removal)}
+			{/if}
 
 			{#if listing.kind === "loading"}
 				<ul class="flex flex-col gap-px" aria-busy="true" aria-label="Loading the list">
@@ -716,149 +670,49 @@
 					</Empty.Content>
 				</Empty.Root>
 			{:else}
-				<RowGroup as="ul">
-					{#each visible as member (member.accountId)}
-						<li>
-							{#if removalId === member.accountId && removal.kind !== "closed"}
-								<div class="flex flex-col gap-3 bg-paper-2 px-3 py-3" role="group">
-									{#if removal.kind === "loading"}
-										<SupportingText>Checking what this would affect…</SupportingText>
-									{:else if removal.kind === "unavailable"}
-										<p class="text-sm text-destructive">
-											We could not check what removing {memberName(member)} would affect.
-										</p>
-										<div>
-											<Button variant="ghost" size="sm" onclick={closeRemoval}>Cancel</Button>
-										</div>
-									{:else if removalMember}
-										<Heading as="h3" size="label">
-											Remove {memberName(removalMember)} from {workspace.name}?
-										</Heading>
+				<div class={["motion-control", searching && "opacity-60"]} aria-busy={searching}>
+					<RowGroup as="ul">
+						{#each visible as member (member.accountId)}
+							<li>
+								{#if removalId === member.accountId && removal.kind !== "closed"}
+									{@render leaving(removal)}
+								{:else}
+									<DirectoryRow
+										title={memberName(member)}
+										description={member.email || authMethodLabel(member.lastAuthMethod) || lastActive(member.lastActiveAt, data.now, workspace.timezone)}
+										href={settingsDetailHref(page.url, member.accountId)}
+									>
+										{#snippet leading()}
+											<PersonAvatar accountId={member.accountId} name={memberName(member)} />
+										{/snippet}
+										{#snippet trailing()}
+											<span class="hidden min-w-0 gap-1 sm:flex">
+												{#if member.accountId === viewerId}<Tag name="You" />{/if}
+												{#if isDirectoryManaged(member)}<Tag name="Directory" />{/if}
+												{#if isDeactivated(member)}<Tag name="Deactivated" />{/if}
+												{#if member.kind === "agent"}<Tag name="Agent" />{/if}
+												{#if member.kind === "integration"}<Tag name="Integration" />{/if}
+											</span>
+											<Metadata size="label">{roleLabels[member.role]}</Metadata>
+										{/snippet}
+									</DirectoryRow>
+								{/if}
+							</li>
+						{:else}
+							<li class="flex flex-wrap items-center justify-between gap-2 p-4">
+								<SupportingText>No matching roles in the loaded members.</SupportingText>
+								<Button size="sm" variant="secondary" onclick={() => (roleFilter = "all")}>Clear filter</Button>
+							</li>
+						{/each}
+					</RowGroup>
+				</div>
 
-										{#if "soleAdmin" in removal && removal.soleAdmin}
-											<p class="text-sm leading-normal text-destructive text-pretty">
-												{memberName(removalMember)} is the only admin. A workspace always needs one,
-												so this cannot go ahead until someone else is made an admin.
-											</p>
-										{:else}
-											<SupportingText>
-												They lose access immediately. You can invite them back at any time.
-											</SupportingText>
-										{/if}
-
-										{#if "teams" in removal && removal.teams.length > 0}
-											<div class="flex flex-col gap-1.5">
-												<SupportingText>
-													They are on {removal.teams.length} team{removal.teams.length === 1
-														? ""
-														: "s"}. Removing them from {workspace.name} takes them out of all of
-													them.
-												</SupportingText>
-												<ul class="flex flex-wrap gap-x-3 gap-y-1">
-													{#each removal.teams as team (team.id)}
-														<li class="flex items-center gap-1.5">
-															<TeamKey key={team.key} />
-															<Metadata size="label">{team.name}</Metadata>
-														</li>
-													{/each}
-												</ul>
-											</div>
-										{/if}
-
-										{#if members.length > 1}
-											<div class="flex flex-col gap-1.5">
-												<span class="text-sm font-medium text-ink-900">Give their work to</span>
-												<Select.Root
-													type="single"
-													value={reassignTo}
-													disabled={busy}
-													onValueChange={(value) => (reassignTo = value)}
-												>
-													<Select.Trigger aria-label="Reassign the work of {memberName(removalMember)}">
-														{members.find((row) => row.accountId === reassignTo)
-															? memberName(members.find((row) => row.accountId === reassignTo)!)
-															: "Leave it unassigned"}
-													</Select.Trigger>
-													<Select.Content>
-														{#each members.filter((row) => row.accountId !== removalMember.accountId) as candidate (candidate.accountId)}
-															<Select.Item
-																value={candidate.accountId}
-																label={memberName(candidate)}
-															>
-																{memberName(candidate)}
-															</Select.Item>
-														{/each}
-													</Select.Content>
-												</Select.Root>
-											</div>
-										{/if}
-
-										<div class="flex flex-wrap gap-2">
-											<Button variant="destructive" disabled={busy} onclick={confirmRemoval}>
-												{removal.kind === "removing"
-													? "Removing"
-													: reassignTo
-														? "Remove and reassign"
-														: "Remove without reassigning"}
-											</Button>
-											<Button variant="ghost" disabled={busy} onclick={closeRemoval}>Cancel</Button>
-										</div>
-									{/if}
-								</div>
-							{:else}
-								<DirectoryRow
-									title={memberName(member)}
-									description={member.email || authMethodLabel(member.lastAuthMethod) || lastActive(member.lastActiveAt, data.now, workspace.timezone)}
-									href={settingsDetailHref(page.url, member.accountId)}
-								>
-									{#snippet leading()}
-										<PersonAvatar accountId={member.accountId} name={memberName(member)} />
-									{/snippet}
-									{#snippet trailing()}
-										<span class="hidden min-w-0 gap-1 sm:flex">
-											{#if member.accountId === viewerId}<Tag name="You" />{/if}
-											{#if isDirectoryManaged(member)}<Tag name="Directory" />{/if}
-											{#if isDeactivated(member)}<Tag name="Deactivated" />{/if}
-											{#if member.kind === "agent"}<Tag name="Agent" />{/if}
-											{#if member.kind === "integration"}<Tag name="Integration" />{/if}
-										</span>
-										<Metadata size="label">{roleLabels[member.role]}</Metadata>
-									{/snippet}
-								</DirectoryRow>
-							{/if}
-						</li>
-					{:else}
-						<li class="flex flex-wrap items-center justify-between gap-2 p-4">
-							<SupportingText>No matching roles in the loaded members.</SupportingText>
-							<Button size="sm" variant="secondary" onclick={() => (roleFilter = "all")}>Clear filter</Button>
-						</li>
-					{/each}
-				</RowGroup>
-
-				{#if removalId && removal.kind === "not_in_view"}
-					<SupportingText>
-						That person is not in this list. Search for them by name or email, then remove them
-						from their row.
-					</SupportingText>
-				{/if}
-
-				{#if hasMore(listing)}
-					<div class="flex flex-col gap-1.5">
-						<div>
-							<Button
-								variant="secondary"
-								disabled={busy || paging.kind === "loading"}
-								onclick={loadMore}
-							>
-								{paging.kind === "loading" ? "Loading" : copy.loadMore}
-							</Button>
-						</div>
-						{#if paging.kind === "unavailable"}
-							<p class="text-sm text-destructive">
-								We could not load any more. Wait a moment and try again.
-							</p>
-						{/if}
-					</div>
+				{#if morePages}
+					<LoadMore
+						loading={further.loading || preview?.paging === "loading"}
+						failed={further.failed || preview?.paging === "unavailable"}
+						onmore={() => further.more()}
+					/>
 				{:else}
 					<SupportingText>
 						{committed ? `That’s everything matching “${committed}”.` : copy.end}
@@ -895,57 +749,27 @@
 			{/if}
 		</div>
 
-		{#if tokens}
-			<section class="flex flex-col gap-3">
-				<div class="flex flex-col gap-1">
-					<Heading>
-						API tokens reaching {workspace.name}
-					</Heading>
-					<SupportingText>
-						A token acts for the person who minted it and carries only what they may do. Revoking
-						one here stops it everywhere at once.
-					</SupportingText>
-				</div>
-
-				{#if tokens.length === 0}
-					<SupportingText>
-						No tokens reach this workspace.
-					</SupportingText>
-				{:else}
-					<RowGroup as="ul">
-						{#each tokens as owned (owned.token.id)}
-							<li
-								class="flex flex-col gap-2 border-b border-line-subtle p-3 last:border-b-0 sm:flex-row sm:items-start sm:justify-between"
-							>
-								<div class="flex min-w-0 flex-col gap-1.5">
-									<div class="flex items-center gap-2">
-										<Plug class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-										<span class="truncate text-sm text-ink-900">{owned.token.name}</span>
-									</div>
-									<SupportingText size="caption">
-										Acts for {owned.ownerName} &lt;{owned.ownerEmail}&gt;
-									</SupportingText>
-									<div class="flex flex-wrap gap-1">
-										{#each owned.token.scopes as scope (scope)}
-											<Tag name={scope} />
-										{/each}
-									</div>
-								</div>
-								<div class="flex-none">
-									<Button
-										variant="secondary"
-										size="sm"
-										disabled={busy || revokingToken === owned.token.id}
-										onclick={() => revokeToken(owned.token.id)}
-									>
-										{revokingToken === owned.token.id ? "Revoking…" : "Revoke"}
-									</Button>
-								</div>
-							</li>
-						{/each}
-					</RowGroup>
-				{/if}
-			</section>
+		{#if data.tokens}
+			<MemberTokens {workspace} tokens={data.tokens} />
 		{/if}
 	{/if}
 </SettingsPage>
+
+{#snippet leaving(removal: Exclude<MemberRemoval, { kind: "closed" }>)}
+	<MemberRemovalPanel
+		{removal}
+		workspaceName={workspace.name}
+		busy={preview?.removing}
+		refused={preview?.failure ? membershipFailureLine(preview.failure) : null}
+		onremove={remove}
+		oncancel={closeRemoval}
+	/>
+{/snippet}
+
+<ConfirmDialog
+	bind:open={unlinkOpen}
+	title="Unlink {unlinking ? memberName(unlinking) : ""} from the provider?"
+	description="The next single sign-on starts a new link for them. Other ways they sign in are not affected."
+	action="Unlink"
+	onconfirm={unlinkProvider}
+/>
