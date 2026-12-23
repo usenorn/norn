@@ -85,6 +85,80 @@ export function readCommentFailure(error: unknown): CommentFailure {
 	return { kind: "unavailable" };
 }
 
+export function replaceComment(comments: IssueComment[], changed: IssueComment): IssueComment[] {
+	return comments.map((comment) =>
+		comment.id === changed.id
+			? { ...changed, replies: changed.replies.length > 0 ? changed.replies : comment.replies }
+			: { ...comment, replies: replaceComment(comment.replies, changed) }
+	);
+}
+
+export function findComment(comments: IssueComment[], id: string): IssueComment | undefined {
+	for (const comment of comments) {
+		const found = comment.id === id ? comment : findComment(comment.replies, id);
+
+		if (found) return found;
+	}
+
+	return undefined;
+}
+
+export function placeComment(comments: IssueComment[], arrived: IssueComment): IssueComment[] {
+	if (findComment(comments, arrived.id)) return replaceComment(comments, arrived);
+	if (!arrived.parentCommentId) return [...comments, arrived];
+
+	return comments.map((comment) =>
+		comment.id === arrived.parentCommentId
+			? { ...comment, replies: [...comment.replies, arrived] }
+			: comment
+	);
+}
+
+export function withReaction(
+	comment: IssueComment,
+	reaction: CommentReaction,
+	accountId: string,
+	on: boolean
+): IssueComment {
+	const tally = comment.reactions.find((held) => held.reaction === reaction);
+	const others = (tally?.accountIds ?? []).filter((held) => held !== accountId);
+	const accountIds = on ? [...others, accountId] : others;
+
+	if (!tally) {
+		return on ? { ...comment, reactions: [...comment.reactions, { reaction, accountIds }] } : comment;
+	}
+
+	return {
+		...comment,
+		reactions: comment.reactions
+			.map((held) => (held.reaction === reaction ? { ...held, accountIds } : held))
+			.filter((held) => held.accountIds.length > 0),
+	};
+}
+
+export function threadWith(
+	page: CommentThread,
+	earlier: { comments: IssueComment[]; nextCursor?: string } | null,
+	heard: IssueComment[]
+): CommentThread {
+	if (page.kind === "loading" || page.kind === "unavailable") return page;
+
+	const first = page.kind === "ready" ? page.comments : [];
+	const listed = new Set(first.map((comment) => comment.id));
+	const comments = heard.reduce(placeComment, [
+		...first,
+		...(earlier?.comments ?? []).filter((comment) => !listed.has(comment.id)),
+	]);
+
+	if (comments.length === 0) return page;
+
+	return {
+		kind: "ready",
+		comments,
+		nextCursor: earlier ? earlier.nextCursor : page.kind === "ready" ? page.nextCursor : undefined,
+	};
+}
+
 export function authorLabel(comment: IssueComment): string {
 	return comment.authorName || "Someone who has left";
 }

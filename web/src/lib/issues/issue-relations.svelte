@@ -8,14 +8,15 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
 	import { relationKinds, relationHeading, type IssueRelationGroup } from "#lib/issues/issues.js";
-	import type { Issue, IssueCandidate, IssueRelationKind } from "#lib/issues/issues.js";
+	import type { Issue, IssueCandidate, IssueRelation, IssueRelationKind } from "#lib/issues/issues.js";
 
 	let {
 		issue,
 		groups,
 		candidates,
 		at,
-		working = false,
+		editable = true,
+		adding = false,
 		onadd,
 		onremove,
 	}: {
@@ -23,9 +24,10 @@
 		groups: IssueRelationGroup[];
 		candidates: IssueCandidate[];
 		at: (path: string) => string;
-		working?: boolean;
+		editable?: boolean;
+		adding?: boolean;
 		onadd: (kind: IssueRelationKind, counterpartId: string, closeDuplicate: boolean) => void;
-		onremove: (relationId: string) => void;
+		onremove: (relation: IssueRelation) => void;
 	} = $props();
 
 	let chosen = $state<IssueRelationKind>("blocks");
@@ -75,9 +77,9 @@
 								<Button
 									variant="ghost"
 									size="sm"
-									disabled={working}
+									disabled={!editable}
 									aria-label="Unlink {relation.issue.reference}"
-									onclick={() => onremove(relation.id)}
+									onclick={() => onremove(relation)}
 								>
 									<X aria-hidden="true" />
 								</Button>
@@ -87,12 +89,12 @@
 		</ul>
 	{/if}
 
-	{#if !working}
+	{#if editable}
 	<div class="flex flex-wrap items-center gap-1.5 pt-0.5">
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}
-					<Button {...props} variant="ghost" size="sm" disabled={working}>
+					<Button {...props} variant="ghost" size="sm" disabled={adding}>
 						<Chisel name="link" />
 						{relationKinds.find((entry) => entry.value === chosen)?.label ?? "Link"}
 						<ChevronDown aria-hidden="true" />
@@ -115,7 +117,7 @@
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}
-					<Button {...props} variant="ghost" size="sm" disabled={working}>
+					<Button {...props} variant="ghost" size="sm" loading={adding}>
 						Choose an issue
 						<ChevronDown aria-hidden="true" />
 					</Button>
@@ -140,7 +142,7 @@
 
 		{#if chosen === "duplicates"}
 			<label class="flex items-center gap-2 text-sm text-muted-foreground">
-				<Checkbox bind:checked={closeDuplicate} disabled={working} />
+				<Checkbox bind:checked={closeDuplicate} disabled={adding} />
 				Also close this issue
 			</label>
 		{/if}

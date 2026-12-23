@@ -15,7 +15,6 @@
 		now,
 		timezone,
 		nameOf,
-		working = false,
 		onstate,
 	}: {
 		children: Issue[];
@@ -24,7 +23,6 @@
 		now: string;
 		timezone: string;
 		nameOf: (accountId: string | undefined) => string;
-		working?: boolean;
 		onstate?: (child: Issue, stateId: string) => void;
 	} = $props();
 
@@ -53,7 +51,6 @@
 									{...props}
 									variant="row"
 									size="row"
-									disabled={working}
 									aria-label="Change status on {child.reference}"
 								>
 									<StatusIcon category={child.state.category} name={child.state.name} />

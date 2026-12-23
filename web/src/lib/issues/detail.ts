@@ -62,6 +62,56 @@ export type IssueAround =
 	| { kind: "ready"; issueId: string; around: IssueSurroundings }
 	| { kind: "unavailable"; issueId: string };
 
+type IssueRelation = components["schemas"]["IssueRelation"];
+type RelationGroup = components["schemas"]["IssueRelationGroup"];
+
+export function withRelation(groups: RelationGroup[], added: IssueRelation): RelationGroup[] {
+	const cleared = withoutRelation(groups, added.id);
+
+	return cleared.some((group) => group.kind === added.kind)
+		? cleared.map((group) =>
+				group.kind === added.kind ? { ...group, relations: [...group.relations, added] } : group
+			)
+		: [...cleared, { kind: added.kind, relations: [added] }];
+}
+
+export function withoutRelation(groups: RelationGroup[], relationId: string): RelationGroup[] {
+	return groups
+		.map((group) => ({
+			...group,
+			relations: group.relations.filter((relation) => relation.id !== relationId),
+		}))
+		.filter((group) => group.relations.length > 0);
+}
+
+const progressOf = {
+	not_started: "notStarted",
+	active: "active",
+	complete: "complete",
+	abandoned: "abandoned",
+} as const;
+
+export function withChildState(
+	around: IssueSurroundings,
+	childId: string,
+	state: Issue["state"]
+): IssueSurroundings {
+	const child = around.children.find((held) => held.id === childId);
+
+	if (!child) return around;
+
+	const childProgress = { ...around.childProgress };
+
+	childProgress[progressOf[child.state.category]] -= 1;
+	childProgress[progressOf[state.category]] += 1;
+
+	return {
+		...around,
+		childProgress,
+		children: around.children.map((held) => (held.id === childId ? { ...held, state } : held)),
+	};
+}
+
 const arriving: IssueSurroundings = {
 	groups: [],
 	activity: { kind: "loading" },

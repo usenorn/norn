@@ -40,6 +40,7 @@
 		accountId,
 		when,
 		working = false,
+		loadingEarlier = false,
 		failure = null,
 		unreachable = [],
 		onpost,
@@ -63,6 +64,7 @@
 		accountId: string;
 		when: (instant: string) => string;
 		working?: boolean;
+		loadingEarlier?: boolean;
 		failure?: CommentFailure | null;
 		unreachable?: CommentMention[];
 		onpost: (
@@ -290,11 +292,11 @@
 	{:else}
 		{#if ready?.nextCursor}
 			<Button
-				disabled={working}
+				loading={loadingEarlier}
 				onclick={onmore}
 				variant="secondary" size="sm" class="w-full"
 			>
-				{working ? "Loading" : "Load earlier comments"}
+				{loadingEarlier ? "Loading" : "Load earlier comments"}
 			</Button>
 		{/if}
 

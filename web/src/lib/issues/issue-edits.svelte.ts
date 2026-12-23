@@ -63,15 +63,22 @@ export class IssueEdits {
 		fields: Partial<DescribedIssue>,
 		expected?: () => number
 	): Promise<Outcome<DescribedIssue | null>> {
+		return this.perform(issue, fields, () =>
+			this.#send(issue.id, { ...body, expectedVersion: expected?.() ?? expectedVersion(issue) })
+		);
+	}
+
+	perform(
+		issue: DescribedIssue,
+		fields: Partial<DescribedIssue>,
+		run: (version: number) => Promise<ApiResult<unknown>>
+	): Promise<Outcome<DescribedIssue | null>> {
 		const id = ++this.#sequence;
 
 		this.#shown = [...this.#shown, { id, issueId: issue.id, fields }];
 
 		const settled = this.#last.then(async () => {
-			const outcome = await attempt<unknown>({
-				run: () =>
-					this.#send(issue.id, { ...body, expectedVersion: expected?.() ?? expectedVersion(issue) }),
-			});
+			const outcome = await attempt<unknown>({ run: () => run(expectedVersion(issue)) });
 
 			const accepted = outcome.kind === "done" ? this.accept(outcome.value) : null;
 

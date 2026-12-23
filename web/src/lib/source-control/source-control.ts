@@ -146,7 +146,9 @@ export type SourceControlFailure =
 	| { kind: "forbidden" }
 	| { kind: "unavailable" };
 
-export function sourceControlFailure(problem: SourceControlProblem): SourceControlFailure {
+export function sourceControlFailure(error: unknown): SourceControlFailure {
+	const problem = error as SourceControlProblem;
+
 	if (problem && "code" in problem) {
 		switch (problem.code) {
 			case "source_control_credentials_rejected":

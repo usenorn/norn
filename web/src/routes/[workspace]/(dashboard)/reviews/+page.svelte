@@ -45,7 +45,7 @@
 		return workspacePath(workspace.slug, `/issues/${reference}`);
 	}
 
-	async function settle(question: IssueQuestion, verb: "answer" | "dismiss", answer?: string) {
+	async function settle(question: IssueQuestion, verb: "answer" | "dismiss", answer?: string): Promise<boolean> {
 		working = true;
 		failure = null;
 
@@ -70,13 +70,15 @@
 					? runFailureMessage(readRunFailure(outcome.problem))
 					: "Refresh the review queue to check the latest decision.";
 
-			return;
+			return false;
 		}
 
 		await invalidate(keys.reviews(workspace.id));
+
+		return true;
 	}
 
-	const answer = (question: IssueQuestion, given: string) => void settle(question, "answer", given);
+	const answer = (question: IssueQuestion, given: string) => settle(question, "answer", given);
 	const dismiss = (question: IssueQuestion) => void settle(question, "dismiss");
 </script>
 

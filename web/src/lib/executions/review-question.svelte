@@ -15,7 +15,7 @@
 		issueHref: string;
 		timezone: string;
 		working: boolean;
-		onanswer: (question: IssueQuestion, answer: string) => void;
+		onanswer: (question: IssueQuestion, answer: string) => Promise<boolean>;
 		ondismiss: (question: IssueQuestion) => void;
 	} = $props();
 </script>

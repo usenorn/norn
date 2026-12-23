@@ -13,7 +13,8 @@
 		timezone,
 		canAnswer,
 		refusal,
-		working,
+		working = false,
+		busy = () => false,
 		onanswer,
 		ondismiss,
 	}: {
@@ -21,8 +22,9 @@
 		timezone: string;
 		canAnswer: boolean;
 		refusal?: string;
-		working: boolean;
-		onanswer: (question: IssueQuestion, answer: string) => void;
+		working?: boolean;
+		busy?: (question: IssueQuestion) => boolean;
+		onanswer: (question: IssueQuestion, answer: string) => Promise<boolean>;
 		ondismiss: (question: IssueQuestion) => void;
 	} = $props();
 
@@ -34,8 +36,9 @@
 		draft = question.allowFreeText ? question.standing : "";
 	}
 
-	function send(question: IssueQuestion, answer: string) {
-		onanswer(question, answer);
+	async function send(question: IssueQuestion, answer: string) {
+		if (!(await onanswer(question, answer)) || answering !== question.id) return;
+
 		answering = "";
 		draft = "";
 	}
@@ -43,6 +46,7 @@
 
 <ul class="flex min-w-0 flex-col divide-y divide-line-subtle">
 	{#each questions as question (question.id)}
+		{@const waiting = working || busy(question)}
 		{@const open_ = question.state === "asked" && !question.expired}
 		<li class="flex min-w-0 flex-col gap-1.5 py-2">
 			<div class="flex min-w-0 items-start gap-2">
@@ -93,7 +97,7 @@
 									<Button
 										variant="secondary"
 										size="sm"
-										disabled={working}
+										disabled={waiting}
 										onclick={() => send(question, option)}
 									>
 										{option}
@@ -108,17 +112,18 @@
 									bind:value={draft}
 									rows={2}
 									aria-label="Your answer"
-									disabled={working}
+									disabled={waiting}
 								/>
 								<div class="flex flex-wrap gap-1.5">
 									<Button
 										size="sm"
-										disabled={working || draft.trim() === ""}
+										disabled={draft.trim() === ""}
+										loading={waiting}
 										onclick={() => send(question, draft)}
 									>
 										Answer
 									</Button>
-									<Button variant="ghost" size="sm" disabled={working} onclick={() => (answering = "")}>
+									<Button variant="ghost" size="sm" disabled={waiting} onclick={() => (answering = "")}>
 										Cancel
 									</Button>
 								</div>
@@ -130,7 +135,7 @@
 										variant={question.options?.length ? "ghost" : "secondary"}
 										size="sm"
 										class="w-max"
-										disabled={working}
+										disabled={waiting}
 										onclick={() => open(question)}
 									>
 										{question.options?.length ? "Say something else" : "Answer this"}
@@ -140,7 +145,7 @@
 									variant="ghost"
 									size="sm"
 									class="w-max"
-									disabled={working}
+									disabled={waiting}
 									onclick={() => ondismiss(question)}
 								>
 									Dismiss

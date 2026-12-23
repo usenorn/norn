@@ -53,7 +53,7 @@
 	let failure = $state.raw<SourceControlFailure | undefined>(undefined);
 	let failureDetail = $state("");
 
-	function refused(problem: Parameters<typeof sourceControlFailure>[0]) {
+	function refused(problem: Parameters<typeof detailOf>[0]) {
 		const mapped = sourceControlFailure(problem);
 
 		failure = mapped;

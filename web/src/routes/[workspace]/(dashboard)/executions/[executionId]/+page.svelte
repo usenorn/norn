@@ -342,8 +342,8 @@
 		await goto(workspacePath(workspace.slug, `/executions/${outcome.value.id}`));
 	}
 
-	function answer(question: IssueQuestion, given: string) {
-		void act(() =>
+	function answer(question: IssueQuestion, given: string): Promise<boolean> {
+		return act(() =>
 			api.POST("/workspaces/{workspaceId}/issues/{issueId}/questions/{questionId}/answer", {
 				params: {
 					path: {

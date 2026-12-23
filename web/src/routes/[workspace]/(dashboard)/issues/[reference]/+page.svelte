@@ -84,6 +84,8 @@
 		type Issue as ListedIssue,
 		type IssueFailure,
 		type IssuePriority,
+		type IssueStatus,
+		type IssueRelation,
 		type IssueRelationKind,
 	} from "#lib/issues/issues.js";
 	import { issueEditSchema } from "#lib/issues/issue-schema.js";
@@ -163,7 +165,13 @@
 	} from "#lib/attachments/upload.js";
 	import {
 		authorLabel,
+		commentFailureMessage,
+		findComment,
+		placeComment,
 		readCommentFailure,
+		replaceComment,
+		threadWith,
+		withReaction,
 		type CommentFailure,
 		type CommentMention,
 		type CommentReaction,
@@ -178,6 +186,11 @@
 	import { canCreateLabels } from "#lib/labels/create-label.js";
 	import LabelChips from "#lib/labels/label-chips.svelte";
 	import LabelPicker from "#lib/labels/label-picker.svelte";
+	import { attempt, outcomeLine, retryLine, type ApiResult, type Outcome } from "#lib/api/attempt.js";
+	import { Overlay } from "#lib/api/overlay.svelte.js";
+	import { Pending } from "#lib/api/pending.svelte.js";
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
+	import { expectedVersion, remember } from "#lib/issues/versions.js";
 	import { IssueEdits, type IssueChange } from "#lib/issues/issue-edits.svelte.js";
 	import { setIssueLabels } from "#lib/labels/set-issue-labels.js";
 	import { parseDate } from "@internationalized/date";
@@ -193,7 +206,15 @@
 		delegationPreviewStates,
 		issueDetailPreviewStates,
 	} from "./preview";
-	import { detailOf, type IssueAround, type IssueDetail } from "#lib/issues/detail.js";
+	import {
+		detailOf,
+		withChildState,
+		withRelation,
+		withoutRelation,
+		type IssueAround,
+		type IssueDetail,
+		type IssueSurroundings,
+	} from "#lib/issues/detail.js";
 	import type { Issue, IssueComment } from "#lib/realtime/connection.svelte.js";
 	import type { PageProps } from "./$types";
 	import { copyText } from "#lib/clipboard.js";
@@ -238,7 +259,12 @@
 	let pendingTeamId = $state("");
 	let commentFailure = $state<CommentFailure | null>(null);
 	let unreachable = $state.raw<CommentMention[]>([]);
-	let loadedComments = $state.raw<CommentThread | null>(null);
+	let earlierComments = $state.raw<{
+		issueId: string;
+		comments: IssueComment[];
+		nextCursor?: string;
+	} | null>(null);
+	let loadingEarlier = $state(false);
 	let loadedActivity = $state.raw<ActivityFeed | null>(null);
 	let commentUploads = $state.raw<UploadTask[]>([]);
 	let bodyUploads = $state.raw<UploadTask[]>([]);
@@ -301,8 +327,6 @@
 	} | null>(null);
 	let attachmentFailure = $state<AttachmentFailure | null>(null);
 	let codeLinkFailure = $state<SourceControlFailure | null>(null);
-	let removedCodeLinks = $state.raw<string[]>([]);
-	let unlinking = $state(false);
 	let branchName = $state("");
 	let branchCopied = $state(false);
 	let copyingBranch = $state(false);
@@ -315,10 +339,18 @@
 	const aborts = new Map<string, () => void>();
 	const sources = new Map<string, File>();
 	let pendingStateId = $state("");
-	let questionFailed = $state(false);
-	let followWorking = $state(false);
+	let questionFailure = $state<"answer" | "dismiss" | null>(null);
+	const pending = new Pending();
+	const surrounding = new Overlay<IssueSurroundings>();
+	let confirming = $state.raw<{
+		title: string;
+		description: string;
+		action: string;
+		run: () => Promise<string | null>;
+	} | null>(null);
+	let confirmOpen = $state(false);
 	let pushed = $state.raw<{ source: unknown; issue: Issue } | null>(null);
-	let pushedComments = $state.raw<{ source: unknown; comments: IssueComment[] }>({
+	let heardComments = $state.raw<{ source: unknown; comments: IssueComment[] }>({
 		source: null,
 		comments: [],
 	});
@@ -338,9 +370,7 @@
 			}
 
 			if (event.kind === "comment.posted") {
-				const held = pushedComments.source === data.opened ? pushedComments.comments : [];
-
-				pushedComments = { source: data.opened, comments: [...held, event.payload as IssueComment] };
+				hear(event.payload as IssueComment);
 			}
 
 			if (event.kind === "comment.edited" || event.kind === "comment.deleted") {
@@ -349,29 +379,103 @@
 		});
 	});
 
+	function hear(comment: IssueComment) {
+		const held = heardComments.source === around ? heardComments.comments : [];
+
+		heardComments = {
+			source: around,
+			comments: [...held.filter((known) => known.id !== comment.id), comment],
+		};
+
+		if (earlierComments) {
+			earlierComments = {
+				...earlierComments,
+				comments: replaceComment(earlierComments.comments, comment),
+			};
+		}
+	}
+
+	function surroundings(): IssueSurroundings | null {
+		return around?.kind === "ready" ? around.around : null;
+	}
+
+	async function change<T>(
+		key: string,
+		run: () => Promise<ApiResult<T>>,
+		show: (held: IssueSurroundings) => IssueSurroundings,
+		answered?: (value: T) => (held: IssueSurroundings) => IssueSurroundings
+	): Promise<Outcome<T> | undefined> {
+		return pending.once(key, async () => {
+			const id = surrounding.begin(show);
+			const outcome = await attempt({ run });
+
+			if (outcome.kind === "done") {
+				surrounding.settle(id, surroundings(), answered?.(outcome.value));
+			} else {
+				surrounding.drop(id);
+			}
+
+			return outcome;
+		});
+	}
+
+	function refreshBehind() {
+		void invalidate(keys.page(page.route.id));
+	}
+
+	function issueRefusal(outcome: Outcome<unknown>): IssueFailure | null {
+		if (outcome.kind === "done") return null;
+
+		return outcome.kind === "refused" ? readIssueFailure(outcome.problem) : { kind: "uncertain" };
+	}
+
+	function ask(asked: NonNullable<typeof confirming>) {
+		confirming = asked;
+		confirmOpen = true;
+	}
+
 	async function toggleFollow() {
 		if (!issue) return;
 
-		followWorking = true;
+		const { id, reference } = issue;
+		const self = data.member.id;
+		const follow = following ? "muted" : "following";
 
-		try {
-			const { error } = await api.PUT("/workspaces/{workspaceId}/issues/{issueId}/follow", {
-				params: { path: { workspaceId: data.workspace.id, issueId: issue.id } },
-				body: { state: following ? "muted" : "following" },
-			});
+		const outcome = await change(
+			"follow",
+			() =>
+				api.PUT("/workspaces/{workspaceId}/issues/{issueId}/follow", {
+					params: { path: { workspaceId: data.workspace.id, issueId: id } },
+					body: { state: follow },
+				}),
+			(held) => ({
+				...held,
+				follow,
+				watchers: [
+					...held.watchers.filter((accountId) => accountId !== self),
+					...(follow === "following" ? [self] : []),
+				],
+			})
+		);
 
-			if (error) return;
+		if (!outcome) return;
 
-			announce(
-				following
-					? `You will not be notified about ${issue.reference} unless someone names you.`
-					: `You are following ${issue.reference}.`
+		if (outcome.kind !== "done") {
+			showFailure(
+				follow === "following"
+					? `You are not following ${reference}.`
+					: `You still follow ${reference}.`,
+				{ detail: outcomeLine(outcome, retryLine) }
 			);
 
-			await invalidate(keys.page(page.route.id));
-		} finally {
-			followWorking = false;
+			return;
 		}
+
+		announce(
+			follow === "muted"
+				? `You will not be notified about ${reference} unless someone names you.`
+				: `You are following ${reference}.`
+		);
 	}
 
 	let delegating = $state(false);
@@ -397,9 +501,12 @@
 	});
 
 	const around = $derived(data.around instanceof Promise ? arrived : data.around);
+	const aroundNow = $derived<IssueAround | null>(
+		around?.kind === "ready" ? { ...around, around: surrounding.over(around.around) } : around
+	);
 	const detail = $derived<IssueDetail>(
 		preview?.detail ??
-			detailOf(data.opened, around, { states: data.states, labels: data.labels, members: data.members })
+			detailOf(data.opened, aroundNow, { states: data.states, labels: data.labels, members: data.members })
 	);
 	const ready = $derived(detail.kind === "ready" ? detail : null);
 	const delegation = $derived<DelegationPanel>(
@@ -445,7 +552,7 @@
 			(ready ? ready.attachments : ({ kind: "loading" } as AttachmentPanel))
 	);
 	const codeLinks = $derived<CodeLink[]>(
-		(ready?.codeLinks ?? []).filter((link) => !removedCodeLinks.includes(link.id))
+		ready?.codeLinks ?? []
 	);
 	const questions = $derived<IssueQuestion[]>(ready ? ready.questions : []);
 	const right = $derived<DecisionRight>(ready ? ready.right : { canDecide: false });
@@ -461,96 +568,103 @@
 
 	// The branch name is asked for rather than built here: the template belongs to the team
 	// and only the server knows it.
+	function problemOf(outcome: Outcome<unknown>): unknown {
+		return outcome.kind === "refused" ? outcome.problem : undefined;
+	}
+
 	async function copyBranchName() {
 		if (!issue) return;
+
+		const { id } = issue;
 
 		copyingBranch = true;
 		branchCopied = false;
 		codeLinkFailure = null;
 
-		const { data: found, error } = await api.GET(
-			"/workspaces/{workspaceId}/issues/{issueId}/branch-name",
-			{ params: { path: { workspaceId: data.workspace.id, issueId: issue.id } } },
-		);
+		try {
+			const outcome = await attempt({
+				run: () =>
+					api.GET("/workspaces/{workspaceId}/issues/{issueId}/branch-name", {
+						params: { path: { workspaceId: data.workspace.id, issueId: id } },
+					}),
+			});
 
-		copyingBranch = false;
+			if (outcome.kind !== "done") {
+				codeLinkFailure = sourceControlFailure(problemOf(outcome));
 
-		if (error || !found) {
-			codeLinkFailure = sourceControlFailure(error);
+				return;
+			}
 
-			return;
+			branchName = outcome.value.branch;
+			branchCopied = await copyText(outcome.value.branch, `Copied ${outcome.value.branch}`);
+		} finally {
+			copyingBranch = false;
 		}
-
-		branchName = found.branch;
-		branchCopied = await copyText(found.branch, `Copied ${found.branch}`);
 	}
 
 	async function setAutomation(suppressed: boolean) {
-		if (!issue) return;
+		if (!issue || togglingAutomation) return;
+
+		const { id } = issue;
+		const before = automationOverride;
 
 		togglingAutomation = true;
 		codeLinkFailure = null;
 
-		const { error } = await api.PUT(
-			"/workspaces/{workspaceId}/issues/{issueId}/code-automation",
-			{
-				params: { path: { workspaceId: data.workspace.id, issueId: issue.id } },
-				body: { suppressed },
-			},
-		);
+		const outcome = await attempt({
+			optimistic: () => (automationOverride = suppressed),
+			run: () =>
+				api.PUT("/workspaces/{workspaceId}/issues/{issueId}/code-automation", {
+					params: { path: { workspaceId: data.workspace.id, issueId: id } },
+					body: { suppressed },
+				}),
+			reconcile: () => (automationOverride = before),
+		});
 
 		togglingAutomation = false;
 
-		if (error) {
-			codeLinkFailure = sourceControlFailure(error);
+		if (outcome.kind !== "done") {
+			codeLinkFailure = sourceControlFailure(problemOf(outcome));
 
 			return;
 		}
 
-		automationOverride = suppressed;
+		announce(suppressed ? "Git automation is paused for this issue." : "Git automation is running again.");
 	}
 
-	async function unlinkCode(link: CodeLink) {
+	function unlinkCode(link: CodeLink) {
 		if (!issue) return;
 
-		unlinking = true;
-		codeLinkFailure = null;
+		const { id, reference } = issue;
 
-		const { error } = await api.DELETE(
-			"/workspaces/{workspaceId}/issues/{issueId}/code-links/{linkId}",
-			{
-				params: {
-					path: { workspaceId: data.workspace.id, issueId: issue.id, linkId: link.id },
-				},
-			}
-		);
+		ask({
+			title: "Unlink this change?",
+			description: `It stops counting towards ${reference}. The change itself is not touched.`,
+			action: "Unlink",
+			run: async () => {
+				const outcome = await change(
+					`code-link:${link.id}`,
+					() =>
+						api.DELETE("/workspaces/{workspaceId}/issues/{issueId}/code-links/{linkId}", {
+							params: { path: { workspaceId: data.workspace.id, issueId: id, linkId: link.id } },
+						}),
+					(held) => ({ ...held, codeLinks: held.codeLinks.filter((other) => other.id !== link.id) })
+				);
 
-		unlinking = false;
+				if (!outcome || outcome.kind === "done") return null;
 
-		if (error) {
-			codeLinkFailure = sourceControlFailure(error);
-
-			return;
-		}
-
-		removedCodeLinks = [...removedCodeLinks, link.id];
+				return outcomeLine(outcome, codeFailureMessage(sourceControlFailure(problemOf(outcome))));
+			},
+		});
 	}
 
 	const thread = $derived<CommentThread>(
-		withPushed(commentPreview?.thread ?? loadedComments ?? ready?.comments ?? { kind: "loading" })
+		threadWith(
+			commentPreview?.thread ?? ready?.comments ?? { kind: "loading" },
+			earlierComments?.issueId === issue?.id ? earlierComments : null,
+			heardComments.source === around ? heardComments.comments : []
+		)
 	);
-
-	function withPushed(base: CommentThread): CommentThread {
-		if (pushedComments.source !== data.opened || pushedComments.comments.length === 0) return base;
-
-		const existing = base.kind === "ready" ? base.comments : [];
-		const known = new Set(existing.map((comment) => comment.id));
-		const arrived = pushedComments.comments.filter((comment) => !known.has(comment.id));
-
-		if (arrived.length === 0) return base;
-
-		return { kind: "ready", comments: [...existing, ...arrived] };
-	}
 
 	const form = superForm(defaults(zod4(issueEditSchema)), {
 		id: "issue-edit",
@@ -749,65 +863,71 @@
 		if (failure?.kind === "children_open") pendingStateId = stateId;
 	}
 
-	async function answerQuestion(question: IssueQuestion, answer: string): Promise<void> {
-		if (!issue) return;
+	async function answerQuestion(question: IssueQuestion, answer: string): Promise<boolean> {
+		if (!issue) return false;
 
-		working = true;
-		questionFailed = false;
+		const { id } = issue;
 
-		try {
-			const { error } = await api.POST(
-				"/workspaces/{workspaceId}/issues/{issueId}/questions/{questionId}/answer",
-				{
+		questionFailure = null;
+
+		const outcome = await change(
+			`question:${question.id}`,
+			() =>
+				api.POST("/workspaces/{workspaceId}/issues/{issueId}/questions/{questionId}/answer", {
 					params: {
-						path: {
-							workspaceId: data.workspace.id,
-							issueId: issue.id,
-							questionId: question.id,
-						},
+						path: { workspaceId: data.workspace.id, issueId: id, questionId: question.id },
 					},
 					body: { answer },
-				}
-			);
+				}),
+			(held) => held,
+			(settled) => (held) => ({
+				...held,
+				questions: held.questions.map((other) => (other.id === question.id ? settled : other)),
+			})
+		);
 
-			questionFailed = Boolean(error);
+		if (outcome?.kind === "done") {
+			catchUp();
 
-			await invalidate(keys.page(page.route.id));
-		} catch {
-			questionFailed = true;
-		} finally {
-			working = false;
+			return true;
 		}
+
+		if (outcome) questionFailure = "answer";
+
+		return false;
 	}
 
-	async function dismissQuestion(question: IssueQuestion): Promise<void> {
-		if (!issue) return;
+	async function dismissQuestion(question: IssueQuestion): Promise<boolean> {
+		if (!issue) return false;
 
-		working = true;
-		questionFailed = false;
+		const { id } = issue;
 
-		try {
-			const { error } = await api.POST(
-				"/workspaces/{workspaceId}/issues/{issueId}/questions/{questionId}/dismiss",
-				{
+		questionFailure = null;
+
+		const outcome = await change(
+			`question:${question.id}`,
+			() =>
+				api.POST("/workspaces/{workspaceId}/issues/{issueId}/questions/{questionId}/dismiss", {
 					params: {
-						path: {
-							workspaceId: data.workspace.id,
-							issueId: issue.id,
-							questionId: question.id,
-						},
+						path: { workspaceId: data.workspace.id, issueId: id, questionId: question.id },
 					},
-				}
-			);
+				}),
+			(held) => held,
+			(settled) => (held) => ({
+				...held,
+				questions: held.questions.map((other) => (other.id === question.id ? settled : other)),
+			})
+		);
 
-			questionFailed = Boolean(error);
+		if (outcome?.kind === "done") {
+			catchUp();
 
-			await invalidate(keys.page(page.route.id));
-		} catch {
-			questionFailed = true;
-		} finally {
-			working = false;
+			return true;
 		}
+
+		if (outcome) questionFailure = "dismiss";
+
+		return false;
 	}
 
 	async function setPriority(priority: IssuePriority) {
@@ -849,75 +969,88 @@
 		kind: IssueRelationKind,
 		counterpartId: string,
 		closeDuplicate: boolean
-	) {
+	): Promise<void> {
 		if (!issue) return;
 
-		working = true;
+		const { id } = issue;
+
 		failure = null;
 
-		try {
-			const { error } = await api.POST("/workspaces/{workspaceId}/issues/{issueId}/relations", {
-				params: { path: { workspaceId: data.workspace.id, issueId: issue.id } },
-				body: { kind, issueId: counterpartId, closeDuplicate },
-			});
+		const outcome = await change(
+			"relation",
+			() =>
+				api.POST("/workspaces/{workspaceId}/issues/{issueId}/relations", {
+					params: { path: { workspaceId: data.workspace.id, issueId: id } },
+					body: { kind, issueId: counterpartId, closeDuplicate },
+				}),
+			(held) => held,
+			(added) => (held) =>
+				"kind" in added && "issue" in added
+					? { ...held, relations: withRelation(held.relations, added) }
+					: held
+		);
 
-			if (error) failure = readIssueFailure(error);
+		if (!outcome) return;
 
-			await invalidate(keys.page(page.route.id));
-		} catch {
-			failure = { kind: "unavailable" };
-		} finally {
-			working = false;
-		}
+		failure = issueRefusal(outcome);
+		refreshBehind();
 	}
 
-	async function removeRelation(relationId: string) {
+	async function removeRelation(relation: IssueRelation) {
 		if (!issue) return;
 
-		working = true;
+		const { id } = issue;
+
 		failure = null;
 
-		try {
-			const { error } = await api.DELETE(
-				"/workspaces/{workspaceId}/issues/{issueId}/relations/{relationId}",
-				{
+		const outcome = await change(
+			`relation:${relation.id}`,
+			() =>
+				api.DELETE("/workspaces/{workspaceId}/issues/{issueId}/relations/{relationId}", {
 					params: {
-						path: { workspaceId: data.workspace.id, issueId: issue.id, relationId },
+						path: { workspaceId: data.workspace.id, issueId: id, relationId: relation.id },
 					},
-				}
-			);
+				}),
+			(held) => ({ ...held, relations: withoutRelation(held.relations, relation.id) })
+		);
 
-			if (error) failure = readIssueFailure(error);
+		if (!outcome) return;
 
-			await invalidate(keys.page(page.route.id));
-		} catch {
-			failure = { kind: "unavailable" };
-		} finally {
-			working = false;
+		failure = issueRefusal(outcome);
+		refreshBehind();
+
+		if (outcome.kind === "done") {
+			showSuccess(`${relation.issue.reference} is no longer linked.`, {
+				action: "Undo",
+				onaction: () => {
+					if (issue?.id === id) void addRelation(relation.kind, relation.issue.id, false);
+				},
+			});
 		}
 	}
 
 	async function setParent(parentId: string | null) {
-		if (!issue) return;
+		if (!issue || (issue.parentId ?? null) === parentId) return;
 
-		working = true;
+		const target = issue;
+
 		failure = null;
-		await edits.idle();
 
-		try {
-			const { error } = await api.POST("/workspaces/{workspaceId}/issues/{issueId}/parent", {
-				params: { path: { workspaceId: data.workspace.id, issueId: issue.id } },
-				body: { expectedVersion: issue.version, parentId },
-			});
+		const outcome = await edits.perform(
+			target,
+			{
+				parentId: parentId ?? undefined,
+				parentReference: ready?.candidates.find((candidate) => candidate.id === parentId)?.reference,
+			},
+			(version) =>
+				api.POST("/workspaces/{workspaceId}/issues/{issueId}/parent", {
+					params: { path: { workspaceId: data.workspace.id, issueId: target.id } },
+					body: { expectedVersion: version, parentId },
+				})
+		);
 
-			if (error) failure = readIssueFailure(error);
-
-			await invalidate(keys.page(page.route.id));
-		} catch {
-			failure = { kind: "unavailable" };
-		} finally {
-			working = false;
-		}
+		if (issue?.id === target.id) failure = issueRefusal(outcome);
+		refreshBehind();
 	}
 
 	async function completeAnyway() {
@@ -931,27 +1064,40 @@
 		await patch({ stateId, acknowledgeOpenChildren: true }, target ? { state: target } : {});
 	}
 
-	async function setStatus(status: "active" | "archived" | "pending_deletion") {
-		if (!issue) return;
+	async function setStatus(status: IssueStatus) {
+		if (!issue || issue.status === status) return;
 
-		working = true;
+		const target = issue;
+
 		failure = null;
-		await edits.idle();
 
-		try {
-			const { error } = await api.POST("/workspaces/{workspaceId}/issues/{issueId}/status", {
-				params: { path: { workspaceId: data.workspace.id, issueId: issue.id } },
-				body: { expectedVersion: issue.version, status },
-			});
+		const outcome = await edits.perform(target, { status }, (version) =>
+			api.POST("/workspaces/{workspaceId}/issues/{issueId}/status", {
+				params: { path: { workspaceId: data.workspace.id, issueId: target.id } },
+				body: { expectedVersion: version, status },
+			})
+		);
 
-			if (error) failure = readIssueFailure(error);
+		refreshBehind();
 
-			await invalidate(keys.page(page.route.id));
-		} catch {
-			failure = { kind: "unavailable" };
-		} finally {
-			working = false;
+		if (outcome.kind !== "done") {
+			if (issue?.id === target.id) failure = issueRefusal(outcome);
+
+			return;
 		}
+
+		if (status === "active") {
+			announce(`${target.reference} is back.`);
+
+			return;
+		}
+
+		showSuccess(`${target.reference} is ${status === "archived" ? "archived" : "deleted"}.`, {
+			action: "Undo",
+			onaction: () => {
+				if (issue?.id === target.id) void setStatus(target.status);
+			},
+		});
 	}
 
 	async function moveToTeam(teamId: string, acknowledgeLabelLoss: boolean) {
@@ -980,7 +1126,7 @@
 			pendingTeamId = "";
 
 			if (moved) {
-				await goto(at(`/issues/${moved.reference}`), { refreshAll: true });
+				await goto(at(`/issues/${moved.reference}`));
 			}
 		} catch {
 			failure = { kind: "unavailable" };
@@ -996,110 +1142,124 @@
 	): Promise<boolean> {
 		if (!issue) return false;
 
-		return filing(async () => {
-			const { data: posted, error } = await api.POST(
-				"/workspaces/{workspaceId}/issues/{issueId}/comments",
-				{
-					params: { path: { workspaceId: data.workspace.id, issueId: issue.id } },
-					body: {
-						body: documentText(body),
-						bodyDoc: body,
-						parentCommentId,
-						attachmentIds,
-					},
-				}
-			);
+		const { id } = issue;
 
-			if (error || !posted) {
-				commentFailure = readCommentFailure(error);
+		commentFailure = null;
 
-				return false;
-			}
-
-			if (!("unreachable" in posted)) {
-				commentFailure = readCommentFailure(undefined);
-
-				return false;
-			}
-
-			unreachable = posted.unreachable;
-			loadedComments = null;
-			commentUploads = [];
-			await invalidate(keys.page(page.route.id));
-
-			return true;
+		const outcome = await attempt({
+			run: () =>
+				api.POST("/workspaces/{workspaceId}/issues/{issueId}/comments", {
+					params: { path: { workspaceId: data.workspace.id, issueId: id } },
+					body: { body: documentText(body), bodyDoc: body, parentCommentId, attachmentIds },
+				}),
 		});
+
+		if (outcome.kind !== "done" || !("unreachable" in outcome.value)) {
+			commentFailure = readCommentFailure(problemOf(outcome));
+
+			return false;
+		}
+
+		unreachable = outcome.value.unreachable;
+		commentUploads = [];
+		if (issue?.id === id) hear(outcome.value.comment);
+		catchUp();
+
+		return true;
 	}
 
 	async function editComment(commentId: string, body: Document): Promise<boolean> {
 		if (!issue) return false;
 
-		return filing(async () => {
-			const { error } = await api.PATCH(
-				"/workspaces/{workspaceId}/issues/{issueId}/comments/{commentId}",
-				{
-					params: { path: { workspaceId: data.workspace.id, issueId: issue.id, commentId } },
+		const { id } = issue;
+
+		commentFailure = null;
+
+		const outcome = await attempt({
+			run: () =>
+				api.PATCH("/workspaces/{workspaceId}/issues/{issueId}/comments/{commentId}", {
+					params: { path: { workspaceId: data.workspace.id, issueId: id, commentId } },
 					body: { body: documentText(body), bodyDoc: body },
-				}
-			);
-
-			if (error) {
-				commentFailure = readCommentFailure(error);
-
-				return false;
-			}
-
-			loadedComments = null;
-			await invalidate(keys.page(page.route.id));
-
-			return true;
+				}),
 		});
+
+		if (outcome.kind !== "done") {
+			commentFailure = readCommentFailure(problemOf(outcome));
+
+			return false;
+		}
+
+		if (issue?.id === id) hear(outcome.value);
+
+		return true;
 	}
 
-	async function removeComment(commentId: string): Promise<void> {
-		if (!issue) return;
+	function removeComment(commentId: string) {
+		const held = thread.kind === "ready" ? findComment(thread.comments, commentId) : undefined;
 
-		await act(async () => {
-			const { error } = await api.DELETE(
-				"/workspaces/{workspaceId}/issues/{issueId}/comments/{commentId}",
-				{ params: { path: { workspaceId: data.workspace.id, issueId: issue.id, commentId } } }
-			);
+		if (!issue || !held) return;
 
-			if (error) {
-				commentFailure = readCommentFailure(error);
+		const { id } = issue;
 
-				return;
-			}
+		ask({
+			title: "Delete this comment?",
+			description: "Its text is gone for everyone. Replies to it stay.",
+			action: "Delete comment",
+			run: async () => {
+				const outcome = await attempt({
+					run: () =>
+						api.DELETE("/workspaces/{workspaceId}/issues/{issueId}/comments/{commentId}", {
+							params: { path: { workspaceId: data.workspace.id, issueId: id, commentId } },
+						}),
+				});
 
-			loadedComments = null;
-			await invalidate(keys.page(page.route.id));
+				if (outcome.kind !== "done") {
+					return outcomeLine(outcome, commentFailureMessage(readCommentFailure(problemOf(outcome))));
+				}
+
+				if (issue?.id === id) hear({ ...held, deleted: true, body: "", reactions: [] });
+
+				return null;
+			},
 		});
 	}
 
 	async function react(commentId: string, reaction: CommentReaction, on: boolean): Promise<void> {
-		if (!issue) return;
+		const held = thread.kind === "ready" ? findComment(thread.comments, commentId) : undefined;
+
+		if (!issue || !held) return;
 
 		const path = { workspaceId: data.workspace.id, issueId: issue.id, commentId, reaction };
 
-		await act(async () => {
-			const { error } = on
-				? await api.PUT(
-						"/workspaces/{workspaceId}/issues/{issueId}/comments/{commentId}/reactions/{reaction}",
-						{ params: { path } }
-					)
-				: await api.DELETE(
-						"/workspaces/{workspaceId}/issues/{issueId}/comments/{commentId}/reactions/{reaction}",
-						{ params: { path } }
-					);
+		commentFailure = null;
 
-			if (error) {
-				commentFailure = readCommentFailure(error);
+		await pending.once(`react:${commentId}:${reaction}`, async () => {
+			const outcome = await attempt({
+				optimistic: () => hear(withReaction(held, reaction, data.member.id, on)),
+				run: () =>
+					on
+						? api.PUT(
+								"/workspaces/{workspaceId}/issues/{issueId}/comments/{commentId}/reactions/{reaction}",
+								{ params: { path } }
+							)
+						: api.DELETE(
+								"/workspaces/{workspaceId}/issues/{issueId}/comments/{commentId}/reactions/{reaction}",
+								{ params: { path } }
+							),
+			});
+
+			if (issue?.id !== path.issueId) return;
+
+			if (outcome.kind === "done") {
+				hear(outcome.value);
 
 				return;
 			}
 
-			loadedComments = null;
-			await invalidate(keys.page(page.route.id));
+			const current = thread.kind === "ready" ? findComment(thread.comments, commentId) : undefined;
+
+			hear(withReaction(current ?? held, reaction, data.member.id, !on));
+			commentFailure = readCommentFailure(problemOf(outcome));
 		});
 	}
 
@@ -1107,6 +1267,8 @@
 		const base = thread;
 
 		if (!issue || base.kind !== "ready" || !base.nextCursor) return;
+
+		const opened = issue.id;
 
 		await act(async () => {
 			const { data: page, error } = await api.GET(
@@ -1125,9 +1287,9 @@
 				return;
 			}
 
-			loadedComments = {
-				kind: "ready",
-				comments: [...base.comments, ...page.comments],
+			earlierComments = {
+				issueId: opened,
+				comments: page.comments.reduce(placeComment, base.comments),
 				nextCursor: page.nextCursor,
 			};
 		});
@@ -1164,25 +1326,12 @@
 	}
 
 	async function act(run: () => Promise<void>): Promise<void> {
-		await filing(async () => {
-			await run();
-
-			return true;
-		});
-	}
-
-	async function filing(run: () => Promise<boolean>): Promise<boolean> {
-		working = true;
 		commentFailure = null;
 
 		try {
-			return await run();
+			await run();
 		} catch {
 			commentFailure = { kind: "unavailable" };
-
-			return false;
-		} finally {
-			working = false;
 		}
 	}
 
@@ -1230,7 +1379,7 @@
 		if (!issue) return;
 
 		try {
-			await attempt(into, taskId, file, task);
+			await sendFile(into, taskId, file, task);
 		} catch {
 			replaceTask(into, { ...task, state: "failed", failure: { kind: "unavailable" } });
 
@@ -1238,7 +1387,7 @@
 		}
 	}
 
-	async function attempt(into: "comment" | "body", taskId: string, file: File, task: UploadTask) {
+	async function sendFile(into: "comment" | "body", taskId: string, file: File, task: UploadTask) {
 		if (!issue) return;
 
 		await upload(
@@ -1290,26 +1439,47 @@
 		}
 	}
 
-	async function removeAttachment(attachmentId: string) {
+	function removeAttachment(attachmentId: string) {
 		if (!issue) return;
 
-		await act(async () => {
-			const { error } = await api.DELETE(
-				"/workspaces/{workspaceId}/issues/{issueId}/attachments/{attachmentId}",
-				{
-					params: {
-						path: { workspaceId: data.workspace.id, issueId: issue.id, attachmentId },
-					},
-				}
-			);
+		const { id } = issue;
+		const named =
+			attachments.kind === "ready"
+				? attachments.attachments.find((held) => held.id === attachmentId)?.fileName
+				: undefined;
 
-			if (error) {
-				attachmentFailure = readAttachmentFailure(error);
+		attachmentFailure = null;
 
-				return;
-			}
+		ask({
+			title: `Remove ${named ?? "this file"}?`,
+			description: "The file is deleted for everyone. Anywhere it is shown will be left without it.",
+			action: "Remove file",
+			run: async () => {
+				const outcome = await change(
+					`attachment:${attachmentId}`,
+					() =>
+						api.DELETE("/workspaces/{workspaceId}/issues/{issueId}/attachments/{attachmentId}", {
+							params: { path: { workspaceId: data.workspace.id, issueId: id, attachmentId } },
+						}),
+					(held) => {
+						if (held.attachments.kind !== "ready") return held;
 
-			await invalidate(keys.page(page.route.id));
+						const left = held.attachments.attachments.filter((other) => other.id !== attachmentId);
+
+						return {
+							...held,
+							attachments: left.length > 0 ? { kind: "ready", attachments: left } : { kind: "empty" },
+						};
+					}
+				);
+
+				if (!outcome || outcome.kind === "done") return null;
+
+				return outcomeLine(
+					outcome,
+					attachmentFailureMessage(readAttachmentFailure(problemOf(outcome)))
+				);
+			},
 		});
 	}
 
@@ -1444,24 +1614,34 @@
 	}
 
 	async function moveChild(child: ListedIssue, stateId: string) {
-		if (child.state.id === stateId) return;
+		const state = ready?.states.find((candidate) => candidate.id === stateId);
 
-		working = true;
+		if (!state || child.state.id === stateId) return;
 
-		try {
-			const { error } = await api.PATCH("/workspaces/{workspaceId}/issues/{issueId}", {
-				params: { path: { workspaceId: data.workspace.id, issueId: child.id } },
-				body: { expectedVersion: child.version, stateId },
-			});
+		failure = null;
 
-			if (error) failure = readIssueFailure(error);
+		const outcome = await change(
+			`child:${child.id}`,
+			() =>
+				api.PATCH("/workspaces/{workspaceId}/issues/{issueId}", {
+					params: { path: { workspaceId: data.workspace.id, issueId: child.id } },
+					body: { expectedVersion: expectedVersion(child), stateId },
+				}),
+			(held) => withChildState(held, child.id, state)
+		);
 
-			await invalidate(keys.page(page.route.id));
-		} catch {
-			failure = { kind: "unavailable" };
-		} finally {
-			working = false;
+		if (!outcome) return;
+
+		if (outcome.kind === "done") {
+			remember(outcome.value);
+
+			return;
 		}
+
+		showFailure(`${child.reference} is still ${child.state.name}.`, {
+			detail: issueFailureMessage(issueRefusal(outcome) ?? { kind: "unavailable" }),
+		});
+		refreshBehind();
 	}
 
 	async function setEstimate(points: string) {
@@ -1581,9 +1761,15 @@
 	);
 
 	async function loadEarlier() {
-		await moreComments();
+		if (loadingEarlier) return;
 
-		if (activity.kind === "ready" && activity.nextCursor) await moreActivity();
+		loadingEarlier = true;
+
+		try {
+			await Promise.all([moreComments(), moreActivity()]);
+		} finally {
+			loadingEarlier = false;
+		}
 	}
 
 	function announce(message: string) {
@@ -1773,7 +1959,7 @@
 				body: {
 					teamId: issue.teamId,
 					title: `${issue.title} (copy)`,
-					description: issue.description,
+					descriptionDoc: asDocument(issue.descriptionDoc),
 					priority: issue.priority,
 					labelIds: labels.map((label) => label.id),
 					...(issue.projectId ? { projectId: issue.projectId } : {}),
@@ -1787,6 +1973,8 @@
 			}
 
 			await goto(at(`/issues/${copied.reference}`));
+		} catch {
+			failure = { kind: "uncertain" };
 		} finally {
 			working = false;
 		}
@@ -2051,7 +2239,6 @@
 				aria-label={following ? "Stop following this issue" : "Follow this issue"}
 				title={following ? "You follow this issue. Click to stop." : "Follow this issue"}
 				aria-pressed={following}
-				disabled={followWorking}
 				onclick={toggleFollow}
 			>
 				{#if following}
@@ -2118,13 +2305,12 @@
 							Convert to sub-issue
 						</DropdownMenu.Item>
 						<DropdownMenu.Separator />
-						<DropdownMenu.Item disabled={working} onSelect={() => setStatus("archived")}>
+						<DropdownMenu.Item onSelect={() => setStatus("archived")}>
 							<Chisel name="archive" />
 							Archive issue
 						</DropdownMenu.Item>
 						<DropdownMenu.Item
 							variant="destructive"
-							disabled={working}
 							onSelect={() => setStatus("pending_deletion")}
 						>
 							<Chisel name="delete" />
@@ -2155,7 +2341,7 @@
 			{/snippet}
 			{#snippet reopenAction()}
 				{#if canEdit && reopenState}
-					<Button variant="ghost" size="sm" disabled={working} onclick={reopen}>Reopen</Button>
+					<Button variant="ghost" size="sm" onclick={reopen}>Reopen</Button>
 				{/if}
 			{/snippet}
 			{@render banner(
@@ -2172,7 +2358,7 @@
 			{/snippet}
 			{#snippet restoreAction()}
 				{#if role !== "viewer"}
-					<Button variant="ghost" size="sm" disabled={working} onclick={() => setStatus("active")}>
+					<Button variant="ghost" size="sm" onclick={() => setStatus("active")}>
 						Restore
 					</Button>
 				{/if}
@@ -2505,7 +2691,7 @@
 										<Button
 											variant="secondary"
 											size="sm"
-											disabled={working}
+											loading={working}
 											onclick={() => moveToTeam(pendingTeamId, true)}
 										>
 											Move anyway
@@ -2517,7 +2703,6 @@
 										<Button
 											variant="secondary"
 											size="sm"
-											disabled={working}
 											onclick={completeAnyway}
 										>
 											Finish it anyway
@@ -2859,7 +3044,6 @@
 							{#if !showAttachments}
 								<span data-editing-region class="contents">
 									<AttachmentPicker
-										disabled={working}
 										label="Attach a file"
 										onfiles={(files) => begin("body", files)}
 									/>
@@ -2920,9 +3104,16 @@
 									<Eyebrow rule class="text-ink-600">Questions</Eyebrow>
 								</h2>
 							</div>
-							{#if questionFailed}
-								<Notice variant="destructive" title="Couldn’t save your answer">
-									Reload the issue and try again.
+							{#if questionFailure}
+								<Notice
+									variant="destructive"
+									title={questionFailure === "answer"
+										? "Couldn’t save your answer"
+										: "Couldn’t dismiss the question"}
+								>
+									{questionFailure === "answer"
+										? "What you wrote is still here. Try again in a moment."
+										: retryLine}
 								</Notice>
 							{/if}
 							<QuestionList
@@ -2930,7 +3121,7 @@
 								timezone={data.workspace.timezone}
 								canAnswer={right.canDecide}
 								refusal={waitingOnLine(right)}
-								{working}
+								busy={(question) => pending.busy(`question:${question.id}`)}
 								onanswer={answerQuestion}
 								ondismiss={dismissQuestion}
 							/>
@@ -2979,7 +3170,6 @@
 								now={data.now}
 								timezone={data.workspace.timezone}
 								nameOf={nameOf}
-								{working}
 								onstate={moveChild}
 							/>
 						</section>
@@ -3004,7 +3194,8 @@
 								groups={ready.relations}
 								candidates={ready.candidates}
 								{at}
-								working={working || !canEdit}
+								editable={canEdit}
+								adding={pending.busy("relation")}
 								onadd={addRelation}
 								onremove={removeRelation}
 							/>
@@ -3031,7 +3222,6 @@
 								{#if canEdit}
 									<span data-editing-region class="contents">
 										<AttachmentPicker
-											disabled={working}
 											label="Attach"
 											onfiles={(files) => begin("body", files)}
 										/>
@@ -3047,7 +3237,7 @@
 
 							<AttachmentList
 								panel={attachments}
-								working={working || !canEdit}
+								working={!canEdit}
 								onremove={removeAttachment}
 							/>
 
@@ -3080,7 +3270,7 @@
 
 							<CodeLinkPanel
 								links={codeLinks}
-								busy={unlinking}
+								busy={false}
 								onunlink={canEdit ? unlinkCode : undefined}
 							/>
 
@@ -3195,7 +3385,8 @@
 							lockedLine={issue.status === "archived"
 								? "Archived issues cannot be commented on. Restore it first."
 								: `You have read access to ${issue.teamKey}. Ask an admin to comment.`}
-							working={working || Boolean(commentPreview?.working)}
+							working={Boolean(commentPreview?.working)}
+							{loadingEarlier}
 							failure={commentFailure ?? commentPreview?.failure ?? null}
 							unreachable={commentPreview?.unreachable ?? unreachable}
 							onpost={comment}
@@ -3508,6 +3699,16 @@
 			await invalidate(keys.page(page.route.id));
 			announce("The description was put back.");
 		}}
+	/>
+{/if}
+
+{#if confirming}
+	<ConfirmDialog
+		bind:open={confirmOpen}
+		title={confirming.title}
+		description={confirming.description}
+		action={confirming.action}
+		onconfirm={confirming.run}
 	/>
 {/if}
 
