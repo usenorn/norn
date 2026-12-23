@@ -32,9 +32,10 @@ func (h *handler) AskWorkspaceIssueQuestion(
 	request api.AskWorkspaceIssueQuestionRequestObject,
 ) (api.AskWorkspaceIssueQuestionResponseObject, error) {
 	asked, err := h.questions.Ask(ctx, request.WorkspaceId, request.IssueId, service.AskQuestionInput{
-		Question: request.Body.Question,
-		Default:  request.Body.Default,
-		Wait:     questionWait(request.Body.WaitSeconds),
+		Question:      request.Body.Question,
+		Default:       request.Body.Default,
+		AllowFreeText: true,
+		Wait:          questionWait(request.Body.WaitSeconds),
 	})
 	if err != nil {
 		if problem, ok := problemFor(err); ok {
