@@ -367,7 +367,7 @@
 	description="Workspace identity and defaults"
 >
 	{#snippet saveBar()}
-		<SaveBar {bar} {formId} ondiscard={discard} />
+		<SaveBar {bar} {formId} failure={refused} ondiscard={discard} />
 	{/snippet}
 
 	{#if scheduled}
@@ -402,10 +402,6 @@
 				</Alert.Description>
 			</div>
 		</Alert.Root>
-	{/if}
-
-	{#if refused}
-		<Notice variant="destructive" title="Couldn’t save workspace settings">{refused}</Notice>
 	{/if}
 
 	{#if section}

@@ -4,7 +4,6 @@
 	import Heading from "#lib/components/norn/heading.svelte";
 	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
 	import ControlFailure from "#lib/components/norn/control-failure.svelte";
-	import Notice from "#lib/components/norn/notice.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { invalidate } from "$app/navigation";
 	import { page } from "$app/state";
@@ -165,12 +164,6 @@
 		});
 	}
 </script>
-
-{#if refused}
-	<Notice variant="destructive" title="Couldn’t save team settings">
-		{refused}
-	</Notice>
-{/if}
 
 <section class="flex flex-col gap-4">
 	<SupportingText>
@@ -356,7 +349,7 @@
 	</SectionPanel>
 {/if}
 
-<SaveBar {bar} formId={settingsFormId} ondiscard={discard} />
+<SaveBar {bar} formId={settingsFormId} failure={refused} ondiscard={discard} />
 
 <ConfirmDialog
 	bind:open={archiving}

@@ -11,13 +11,15 @@
 		formId,
 		onsave,
 		ondiscard,
-	}: { bar: SaveBar; ondiscard: () => void } & (
+		failure = null,
+	}: { bar: SaveBar; failure?: string | null; ondiscard: () => void } & (
 		| { formId: string; onsave?: never }
 		| { formId?: never; onsave: () => void }
 	) = $props();
 
 	const saving = $derived(bar.kind === "saving");
 	const conflict = $derived(bar.kind === "conflict");
+	const failed = $derived(failure !== null && !saving);
 
 	let destination = $state.raw<BeforeNavigate | null>(null);
 	let resuming = false;
@@ -58,7 +60,7 @@
 	onconfirm={abandon}
 />
 
-{#if bar.kind !== "hidden"}
+{#if bar.kind !== "hidden" || failed}
 	<div
 		class="settings-column animate-lift absolute inset-x-0 bottom-[calc(--spacing(3)+env(safe-area-inset-bottom))] z-10 flex flex-col gap-2 rounded-lg border border-line-default bg-popover p-3 shadow-lg sm:flex-row sm:items-center"
 		role="status"
@@ -66,13 +68,17 @@
 		<span
 			class={[
 				"flex min-w-0 flex-1 items-center gap-2 text-sm leading-5",
-				conflict ? "text-destructive" : saving ? "text-muted-foreground" : "text-ink-700",
+				conflict || failed ? "text-destructive" : saving ? "text-muted-foreground" : "text-ink-700",
 			]}
 		>
-			{#if conflict}
+			{#if conflict || failed}
 				<CircleAlert class="size-icon-row shrink-0" aria-hidden="true" />
 			{/if}
-			{saveBarLabel(bar)}
+			{#if failed}
+				<span role="alert">Couldn’t save. {failure}</span>
+			{:else}
+				{saveBarLabel(bar)}
+			{/if}
 		</span>
 		<div class="flex items-center justify-end gap-2">
 			<Button variant="ghost" disabled={saving} onclick={ondiscard}>Discard</Button>

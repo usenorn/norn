@@ -22,7 +22,7 @@ export type NotificationSettingsPageData = {
 	panel: NotificationSettingsPanel;
 	telegram: MemberTelegramBots;
 	selfHosted: boolean;
-	decisionForm: SuperValidated<DecisionChannelForm, DecisionChannelOutcome>;
+	decisionForm: SuperValidated<DecisionChannelForm, DecisionChannelOutcome> | null;
 };
 
 export const load: PageServerLoad = async ({ depends, route, locals, url }): Promise<NotificationSettingsPageData> => {
@@ -48,11 +48,13 @@ export const load: PageServerLoad = async ({ depends, route, locals, url }): Pro
 			? { kind: "forbidden" }
 			: { kind: "unavailable" };
 
-	const decisionForm = await superValidate<DecisionChannelForm, DecisionChannelOutcome>(
-		{ channel: channel.data?.channel ?? "norn" },
-		zod4(decisionChannelSchema),
-		{ id: decisionFormId, errors: false }
-	);
+	const decisionForm = channel.data
+		? await superValidate<DecisionChannelForm, DecisionChannelOutcome>(
+				{ channel: channel.data.channel },
+				zod4(decisionChannelSchema),
+				{ id: decisionFormId, errors: false }
+			)
+		: null;
 
 	const shared = { telegram, selfHosted: instance.selfHosted, decisionForm };
 

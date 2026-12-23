@@ -6,7 +6,7 @@
 	import SaveBar from "#lib/settings/save-bar.svelte";
 	import { saveBarOf } from "#lib/workspace/settings.js";
 	import LoadFailure from "#lib/components/norn/load-failure.svelte";
-	import Notice from "#lib/components/norn/notice.svelte";
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { invalidate } from "$app/navigation";
 	import { page } from "$app/state";
@@ -79,6 +79,11 @@
 		if (draft && (await store(draft))) showSuccess(`Saved your ${team.name} notifications`);
 	}
 
+	function discard() {
+		draft = null;
+		failure = null;
+	}
+
 	async function clear() {
 		const dropped = ready?.preferences;
 		const cleared = await send("clear", () =>
@@ -113,12 +118,6 @@
 		</SupportingText>
 	</div>
 
-	{#if failure}
-		<Notice variant="destructive" title="Couldn’t save team notifications">
-			{failure}
-		</Notice>
-	{/if}
-
 	{#if setting.kind === "loading"}
 		<Skeleton class="h-40" aria-busy="true" />
 	{:else if setting.kind === "unavailable"}
@@ -136,10 +135,11 @@
 				<Button size="sm" variant="ghost" disabled={locked || pending.any} loading={pending.busy("clear")} onclick={clear}>
 					Use my workspace settings
 				</Button>
+				<ControlFailure line={dirty ? null : failure} />
 			</div>
 		{/if}
 		{#if !locked}
-			<SaveBar bar={saveBarOf(dirty, pending.busy("save"), false)} onsave={save} ondiscard={() => (draft = null)} />
+			<SaveBar bar={saveBarOf(dirty, pending.busy("save"), false)} failure={dirty ? failure : null} onsave={save} ondiscard={discard} />
 		{/if}
 	{/if}
 </SectionPanel>

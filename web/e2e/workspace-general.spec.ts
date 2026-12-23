@@ -93,13 +93,13 @@ test("a save that never arrives keeps what was typed and says so", async ({ page
 	await field.fill(`${name} lost`);
 	await saveButton(page).click();
 
-	await expect(page.getByRole("main").getByText("Couldn’t save workspace settings")).toBeVisible();
+	await expect(page.getByRole("main").getByText(/^Couldn’t save\./)).toBeVisible();
 	await expect(field).toHaveValue(`${name} lost`);
 
 	await page.unroute(/settings\?\/save/);
 	await saveButton(page).click();
 	await expect(page.getByText(`Saved. Renamed to ${name} lost`)).toBeVisible();
-	await expect(page.getByRole("main").getByText("Couldn’t save workspace settings")).toHaveCount(0);
+	await expect(page.getByRole("main").getByText(/^Couldn’t save\./)).toHaveCount(0);
 });
 
 test("a timezone is found by typing its city", async ({ page }) => {
