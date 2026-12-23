@@ -77,4 +77,85 @@ test.describe("an optimistic change", () => {
 		await expect(page.getByText(/do not have permission/)).toBeVisible();
 		await expect(priorityOf(page, target)).toHaveAttribute("aria-label", "Low");
 	});
+
+	test("a second change to the same issue waits its turn instead of being dropped", async ({
+		page,
+	}) => {
+		const target = fixture().issues[2].reference;
+		const sent: string[] = [];
+
+		await page.goto(at(`/teams/${fixture().teamKey}/issues`));
+
+		await page.route("**/v1/workspaces/*/issues/*", async (route) => {
+			if (route.request().method() !== "PATCH") return route.continue();
+
+			sent.push(route.request().postDataJSON().priority);
+			await new Promise((settle) => setTimeout(settle, 700));
+			await route.continue();
+		});
+
+		await setPriority(page, target, "Medium");
+		await expect(priorityOf(page, target)).toHaveAttribute("aria-label", "Medium", { timeout: 400 });
+
+		await setPriority(page, target, "High");
+		await expect(priorityOf(page, target)).toHaveAttribute("aria-label", "High", { timeout: 400 });
+
+		await expect.poll(() => sent).toEqual(["medium", "high"]);
+		await page.waitForLoadState("networkidle");
+		await expect(priorityOf(page, target)).toHaveAttribute("aria-label", "High");
+
+		await page.unrouteAll({ behavior: "wait" });
+		await page.reload();
+		await expect(priorityOf(page, target)).toHaveAttribute("aria-label", "High");
+	});
+});
+
+test("deleting a selection asks first, and a refusal stays in the dialog", async ({ page }) => {
+	const target = fixture().issues[1].reference;
+	const asked: unknown[] = [];
+
+	await page.goto(at(`/teams/${fixture().teamKey}/issues`));
+	await page.route("**/v1/workspaces/*/issues/bulk", async (route) => {
+		asked.push(route.request().postDataJSON().change);
+
+		await route.fulfill({
+			status: 403,
+			contentType: "application/problem+json",
+			body: JSON.stringify({ code: "issue_forbidden", title: "Forbidden", status: 403 }),
+		});
+	});
+
+	const row = page.locator("[data-issue]").filter({ hasText: target });
+
+	await row.hover();
+	await row.getByRole("checkbox", { name: `Select ${target}` }).click();
+	await page.getByRole("button", { name: "More bulk actions" }).click();
+	await page.getByRole("menuitem", { name: "Delete" }).click();
+
+	const dialog = page.getByRole("alertdialog", { name: "Delete 1 issue?" });
+
+	await expect(dialog).toBeVisible();
+	expect(asked).toEqual([]);
+
+	await dialog.getByRole("button", { name: "Delete" }).click();
+	await expect(dialog.getByText(/do not have permission/)).toBeVisible();
+	expect(asked).toEqual([{ status: "pending_deletion" }]);
+
+	await dialog.getByRole("button", { name: "Cancel" }).click();
+	await expect(row).toBeVisible();
+	await expect(page.getByText("1 selected")).toBeVisible();
+});
+
+test("a saved view confirms itself and links to what was saved", async ({ page }) => {
+	const name = `Low first ${Date.now()}`;
+
+	await page.goto(at(`/teams/${fixture().teamKey}/issues?priority=low`));
+	await page.getByRole("button", { name: "Save as view" }).click();
+	await page.getByRole("button", { name: "Save view" }).click();
+	await expect(page.getByText("Name this view.")).toBeVisible();
+
+	await page.getByLabel("Save what you are looking at, for yourself").fill(name);
+	await page.getByRole("button", { name: "Save view" }).click();
+	await expect(page.getByText(`Saved ${name}`)).toBeVisible();
+	await expect(page.getByRole("button", { name: "Save view" })).toHaveCount(0);
 });

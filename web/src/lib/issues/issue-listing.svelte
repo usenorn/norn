@@ -30,7 +30,7 @@
 	import StatusIcon from "#lib/components/norn/status-icon.svelte";
 	import TeamKey from "#lib/components/norn/team-key.svelte";
 	import LabelPicker from "#lib/labels/label-picker.svelte";
-	import { setIssueLabels, type LabelsOutcome } from "#lib/labels/set-issue-labels.js";
+	import { setIssueLabels } from "#lib/labels/set-issue-labels.js";
 	import type { Label } from "#lib/labels/labels.js";
 	import BulkBar, { type BulkPicker } from "#lib/issues/bulk-bar.svelte";
 	import ShortcutBar from "#lib/shortcuts/shortcut-bar.svelte";
@@ -86,11 +86,18 @@
 		pagesOf,
 		withFailure,
 		withLoading,
+		withAnswer,
 		withPage,
 		type BoardPages,
 	} from "#lib/issues/paging.js";
 	import { columnQuery, tallyTotal } from "#lib/issues/filter.js";
-	import { withEdit, without, type PendingEdit } from "#lib/issues/pending.js";
+	import { bulkFields, lastPerIssue, perIssue, type PendingEdit } from "#lib/issues/pending.js";
+	import type { components } from "#lib/api/dashboard.gen.js";
+	import { Tentative } from "#lib/api/tentative.svelte.js";
+	import { Turns } from "#lib/api/turns.js";
+	import { useRealtime } from "#lib/realtime/connection.svelte.js";
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
+	import SaveViewForm from "#lib/views/save-view-form.svelte";
 	import type { NewIssuePrefill } from "#lib/issues/new-issue-schema.js";
 	import {
 		settledWith,
@@ -108,6 +115,7 @@
 		type DropTarget,
 		type PendingMove,
 	} from "#lib/issues/drop.js";
+	import type { IssueChange } from "#lib/issues/issue-edits.svelte.js";
 	import { expectedVersion, remember } from "#lib/issues/versions.js";
 	import {
 		columnFilter,
@@ -126,7 +134,6 @@
 	import { cyclingTeams, openCycles, type TeamCyclesRead } from "#lib/cycles/cycles.js";
 	import type { IssuesListingData, IssuesListingScope, IssuesPreview } from "./listing";
 	import Retry from "#lib/components/norn/retry.svelte";
-	import { Pending } from "#lib/api/pending.svelte.js";
 	import { Watch } from "#lib/api/watch.svelte.js";
 
 	let {
@@ -146,14 +153,14 @@
 	const at = $derived((path: string) => workspacePath(slug, path));
 
 	let pages = $state.raw<BoardPages>(noPages);
-	let moves = $state.raw<PendingMove[]>([]);
-	let edits = $state.raw<PendingEdit[]>([]);
+	const moves = new Tentative<PendingMove>();
+	const edits = new Tentative<PendingEdit>();
+	const turns = new Turns();
+	const realtime = useRealtime();
 	let creations = $state.raw<IssueCreation[]>([]);
 
 	let dragging = $state<string | null>(null);
 	let dropTarget = $state<DropTarget | null>(null);
-	let viewFailure = $state<string | null>(null);
-	const rowPending = new Pending();
 
 	const team = $derived(preview?.team ?? data.team);
 	const states = $derived(preview?.states ?? data.states ?? []);
@@ -180,8 +187,6 @@
 
 	$effect(() => {
 		base;
-		moves = [];
-		edits = [];
 		creations = unsettled(untrack(() => creations));
 	});
 
@@ -218,7 +223,12 @@
 			},
 			held,
 			{ name: scopeName, teams: teams.length },
-			{ showEmpty: display.showEmpty, moves, edits, creations: arriving }
+			{
+				showEmpty: display.showEmpty,
+				moves: lastPerIssue(moves.over(base)),
+				edits: perIssue(edits.over(base)),
+				creations: arriving,
+			}
 		)
 	);
 	const columns = $derived(board.kind === "ready" ? board.columns : []);
@@ -322,12 +332,13 @@
 			: unknownLine;
 	}
 
-	async function patch(
-		issue: Issue,
-		body: Record<string, unknown>,
-		options: { reload?: boolean } = {}
-	): Promise<Outcome<unknown>> {
-		const outcome = await attempt({
+	function catchUp() {
+		if (realtime?.connected) realtime.refetch(keys.issues(data.workspace.id));
+		else void invalidate(keys.page(page.route.id));
+	}
+
+	async function patch(issue: Issue, body: IssueChange): Promise<Outcome<unknown>> {
+		const outcome = await attempt<unknown>({
 			run: () =>
 				api.PATCH("/workspaces/{workspaceId}/issues/{issueId}", {
 					params: { path: { workspaceId: data.workspace.id, issueId: issue.id } },
@@ -335,16 +346,14 @@
 				}),
 		});
 
-		if (outcome.kind === "done") remember(outcome.value);
-
-		if (outcome.kind !== "done") {
+		if (outcome.kind === "done") {
+			remember(outcome.value);
+			pages = withAnswer(pages, outcome.value);
+		} else {
 			showFailure(refusedLine(outcome), { href: at(`/issues/${issue.reference}`) });
-			await invalidate(keys.page(page.route.id));
-
-			return outcome;
 		}
 
-		if (options.reload !== false) await invalidate(keys.page(page.route.id));
+		catchUp();
 
 		return outcome;
 	}
@@ -353,47 +362,36 @@
 		return flat.find((candidate) => candidate.id === issue.id) ?? issue;
 	}
 
-	function change(
-		issue: Issue,
-		body: Record<string, unknown>,
-		previous: Record<string, unknown>,
-		message: string,
-		optimistic: Partial<Issue>
-	) {
-		return rowPending.once(issue.id, () => changing(issue, body, previous, message, optimistic));
+	async function edit(issue: Issue, body: IssueChange, fields: Partial<Issue>): Promise<boolean> {
+		const id = edits.begin({ issueId: issue.id, fields });
+		const outcome = await turns.take(issue.id, () => patch(asLoaded(issue), body));
+
+		if (outcome.kind === "done") edits.settle(id, base);
+		else edits.drop(id);
+
+		return outcome.kind === "done";
 	}
 
-	async function changing(
+	async function change(
 		issue: Issue,
-		body: Record<string, unknown>,
-		previous: Record<string, unknown>,
+		body: IssueChange,
+		previous: IssueChange,
 		message: string,
 		optimistic: Partial<Issue>
 	) {
-		edits = withEdit(edits, issue.id, optimistic);
+		const before = Object.fromEntries(
+			Object.keys(optimistic).map((field) => [field, issue[field as keyof Issue]])
+		) as Partial<Issue>;
 
-		const outcome = await patch(issue, body, { reload: false });
-
-		if (outcome.kind !== "done") {
-			edits = without(edits, issue.id);
-
-			return;
-		}
+		if (!(await edit(issue, body, optimistic))) return;
 
 		announce(
 			message,
 			async () => {
-				const undone = await patch(asLoaded(issue), previous, { reload: false });
-
-				if (undone.kind !== "done") return;
-
-				edits = without(edits, issue.id);
-				await invalidate(keys.page(page.route.id));
+				if (await edit(issue, previous, before)) showSuccess(`Put ${issue.reference} back`);
 			},
 			at(`/issues/${issue.reference}`)
 		);
-
-		await invalidate(keys.page(page.route.id));
 	}
 
 	async function setState(issue: Issue, stateId: string) {
@@ -440,63 +438,58 @@
 	}
 
 	async function changeLabels(issue: Issue, labelIds: string[], picked: Label) {
-		const held = issue.labels.map((label) => label.id);
+		const held = issue.labels;
 		const adding = labelIds.includes(picked.id);
+		const known = [picked, ...labels];
 
-		const outcome = await setLabels(issue, labelIds, () =>
-			withEdit(edits, issue.id, {
-				labels: labelIds.flatMap(
-					(id) => [picked, ...labels].find((label) => label.id === id) ?? []
-				),
-			})
+		const changed = await setLabels(
+			issue,
+			labelIds.flatMap((id) => known.find((label) => label.id === id) ?? [])
 		);
 
-		if (outcome.kind !== "changed") return;
+		if (!changed) return;
 
 		announce(
 			adding
 				? `Added ${picked.name} to ${issue.reference}`
 				: `Removed ${picked.name} from ${issue.reference}`,
 			async () => {
-				const undone = await setLabels(asLoaded(issue), held);
-
-				if (undone.kind !== "changed") return;
-
-				edits = without(edits, issue.id);
-				await invalidate(keys.page(page.route.id));
+				if (await setLabels(issue, held)) showSuccess(`Put ${issue.reference} back`);
 			},
 			at(`/issues/${issue.reference}`)
 		);
-
-		await invalidate(keys.page(page.route.id));
 	}
 
-	async function setLabels(
-		issue: Issue,
-		labelIds: string[],
-		optimistic?: () => PendingEdit[]
-	): Promise<LabelsOutcome> {
-		const held = edits;
+	async function setLabels(issue: Issue, wanted: Label[]): Promise<boolean> {
+		const id = edits.begin({ issueId: issue.id, fields: { labels: wanted } });
 
 		const outcome = await setIssueLabels({
 			workspaceId: data.workspace.id,
-			issue,
-			labelIds,
-			optimistic: optimistic && (() => (edits = optimistic())),
-			reconcile: () => (edits = held),
+			issue: asLoaded(issue),
+			labelIds: wanted.map((label) => label.id),
 		});
 
-		if (outcome.kind === "refused" || outcome.kind === "uncertain") {
+		if (outcome.kind === "changed") {
+			edits.settle(id, base);
+			pages = withAnswer(pages, outcome.issue);
+			catchUp();
+
+			return true;
+		}
+
+		edits.drop(id);
+
+		if (outcome.kind !== "superseded") {
 			showFailure(
 				outcome.kind === "refused"
 					? issueFailureMessage(readIssueFailure(outcome.problem))
 					: unknownLine,
 				{ href: at(`/issues/${issue.reference}`) }
 			);
-			await invalidate(keys.page(page.route.id));
+			catchUp();
 		}
 
-		return outcome;
+		return false;
 	}
 
 	async function loadColumn(column: IssueColumn) {
@@ -650,40 +643,41 @@
 
 		if (!movedInto(placed.move)) return;
 
-		if (rowPending.busy(issue.id)) return;
-
-		moves = [...moves.filter((held) => held.issueId !== issue.id), placed.pending];
-
-		const outcome = await rowPending.once(issue.id, () =>
-			patch(issue, placed.move, { reload: false })
-		);
-
-		if (!outcome) return;
+		const dropped = moves.begin(placed.pending);
+		const outcome = await turns.take(issue.id, () => patch(asLoaded(issue), placed.move as IssueChange));
 
 		if (outcome.kind !== "done") {
-			moves = moves.filter((held) => held.issueId !== issue.id);
+			moves.drop(dropped);
 
 			return;
 		}
 
-		if (changedProperty(placed.move)) {
-			announce(
-				movedMessage(issue, target.key),
-				async () => {
-					const undone = await patch(asLoaded(issue), returning(issue, placed), {
-						reload: false,
-					});
+		moves.settle(dropped, base);
 
-					if (undone.kind !== "done") return;
+		if (!changedProperty(placed.move)) return;
 
-					moves = moves.filter((held) => held.issueId !== issue.id);
-					await invalidate(keys.page(page.route.id));
-				},
-				at(`/issues/${issue.reference}`)
-			);
-		}
+		announce(
+			movedMessage(issue, target.key),
+			async () => {
+				moves.drop(dropped);
 
-		await invalidate(keys.page(page.route.id));
+				const undoing = edits.begin({ issueId: issue.id, fields: issue });
+				const undone = await turns.take(issue.id, () =>
+					patch(asLoaded(issue), returning(issue, placed) as IssueChange)
+				);
+
+				if (undone.kind === "done") {
+					edits.settle(undoing, base);
+					showSuccess(`Put ${issue.reference} back`);
+
+					return;
+				}
+
+				edits.drop(undoing);
+				moves.settle(moves.begin(placed.pending), base);
+			},
+			at(`/issues/${issue.reference}`)
+		);
 	}
 
 	function movedMessage(issue: Issue, key: string): string {
@@ -735,48 +729,16 @@
 	}
 
 	let saving = $state(false);
-	let viewName = $state("");
-	let savingView = $state(false);
-
-	async function saveView(event: SubmitEvent) {
-		event.preventDefault();
-
-		if (!viewName.trim()) return;
-
-		savingView = true;
-		viewFailure = null;
-
-		const outcome = await attempt({
-			run: () =>
-				api.POST("/workspaces/{workspaceId}/saved-views", {
-					params: { path: { workspaceId: data.workspace.id } },
-					body: {
-						name: viewName.trim(),
-						sharing: "personal",
-						filter: data.query.filter,
-						sort: data.query.sort,
-						groupBy: data.query.groupBy,
-					},
-				}),
-		});
-
-		savingView = false;
-
-		if (outcome.kind !== "done") {
-			viewFailure = outcomeLine(outcome, "That view was not saved. Nothing changed — try again.");
-
-			return;
-		}
-
-		viewName = "";
-		saving = false;
-		await invalidate(keys.page(page.route.id));
-	}
-
 	let selected = $state(new SvelteSet<string>());
 	let anchor = $state<string | null>(null);
 	let applying = $state(false);
-	let asked = $state.raw<{ change: Record<string, unknown>; issueIds: string[] } | null>(null);
+	let asked = $state.raw<{ change: BulkChange; issueIds: string[]; shown: Map<string, number> } | null>(
+		null
+	);
+	let removing = $state.raw<{ status: "archived" | "pending_deletion"; count: number } | null>(null);
+	let confirmingRemoval = $state(false);
+
+	type BulkChange = components["schemas"]["BulkChange"];
 
 	const bulkWatch = new Watch<BulkActionResult>({
 		read: (bulkActionId) =>
@@ -810,6 +772,9 @@
 	});
 
 	const bulk = $derived(preview?.bulk ?? bulkWatch.value ?? null);
+	const bulkBusy = $derived(
+		applying || (bulkWatch.state.kind === "watching" && bulkWatch.value !== undefined && !settled(bulkWatch.value.status))
+	);
 	const orderedIDs = $derived(
 		flat.filter((issue) => !draftIDs.has(issue.id)).map((issue) => issue.id)
 	);
@@ -872,15 +837,32 @@
 	function clearSelection() {
 		selected.clear();
 		anchor = null;
+		if (asked && !applying) settleBulk(asked.shown);
 		asked = null;
 		bulkWatch.stop();
 	}
+
+	function settleBulk(shown: Map<string, number>, unchanged: string[] = []) {
+		for (const [issueId, id] of shown) {
+			if (unchanged.includes(issueId)) edits.drop(id);
+			else edits.settle(id, base);
+		}
+	}
+
+	$effect(() => {
+		const visible = new Set(orderedIDs);
+
+		for (const id of untrack(() => [...selected])) if (!visible.has(id)) selected.delete(id);
+	});
 
 	async function conclude() {
 		selected.clear();
 		anchor = null;
 
-		await invalidate(keys.page(page.route.id));
+		const result = bulkWatch.value;
+
+		if (asked) settleBulk(asked.shown, result ? failures(result).map((failed) => failed.issueId) : []);
+		catchUp();
 		await markChanged(asked?.issueIds ?? []);
 	}
 
@@ -892,24 +874,38 @@
 		}
 	}
 
-	function applyBulk(change: Record<string, unknown>) {
+	function applyBulk(change: BulkChange) {
 		return send(change, [...selected]);
 	}
 
-	function retryFailed() {
+	async function applyPicked(change: BulkChange) {
+		const failure = await applyBulk(change);
+
+		if (failure) showFailure(failure);
+	}
+
+	async function retryFailed() {
 		const result = bulk;
 
 		if (!result || !asked) return;
 
 		const again = failures(result).map((outcome) => outcome.issueId);
 
-		return send(asked.change, again);
+		const failure = await send(asked.change, again);
+
+		if (failure) showFailure(failure);
 	}
 
-	async function send(change: Record<string, unknown>, issueIds: string[]) {
-		if (issueIds.length === 0) return;
+	async function send(change: BulkChange, issueIds: string[]): Promise<string | null> {
+		if (issueIds.length === 0 || bulkBusy) return null;
 
 		applying = true;
+
+		const fields = bulkFields(change, states);
+		const shown = new Map(
+			fields ? issueIds.map((issueId) => [issueId, edits.begin({ issueId, fields })]) : []
+		);
+
 		concluded = "";
 		bulkWatch.stop();
 
@@ -924,14 +920,16 @@
 		applying = false;
 
 		if (outcome.kind !== "done") {
-			showFailure(refusedLine(outcome));
+			for (const id of shown.values()) edits.drop(id);
 
-			return;
+			return refusedLine(outcome);
 		}
 
-		asked = { change, issueIds };
+		asked = { change, issueIds, shown };
 
 		bulkWatch.start(outcome.value.id, outcome.value);
+
+		return null;
 	}
 
 	async function settle(outcome: CreationOutcome) {
@@ -947,7 +945,7 @@
 
 		announceCreated(outcome.issue, at(`/issues/${outcome.issue.reference}`), page.url.origin);
 
-		await invalidate(keys.page(page.route.id));
+		catchUp();
 	}
 
 	function seedFor(key: string): NewIssuePrefill {
@@ -1402,31 +1400,12 @@
 	<div class="relative flex min-h-0 flex-1 flex-col">
 		{#if saving}
 			<div class="floating-panel absolute inset-x-3 top-2 z-10 mx-auto max-w-140 p-4">
-				<form onsubmit={saveView} class="flex flex-wrap items-end gap-2">
-					<div class="flex min-w-0 flex-[1_1_200px] flex-col gap-1">
-						<label for="save-view-name" class="text-sm text-muted-foreground">
-							Save what you are looking at, for yourself
-						</label>
-						<Input
-							id="save-view-name"
-							bind:value={viewName}
-							disabled={savingView}
-							placeholder="Urgent and unassigned"
-						/>
-					</div>
-					<Button type="submit" size="sm" disabled={savingView || !viewName.trim()}>
-						{savingView ? "Saving" : "Save view"}
-					</Button>
-					<Button
-						type="button"
-						variant="secondary"
-						size="sm"
-						disabled={savingView}
-						onclick={() => (saving = false)}
-					>
-						Cancel
-					</Button>
-				</form>
+				<SaveViewForm
+					workspaceId={data.workspace.id}
+					query={data.query}
+					hrefOf={(viewId) => at(`/issues?view=${viewId}`)}
+					onclose={() => (saving = false)}
+				/>
 			</div>
 		{/if}
 
@@ -1444,14 +1423,6 @@
 				<Notice variant="default" title="A filter is no longer available">
 					Some filter values were removed. This view may show fewer issues.
 					<Button href={viewsPath(slug)} variant="link" size="inline">Manage views</Button>
-				</Notice>
-			</div>
-		{/if}
-
-		{#if viewFailure}
-			<div class="px-4 pt-3">
-				<Notice variant="destructive" title="We could not save that view">
-					{viewFailure}
 				</Notice>
 			</div>
 		{/if}
@@ -1701,7 +1672,7 @@
 			<BulkResult
 				result={bulk}
 				unreadable={bulkWatch.state.kind === "unreadable"}
-				working={applying}
+				working={bulkBusy}
 				onretry={() => bulkWatch.retry()}
 				onretryfailed={retryFailed}
 			/>
@@ -1716,13 +1687,16 @@
 			members={people}
 			cycles={sharedCycles}
 			working={applying}
-			onpriority={(priority) => applyBulk({ priority })}
-			onstate={(stateId) => applyBulk({ stateId })}
+			onpriority={(priority) => applyPicked({ priority })}
+			onstate={(stateId) => applyPicked({ stateId })}
 			onreloadcycles={() => selectedTeam && loadCycles(selectedTeam)}
-			oncycle={(cycleId) => applyBulk(cycleId === "" ? { clearCycle: true } : { cycleId })}
+			oncycle={(cycleId) => applyPicked(cycleId === "" ? { clearCycle: true } : { cycleId })}
 			onassignee={(accountId) =>
-				applyBulk(accountId === "" ? { clearAssignee: true } : { assigneeId: accountId })}
-			onstatus={(status) => applyBulk({ status })}
+				applyPicked(accountId === "" ? { clearAssignee: true } : { assigneeId: accountId })}
+			onstatus={(status) => {
+				removing = { status, count: selected.size };
+				confirmingRemoval = true;
+			}}
 			onclear={clearSelection}
 		/>
 	{:else}
@@ -1765,5 +1739,21 @@
 		index={cursor.at}
 		total={flat.length}
 		onstep={(delta) => cursor.move(delta)}
+	/>
+{/if}
+
+{#if removing}
+	<ConfirmDialog
+		bind:open={confirmingRemoval}
+		title="{removing.status === 'archived' ? 'Archive' : 'Delete'} {removing.count} {removing.count === 1
+			? 'issue'
+			: 'issues'}?"
+		description={removing.status === "archived"
+			? "They leave every list. Each one can be brought back from its own page."
+			: "They leave every list and are removed for good after 30 days."}
+		action={removing.status === "archived" ? "Archive" : "Delete"}
+		onconfirm={async () => {
+			return removing && applyBulk({ status: removing.status });
+		}}
 	/>
 {/if}

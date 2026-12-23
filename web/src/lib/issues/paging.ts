@@ -62,6 +62,24 @@ export function withPage(
 	}));
 }
 
+export function withAnswer(held: BoardPages, answered: unknown): BoardPages {
+	const issue = answered as Partial<Issue> | null | undefined;
+
+	if (!issue?.id || !issue.reference) return held;
+
+	const columns = Object.fromEntries(
+		Object.entries(held.columns).map(([key, page]) => [
+			key,
+			{
+				...page,
+				issues: page.issues.map((known) => (known.id === issue.id ? { ...known, ...issue } : known)),
+			},
+		])
+	);
+
+	return { ...held, columns };
+}
+
 export function withFailure(held: BoardPages, source: string, key: string): BoardPages {
 	return written(held, source, key, (previous) => ({
 		...previous,

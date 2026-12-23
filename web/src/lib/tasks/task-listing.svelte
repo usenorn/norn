@@ -19,7 +19,10 @@
 	import { goto, invalidate } from "$app/navigation";
 	import { keys } from "#lib/api/keys.js";
 	import { attempt } from "#lib/api/attempt.js";
-	import { Pending } from "#lib/api/pending.svelte.js";
+	import { Tentative } from "#lib/api/tentative.svelte.js";
+	import { Turns } from "#lib/api/turns.js";
+	import { edited, perIssue, type PendingEdit } from "#lib/issues/pending.js";
+	import { useRealtime } from "#lib/realtime/connection.svelte.js";
 	import { cursorOf, grew, moreFailedLine, rowsOf, type Listed } from "#lib/api/listed.js";
 	import { workspacePath } from "#lib/workspace/navigation.js";
 	import { bucketsOf, groupsOf } from "#lib/tasks/tasks.js";
@@ -56,13 +59,19 @@
 
 	let accumulated = $state.raw<{ source: Listed<Issue>; rows: Listed<Issue> } | null>(null);
 	let localPaging = $state<ColumnPaging>({ kind: "idle" });
-	const moving = new Pending();
+	const edits = new Tentative<PendingEdit>();
+	const turns = new Turns();
+	const realtime = useRealtime();
 
 	const rows = $derived<Listed<Issue>>(
 		preview?.rows ??
 			(accumulated && accumulated.source === data.rows ? accumulated.rows : data.rows)
 	);
-	const loaded = $derived(rowsOf(rows));
+	const loaded = $derived.by(() => {
+		const waiting = perIssue(edits.over(data.rows));
+
+		return rowsOf(rows).map((issue) => edited(issue, waiting));
+	});
 	const nextCursor = $derived(cursorOf(rows));
 	const paging = $derived<ColumnPaging>(preview?.paging ?? localPaging);
 
@@ -199,16 +208,22 @@
 		const issue = task && issueOf.get(task.id);
 		const state = issue && nthState(data.states, issue.teamId, nth);
 
-		if (!issue || !state || moving.busy(issue.id)) return;
+		if (!issue || !state || issue.state.id === state.id) return;
 
-		const outcome = await moving.once(issue.id, () => setStatus(data.workspace.id, issue, state));
+		const id = edits.begin({ issueId: issue.id, fields: { state } });
+		const before = rowsOf(rows).find((each) => each.id === issue.id) ?? issue;
+		const outcome = await turns.take(issue.id, () => setStatus(data.workspace.id, before, state));
 
-		if (!outcome) return;
+		if (outcome.kind === "changed") edits.settle(id, data.rows);
+		else edits.drop(id);
+
 		const href = workspacePath(data.workspace.slug, `/issues/${issue.reference}`);
 
 		if (outcome.kind === "changed") {
 			showSuccess(statusMessage(outcome, issue.reference), { href });
-			await invalidate(keys.issues(data.workspace.id));
+			
+			if (realtime?.connected) realtime.refetch(keys.issues(data.workspace.id));
+			else await invalidate(keys.issues(data.workspace.id));
 
 			return;
 		}
