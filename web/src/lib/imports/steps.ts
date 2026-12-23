@@ -1,110 +1,84 @@
+import { attempt, type ApiResult } from "#lib/api/attempt.js";
 import { api } from "#lib/api/index.js";
+import { reportingFetch } from "#lib/api/reporting-fetch.js";
+import type { components } from "#lib/api/dashboard.gen.js";
 import {
 	importFailure,
 	type ImportFailure,
 	type ImportFile,
+	type ImportProblem,
 	type ImportRun,
-	type ImportRunView,
-	type ImportTargets,
 } from "./imports";
 
-export type StepResult = { ok: true; view: ImportRunView } | { ok: false; failure: ImportFailure };
+export type Step<T> = { ok: true; value: T } | { ok: false; failure: ImportFailure };
 
-export function resumesAt(response: Response): string | undefined {
-	const seconds = Number(response.headers.get("retry-after"));
+type SourceConfiguration = components["schemas"]["ConfigureImportRequest"];
 
-	if (!Number.isFinite(seconds) || seconds <= 0) return undefined;
+const place = (workspaceId: string, importRunId: string) => ({
+	params: { path: { workspaceId, importRunId } },
+});
 
-	return new Date(Date.now() + seconds * 1000).toISOString();
-}
+export async function step<T>(run: () => Promise<ApiResult<T>>): Promise<Step<T>> {
+	const outcome = await attempt({ run });
 
-export async function readCatalogue(workspaceId: string, run: ImportRun): Promise<StepResult> {
-	const { data, error, response } = await api.GET(
-		"/workspaces/{workspaceId}/imports/{importRunId}/catalogue",
-		{ params: { path: { workspaceId, importRunId: run.id } } }
-	);
-
-	if (error) {
-		const failure = importFailure(error, resumesAt(response));
-
-		switch (failure.kind) {
-			case "rate_limited":
-				return { ok: true, view: { kind: "rate_limited", run, resumesAt: failure.resumesAt } };
-			case "source_refused":
-				return { ok: true, view: { kind: "source_refused", run, reason: failure.reason } };
-			case "encryption_unavailable":
-				return { ok: true, view: { kind: "encryption_unavailable", run } };
-			default:
-				return { ok: false, failure };
-		}
-	}
+	if (outcome.kind === "done") return { ok: true, value: outcome.value };
 
 	return {
-		ok: true,
-		view: { kind: "catalogue", run, catalogue: data ?? { scopes: [], columns: [], notes: [] } },
+		ok: false,
+		failure:
+			outcome.kind === "refused"
+				? importFailure(outcome.problem as ImportProblem)
+				: { kind: "unavailable" },
 	};
 }
 
-export async function readPlan(
-	workspaceId: string,
-	run: ImportRun,
-	targets: ImportTargets
-): Promise<StepResult> {
-	const { data, error } = await api.GET(
-		"/workspaces/{workspaceId}/imports/{importRunId}/mappings",
-		{ params: { path: { workspaceId, importRunId: run.id } } }
+export function configure(workspaceId: string, runId: string, body: SourceConfiguration) {
+	return step(() =>
+		api.PUT("/workspaces/{workspaceId}/imports/{importRunId}/source", {
+			...place(workspaceId, runId),
+			body,
+		})
 	);
-
-	if (error) return { ok: false, failure: importFailure(error) };
-	if (!data) return { ok: false, failure: { kind: "unavailable" } };
-
-	return { ok: true, view: { kind: "mapping", run, plan: data, targets } };
 }
 
-export async function readStalePreview(workspaceId: string, run: ImportRun): Promise<StepResult> {
-	const { data, error } = await api.GET("/workspaces/{workspaceId}/imports/{importRunId}/preview", {
-		params: { path: { workspaceId, importRunId: run.id } },
-	});
-
-	if (error) return { ok: false, failure: importFailure(error) };
-	if (!data) return { ok: false, failure: { kind: "unavailable" } };
-
-	return { ok: true, view: { kind: "preview_stale", run, preview: data } };
+export function stage(workspaceId: string, runId: string) {
+	return step(() =>
+		api.POST("/workspaces/{workspaceId}/imports/{importRunId}/stage", place(workspaceId, runId))
+	);
 }
 
-export async function stageRun(workspaceId: string, runId: string): Promise<ImportFailure | null> {
-	const { data, error } = await api.POST("/workspaces/{workspaceId}/imports/{importRunId}/stage", {
-		params: { path: { workspaceId, importRunId: runId } },
-	});
-
-	if (error) return importFailure(error);
-	if (!data) return { kind: "unavailable" };
-
-	return null;
+export function revert(workspaceId: string, runId: string) {
+	return step(() =>
+		api.POST("/workspaces/{workspaceId}/imports/{importRunId}/revert", place(workspaceId, runId))
+	);
 }
 
-export type UploadResult =
-	| { ok: true; file: ImportFile }
-	| { ok: false; failure: ImportFailure };
+export function progressOf(workspaceId: string, runId: string): Promise<Step<ImportRun>> {
+	return step(() =>
+		api.GET("/workspaces/{workspaceId}/imports/{importRunId}", place(workspaceId, runId))
+	);
+}
 
-export async function uploadFile(
+export function uploadFile(
 	workspaceId: string,
 	runId: string,
-	file: File
-): Promise<UploadResult> {
-	const { data, error } = await api.POST("/workspaces/{workspaceId}/imports/{importRunId}/file", {
-		params: { path: { workspaceId, importRunId: runId } },
-		body: { file: file.name },
-		bodySerializer: () => {
-			const form = new FormData();
-			form.append("file", file);
+	file: File,
+	signal: AbortSignal,
+	onprogress: (share: number) => void
+): Promise<Step<ImportFile>> {
+	return step(() =>
+		api.POST("/workspaces/{workspaceId}/imports/{importRunId}/file", {
+			...place(workspaceId, runId),
+			body: { file: file.name },
+			bodySerializer: () => {
+				const form = new FormData();
 
-			return form;
-		},
-	});
+				form.append("file", file);
 
-	if (error) return { ok: false, failure: importFailure(error) };
-	if (!data) return { ok: false, failure: { kind: "unavailable" } };
-
-	return { ok: true, file: data };
+				return form;
+			},
+			signal,
+			fetch: reportingFetch(onprogress),
+		})
+	);
 }

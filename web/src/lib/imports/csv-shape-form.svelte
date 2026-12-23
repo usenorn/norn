@@ -9,37 +9,39 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
-	import { api } from "#lib/api/index.js";
 	import { csvShapeSchema } from "./import-schema";
-	import { readCatalogue, stageRun } from "./steps";
+	import StepFailure from "./step-failure.svelte";
+	import { configure, stage } from "./steps";
 	import {
 		csvColumnTargetLabel,
 		csvColumnTargets,
 		csvDelimiters,
 		csvSettings,
 		confidenceNote,
-		importFailure,
 		type ImportCatalogue,
 		type ImportFailure,
 		type ImportRun,
-		type ImportRunView,
 	} from "./imports";
 
 	let {
 		workspaceId,
 		run,
 		catalogue,
-		onview,
-		onadvanced,
-		onfailure,
+		rereading = false,
+		onsaved,
+		failure,
+		onstarted,
 	}: {
 		workspaceId: string;
 		run: ImportRun;
 		catalogue: ImportCatalogue;
-		onview: (view: ImportRunView) => void;
-		onadvanced: () => Promise<void>;
-		onfailure: (failure: ImportFailure | null) => void;
+		rereading?: boolean;
+		onsaved: () => Promise<void>;
+		failure?: ImportFailure;
+		onstarted: () => void;
 	} = $props();
+
+	let own = $state.raw<ImportFailure | null>(null);
 
 	const formId = "import-shape-form";
 	const defaultTeamKey = "CSV";
@@ -54,67 +56,41 @@
 		SPA: true,
 		validators: zod4Client(csvShapeSchema),
 		resetForm: false,
+		invalidateAll: false,
 		onUpdate: async ({ form: entered }) => {
 			if (!entered.valid) return;
 
-			onfailure(null);
+			own = null;
 
-			try {
-				const { data: saved, error } = await api.PUT(
-					"/workspaces/{workspaceId}/imports/{importRunId}/source",
-					{
-						params: { path: { workspaceId, importRunId: run.id } },
-						body: {
-							settings: {
-								objectKey: held.objectKey,
-								fileName: held.fileName,
-								delimiter: entered.data.delimiter,
-								header: entered.data.header,
-								teamKey: entered.data.teamKey,
-								teamName: entered.data.teamName,
-								columns: entered.data.columns,
-							},
-							unknownReferences: run.unknownReferences,
-						},
-					}
-				);
+			const saved = await configure(workspaceId, run.id, {
+				settings: {
+					objectKey: held.objectKey,
+					fileName: held.fileName,
+					delimiter: entered.data.delimiter,
+					header: entered.data.header,
+					teamKey: entered.data.teamKey,
+					teamName: entered.data.teamName,
+					columns: entered.data.columns,
+				},
+				unknownReferences: run.unknownReferences,
+			});
 
-				if (error) {
-					onfailure(importFailure(error));
+			if (!saved.ok) {
+				own = saved.failure;
 
-					return;
-				}
-
-				if (!saved) {
-					onfailure({ kind: "unavailable" });
-
-					return;
-				}
-
-				if (intent === "reread") {
-					const result = await readCatalogue(workspaceId, saved);
-
-					if (result.ok) {
-						onview(result.view);
-					} else {
-						onfailure(result.failure);
-					}
-
-					return;
-				}
-
-				const staged = await stageRun(workspaceId, run.id);
-
-				if (staged) {
-					onfailure(staged);
-
-					return;
-				}
-
-				await onadvanced();
-			} catch {
-				onfailure({ kind: "unavailable" });
+				return;
 			}
+
+			if (intent === "reread") {
+				await onsaved();
+
+				return;
+			}
+
+			const started = await stage(workspaceId, run.id);
+
+			if (started.ok) onstarted();
+			else own = started.failure;
 		},
 	});
 	const { form: formData, enhance, submitting } = form;
@@ -318,19 +294,21 @@
 		</Form.Field>
 	</div>
 
+	<StepFailure failure={own ?? failure} />
+
 	<div class="flex flex-wrap gap-2">
-		<Form.Button loading={$submitting && intent === "stage"} disabled={$submitting} onclick={() => submitAs("stage")}>
+		<Form.Button loading={$submitting && intent === "stage"} disabled={$submitting || rereading} onclick={() => submitAs("stage")}>
 			{$submitting && intent === "stage" ? "Starting the read…" : "Read this file into Norn"}
 		</Form.Button>
 		<Button
 			type="submit"
 			form={formId}
 			variant="secondary"
-			loading={$submitting && intent === "reread"}
-			disabled={$submitting}
+			loading={rereading || ($submitting && intent === "reread")}
+			disabled={$submitting || rereading}
 			onclick={() => submitAs("reread")}
 		>
-			{$submitting && intent === "reread" ? "Re-reading…" : "Re-read the columns"}
+			{rereading || ($submitting && intent === "reread") ? "Re-reading…" : "Re-read the columns"}
 		</Button>
 	</div>
 </form>

@@ -6,11 +6,10 @@
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
 	import * as Form from "#lib/components/ui/form/index.js";
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
-	import { api } from "#lib/api/index.js";
 	import { linearScopeSchema } from "./import-schema";
-	import { stageRun } from "./steps";
+	import StepFailure from "./step-failure.svelte";
+	import { configure, stage } from "./steps";
 	import {
-		importFailure,
 		linearSettings,
 		type ImportCatalogue,
 		type ImportFailure,
@@ -21,15 +20,17 @@
 		workspaceId,
 		run,
 		catalogue,
-		onadvanced,
-		onfailure,
+		failure,
+		onstarted,
 	}: {
 		workspaceId: string;
 		run: ImportRun;
 		catalogue: ImportCatalogue;
-		onadvanced: () => Promise<void>;
-		onfailure: (failure: ImportFailure | null) => void;
+		failure?: ImportFailure;
+		onstarted: () => void;
 	} = $props();
+
+	let own = $state.raw<ImportFailure | null>(null);
 
 	const formId = "import-scope-form";
 
@@ -38,41 +39,20 @@
 		SPA: true,
 		validators: zod4Client(linearScopeSchema),
 		resetForm: false,
+		invalidateAll: false,
 		onUpdate: async ({ form: entered }) => {
 			if (!entered.valid) return;
 
-			onfailure(null);
+			own = null;
 
-			try {
-				const { error } = await api.PUT(
-					"/workspaces/{workspaceId}/imports/{importRunId}/source",
-					{
-						params: { path: { workspaceId, importRunId: run.id } },
-						body: {
-							settings: { teamIds: entered.data.teamIds },
-							unknownReferences: run.unknownReferences,
-						},
-					}
-				);
+			const saved = await configure(workspaceId, run.id, {
+				settings: { teamIds: entered.data.teamIds },
+				unknownReferences: run.unknownReferences,
+			});
+			const started = saved.ok ? await stage(workspaceId, run.id) : saved;
 
-				if (error) {
-					onfailure(importFailure(error));
-
-					return;
-				}
-
-				const staged = await stageRun(workspaceId, run.id);
-
-				if (staged) {
-					onfailure(staged);
-
-					return;
-				}
-
-				await onadvanced();
-			} catch {
-				onfailure({ kind: "unavailable" });
-			}
+			if (started.ok) onstarted();
+			else own = started.failure;
 		},
 	});
 	const { form: formData, enhance, submitting } = form;
@@ -175,6 +155,8 @@
 			</ul>
 		</div>
 	{/if}
+
+	<StepFailure failure={own ?? failure} />
 
 	<div>
 		<Form.Button loading={$submitting} disabled={catalogue.scopes.length === 0}>

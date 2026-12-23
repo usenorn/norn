@@ -1,19 +1,17 @@
 <script lang="ts">
-	import { defaults, superForm } from "sveltekit-superforms";
+	import { defaults, setError, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
 	import * as Form from "#lib/components/ui/form/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
-	import { api } from "#lib/api/index.js";
 	import { linearKeySchema } from "./import-schema";
-	import { readCatalogue } from "./steps";
+	import StepFailure from "./step-failure.svelte";
+	import { configure } from "./steps";
 	import {
-		importFailure,
 		unknownPolicies,
 		type ImportFailure,
 		type ImportRun,
-		type ImportRunView,
 	} from "./imports";
 
 	let {
@@ -23,9 +21,9 @@
 		askPolicy = true,
 		submitLabel,
 		pendingLabel,
+		failure,
 		oncancel,
-		onview,
-		onfailure,
+		onsaved,
 	}: {
 		workspaceId: string;
 		run: ImportRun;
@@ -33,10 +31,12 @@
 		askPolicy?: boolean;
 		submitLabel: string;
 		pendingLabel: string;
+		failure?: ImportFailure;
 		oncancel?: () => void;
-		onview: (view: ImportRunView) => void;
-		onfailure: (failure: ImportFailure | null) => void;
+		onsaved: () => Promise<void>;
 	} = $props();
+
+	let own = $state.raw<ImportFailure | null>(null);
 
 	const formId = "import-key-form";
 
@@ -45,45 +45,24 @@
 		SPA: true,
 		validators: zod4Client(linearKeySchema),
 		resetForm: false,
+		invalidateAll: false,
 		onUpdate: async ({ form: entered }) => {
 			if (!entered.valid) return;
 
-			onfailure(null);
+			own = null;
 
-			try {
-				const { data: saved, error } = await api.PUT(
-					"/workspaces/{workspaceId}/imports/{importRunId}/source",
-					{
-						params: { path: { workspaceId, importRunId: run.id } },
-						body: {
-							apiKey: entered.data.apiKey,
-							settings,
-							unknownReferences: entered.data.unknownReferences,
-						},
-					}
-				);
+			const saved = await configure(workspaceId, run.id, {
+				apiKey: entered.data.apiKey,
+				settings,
+				unknownReferences: entered.data.unknownReferences,
+			});
 
-				if (error) {
-					onfailure(importFailure(error));
-
-					return;
-				}
-
-				if (!saved) {
-					onfailure({ kind: "unavailable" });
-
-					return;
-				}
-
-				const result = await readCatalogue(workspaceId, saved);
-
-				if (result.ok) {
-					onview(result.view);
-				} else {
-					onfailure(result.failure);
-				}
-			} catch {
-				onfailure({ kind: "unavailable" });
+			if (saved.ok) {
+				await onsaved();
+			} else if (saved.failure.kind === "unmapped") {
+				setError(entered, "apiKey", "That key could not be saved. Check it and paste it again.");
+			} else {
+				own = saved.failure;
 			}
 		},
 	});
@@ -150,6 +129,8 @@
 			<Form.FieldErrors />
 		</Form.Field>
 	{/if}
+
+	<StepFailure failure={own ?? failure} />
 
 	<div class="flex flex-wrap gap-2">
 		<Form.Button loading={$submitting}>

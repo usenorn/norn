@@ -6,10 +6,10 @@
 	import Heading from "#lib/components/norn/heading.svelte";
 	import Notice from "#lib/components/norn/notice.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import { goto } from "$app/navigation";
+	import { invalidate } from "$app/navigation";
 	import { page } from "$app/state";
-	import { defaults, superForm } from "sveltekit-superforms";
-	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
+	import { superForm } from "sveltekit-superforms";
+	import { zod4Client } from "sveltekit-superforms/adapters";
 	import Import from "@lucide/svelte/icons/import";
 	import * as Empty from "#lib/components/ui/empty/index.js";
 	import * as Form from "#lib/components/ui/form/index.js";
@@ -20,25 +20,32 @@
 	import SettingsPage from "#lib/settings/settings-page.svelte";
 	import Tag from "#lib/components/norn/tag.svelte";
 	import { api } from "#lib/api/index.js";
+	import { attempt } from "#lib/api/attempt.js";
+	import { Further } from "#lib/api/further.svelte.js";
+	import { keys } from "#lib/api/keys.js";
+	import { pollWhileVisible } from "#lib/api/polling.js";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import LoadMore from "#lib/components/norn/load-more.svelte";
+	import StepFailure from "#lib/imports/step-failure.svelte";
 	import { onDateAndTime } from "#lib/time.js";
 	import { startImportSchema } from "#lib/imports/import-schema.js";
 	import {
 		counted,
-		failureMessage,
-		failureTitle,
-		importFailure,
 		importPath,
+		runPageSize,
 		sourceName,
 		sourceNote,
 		statusLabel,
 		statusTone,
+		working,
+		workingPollMs,
 		type ImportFailure,
+		type ImportRun,
 		type ImportsView,
+		type StartImportOutcome,
 	} from "#lib/imports/imports.js";
 	import { importsPreviewStates } from "./preview";
 	import type { PageProps } from "./$types";
-
-	const formId = "start-import-form";
 
 	let { data }: PageProps = $props();
 
@@ -54,53 +61,51 @@
 	const view = $derived<ImportsView>(preview?.view ?? data.view);
 	const failure = $derived(preview?.failure ?? localFailure);
 	const sources = $derived(view.kind === "sources" ? view.sources : []);
-	const runs = $derived(view.kind === "sources" ? view.runs : []);
+	const recent = $derived(view.kind === "sources" ? view.runs : []);
 
-	const form = superForm(defaults(zod4(startImportSchema)), {
-		id: formId,
-		SPA: true,
+	const further = new Further<ImportRun>(() => ({
+		source: view,
+		scope: workspace.id,
+		nextCursor: view.kind === "sources" ? view.nextCursor : undefined,
+		read: async (cursor) => {
+			const outcome = await attempt({
+				run: () =>
+					api.GET("/workspaces/{workspaceId}/imports", {
+						params: { path: { workspaceId: workspace.id }, query: { limit: runPageSize, cursor } },
+					}),
+			});
+
+			return outcome.kind === "done"
+				? { rows: outcome.value.runs, nextCursor: outcome.value.nextCursor }
+				: null;
+		},
+		keyOf: (run) => run.id,
+	}));
+	const runs = $derived(recent ? further.after(recent) : []);
+	const underway = $derived(!preview && runs.some((run) => working(run.status)));
+
+	// svelte-ignore state_referenced_locally
+	const form = superForm(data.form, {
 		validators: zod4Client(startImportSchema),
 		resetForm: false,
-		onUpdate: async ({ form: entered }) => {
-			if (!entered.valid) return;
-
-			localFailure = null;
-
-			try {
-				const { data: started, error } = await api.POST("/workspaces/{workspaceId}/imports", {
-					params: { path: { workspaceId: workspace.id } },
-					body: {
-						sourceKind: entered.data.sourceKind,
-						sourceLabel: entered.data.sourceLabel || undefined,
-					},
-				});
-
-				if (error) {
-					localFailure = importFailure(error);
-
-					return;
-				}
-
-				if (!started) {
-					localFailure = { kind: "unavailable" };
-
-					return;
-				}
-
-				await goto(importPath(workspace.slug, started.id));
-			} catch {
-				localFailure = { kind: "unavailable" };
-			}
+		invalidateAll: false,
+		onUpdated: ({ form: posted }) => settle(posted.message),
+		onError: () => {
+			localFailure = { kind: "unavailable" };
 		},
 	});
-	const { form: formData, enhance, submitting } = form;
+	const { form: formData, enhance, submitting, message } = form;
+
+	settle($message);
+
+	function settle(outcome: StartImportOutcome | undefined) {
+		if (outcome) localFailure = outcome.failure;
+	}
 
 	$effect(() => {
-		const first = sources[0]?.kind;
+		if (!underway) return;
 
-		if (first && !$formData.sourceKind) {
-			formData.update((entered) => ({ ...entered, sourceKind: first }), { taint: false });
-		}
+		return pollWhileVisible(() => invalidate(keys.page(page.route.id)), workingPollMs);
 	});
 
 	const busy = $derived(preview?.busy || $submitting);
@@ -113,22 +118,14 @@
 	title="Imports"
 	description="Stage, review and reverse backlog migrations."
 	Icon={Import}
-	meta={view.kind === "loading" ? "loading" : `${runs.length} recent runs`}
+	meta={view.kind === "loading" ? "loading" : recent ? `${runs.length} recent runs` : undefined}
 >
-			{#if failure}
-				<Notice variant="destructive" title={failureTitle(failure)}>
-					{failureMessage(failure)}
-				</Notice>
-			{/if}
-
 			{#if view.kind === "forbidden"}
 				<Notice variant="muted" title="You may not run imports here">
 					Ask an administrator of {workspace.name}.
 				</Notice>
 			{:else if view.kind === "unavailable"}
-				<Notice variant="destructive" title="Could not load the imports">
-					Check your connection and reload.
-				</Notice>
+				<LoadFailure resource="the imports" retry />
 			{:else if view.kind === "loading"}
 				<LoadingStack label="Loading imports">
 					<Skeleton class="h-32 w-full" />
@@ -144,7 +141,9 @@
 						</SupportingText>
 					</div>
 
-					{#if runs.length === 0}
+					{#if recent === null}
+						<LoadFailure resource="the runs" retry />
+					{:else if runs.length === 0}
 						<Empty.Root>
 							<Empty.Media variant="icon"><Import aria-hidden="true" /></Empty.Media>
 							<Empty.Header>
@@ -187,16 +186,18 @@
 							{/each}
 						</RowGroup>
 
-						{#if view.nextCursor}
-							<SupportingText size="caption">
-								Older runs are kept. This page shows the most recent {runs.length}.
-							</SupportingText>
+						{#if further.nextCursor}
+							<LoadMore
+								loading={further.loading}
+								failed={further.failed}
+								onmore={() => further.more()}
+							/>
 						{/if}
 					{/if}
 				</section>
 
-				<SectionDisclosure title="Start an import" expanded={runs.length === 0 || Boolean(failure)}>
-					<form method="POST" id={formId} use:enhance class="flex flex-col gap-5">
+				<SectionDisclosure title="Start an import" expanded={recent?.length === 0 || Boolean(failure)}>
+					<form method="POST" action="?/start" use:enhance class="flex flex-col gap-5">
 						<div class="flex flex-col gap-1">
 							<Heading>Bring a backlog across</Heading>
 							<SupportingText>
@@ -217,6 +218,7 @@
 										<Form.Label>Where the backlog is coming from</Form.Label>
 										<Select.Root
 											type="single"
+											name={props.name}
 											value={$formData.sourceKind}
 											disabled={busy}
 											onValueChange={(value) => ($formData.sourceKind = value)}
@@ -260,6 +262,8 @@
 								</Form.Description>
 								<Form.FieldErrors />
 							</Form.Field>
+
+							<StepFailure failure={$submitting ? null : failure} />
 
 							<div>
 								<Form.Button loading={$submitting} disabled={busy}>

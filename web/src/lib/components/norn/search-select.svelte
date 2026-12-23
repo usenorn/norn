@@ -1,6 +1,7 @@
 <script lang="ts">
 	import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
 	import { selectCaret, selectFrame } from "#lib/components/ui/select/select-trigger.svelte";
+	import type { Snippet } from "svelte";
 	import PropertyPicker, { type PickerOption } from "#lib/issues/property-picker.svelte";
 	import { cn } from "#lib/utils.js";
 
@@ -12,6 +13,7 @@
 		empty,
 		search = $bindable(""),
 		filter = true,
+		mark,
 		onpick,
 		...field
 	}: {
@@ -22,6 +24,7 @@
 		empty?: string;
 		search?: string;
 		filter?: boolean;
+		mark?: Snippet<[PickerOption]>;
 		onpick: (value: string) => void;
 		[attribute: string]: unknown;
 	} = $props();
@@ -36,7 +39,7 @@
 	}
 </script>
 
-<PropertyPicker {options} {placeholder} {empty} {filter} {onpick} align="end" bind:open bind:search>
+<PropertyPicker {options} {placeholder} {empty} {filter} {mark} {onpick} align="end" bind:open bind:search>
 	{#snippet trigger(props)}
 		<button
 			{...field}

@@ -8,7 +8,6 @@
 	import { invalidate } from "$app/navigation";
 	import { page } from "$app/state";
 	import CircleAlert from "@lucide/svelte/icons/circle-alert";
-	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import Tag from "#lib/components/norn/tag.svelte";
@@ -22,21 +21,28 @@
 	import ReportPanel from "#lib/imports/report-panel.svelte";
 	import RunProgress from "#lib/imports/run-progress.svelte";
 	import SourceKeyForm from "#lib/imports/source-key-form.svelte";
-	import { readCatalogue, readStalePreview } from "#lib/imports/steps.js";
+	import RateLimited from "#lib/imports/rate-limited.svelte";
+	import { sourceCatalogue } from "#lib/imports/catalogue.remote.js";
+	import { progressOf } from "#lib/imports/steps.js";
+	import { pollWhileVisible } from "#lib/api/polling.js";
+	import LoadingStack from "#lib/components/norn/loading-stack.svelte";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import {
 		counted,
 		csvSettings,
-		failureMessage,
-		failureTitle,
 		importsPath,
-		pollIntervalMs,
+		moved,
 		sourceName,
+		startingPollMs,
 		statusLabel,
 		statusTone,
 		working,
-		type ImportFailure,
+		workingPollMs,
+		type CatalogueAnswer,
 		type ImportMappingPlan,
+		type ImportRun,
 		type ImportRunView,
+		type WorkingKind,
 	} from "#lib/imports/imports.js";
 	import { importRunPreviewStates } from "./preview";
 	import type { PageProps } from "./$types";
@@ -51,94 +57,123 @@
 			: undefined
 	);
 
-	let awaitingFrom = $state<string | null>(null);
-	let loaded = $state.raw<ImportRunView | null>(null);
-	let localFailure = $state.raw<ImportFailure | null>(null);
+	let started = $state.raw<{ over: ImportRunView; as: WorkingKind } | null>(null);
+	let seen = $state.raw<{ over: ImportRunView; run: ImportRun } | null>(null);
+	let answered = $state.raw<CatalogueAnswer | null>(null);
+	let deciding = $state.raw<{ runId: string; plan: ImportMappingPlan } | null>(null);
+	let previewChanged = $state(false);
 	let replacingKey = $state(false);
-	let retrying = $state(false);
 
 	const workspace = $derived(page.data.workspace);
-	const view = $derived<ImportRunView>(loaded ?? preview?.view ?? data.view);
-	const failure = $derived(preview?.failure ?? localFailure);
-	const run = $derived("run" in view ? view.run : null);
-	const title = $derived(
-		run ? run.sourceLabel || sourceName(run.sourceKind) : "Import"
+	const loaded = $derived<ImportRunView>(preview?.view ?? data.view);
+	const held = $derived("run" in loaded ? loaded.run : null);
+	const latest = $derived(seen?.over === loaded ? seen.run : held);
+	const underway = $derived.by<WorkingKind | null>(() => {
+		if (latest && working(latest.status)) return latest.status;
+
+		return started?.over === loaded ? started.as : null;
+	});
+	const every = $derived(
+		latest && working(latest.status) ? workingPollMs : startingPollMs
 	);
+	const asked = $derived(
+		loaded.kind === "asking" && !preview
+			? sourceCatalogue({
+					workspaceId: workspace.id,
+					importRunId: loaded.run.id,
+					configuredAt: loaded.run.updatedAt,
+				})
+			: null
+	);
+	const answer = $derived(
+		asked?.current ?? (held?.sourceKind === "csv" && !asked?.error ? answered : null)
+	);
+	const unanswered = $derived(
+		asked !== null && !asked.loading && (Boolean(asked.error) || answer?.kind === "unavailable")
+	);
+	const view = $derived.by<ImportRunView>(() => {
+		if (underway && latest) return { kind: underway, run: { ...latest, status: underway } };
 
-	async function advanced() {
-		loaded = null;
-		localFailure = null;
-		awaitingFrom = run?.status ?? null;
+		switch (loaded.kind) {
+			case "asking":
+				if (replacingKey && answer?.kind === "source_refused") {
+					return { kind: "connect", run: loaded.run };
+				}
+				if (!answer || answer.kind === "unavailable") return loaded;
 
-		await invalidate(keys.page(page.route.id));
-	}
-
-	async function stale() {
-		if (!run) return;
-
-		const result = await readStalePreview(workspace.id, run);
-
-		if (result.ok) {
-			loaded = result.view;
-			localFailure = { kind: "preview_stale" };
-		} else {
-			localFailure = result.failure;
+				return answer.kind === "forbidden" ? answer : { ...answer, run: loaded.run };
+			case "source_refused":
+				return replacingKey ? { kind: "connect", run: loaded.run } : loaded;
+			case "staged":
+				return deciding?.runId === loaded.run.id
+					? { ...loaded, kind: "mapping", plan: deciding.plan }
+					: loaded;
+			case "preview":
+			case "triage_ack":
+				return previewChanged
+					? { kind: "preview_stale", run: loaded.run, preview: loaded.preview }
+					: loaded;
+			default:
+				return loaded;
 		}
-	}
+	});
+	const failure = $derived(preview?.failure);
+	const run = $derived("run" in view ? view.run : null);
+	const title = $derived(run ? run.sourceLabel || sourceName(run.sourceKind) : "Import");
+	const acknowledging = $derived.by(() => {
+		if (view.kind === "triage_ack") return view.teams;
+		if (view.kind !== "preview_stale") return [];
 
-	function show(next: ImportRunView) {
-		loaded = next;
-		localFailure = null;
+		return view.run.acknowledgeTriage ? [] : view.preview.triageTeams;
+	});
+
+	const reload = () => invalidate(keys.page(page.route.id));
+
+	const begin = (as: WorkingKind) => () => {
+		started = { over: loaded, as };
+	};
+
+	async function saved() {
+		await reload();
 		replacingKey = false;
 	}
 
-	function fail(next: ImportFailure | null) {
-		localFailure = next;
+	async function changed(stale: boolean) {
+		await reload();
+		previewChanged = stale;
 	}
 
-	function replan(plan: ImportMappingPlan) {
-		if (view.kind !== "mapping") return;
-
-		loaded = { ...view, plan };
-	}
-
-	async function retry() {
-		if (!run) return;
-
-		retrying = true;
-		localFailure = null;
-
+	async function askAgain() {
 		try {
-			const result = await readCatalogue(workspace.id, run);
+			await asked?.refresh();
+		} catch {
+			return;
+		}
+	}
 
-			if (result.ok) {
-				loaded = result.view;
-			} else {
-				localFailure = result.failure;
-			}
-		} finally {
-			retrying = false;
+	async function look() {
+		if (!held) return;
+
+		const over = loaded;
+		const result = await progressOf(workspace.id, held.id);
+
+		if (!result.ok || over !== loaded) return;
+
+		if (!working(result.value.status) && moved(held, result.value)) {
+			await reload();
+		} else {
+			seen = { over, run: result.value };
 		}
 	}
 
 	$effect(() => {
-		if (!working(view.kind) && awaitingFrom === null) return;
-
-		const timer = setInterval(() => {
-			void invalidate(keys.page(page.route.id));
-		}, pollIntervalMs);
-
-		return () => clearInterval(timer);
+		if (asked?.current) answered = asked.current;
 	});
 
-	// A phase is asked for over HTTP and carried out by a worker, so the run has not moved yet
-	// when the request comes back. Reading it once at that moment sees the state it was already
-	// in, and a screen that only polls while the run is working would stop looking before it
-	// ever started: the phase runs, finishes, and the operator watches a button that appears to
-	// have done nothing. Waiting on the status changing rather than on it becoming a working one
-	// also covers a small file, which is read and settled between two polls.
 	$effect(() => {
-		if (awaitingFrom !== null && run && run.status !== awaitingFrom) awaitingFrom = null;
+		if (!underway || preview) return;
+
+		return pollWhileVisible(look, every);
 	});
 </script>
 
@@ -150,14 +185,6 @@
 			<SettingsBackBar href={importsPath(workspace.slug)} label="Imports" />
 			{#if !run}<h1 class="sr-only">Import details</h1>{/if}
 		{/snippet}
-		{#if failure}
-			<Alert.Root variant={failure.kind === "would_triage" ? "warning" : "destructive"}>
-				<TriangleAlert aria-hidden="true" />
-				<Alert.Title>{failureTitle(failure)}</Alert.Title>
-				<Alert.Description>{failureMessage(failure)}</Alert.Description>
-			</Alert.Root>
-		{/if}
-
 		{#if view.kind === "not_found"}
 			<Notice variant="destructive" title="That import is not here">
 				It belongs to another workspace, or it was never started.
@@ -205,8 +232,9 @@
 						<CsvFileForm
 							workspaceId={workspace.id}
 							{run}
-							onview={show}
-							onfailure={fail}
+							maxFileBytes={view.maxFileBytes}
+							{failure}
+							onsaved={saved}
 						/>
 					{:else}
 						<SourceKeyForm
@@ -214,12 +242,28 @@
 							{run}
 							settings={run.settings ?? {}}
 							submitLabel="Save the key and read what it can see"
-							pendingLabel="Asking the source…"
-							onview={show}
-							onfailure={fail}
+							pendingLabel="Saving the key…"
+							{failure}
+							onsaved={saved}
 						/>
 					{/if}
 				</section>
+			{:else if view.kind === "asking"}
+				{#if unanswered}
+					<Notice variant="destructive" title="Couldn’t ask the source">
+						Check your connection and try again. What you gave this run is saved.
+						{#snippet actions()}
+							<Button variant="secondary" size="sm" onclick={askAgain}>Try again</Button>
+						{/snippet}
+					</Notice>
+				{:else}
+					<LoadingStack
+						label={run.sourceKind === "csv" ? "Reading the columns" : "Asking the source what it holds"}
+					>
+						<Skeleton class="h-10 w-full" />
+						<Skeleton class="h-32 w-full" />
+					</LoadingStack>
+				{/if}
 			{:else if view.kind === "catalogue"}
 				{#if run.sourceKind === "csv"}
 					{@const file = csvSettings(run)}
@@ -236,9 +280,10 @@
 						workspaceId={workspace.id}
 						{run}
 						catalogue={view.catalogue}
-						onview={show}
-						onadvanced={advanced}
-						onfailure={fail}
+						rereading={asked?.loading ?? false}
+						{failure}
+						onsaved={saved}
+						onstarted={begin("staging")}
 					/>
 				{:else}
 					{#if replacingKey}
@@ -248,10 +293,10 @@
 							settings={run.settings ?? {}}
 							askPolicy={false}
 							submitLabel="Use this key instead"
-							pendingLabel="Asking the source…"
+							pendingLabel="Saving the key…"
+							{failure}
 							oncancel={() => (replacingKey = false)}
-							onview={show}
-							onfailure={fail}
+							onsaved={saved}
 						/>
 					{:else}
 						<Notice variant="muted" title="A key is stored for this run">
@@ -268,8 +313,8 @@
 							workspaceId={workspace.id}
 							{run}
 							catalogue={view.catalogue}
-							onadvanced={advanced}
-							onfailure={fail}
+							{failure}
+							onstarted={begin("staging")}
 						/>
 					{/if}
 				{/if}
@@ -283,31 +328,11 @@
 					</SupportingText>
 				</section>
 			{:else if view.kind === "rate_limited"}
-				<section class="flex flex-col gap-4 rounded-lg border border-warning/40 p-4">
-					<div class="flex flex-col gap-1">
-						<Heading>
-							The source is throttling this instance
-						</Heading>
-						<SupportingText>
-							{#if view.resumesAt}
-								It has asked to be left alone until {onDateAndTime(
-									view.resumesAt,
-									workspace.timezone
-								)}. Nothing is lost — what was already read stays read, and the run picks up where
-								it stopped.
-							{:else}
-								It has asked to be left alone for a while. Nothing is lost — what was already read
-								stays read, and the run picks up where it stopped.
-							{/if}
-						</SupportingText>
-					</div>
-
-					<div>
-						<Button variant="secondary" size="sm" disabled={retrying} onclick={retry}>
-							{retrying ? "Asking again…" : "Ask the source again"}
-						</Button>
-					</div>
-				</section>
+				<RateLimited
+					resumesAt={view.resumesAt}
+					timezone={workspace.timezone}
+					onretry={askAgain}
+				/>
 			{:else if view.kind === "source_refused"}
 				<SectionPanel tone="danger">
 					<div class="flex flex-col gap-1">
@@ -321,11 +346,11 @@
 					</div>
 
 					<div class="flex flex-wrap gap-2">
-						<Button variant="secondary" size="sm" disabled={retrying} onclick={retry}>
-							{retrying ? "Asking again…" : "Ask the source again"}
+						<Button variant="secondary" size="sm" loading={asked?.loading} onclick={askAgain}>
+							{asked?.loading ? "Asking again…" : "Ask the source again"}
 						</Button>
 						{#if run.sourceKind !== "csv"}
-							<Button variant="ghost" size="sm" onclick={() => show({ kind: "connect", run })}>
+							<Button variant="ghost" size="sm" onclick={() => (replacingKey = true)}>
 								Use a different key
 							</Button>
 						{/if}
@@ -367,7 +392,7 @@
 					</div>
 
 					<div>
-						<Button onclick={() => show({ ...view, kind: "mapping" })}>
+						<Button onclick={() => (deciding = { runId: run.id, plan: view.plan })}>
 							Decide what becomes what
 						</Button>
 					</div>
@@ -378,39 +403,20 @@
 					{run}
 					plan={view.plan}
 					targets={view.targets}
-					onplan={replan}
-					onadvanced={advanced}
-					onfailure={fail}
+					{failure}
+					onplan={(plan) => (deciding = { runId: run.id, plan })}
+					onsaved={saved}
 				/>
-			{:else if view.kind === "preview"}
+			{:else if view.kind === "preview" || view.kind === "triage_ack" || view.kind === "preview_stale"}
 				<PreviewForm
 					workspaceId={workspace.id}
 					{run}
 					preview={view.preview}
-					onadvanced={advanced}
-					onstale={stale}
-					onfailure={fail}
-				/>
-			{:else if view.kind === "triage_ack"}
-				<PreviewForm
-					workspaceId={workspace.id}
-					{run}
-					preview={view.preview}
-					teams={view.teams}
-					onadvanced={advanced}
-					onstale={stale}
-					onfailure={fail}
-				/>
-			{:else if view.kind === "preview_stale"}
-				<PreviewForm
-					workspaceId={workspace.id}
-					{run}
-					preview={view.preview}
-					teams={run.acknowledgeTriage ? [] : view.preview.triageTeams}
-					stale
-					onadvanced={advanced}
-					onstale={stale}
-					onfailure={fail}
+					teams={acknowledging}
+					stale={view.kind === "preview_stale"}
+					{failure}
+					onstarted={begin("executing")}
+					onchanged={changed}
 				/>
 			{:else if view.kind === "executing"}
 				<section class="flex flex-col gap-1">
@@ -439,8 +445,7 @@
 					{run}
 					report={view.report}
 					timezone={workspace.timezone}
-					onadvanced={advanced}
-					onfailure={fail}
+					onstarted={begin("reverting")}
 				/>
 			{:else if view.kind === "reverted"}
 				<Notice variant="muted" title="This import has been taken back">
@@ -453,8 +458,7 @@
 					{run}
 					report={view.report}
 					timezone={workspace.timezone}
-					onadvanced={advanced}
-					onfailure={fail}
+					onstarted={begin("reverting")}
 				/>
 			{:else if view.kind === "failed"}
 				<Notice variant="destructive" title="This import stopped partway">
@@ -469,8 +473,7 @@
 					{run}
 					report={view.report}
 					timezone={workspace.timezone}
-					onadvanced={advanced}
-					onfailure={fail}
+					onstarted={begin("reverting")}
 				/>
 			{/if}
 		{/if}

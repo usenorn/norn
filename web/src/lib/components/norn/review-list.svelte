@@ -19,9 +19,11 @@
 		line: Snippet<[T]>;
 	} = $props();
 
-	let expanded = $state(false);
+	const revealedAtOnce = 200;
 
-	const visible = $derived(expanded ? items : items.slice(0, shown));
+	let revealed = $state(0);
+
+	const visible = $derived(items.slice(0, shown + revealed));
 	const hidden = $derived(items.length - visible.length);
 </script>
 
@@ -49,9 +51,9 @@
 			<div>
 				<Button
 					variant="link" size="inline"
-					onclick={() => (expanded = true)}
+					onclick={() => (revealed += revealedAtOnce)}
 				>
-					Show the other {hidden}
+					{hidden > revealedAtOnce ? `Show ${revealedAtOnce} more of ${hidden}` : `Show the other ${hidden}`}
 				</Button>
 			</div>
 		{/if}

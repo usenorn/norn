@@ -8,9 +8,10 @@
 	import { api } from "#lib/api/index.js";
 	import { executeSchema } from "./import-schema";
 	import PreviewLines from "./preview-lines.svelte";
+	import StepFailure from "./step-failure.svelte";
+	import { step } from "./steps";
 	import {
 		counted,
-		importFailure,
 		listed,
 		previewLines,
 		type ImportFailure,
@@ -24,19 +25,21 @@
 		preview,
 		teams = [],
 		stale = false,
-		onadvanced,
-		onstale,
-		onfailure,
+		failure,
+		onstarted,
+		onchanged,
 	}: {
 		workspaceId: string;
 		run: ImportRun;
 		preview: ImportPreview;
 		teams?: string[];
 		stale?: boolean;
-		onadvanced: () => Promise<void>;
-		onstale: () => Promise<void>;
-		onfailure: (failure: ImportFailure | null) => void;
+		failure?: ImportFailure;
+		onstarted: () => void;
+		onchanged: (stale: boolean) => Promise<void>;
 	} = $props();
+
+	let own = $state.raw<ImportFailure | null>(null);
 
 	const formId = "import-execute-form";
 
@@ -45,6 +48,7 @@
 		SPA: true,
 		validators: zod4Client(executeSchema),
 		resetForm: false,
+		invalidateAll: false,
 		onUpdate: async ({ form: entered }) => {
 			if (!entered.valid) return;
 
@@ -54,45 +58,29 @@
 				return;
 			}
 
-			onfailure(null);
+			own = null;
 
-			try {
-				const { error } = await api.POST(
-					"/workspaces/{workspaceId}/imports/{importRunId}/execute",
-					{
-						params: { path: { workspaceId, importRunId: run.id } },
-						body: {
-							previewDigest: entered.data.previewDigest,
-							acknowledgeTriage: entered.data.acknowledgeTriage,
-						},
-					}
-				);
+			const started = await step(() =>
+				api.POST("/workspaces/{workspaceId}/imports/{importRunId}/execute", {
+					params: { path: { workspaceId, importRunId: run.id } },
+					body: {
+						previewDigest: entered.data.previewDigest,
+						acknowledgeTriage: entered.data.acknowledgeTriage,
+					},
+				})
+			);
 
-				if (error) {
-					const failure = importFailure(error);
+			if (started.ok) {
+				onstarted();
 
-					if (failure.kind === "preview_stale") {
-						await onstale();
-
-						return;
-					}
-
-					if (failure.kind === "would_triage") {
-						await onadvanced();
-						onfailure(failure);
-
-						return;
-					}
-
-					onfailure(failure);
-
-					return;
-				}
-
-				await onadvanced();
-			} catch {
-				onfailure({ kind: "unavailable" });
+				return;
 			}
+
+			if (started.failure.kind === "preview_stale" || started.failure.kind === "would_triage") {
+				await onchanged(started.failure.kind === "preview_stale");
+			}
+
+			own = started.failure;
 		},
 	});
 	const { form: formData, enhance, submitting } = form;
@@ -187,6 +175,8 @@
 			</Form.Field>
 		</div>
 	{/if}
+
+	<StepFailure failure={own ?? failure} />
 
 	<div>
 		<Form.Button loading={$submitting}>
