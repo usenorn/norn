@@ -16,12 +16,20 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Progress } from "#lib/components/ui/progress/index.js";
-	import { createWorkspaceSchema, slugFromName } from "#lib/workspace/create-workspace-schema.js";
+	import {
+		createWorkspaceSchema,
+		slugFromName,
+		slugSuggestions,
+	} from "#lib/workspace/create-workspace-schema.js";
+	import { addressTaken } from "#lib/workspace/address.remote.js";
+	import DroppedSubmission, { Dropped } from "#lib/auth/dropped-submission.svelte";
 	import { teamKeyFromName } from "#lib/team/teams.js";
 	import { slugRedirectDays } from "#lib/workspace/settings.js";
 	import type { WorkspaceCreationFailure } from "#lib/workspace/types.js";
 	import { createWorkspacePreviewStates } from "./preview";
 	import type { PageProps } from "./$types";
+
+	const typingPauseMs = 300;
 
 	let { data }: PageProps = $props();
 
@@ -33,6 +41,9 @@
 
 	let slugEdited = $state(false);
 	let keyEdited = $state(false);
+	let checked = $state.raw("");
+
+	const dropped = new Dropped();
 
 	const auth = $derived(data.auth);
 	const workspace = $derived({ ...data.workspace, ...preview?.workspace });
@@ -41,6 +52,7 @@
 	const form = superForm(data.form, {
 		validators: zod4Client(createWorkspaceSchema),
 		resetForm: false,
+		...dropped.events,
 	});
 	const { form: formData, enhance, submitting, message } = form;
 
@@ -53,7 +65,23 @@
 
 	const busy = $derived(preview?.busy || $submitting);
 	const additional = $derived(workspace.existingWorkspace !== null);
-	const slugTaken = $derived(failure?.kind === "slug_taken" && failure.slug === $formData.slug);
+
+	$effect(() => {
+		const { success, data: slug } = createWorkspaceSchema.shape.slug.safeParse($formData.slug);
+		const timer = setTimeout(() => (checked = success && !preview ? slug : ""), typingPauseMs);
+
+		return () => clearTimeout(timer);
+	});
+
+	const lookup = $derived(checked ? addressTaken(checked) : null);
+	const taken = $derived.by(() => {
+		if (failure?.kind === "slug_taken" && failure.slug === $formData.slug) return failure;
+		if (checked === $formData.slug.trim() && lookup?.current) {
+			return { slug: checked, suggestions: slugSuggestions(checked) };
+		}
+
+		return null;
+	});
 	const keyTaken = $derived(
 		failure?.kind === "team_key_taken" && failure.key === $formData.teamKey.toUpperCase()
 	);
@@ -176,6 +204,8 @@
 		{/if}
 	{/snippet}
 	{#snippet content()}
+		<DroppedSubmission {dropped} />
+
 		{#if notice}
 			<Alert.Root variant="destructive">
 				<TriangleAlert aria-hidden="true" />
@@ -183,7 +213,7 @@
 				<Alert.Description>{notice.body}</Alert.Description>
 				{#if failure?.kind === "signed_out"}
 					<Alert.Action>
-						<Button href="/sign-in" variant="secondary" size="sm">Sign in</Button>
+						<Button href="/sign-in?return=/create-workspace" variant="secondary" size="sm">Sign in</Button>
 					</Alert.Action>
 				{/if}
 			</Alert.Root>
@@ -232,16 +262,16 @@
 									disabled={busy}
 									autocapitalize="none"
 									spellcheck="false"
-									aria-invalid={slugTaken ? "true" : undefined}
+									aria-invalid={taken ? "true" : undefined}
 									oninput={claimSlug}
 									bind:value={$formData.slug}
 								/>
 							</div>
 						{/snippet}
 					</Form.Control>
-					{#if slugTaken && failure?.kind === "slug_taken"}
-						<Form.FieldErrors message={failure.slug + " is taken on this instance."} />
-						{@render suggestions(failure.suggestions, pickSuggestion)}
+					{#if taken}
+						<Form.FieldErrors message={taken.slug + " is taken on this instance."} />
+						{@render suggestions(taken.suggestions, pickSuggestion)}
 					{:else}
 						<Form.Description class="h-7">Used in links and mentions.</Form.Description>
 						<Form.FieldErrors />
