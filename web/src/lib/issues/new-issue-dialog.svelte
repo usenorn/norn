@@ -73,7 +73,7 @@
 		type DocumentNode,
 	} from "#lib/editor/document.js";
 	import { issueFailureMessage, readIssueFailure } from "./issues";
-	import type { Issue } from "./issues";
+	import type { DescribedIssue, Issue } from "./issues";
 
 	let {
 		open = $bindable(false),
@@ -142,7 +142,7 @@
 		consumer: ((outcome: CreationOutcome) => void | Promise<void>) | undefined;
 		files: PendingFile[];
 		description: Document;
-		issue: Issue | null;
+		issue: DescribedIssue | null;
 		attached: Attachment[];
 		settled: boolean;
 		running: boolean;
@@ -150,7 +150,7 @@
 	};
 
 	let live = $state.raw<Submission | null>(null);
-	let holding = $state<{ issue: Issue | null; running: boolean }>({ issue: null, running: false });
+	let holding = $state<{ issue: DescribedIssue | null; running: boolean }>({ issue: null, running: false });
 
 	const raised = $derived(holding.issue);
 
@@ -311,7 +311,7 @@
 				const filing = openState ?? available.find((state) => state.isDefault);
 				const draft =
 					team && filing
-						? draftIssue(own.key, pending.data, own.description, {
+						? draftIssue(own.key, pending.data, {
 								workspaceId,
 								team,
 								state: filing,
@@ -329,7 +329,7 @@
 					open = false;
 				}
 
-				let created: Issue | undefined;
+				let created: DescribedIssue | undefined;
 				let error: unknown;
 
 				try {
@@ -542,7 +542,7 @@
 	let describeConflict = false;
 	let describeUncertain = false;
 
-	async function describeIssue(own: Submission): Promise<Issue | null> {
+	async function describeIssue(own: Submission): Promise<DescribedIssue | null> {
 		if (!own.issue) return null;
 
 		describeConflict = false;
@@ -584,7 +584,7 @@
 		own: Submission,
 		expectedVersion: number,
 		description: Document
-	): Promise<Issue | null> {
+	): Promise<DescribedIssue | null> {
 		if (!own.issue) return null;
 
 		try {
@@ -605,7 +605,7 @@
 		}
 	}
 
-	async function currentIssue(own: Submission): Promise<Issue | null> {
+	async function currentIssue(own: Submission): Promise<DescribedIssue | null> {
 		if (!own.issue) return null;
 
 		try {

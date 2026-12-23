@@ -80,6 +80,7 @@
 		issueFailureMessage,
 		priorityLabel,
 		readIssueFailure,
+		type Issue as ListedIssue,
 		type IssueFailure,
 		type IssuePriority,
 		type IssueRelationKind,
@@ -1376,7 +1377,7 @@
 		}
 	}
 
-	async function moveChild(child: Issue, stateId: string) {
+	async function moveChild(child: ListedIssue, stateId: string) {
 		if (child.state.id === stateId) return;
 
 		working = true;

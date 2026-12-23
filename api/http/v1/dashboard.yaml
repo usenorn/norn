@@ -13850,9 +13850,9 @@ components:
           items: { $ref: '#/components/schemas/ActivityEvent' }
         nextCursor: { type: string }
 
-    Issue:
+    IssueSummary:
       type: object
-      required: [id, workspaceId, teamId, teamKey, referenceKey, number, reference, title, description, priority, status, state, labels, version, stateEnteredAt, createdAt]
+      required: [id, workspaceId, teamId, teamKey, referenceKey, number, reference, title, priority, status, state, labels, version, stateEnteredAt, createdAt]
       properties:
         id: { type: string, format: uuid }
         workspaceId: { type: string, format: uuid }
@@ -13860,10 +13860,6 @@ components:
         teamKey: { type: string }
         referenceKey: { type: string }
         version: { type: integer, format: int32 }
-        description:
-          type: string
-          description: The text as markdown, rendered from `descriptionDoc`.
-        descriptionDoc: { $ref: '#/components/schemas/Document' }
         priority: { $ref: '#/components/schemas/IssuePriority' }
         assigneeAccountId: { type: string, format: uuid }
         estimate: { type: integer, format: int32 }
@@ -13896,6 +13892,17 @@ components:
         triageDecidedByName: { type: string }
         triageDecidedAt: { type: string, format: date-time }
         createdAt: { type: string, format: date-time }
+
+    Issue:
+      allOf:
+        - $ref: '#/components/schemas/IssueSummary'
+        - type: object
+          required: [description]
+          properties:
+            description:
+              type: string
+              description: The text as markdown, rendered from `descriptionDoc`.
+            descriptionDoc: { $ref: '#/components/schemas/Document' }
 
     IssueState:
       type: object
@@ -14228,7 +14235,7 @@ components:
       properties:
         issues:
           type: array
-          items: { $ref: '#/components/schemas/Issue' }
+          items: { $ref: '#/components/schemas/IssueSummary' }
         nextCursor:
           type: string
           description: Absent when `perGroup` was asked for, since each group carries its own.
@@ -14248,7 +14255,7 @@ components:
       properties:
         issues:
           type: array
-          items: { $ref: '#/components/schemas/Issue' }
+          items: { $ref: '#/components/schemas/IssueSummary' }
         nextCursor: { type: string }
 
     CreateIssueRequest:

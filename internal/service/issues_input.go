@@ -35,6 +35,7 @@ type ListIssuesInput struct {
 	CycleID   *uuid.UUID
 	ProjectID *uuid.UUID
 	Statuses  []entity.IssueStatus
+	Brief     bool
 }
 
 type IssuePage struct {
@@ -50,6 +51,7 @@ type QueryIssuesInput struct {
 	Cursor   string
 	Limit    int
 	PerGroup int
+	Brief    bool
 }
 
 type IssueQueryResult struct {

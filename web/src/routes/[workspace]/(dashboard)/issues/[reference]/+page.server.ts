@@ -4,7 +4,12 @@ import type { components } from "#lib/api/dashboard.gen.js";
 import type { CriteriaPanel } from "#lib/issues/criteria.js";
 import type { Cycle } from "#lib/cycles/cycles.js";
 import type { Project } from "#lib/projects/projects.js";
-import { candidateOf, type Issue, type IssueCandidate } from "#lib/issues/issues.js";
+import {
+	candidateOf,
+	type DescribedIssue,
+	type Issue,
+	type IssueCandidate,
+} from "#lib/issues/issues.js";
 import type { Label, LabelGroup } from "#lib/labels/labels.js";
 import type { CommentThread } from "#lib/comments/comments.js";
 import type { FollowState } from "#lib/notifications/notifications.js";
@@ -38,7 +43,7 @@ export type IssueDetail =
 	| { kind: "not_found" }
 	| {
 			kind: "ready";
-			issue: Issue;
+			issue: DescribedIssue;
 			states: WorkflowState[];
 			labels: Label[];
 			groups: LabelGroup[];

@@ -8894,8 +8894,8 @@ type IssueMirrorOrigin string
 
 // IssuePage defines model for IssuePage.
 type IssuePage struct {
-	Issues     []Issue `json:"issues"`
-	NextCursor *string `json:"nextCursor,omitempty"`
+	Issues     []IssueSummary `json:"issues"`
+	NextCursor *string        `json:"nextCursor,omitempty"`
 }
 
 // IssuePriority defines model for IssuePriority.
@@ -8934,7 +8934,7 @@ type IssueQueryRequest struct {
 type IssueQueryResult struct {
 	// Groups Present when a grouping was asked for, one entry per group holding at least one match, counted over the whole filtered set. With `perGroup`, the rows a group contributed to `issues` are the first rows of that group in the requested order, so a group counting more than it contributed was cut short by a limit rather than by a filter. Grouping by label counts an issue once per label it carries, though `issues` still lists it once.
 	Groups *[]IssueGroupTally `json:"groups,omitempty"`
-	Issues []Issue            `json:"issues"`
+	Issues []IssueSummary     `json:"issues"`
 
 	// NextCursor Absent when `perGroup` was asked for, since each group carries its own.
 	NextCursor *string `json:"nextCursor,omitempty"`
@@ -9090,6 +9090,50 @@ type IssueState struct {
 
 // IssueStatus defines model for IssueStatus.
 type IssueStatus string
+
+// IssueSummary defines model for IssueSummary.
+type IssueSummary struct {
+	ArchivedAt               *time.Time          `json:"archivedAt,omitempty"`
+	AssigneeAccountId        *openapi_types.UUID `json:"assigneeAccountId,omitempty"`
+	Blocked                  *bool               `json:"blocked,omitempty"`
+	ChildProgress            *IssueProgress      `json:"childProgress,omitempty"`
+	CompletedAt              *time.Time          `json:"completedAt,omitempty"`
+	CreatedAt                time.Time           `json:"createdAt"`
+	CreatedByAccountId       *openapi_types.UUID `json:"createdByAccountId,omitempty"`
+	CycleId                  *openapi_types.UUID `json:"cycleId,omitempty"`
+	CycleNumber              *int32              `json:"cycleNumber,omitempty"`
+	Depth                    *int32              `json:"depth,omitempty"`
+	DueOn                    *openapi_types.Date `json:"dueOn,omitempty"`
+	Estimate                 *int32              `json:"estimate,omitempty"`
+	Id                       openapi_types.UUID  `json:"id"`
+	Labels                   []Label             `json:"labels"`
+	Number                   int32               `json:"number"`
+	ParentId                 *openapi_types.UUID `json:"parentId,omitempty"`
+	ParentReference          *string             `json:"parentReference,omitempty"`
+	Priority                 IssuePriority       `json:"priority"`
+	ProjectId                *openapi_types.UUID `json:"projectId,omitempty"`
+	ProjectName              *string             `json:"projectName,omitempty"`
+	ProjectSlug              *string             `json:"projectSlug,omitempty"`
+	Reference                string              `json:"reference"`
+	ReferenceKey             string              `json:"referenceKey"`
+	State                    IssueState          `json:"state"`
+	StateEnteredAt           time.Time           `json:"stateEnteredAt"`
+	Status                   IssueStatus         `json:"status"`
+	TeamId                   openapi_types.UUID  `json:"teamId"`
+	TeamKey                  string              `json:"teamKey"`
+	Title                    string              `json:"title"`
+	TriageDecidedAt          *time.Time          `json:"triageDecidedAt,omitempty"`
+	TriageDecidedByAccountId *openapi_types.UUID `json:"triageDecidedByAccountId,omitempty"`
+	TriageDecidedByName      *string             `json:"triageDecidedByName,omitempty"`
+
+	// TriageSource Who filed it, as the routing rules see them.
+	TriageSource *TriageSource `json:"triageSource,omitempty"`
+
+	// TriageState Absent when the issue never went through triage.
+	TriageState *TriageState       `json:"triageState,omitempty"`
+	Version     int32              `json:"version"`
+	WorkspaceId openapi_types.UUID `json:"workspaceId"`
+}
 
 // IssueTemplate defines model for IssueTemplate.
 type IssueTemplate struct {

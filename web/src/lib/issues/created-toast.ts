@@ -1,12 +1,12 @@
 import { copyText } from "#lib/clipboard.js";
 import { documentExcerpt } from "#lib/editor/document.js";
 import { showSuccess } from "#lib/toast/toasts.js";
-import type { Issue } from "./issues";
+import type { DescribedIssue } from "./issues";
 
 const excerptLength = 140;
 const lingerFor = 8000;
 
-export function announceCreated(issue: Issue, href: string, origin: string) {
+export function announceCreated(issue: DescribedIssue, href: string, origin: string) {
 	return showSuccess(`Created ${issue.reference}`, {
 		href,
 		detail: documentExcerpt(issue.descriptionDoc, excerptLength) || undefined,

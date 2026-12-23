@@ -34,6 +34,8 @@ func (h *handler) ListWorkspaceIssues(
 		}
 	}
 
+	input.Brief = true
+
 	page, err := h.issues.List(ctx, request.WorkspaceId, input)
 	if err != nil {
 		if problem, ok := problemFor(err); ok {
@@ -72,6 +74,8 @@ func (h *handler) QueryWorkspaceIssues(
 	if request.Body.Cursor != nil {
 		input.Cursor = *request.Body.Cursor
 	}
+
+	input.Brief = true
 
 	result, err := h.issues.Query(ctx, request.WorkspaceId, input)
 	if err != nil {

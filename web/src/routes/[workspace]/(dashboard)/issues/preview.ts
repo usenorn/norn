@@ -82,7 +82,6 @@ export const issuesPreviewStates: Record<string, IssuesPreview> = import.meta.en
 						referenceKey: "MOB",
 						status: "active" as const,
 						version: 1,
-						description: "",
 						priority: "none",
 						stateEnteredAt: "2026-08-01T09:00:00Z",
 						state: {
@@ -105,7 +104,6 @@ export const issuesPreviewStates: Record<string, IssuesPreview> = import.meta.en
 						referenceKey: "DSG",
 						status: "active" as const,
 						version: 1,
-						description: "",
 						priority: "none",
 						stateEnteredAt: "2026-08-01T09:00:00Z",
 						state: {
@@ -204,7 +202,6 @@ export const issuesPreviewStates: Record<string, IssuesPreview> = import.meta.en
 						referenceKey: "MOB",
 						status: "active" as const,
 						version: 1,
-						description: "",
 						priority: "none",
 						stateEnteredAt: "2026-08-01T09:00:00Z",
 						state: {

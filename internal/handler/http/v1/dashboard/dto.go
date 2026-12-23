@@ -350,11 +350,56 @@ func signUpRequestedDTO(requested service.RequestedSignUp) api.SignUpRequested {
 }
 
 func issueDTO(issue entity.Issue) api.Issue {
+	summary := issueSummaryDTO(issue)
+
+	return api.Issue{
+		ArchivedAt:               summary.ArchivedAt,
+		AssigneeAccountId:        summary.AssigneeAccountId,
+		Blocked:                  summary.Blocked,
+		ChildProgress:            summary.ChildProgress,
+		CompletedAt:              summary.CompletedAt,
+		CreatedAt:                summary.CreatedAt,
+		CreatedByAccountId:       summary.CreatedByAccountId,
+		CycleId:                  summary.CycleId,
+		CycleNumber:              summary.CycleNumber,
+		Depth:                    summary.Depth,
+		Description:              issue.Description,
+		DescriptionDoc:           documentDTO(issue.DescriptionDoc),
+		DueOn:                    summary.DueOn,
+		Estimate:                 summary.Estimate,
+		Id:                       summary.Id,
+		Labels:                   summary.Labels,
+		Number:                   summary.Number,
+		ParentId:                 summary.ParentId,
+		ParentReference:          summary.ParentReference,
+		Priority:                 summary.Priority,
+		ProjectId:                summary.ProjectId,
+		ProjectName:              summary.ProjectName,
+		ProjectSlug:              summary.ProjectSlug,
+		Reference:                summary.Reference,
+		ReferenceKey:             summary.ReferenceKey,
+		State:                    summary.State,
+		StateEnteredAt:           summary.StateEnteredAt,
+		Status:                   summary.Status,
+		TeamId:                   summary.TeamId,
+		TeamKey:                  summary.TeamKey,
+		Title:                    summary.Title,
+		TriageDecidedAt:          summary.TriageDecidedAt,
+		TriageDecidedByAccountId: summary.TriageDecidedByAccountId,
+		TriageDecidedByName:      summary.TriageDecidedByName,
+		TriageSource:             summary.TriageSource,
+		TriageState:              summary.TriageState,
+		Version:                  summary.Version,
+		WorkspaceId:              summary.WorkspaceId,
+	}
+}
+
+func issueSummaryDTO(issue entity.Issue) api.IssueSummary {
 	depth := int32(issue.Depth)
 	blocked := issue.Blocked
 	children := issueProgressDTO(issue.Children)
 
-	dto := api.Issue{
+	dto := api.IssueSummary{
 		State: api.IssueState{
 			Id:       issue.State.ID,
 			Name:     issue.State.Name,
@@ -371,8 +416,6 @@ func issueDTO(issue entity.Issue) api.Issue {
 		Reference:      issue.Reference(),
 		Title:          issue.Title,
 		Labels:         labelDTOs(issue.Labels),
-		Description:    issue.Description,
-		DescriptionDoc: documentDTO(issue.DescriptionDoc),
 		Priority:       api.IssuePriority(issue.Priority),
 		Status:         api.IssueStatus(issue.Status),
 		Depth:          &depth,
@@ -747,8 +790,18 @@ func issueDTOs(issues []entity.Issue) []api.Issue {
 	return dtos
 }
 
+func issueSummaryDTOs(issues []entity.Issue) []api.IssueSummary {
+	dtos := make([]api.IssueSummary, 0, len(issues))
+
+	for _, issue := range issues {
+		dtos = append(dtos, issueSummaryDTO(issue))
+	}
+
+	return dtos
+}
+
 func issuePageDTO(page service.IssuePage) api.IssuePage {
-	dto := api.IssuePage{Issues: issueDTOs(page.Issues)}
+	dto := api.IssuePage{Issues: issueSummaryDTOs(page.Issues)}
 
 	if page.NextCursor != "" {
 		cursor := page.NextCursor
@@ -759,7 +812,7 @@ func issuePageDTO(page service.IssuePage) api.IssuePage {
 }
 
 func issueQueryResultDTO(result service.IssueQueryResult, grouped bool) api.IssueQueryResult {
-	dto := api.IssueQueryResult{Issues: issueDTOs(result.Issues)}
+	dto := api.IssueQueryResult{Issues: issueSummaryDTOs(result.Issues)}
 
 	if result.NextCursor != "" {
 		cursor := result.NextCursor

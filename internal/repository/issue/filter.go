@@ -419,7 +419,7 @@ func (r *issueRepository) pageStatement(
 		where += " AND (" + keyset + ")"
 	}
 
-	statement := "SELECT" + issueColumns + issueJoins +
+	statement := "SELECT" + projected(page) + issueJoins +
 		"\nWHERE " + where +
 		"\n" + orderBy(sort) +
 		"\nLIMIT " + b.bind(page.Limit)
@@ -456,11 +456,22 @@ var seekColumns = map[entity.IssueGroupBy]seekColumn{
 	entity.IssueGroupByCycle:    {column: "i.cycle_id", cast: "::uuid"},
 }
 
-const groupedProjection = `
-SELECT` + issueColumns + `,
+const groupedTail = `,
        r.group_key` + issueJoins + `
 JOIN ranked r ON r.issue_id = i.id
 ORDER BY r.group_position, r.group_key`
+
+func projected(page entity.IssuePage) string {
+	if page.Brief {
+		return briefIssueColumns
+	}
+
+	return issueColumns
+}
+
+func groupedProjection(page entity.IssuePage) string {
+	return "\nSELECT" + projected(page) + groupedTail
+}
 
 func matched(tallies []entity.IssueGroupTally) (int, []string, bool) {
 	total := 0
@@ -537,7 +548,7 @@ func groupWindowStatement(
 		"\nWHERE group_position <= " + b.bind(page.PerGroup) +
 		"\nORDER BY group_position, group_key" +
 		"\nLIMIT " + b.bind(page.Limit) +
-		"\n)" + groupedProjection
+		"\n)" + groupedProjection(page)
 
 	return statement, b.args
 }
@@ -586,7 +597,7 @@ func groupSeekStatement(
 		"\nFROM heads" +
 		"\nORDER BY group_position, group_key" +
 		"\nLIMIT " + b.bind(page.Limit) +
-		"\n)" + groupedProjection
+		"\n)" + groupedProjection(page)
 
 	return statement, b.args
 }

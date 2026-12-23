@@ -521,3 +521,29 @@ func TestTheGroupBudgetTakesTheDeepestRowsFirst(t *testing.T) {
 		)
 	}
 }
+
+func TestABriefPageNeverReadsADescription(t *testing.T) {
+	brief := entity.IssuePage{Limit: 50, PerGroup: 25, Brief: true, Sort: manuallyOrdered.Sort}
+	repository := &issueRepository{}
+
+	flat, _ := repository.pageStatement(scopeOf(uuid.New()), brief)
+	ranked, _ := repository.groupPageStatement(scopeOf(uuid.New()), brief, entity.IssueGroupByState, nil)
+	sought, _ := repository.groupPageStatement(
+		scopeOf(uuid.New()), brief, entity.IssueGroupByState, groupShapes()["a workspace-sized match"],
+	)
+
+	for name, statement := range map[string]string{"flat": flat, "ranked": ranked, "sought": sought} {
+		if strings.Contains(statement, "i.description") {
+			t.Errorf(
+				"the brief %s page reads descriptions:\n%s\nA list never shows them, and they are "+
+					"most of what a page of issues weighs.",
+				name, statement,
+			)
+		}
+	}
+
+	full, _ := repository.pageStatement(scopeOf(uuid.New()), entity.IssuePage{Limit: 50})
+	if !strings.Contains(full, "i.description_doc") {
+		t.Fatalf("a full page lost the description its callers rewrite and export:\n%s", full)
+	}
+}

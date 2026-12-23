@@ -177,6 +177,7 @@ type IssuePage struct {
 	QueryCursor *IssueQueryCursor
 	PerGroup    int
 	Waiting     bool
+	Brief       bool
 }
 
 func (p IssuePage) Normalized() IssuePage {

@@ -1,6 +1,6 @@
 import { retryLine, unknownLine } from "#lib/api/attempt.js";
 import type { components } from "#lib/api/dashboard.gen.js";
-import type { Issue } from "#lib/issues/issues.js";
+import type { DescribedIssue } from "#lib/issues/issues.js";
 import type { Team } from "#lib/team/teams.js";
 
 export type TriageQueue = components["schemas"]["TriageQueue"];
@@ -14,7 +14,7 @@ export type TriageListing =
 	| { kind: "ready"; groups: TriageGroup[]; nextCursor?: string }
 	| { kind: "unavailable" };
 
-export type TriageGroup = { team: Team | null; issues: Issue[]; waiting: number };
+export type TriageGroup = { team: Team | null; issues: DescribedIssue[]; waiting: number };
 
 export type TriageSetting =
 	| { kind: "loading" }
@@ -82,7 +82,7 @@ export const declineReasonLabels: Record<TriageDeclineReason, string> = Object.f
 	declineReasons.map((reason) => [reason.value, reason.label])
 ) as Record<TriageDeclineReason, string>;
 
-export function queued(listing: TriageListing): Issue[] {
+export function queued(listing: TriageListing): DescribedIssue[] {
 	if (listing.kind !== "ready") return [];
 
 	return listing.groups

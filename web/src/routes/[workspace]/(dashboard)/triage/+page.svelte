@@ -59,7 +59,7 @@
 		type TriageListing,
 		type TriageSource,
 	} from "#lib/triage/triage.js";
-	import type { Issue, IssueCandidate } from "#lib/issues/issues.js";
+	import type { DescribedIssue, Issue, IssueCandidate } from "#lib/issues/issues.js";
 	import { workspacePath } from "#lib/workspace/navigation.js";
 	import Soon from "#lib/triage/soon.svelte";
 	import { triagePreviewStates, type TriagePreview } from "./preview";
@@ -115,7 +115,7 @@
 		open: (issue) => void goto(at(`/issues/${issue.reference}`)),
 	}));
 
-	const item = $derived<Issue | null>(cursor.row ?? null);
+	const item = $derived<DescribedIssue | null>(cursor.row ?? null);
 
 	const teamOf = $derived((issue: Issue) => teams.find((team) => team.id === issue.teamId) ?? null);
 	const reporterOf = $derived((issue: Issue) => {

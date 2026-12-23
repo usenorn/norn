@@ -8944,7 +8944,7 @@ export interface components {
             events: components["schemas"]["ActivityEvent"][];
             nextCursor?: string;
         };
-        Issue: {
+        IssueSummary: {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -8955,9 +8955,6 @@ export interface components {
             referenceKey: string;
             /** Format: int32 */
             version: number;
-            /** @description The text as markdown, rendered from `descriptionDoc`. */
-            description: string;
-            descriptionDoc?: components["schemas"]["Document"];
             priority: components["schemas"]["IssuePriority"];
             /** Format: uuid */
             assigneeAccountId?: string;
@@ -9004,6 +9001,11 @@ export interface components {
             triageDecidedAt?: string;
             /** Format: date-time */
             createdAt: string;
+        };
+        Issue: components["schemas"]["IssueSummary"] & {
+            /** @description The text as markdown, rendered from `descriptionDoc`. */
+            description: string;
+            descriptionDoc?: components["schemas"]["Document"];
         };
         IssueState: {
             /** Format: uuid */
@@ -9197,14 +9199,14 @@ export interface components {
             cursor?: string;
         };
         IssueQueryResult: {
-            issues: components["schemas"]["Issue"][];
+            issues: components["schemas"]["IssueSummary"][];
             /** @description Absent when `perGroup` was asked for, since each group carries its own. */
             nextCursor?: string;
             /** @description Present when a grouping was asked for, one entry per group holding at least one match, counted over the whole filtered set. With `perGroup`, the rows a group contributed to `issues` are the first rows of that group in the requested order, so a group counting more than it contributed was cut short by a limit rather than by a filter. Grouping by label counts an issue once per label it carries, though `issues` still lists it once. */
             groups?: components["schemas"]["IssueGroupTally"][];
         };
         IssuePage: {
-            issues: components["schemas"]["Issue"][];
+            issues: components["schemas"]["IssueSummary"][];
             nextCursor?: string;
         };
         CreateIssueRequest: {

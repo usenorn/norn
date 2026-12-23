@@ -175,6 +175,7 @@ func queryPage(input service.QueryIssuesInput) (entity.IssuePage, error) {
 		Sort:     sort,
 		PerGroup: input.PerGroup,
 		Statuses: entity.RequestedIssueStatuses(nil),
+		Brief:    input.Brief,
 	}.Normalized()
 
 	if statusFiltered(input.Filter) {

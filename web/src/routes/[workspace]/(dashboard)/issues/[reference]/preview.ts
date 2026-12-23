@@ -713,7 +713,6 @@ export const issueDetailPreviewStates: Record<string, IssueDetailPreview> = impo
 							status: "active" as const,
 							version: 1,
 							depth: 3,
-							description: "",
 							priority: "none" as const,
 							stateEnteredAt: "2026-08-01T09:00:00Z",
 							state: {
@@ -737,7 +736,6 @@ export const issueDetailPreviewStates: Record<string, IssueDetailPreview> = impo
 							status: "active" as const,
 							version: 1,
 							depth: 3,
-							description: "",
 							priority: "high" as const,
 							stateEnteredAt: "2026-08-01T09:00:00Z",
 							state: {

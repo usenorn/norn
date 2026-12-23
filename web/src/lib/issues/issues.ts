@@ -1,7 +1,8 @@
 import { retryLine } from "#lib/api/attempt.js";
 import type { components } from "#lib/api/dashboard.gen.js";
 
-export type Issue = components["schemas"]["Issue"];
+export type Issue = components["schemas"]["IssueSummary"];
+export type DescribedIssue = components["schemas"]["Issue"];
 export type IssuePriority = components["schemas"]["IssuePriority"];
 export type IssueStatus = components["schemas"]["IssueStatus"];
 export type IssueRelationKind = components["schemas"]["IssueRelationKind"];

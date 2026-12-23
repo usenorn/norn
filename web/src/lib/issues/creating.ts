@@ -2,14 +2,13 @@ import type { Label } from "#lib/labels/labels.js";
 import type { Project } from "#lib/projects/projects.js";
 import type { WorkflowState } from "#lib/team/states.js";
 import type { Team } from "#lib/team/teams.js";
-import type { Issue } from "./issues";
-import { documentText, type Document } from "#lib/editor/document.js";
+import type { DescribedIssue, Issue } from "./issues";
 import type { NewIssueInput, NewIssuePrefill } from "./new-issue-schema";
 
 export type IssueCreation = { key: string; issue: Issue; settled: boolean };
 
 export type CreationOutcome =
-	| { key: string; kind: "created"; issue: Issue }
+	| { key: string; kind: "created"; issue: DescribedIssue }
 	| { key: string; kind: "refused"; failure: string; input?: NewIssuePrefill };
 
 export type DraftContext = {
@@ -24,7 +23,6 @@ export type DraftContext = {
 export function draftIssue(
 	key: string,
 	input: NewIssueInput,
-	description: Document,
 	context: DraftContext
 ): Issue {
 	return {
@@ -37,8 +35,6 @@ export function draftIssue(
 		reference: context.team.key,
 		version: 0,
 		title: input.title.trim(),
-		description: documentText(description),
-		descriptionDoc: description,
 		priority: input.priority,
 		assigneeAccountId: input.assigneeId || undefined,
 		dueOn: input.dueOn || undefined,

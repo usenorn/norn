@@ -451,6 +451,7 @@ func (s *issuesService) List(
 		CycleID:   input.CycleID,
 		ProjectID: input.ProjectID,
 		Sort:      entity.DefaultIssueSort(),
+		Brief:     input.Brief,
 	}.Normalized()
 
 	if input.Cursor != "" {
