@@ -24,10 +24,8 @@
 		workspaceSlug,
 		now,
 		timezone,
-		busyMachine,
-		busyCodebase,
-		copied,
-		oncopy,
+		saving,
+		failureOf,
 		onconnect,
 		onpause,
 		onresume,
@@ -38,15 +36,13 @@
 		workspaceSlug: string;
 		now: string;
 		timezone: string;
-		busyMachine: string;
-		busyCodebase: string;
-		copied: string;
-		oncopy: (text: string) => void;
+		saving: (id: string) => boolean;
+		failureOf: (id: string) => string | null;
 		onconnect: () => void;
 		onpause: (machine: Runner) => void;
 		onresume: (machine: Runner) => void;
-		onrevoke: (machine: Runner) => void;
-		ondisconnect: (codebase: Codebase) => void;
+		onrevoke: (machine: Runner) => Promise<string | null>;
+		ondisconnect: (codebase: Codebase) => Promise<string | null>;
 	} = $props();
 
 	const command = connectCommand(tokenPlaceholder);
@@ -98,16 +94,12 @@
 				<CommandSnippet
 					command={installCommand}
 					label="Copy install command"
-					copied={copied === installCommand}
 					variant="ghost"
-					{oncopy}
 				/>
 				<CommandSnippet
 					{command}
 					label="Copy connect command"
-					copied={copied === command}
 					variant="ghost"
-					{oncopy}
 				/>
 			</div>
 			<div>
@@ -121,7 +113,8 @@
 					{machine}
 					{now}
 					{timezone}
-					working={busyMachine === machine.id}
+					saving={saving(machine.id)}
+					failure={failureOf(machine.id)}
 					{onpause}
 					{onresume}
 					{onrevoke}
@@ -139,7 +132,8 @@
 						{machine}
 						{now}
 						{timezone}
-						working={busyMachine === machine.id}
+						saving={saving(machine.id)}
+						failure={failureOf(machine.id)}
 						{onpause}
 						{onresume}
 						{onrevoke}
@@ -169,9 +163,6 @@
 					{codebase}
 					machine={machineOf(codebase)}
 					{timezone}
-					working={busyCodebase === codebase.id}
-					{copied}
-					{oncopy}
 					{ondisconnect}
 				/>
 			{/each}
@@ -186,9 +177,6 @@
 					{codebase}
 					machine={machineOf(codebase)}
 					{timezone}
-					working={busyCodebase === codebase.id}
-					{copied}
-					{oncopy}
 					{ondisconnect}
 				/>
 			{/each}

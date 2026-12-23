@@ -1,8 +1,13 @@
 <script lang="ts">
+	import { untrack } from "svelte";
 	import Chisel from "#lib/components/norn/chisel.svelte";
 	import ActionGroup from "#lib/components/norn/action-group.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import { Spinner } from "#lib/components/ui/spinner/index.js";
+	import { attempt, outcomeLine } from "#lib/api/attempt.js";
 	import { api } from "#lib/api/index.js";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
@@ -10,74 +15,63 @@
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import type { WorkspaceAgent } from "#lib/agents/agents.js";
-	import { connectCommand, installCommand, tokenPlaceholder } from "./runners";
+	import { connectCommand, installCommand, tokenPlaceholder, type Runner } from "./runners";
 
 	let {
 		open = $bindable(false),
 		workspaceId,
 		agents,
-		copied,
-		oncopy,
+		machines,
 	}: {
 		open?: boolean;
 		workspaceId: string;
 		agents: WorkspaceAgent[];
-		copied: string;
-		oncopy: (text: string) => void;
+		machines: Runner[];
 	} = $props();
 
-	type Minted = { agentId: string; value?: string; refused?: string };
-
 	let chosenId = $state("");
-	let issuing = $state(false);
-	let minted = $state.raw<Minted | null>(null);
+	let confirming = $state(false);
+	let tokens = $state.raw<Record<string, string>>({});
+	let known = $state.raw<string[]>([]);
 
 	const chosen = $derived(agents.find((entry) => entry.agent.id === chosenId));
-	const settled = $derived(minted?.agentId === chosenId ? minted : null);
-	const issued = $derived(settled?.value ?? "");
-	const refused = $derived(settled?.refused ?? "");
+	const issued = $derived(tokens[chosenId] ?? "");
 	const command = $derived(connectCommand(issued || tokenPlaceholder));
+	const arrived = $derived(
+		machines.find((machine) => machine.agentId === chosenId && !known.includes(machine.id))
+	);
 
-	function forget(next: boolean) {
-		if (!next) minted = null;
-	}
+	$effect(() => {
+		if (open) known = untrack(() => machines.map((machine) => machine.id));
+	});
 
-	async function issue() {
-		if (!chosen) return;
+	async function issue(): Promise<string | null> {
+		if (!chosen) return null;
 
 		const agentId = chosen.agent.id;
+		const outcome = await attempt({
+			run: () =>
+				api.POST("/workspaces/{workspaceId}/agents/{agentId}/credential", {
+					params: { path: { workspaceId, agentId } },
+				}),
+		});
 
-		issuing = true;
-		minted = null;
-
-		try {
-			const { data, error } = await api.POST(
-				"/workspaces/{workspaceId}/agents/{agentId}/credential",
-				{ params: { path: { workspaceId, agentId } } }
+		if (outcome.kind !== "done") {
+			return outcomeLine(
+				outcome,
+				outcome.kind === "refused" && outcome.status === 403
+					? "You may not issue a token for this agent. Ask an administrator of this workspace."
+					: "Norn could not issue a token. Wait a moment and try again."
 			);
-
-			if (error || !data) {
-				minted = {
-					agentId,
-					refused:
-						error?.status === 403
-							? "You may not issue a token for this agent. Ask an administrator of this workspace."
-							: "Norn could not issue a token. Wait a moment and try again.",
-				};
-
-				return;
-			}
-
-			minted = { agentId, value: data.value };
-		} catch {
-			minted = { agentId, refused: "Norn could not issue a token. Wait a moment and try again." };
-		} finally {
-			issuing = false;
 		}
+
+		tokens = { ...tokens, [agentId]: outcome.value.value };
+
+		return null;
 	}
 </script>
 
-<Dialog.Root bind:open onOpenChange={forget}>
+<Dialog.Root bind:open>
 	<Dialog.Content class="sm:max-w-140">
 		<Dialog.Header>
 			<Dialog.Title>Connect a machine</Dialog.Title>
@@ -114,12 +108,7 @@
 
 			<div class="flex min-w-0 flex-col gap-2 border-t border-line-subtle pt-4">
 				<Eyebrow class="text-ink-600">1 · Install the runner</Eyebrow>
-				<CommandSnippet
-					command={installCommand}
-					label="Copy command"
-					copied={copied === installCommand}
-					{oncopy}
-				/>
+				<CommandSnippet command={installCommand} label="Copy command" />
 			</div>
 
 			<div class="flex min-w-0 flex-col gap-2 border-t border-line-subtle pt-4">
@@ -130,12 +119,7 @@
 					afterwards is a credential of its own, bound to a key it generated, which never leaves
 					that computer.
 				</SupportingText>
-				<CommandSnippet
-					{command}
-					label="Copy command"
-					copied={copied === command}
-					{oncopy}
-				/>
+				<CommandSnippet {command} label="Copy command" />
 				{#if issued}
 					<p class="text-sm leading-normal text-warning text-pretty" role="status">
 						This is {chosen?.agent.name}'s new token, and Norn keeps only a hash of it — copy the
@@ -144,20 +128,26 @@
 					</p>
 				{:else}
 					<ActionGroup>
-						<Button variant="ghost" size="sm" disabled={!chosen || issuing} onclick={issue}>
-							{issuing ? "Issuing" : "Issue a new token"}
+						<Button variant="ghost" size="sm" disabled={!chosen} onclick={() => (confirming = true)}>
+							Issue a new token
 						</Button>
 						<Metadata size="label">
 							Only if you no longer have it — a new one stops the old one working.
 						</Metadata>
 					</ActionGroup>
 				{/if}
-				{#if refused}
-					<p class="text-sm leading-normal text-destructive text-pretty" role="alert">
-						{refused}
-					</p>
-				{/if}
 			</div>
+
+			{#if arrived}
+				<Notice variant="success" title="{arrived.name} is connected">
+					It can take work as {arrived.agentName} now.
+				</Notice>
+			{:else if chosen}
+				<p class="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+					<Spinner size={14} aria-hidden="true" />
+					Waiting for a machine to connect as {chosen.agent.name}…
+				</p>
+			{/if}
 
 			<SupportingText>
 				The machine appears here within a few seconds of connecting. Connect a folder to it
@@ -171,3 +161,11 @@
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>
+
+<ConfirmDialog
+	bind:open={confirming}
+	title="Issue a new token for {chosen?.agent.name}?"
+	description="The token it has now stops working at once, so any AI client or script still using it needs the new one."
+	action="Issue token"
+	onconfirm={issue}
+/>

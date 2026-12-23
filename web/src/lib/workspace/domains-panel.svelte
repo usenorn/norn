@@ -43,7 +43,6 @@
 
 	let working = $state<string | null>(null);
 	let failure = $state<DomainFailure | null>(null);
-	let copied = $state<string | null>(null);
 
 	const disabled = $derived(busy || working !== null);
 	const routing = $derived(emailRouting(domains, tested));
@@ -119,10 +118,6 @@
 		);
 	}
 
-	async function copyRecord(domain: WorkspaceDomain) {
-		await navigator.clipboard.writeText(domain.record);
-		copied = domain.id;
-	}
 </script>
 
 <section class="flex flex-col gap-4">
@@ -178,12 +173,7 @@
 					{#if status.kind !== "verified"}
 						<div class="flex flex-col gap-1.5">
 							<Eyebrow class="text-ink-600">TXT record on {domain.domain}</Eyebrow>
-							<CommandSnippet
-								command={domain.record}
-								label="Copy record"
-								copied={copied === domain.id}
-								oncopy={() => copyRecord(domain)}
-							/>
+							<CommandSnippet command={domain.record} label="Copy record" />
 						</div>
 					{/if}
 
