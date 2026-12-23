@@ -7,7 +7,7 @@ import { readProjectDocs } from "#lib/docs/docs.server.js";
 import { readProjectMemories } from "#lib/memories/memories.server.js";
 import { projectPreviewStates } from "./preview";
 import type { components } from "#lib/api/dashboard.gen.js";
-import type { ActivityFeed } from "#lib/activity/activity.js";
+import { readActivity } from "#lib/activity/activity.server.js";
 import type { PageServerLoad } from "./$types";
 
 export type ProjectPageData = {
@@ -86,10 +86,3 @@ export const load: PageServerLoad = async ({ depends, route, locals, params, url
 		progress: progress.data,
 	};
 };
-
-function readActivity(page: components["schemas"]["ActivityPage"] | undefined): ActivityFeed {
-	if (!page) return { kind: "unavailable" };
-	if (page.events.length === 0) return { kind: "empty" };
-
-	return { kind: "ready", events: page.events, nextCursor: page.nextCursor };
-}

@@ -2,7 +2,7 @@ import { redirect } from "@sveltejs/kit";
 import type { Client } from "openapi-fetch";
 import { keys } from "#lib/api/keys.js";
 import type { components, paths } from "#lib/api/dashboard.gen.js";
-import type { ActivityFeed } from "#lib/activity/activity.js";
+import { readActivity } from "#lib/activity/activity.server.js";
 import { currentDelegation } from "#lib/agents/delegation.js";
 import type { AttachmentPanel } from "#lib/attachments/attachments.js";
 import type { CommentThread } from "#lib/comments/comments.js";
@@ -188,11 +188,4 @@ function readAttachments(
 	if (page.attachments.length === 0) return { kind: "empty" };
 
 	return { kind: "ready", attachments: page.attachments };
-}
-
-function readActivity(page: components["schemas"]["ActivityPage"] | undefined): ActivityFeed {
-	if (!page) return { kind: "unavailable" };
-	if (page.events.length === 0) return { kind: "empty" };
-
-	return { kind: "ready", events: page.events, nextCursor: page.nextCursor };
 }

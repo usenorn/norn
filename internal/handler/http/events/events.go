@@ -92,7 +92,7 @@ func (e *Edge) Serve(w http.ResponseWriter, r *http.Request) {
 	subscription, err := e.events.Subscribe(handshake, service.SubscribeInput{
 		WorkspaceID:  workspaceID,
 		Subscription: entity.ParseEventSubscription(r.URL.Query().Get("topics"), issueID),
-		Cursor:       r.Header.Get("Last-Event-ID"),
+		Cursor:       cursor(r),
 	})
 
 	settled()
@@ -178,6 +178,14 @@ func (e *Edge) Serve(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+}
+
+func cursor(r *http.Request) string {
+	if held := r.Header.Get("Last-Event-ID"); held != "" {
+		return held
+	}
+
+	return r.URL.Query().Get("after")
 }
 
 func send(w http.ResponseWriter, stream *http.ResponseController, event entity.Event) bool {

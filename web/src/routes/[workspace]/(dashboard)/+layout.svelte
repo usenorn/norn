@@ -10,7 +10,12 @@
 	import { logoSource } from "#lib/workspace/logo.js";
 	import SearchPalette from "#lib/search/search-palette.svelte";
 	import StaleBanner from "#lib/realtime/stale-banner.svelte";
-	import { invalidatedBy, provideRealtime } from "#lib/realtime/connection.svelte.js";
+	import {
+		invalidatedBy,
+		pollWhileDegradedMs,
+		polledKeys,
+		provideRealtime,
+	} from "#lib/realtime/connection.svelte.js";
 	import ProviderRequired from "#lib/workspace/provider-required.svelte";
 	import Kbd from "#lib/components/norn/kbd.svelte";
 	import { canCreateLabels } from "#lib/labels/create-label.js";
@@ -117,6 +122,18 @@
 		const opened = workspaceId;
 
 		return realtime.on((event) => realtime.refetch(...invalidatedBy(event, opened)));
+	});
+
+	$effect(() => {
+		if (!realtime.degraded) return;
+
+		const opened = workspaceId;
+		const timer = setInterval(
+			() => realtime.refetch(...polledKeys(opened)),
+			pollWhileDegradedMs
+		);
+
+		return () => clearInterval(timer);
 	});
 
 	$effect(() => {

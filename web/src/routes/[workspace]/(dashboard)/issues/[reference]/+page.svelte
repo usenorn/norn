@@ -9,7 +9,7 @@
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { tick } from "svelte";
 	import type { Snippet } from "svelte";
-	import { afterNavigate, goto, invalidate, onNavigate } from "$app/navigation";
+	import { afterNavigate, goto, invalidate, onNavigate, preloadData } from "$app/navigation";
 	import { page } from "$app/state";
 	import Archive from "@lucide/svelte/icons/archive";
 	import BellOff from "@lucide/svelte/icons/bell-off";
@@ -73,7 +73,7 @@
 	import { useShortcuts } from "#lib/shortcuts/registry.svelte.js";
 	import { showFailure, showPending, showSuccess } from "#lib/toast/toasts.js";
 	import { keys } from "#lib/api/keys.js";
-	import { useRealtime } from "#lib/realtime/connection.svelte.js";
+	import { refetchWindowMs, useRealtime } from "#lib/realtime/connection.svelte.js";
 	import { calendarDate, cycleWindow, dueValue, onDate, onDateAndTime, overdue } from "#lib/time.js";
 	import { finished, statesByTeam } from "#lib/team/states.js";
 	import { answerRefusal } from "#lib/issues/created-toast.js";
@@ -134,6 +134,7 @@
 		changeLine,
 		readable,
 		type ActivityFeed,
+		withLatest,
 	} from "#lib/activity/activity.js";
 	import AttachmentList from "#lib/attachments/attachment-list.svelte";
 	import { waitingOnLine, type DecisionRight } from "#lib/executions/reviews.js";
@@ -200,6 +201,8 @@
 	import { attempt, outcomeLine, retryLine, unknownLine, type ApiResult, type Outcome } from "#lib/api/attempt.js";
 	import { Overlay } from "#lib/api/overlay.svelte.js";
 	import { Pending } from "#lib/api/pending.svelte.js";
+	import { coalesced } from "#lib/api/coalesced.js";
+	import { issueActivity } from "#lib/activity/issue-activity.remote.js";
 	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
 	import { expectedVersion, remember } from "#lib/issues/versions.js";
 	import { bulkFields } from "#lib/issues/pending.js";
@@ -279,7 +282,7 @@
 		nextCursor?: string;
 	} | null>(null);
 	let loadingEarlier = $state(false);
-	let loadedActivity = $state.raw<ActivityFeed | null>(null);
+	let loadedActivity = $state.raw<{ source: unknown; feed: ActivityFeed } | null>(null);
 	let commentUploads = $state.raw<UploadTask[]>([]);
 	let bodyUploads = $state.raw<UploadTask[]>([]);
 
@@ -380,15 +383,31 @@
 				pushed = { source: data.opened, issue: event.payload as Issue };
 			}
 
-			if (event.kind === "comment.posted") {
+			if (event.kind === "comment.posted" || event.kind === "comment.edited") {
 				hear(event.payload as IssueComment);
 			}
 
-			if (event.kind === "comment.edited" || event.kind === "comment.deleted") {
-				realtime.refetch(keys.issue(event.issueId));
-			}
+			if (event.kind === "comment.deleted") realtime.refetch(keys.issue(event.issueId));
+			else askActivity();
 		});
 	});
+
+	const askActivity = coalesced(async () => {
+		const source = around;
+		const opened = issue?.id;
+
+		if (!opened || source?.kind !== "ready") return;
+
+		const asked = issueActivity({ workspaceId: data.workspace.id, issueId: opened });
+
+		await asked.refresh();
+
+		const latest = asked.current;
+
+		if (!latest || around !== source || issue?.id !== opened) return;
+
+		loadedActivity = { source, feed: withLatest(activity, latest) };
+	}, refetchWindowMs);
 
 	function hear(comment: IssueComment) {
 		const held = heardComments.source === around ? heardComments.comments : [];
@@ -588,7 +607,9 @@
 	const mirrorConflicts = $derived(ready?.mirrorConflicts ?? []);
 	const shipping = $derived(ready?.shipping ?? { releases: [], deployments: [] });
 	const activity = $derived<ActivityFeed>(
-		activityPreview?.feed ?? loadedActivity ?? ready?.activity ?? { kind: "loading" }
+		activityPreview?.feed ??
+			(loadedActivity?.source === around ? loadedActivity?.feed : undefined) ??
+			ready?.activity ?? { kind: "loading" }
 	);
 	const shownCommentUploads = $derived(attachmentPreview?.uploads ?? commentUploads);
 
@@ -960,7 +981,8 @@
 	}
 
 	function catchUp() {
-		if (!realtime?.connected) void invalidate(keys.page(page.route.id));
+		if (realtime?.connected) askActivity();
+		else void invalidate(keys.page(page.route.id));
 	}
 
 	async function move(stateId: string) {
@@ -1436,9 +1458,12 @@
 			}
 
 			loadedActivity = {
-				kind: "ready",
-				events: [...base.events, ...page.events],
-				nextCursor: page.nextCursor,
+				source: around,
+				feed: {
+					kind: "ready",
+					events: [...base.events, ...page.events],
+					nextCursor: page.nextCursor,
+				},
 			};
 		});
 	}
@@ -2174,7 +2199,13 @@
 		return shortcuts.register("issue-step", (binding) => {
 			const reference = binding === "j" ? next : previous;
 
-			if (reference) void goto(stepHref(reference));
+			if (!reference) return;
+
+			const beyond = neighboursIn(visitOrder, reference)?.[binding === "j" ? "next" : "previous"];
+
+			void goto(stepHref(reference)).then(() => {
+				if (beyond && issue?.reference === reference) void preloadData(stepHref(beyond));
+			});
 		});
 	});
 

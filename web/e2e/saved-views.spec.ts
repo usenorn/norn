@@ -44,7 +44,7 @@ test("saved views reorder, rename and leave at once, and come back when refused"
 	await page.unrouteAll({ behavior: "wait" });
 
 	await choose(page, first, "Edit");
-	await page.getByLabel("Name").fill(`${first} renamed`);
+	await page.getByRole("textbox", { name: "Name", exact: true }).fill(`${first} renamed`);
 	await page.getByRole("button", { name: "Save changes" }).click();
 	await expect(main.getByRole("link", { name: `${first} renamed` })).toBeVisible();
 	await expect(page.getByRole("button", { name: "Save changes" })).toHaveCount(0);
@@ -63,8 +63,11 @@ test("saved views reorder, rename and leave at once, and come back when refused"
 
 	await page.unrouteAll({ behavior: "wait" });
 	await choose(page, second, "Remove");
+	const removed = page.waitForResponse((answer) => answer.request().method() === "DELETE");
+
 	await page.getByRole("button", { name: "Remove view" }).click();
 	await expect(main.getByRole("link", { name: second })).toHaveCount(0);
+	expect((await removed).ok()).toBe(true);
 
 	await page.reload();
 	await expect(main.getByRole("link", { name: `${first} renamed` })).toBeVisible();

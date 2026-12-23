@@ -14,6 +14,7 @@ import (
 	"github.com/usenorn/norn/internal/entity"
 	"github.com/usenorn/norn/internal/handler/http/events"
 	"github.com/usenorn/norn/internal/pkg/identity"
+	"github.com/usenorn/norn/internal/service"
 	eventsvc "github.com/usenorn/norn/internal/service/event"
 )
 
@@ -94,5 +95,43 @@ func TestOneAccountCannotHoldEveryLiveStream(t *testing.T) {
 				"to take the whole instance.",
 			refused.Code, http.StatusTooManyRequests,
 		)
+	}
+}
+
+func TestAReopenedStreamContinuesFromTheCursorItNames(t *testing.T) {
+	for name, asked := range map[string]struct{ header, query, want string }{
+		"the browser's own reconnect": {header: "12-0", query: "9-0", want: "12-0"},
+		"a stream opened anew":        {query: "9-0", want: "9-0"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			mock := eventsvc.NewMockEvents(gomock.NewController(t))
+
+			var cursor string
+
+			mock.EXPECT().
+				Subscribe(gomock.Any(), gomock.Any()).
+				DoAndReturn(func(_ context.Context, input service.SubscribeInput) (*service.Subscription, error) {
+					cursor = input.Cursor
+
+					return nil, entity.ErrWorkspaceNotFound
+				})
+
+			request := httptest.NewRequestWithContext(
+				identity.WithActor(context.Background(), entity.Actor{Kind: entity.ActorKindUser, AccountID: uuid.New()}),
+				http.MethodGet, "/events?after="+asked.query, nil,
+			)
+			request.SetPathValue("workspaceId", uuid.NewString())
+
+			if asked.header != "" {
+				request.Header.Set("Last-Event-ID", asked.header)
+			}
+
+			events.New(mock, config.Realtime{Enabled: true, MaxPerAccount: maxStreams}).
+				Serve(httptest.NewRecorder(), request)
+
+			if cursor != asked.want {
+				t.Fatalf("subscribed from %q, want %q", cursor, asked.want)
+			}
+		})
 	}
 }

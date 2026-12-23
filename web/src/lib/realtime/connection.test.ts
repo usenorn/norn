@@ -121,3 +121,85 @@ describe("refetching after a realtime event", () => {
 		expect(vi.getTimerCount()).toBe(0);
 	});
 });
+
+describe("a stream that drops", () => {
+	const streams: FakeStream[] = [];
+
+	class FakeStream {
+		static CLOSED = 2;
+		readyState = 1;
+		onopen: (() => void) | null = null;
+		onerror: (() => void) | null = null;
+		heard = new Map<string, (message: { data: string; lastEventId: string }) => void>();
+
+		constructor(readonly url: string) {
+			streams.push(this);
+		}
+
+		addEventListener(kind: string, hear: (message: { data: string; lastEventId: string }) => void) {
+			this.heard.set(kind, hear);
+		}
+
+		close() {
+			this.readyState = FakeStream.CLOSED;
+		}
+
+		refuse() {
+			this.close();
+			this.onerror?.();
+		}
+	}
+
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.stubGlobal("EventSource", FakeStream);
+		streams.length = 0;
+		held.calls.length = 0;
+		held.route.to = null;
+	});
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		vi.useRealTimers();
+	});
+
+	it("is opened again from the last event it carried, and waits longer each time it is refused", async () => {
+		const realtime = new RealtimeConnection();
+
+		realtime.open("w", "");
+		streams[0].onopen?.();
+		streams[0].heard.get("issue.updated")?.({ data: "{}", lastEventId: "17-0" });
+		streams[0].refuse();
+
+		expect(realtime.state).toBe("reconnecting");
+
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(streams).toHaveLength(2);
+		expect(streams[1].url).toContain("after=17-0");
+
+		streams[1].refuse();
+		await vi.advanceTimersByTimeAsync(999);
+		expect(streams).toHaveLength(2);
+		await vi.advanceTimersByTimeAsync(1001);
+		expect(streams).toHaveLength(3);
+
+		streams[2].onopen?.();
+		expect(realtime.state).toBe("live");
+		realtime.close();
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it("reads everything again when it comes back without knowing where it stopped", async () => {
+		const realtime = new RealtimeConnection();
+
+		realtime.open("w", "");
+		streams[0].onopen?.();
+		streams[0].refuse();
+		await vi.advanceTimersByTimeAsync(1000);
+		streams[1].onopen?.();
+		await vi.advanceTimersByTimeAsync(refetchWindowMs);
+
+		expect(held.calls).toEqual(["*"]);
+		realtime.close();
+	});
+});
