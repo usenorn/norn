@@ -1,16 +1,17 @@
 <script lang="ts">
 	import { sectionPanel } from "#lib/components/norn/section-panel.svelte";
-	import { defaults, superForm } from "sveltekit-superforms";
+	import { defaults, setError, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
 	import * as Form from "#lib/components/ui/form/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 	import { memberName, type Membership } from "#lib/workspace/members.js";
+	import Notice from "#lib/components/norn/notice.svelte";
 	import TeamKey from "#lib/components/norn/team-key.svelte";
 	import type { Team } from "#lib/team/teams.js";
-	import { projectDetailsSchema } from "./project-details-schema";
-	import { teamsChoice, type Project } from "./projects";
+	import { projectDetailsSchema, type ProjectDetailsInput } from "./project-details-schema";
+	import { teamsChoice, type Project, type ProjectRefusal } from "./projects";
 
 	let {
 		project,
@@ -24,14 +25,7 @@
 		members: Membership[];
 		teams: Team[];
 		locked?: boolean;
-		onsave: (input: {
-			name: string;
-			description: string;
-			agentInstructions: string;
-			targetOn: string;
-			leadAccountId: string;
-			teamIds: string[];
-		}) => Promise<boolean>;
+		onsave: (input: ProjectDetailsInput) => Promise<ProjectRefusal | null>;
 		ondirty: (dirty: boolean) => void;
 	} = $props();
 
@@ -45,6 +39,16 @@
 		teamIds: project.teamIds ?? [],
 	};
 
+	type TextField = Exclude<keyof ProjectDetailsInput, "teamIds">;
+
+	const refusedFieldLines: Record<TextField, string> = {
+		name: "Choose a different name.",
+		description: "Shorten the description.",
+		agentInstructions: "Shorten the instructions.",
+		targetOn: "Use a date like 2026-09-30.",
+		leadAccountId: "Choose somebody else to lead this.",
+	};
+
 	const form = superForm(defaults(held, zod4(projectDetailsSchema)), {
 		id: "project-details-form",
 		SPA: true,
@@ -53,11 +57,23 @@
 		onUpdate: async ({ form: pending }) => {
 			if (!pending.valid) return;
 
-			await onsave(pending.data);
+			const refusal = await onsave(pending.data);
+
+			if (!refusal) return;
+
+			const named = refusal.fields.filter(
+				(field): field is TextField => field in refusedFieldLines
+			);
+
+			for (const field of named) {
+				setError(pending, field, refusedFieldLines[field]);
+			}
+
+			if (named.length === 0) setError(pending, "", refusal.line);
 		},
 	});
 
-	const { form: formData, enhance, submitting } = form;
+	const { form: formData, enhance, errors, submitting } = form;
 
 	const people = $derived(members.filter((member) => member.kind !== "agent"));
 	const leadName = $derived(
@@ -84,6 +100,12 @@
 	use:enhance
 	class={sectionPanel({ tone: "emphasis" })}
 >
+	{#if $errors._errors}
+		<Notice variant="destructive" title="Couldn’t save the project">
+			{$errors._errors.join(" ")}
+		</Notice>
+	{/if}
+
 	<Form.Field {form} name="name">
 		<Form.Control>
 			{#snippet children({ props })}

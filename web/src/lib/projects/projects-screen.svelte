@@ -6,48 +6,40 @@
 	import RowGroup from "#lib/components/norn/row-group.svelte";
 	import CreateAction from "#lib/components/norn/create-action.svelte";
 	import Heading from "#lib/components/norn/heading.svelte";
-	import Notice from "#lib/components/norn/notice.svelte";
 	import PageBar from "#lib/components/norn/page-bar.svelte";
-	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import { goto, invalidate } from "$app/navigation";
-	import { keys } from "#lib/api/keys.js";
+	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import SectionPanel from "#lib/components/norn/section-panel.svelte";
-	import { Label } from "#lib/components/ui/label/index.js";
 	import Archive from "@lucide/svelte/icons/archive";
 	import Folders from "@lucide/svelte/icons/folders";
 	import Folder from "@lucide/svelte/icons/folder";
 	import Target from "@lucide/svelte/icons/target";
 	import * as Empty from "#lib/components/ui/empty/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { Input } from "#lib/components/ui/input/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import Tag from "#lib/components/norn/tag.svelte";
-	import { api } from "#lib/api/index.js";
+	import type { SuperValidated } from "sveltekit-superforms";
+	import StartProjectForm from "#lib/projects/start-project-form.svelte";
 	import { listCursor } from "#lib/shortcuts/list-cursor.svelte.js";
 	import ShortcutBar from "#lib/shortcuts/shortcut-bar.svelte";
 	import {
 		healthLabel,
-		projectFailureMessage,
 		projectPath,
 		projectsPath,
 		projectStates,
-		readProjectFailure,
 		stateLabel,
-		type ProjectFailure,
 		type ProjectListing,
 	} from "#lib/projects/projects.js";
 	import { onCalendarDate } from "#lib/time.js";
-	import { slugFromName } from "#lib/workspace/create-workspace-schema.js";
-	import { attempt } from "#lib/api/attempt.js";
 
 	let {
 		workspace,
 		listing,
+		form,
 		team,
 	}: {
 		workspace: { id: string; slug: string; name: string };
 		listing: ProjectListing;
+		form: SuperValidated<{ name: string; slug: string }, string>;
 		team: { id: string; name: string } | null;
 	} = $props();
 
@@ -73,55 +65,15 @@
 		open: (project) => void goto(projectPath(slug, project)),
 	}));
 
-	let name = $state("");
-	let address = $state("");
-	let addressEdited = $state(false);
-	let working = $state(false);
-	let failure = $state<ProjectFailure | null>(null);
+	const closed = $derived.by(() => {
+		const next = new URLSearchParams(page.url.search);
 
-	const derivedAddress = $derived(addressEdited ? address : slugFromName(name));
+		next.delete("new");
 
-	function dismiss() {
-		const next = new URL(page.url.href);
-		next.searchParams.delete("new");
-		goto(next, { replace: true, reset: false });
-	}
+		const query = next.toString();
 
-	async function create() {
-		if (!name.trim() || !derivedAddress) return;
-
-		working = true;
-		failure = null;
-
-		const outcome = await attempt({
-			run: () =>
-				api.POST("/workspaces/{workspaceId}/projects", {
-					params: { path: { workspaceId: workspace.id } },
-					body: {
-						name: name.trim(),
-						slug: derivedAddress,
-						...(team ? { teamIds: [team.id] } : {}),
-					},
-				}),
-		});
-
-		working = false;
-
-		if (outcome.kind === "refused") {
-			failure = readProjectFailure(outcome.problem);
-
-			return;
-		}
-
-		if (outcome.kind === "unknown") {
-			failure = { kind: "unavailable" };
-
-			return;
-		}
-
-		await goto(projectPath(slug, outcome.value));
-	}
-
+		return `${page.url.pathname}${query ? `?${query}` : ""}`;
+	});
 </script>
 
 <svelte:head>
@@ -159,60 +111,8 @@
 		<div
 			class={indexBody({ layout: "collection" })}
 		>
-			{#if failure}
-				<Notice variant="destructive" title="Couldn’t create the project">
-					{projectFailureMessage(failure)}
-				</Notice>
-			{/if}
-
 			{#if creating}
-				<SectionPanel>
-					<div class="flex flex-col gap-1">
-						<Heading size="label">Start a project</Heading>
-						<SupportingText>
-							Group related issues under one goal.
-							{#if team}
-								This project belongs to {team.name}. You can add issues from other teams you can see.
-							{:else}
-								It can draw issues from any team you can see.
-							{/if}
-						</SupportingText>
-					</div>
-
-					<div class="flex flex-col gap-1.5">
-						<Label for="project-name">Name</Label>
-						<Input
-							id="project-name"
-							placeholder="Checkout rebuild"
-							disabled={working}
-							bind:value={name}
-						/>
-					</div>
-
-					<div class="flex flex-col gap-1.5">
-						<Label for="project-address">Address</Label>
-						<Input
-							id="project-address"
-							disabled={working}
-							value={derivedAddress}
-							oninput={(event) => {
-								addressEdited = true;
-								address = event.currentTarget.value;
-							}}
-						/>
-						<SupportingText>
-							The project will live at /{slug}/projects/{derivedAddress || "…"}. It does not change
-							when the project is renamed.
-						</SupportingText>
-					</div>
-
-					<div class="flex gap-2">
-						<Button loading={working} disabled={!name.trim() || !derivedAddress} onclick={create}>
-							Start project
-						</Button>
-						<Button variant="secondary" disabled={working} onclick={dismiss}>Cancel</Button>
-					</div>
-				</SectionPanel>
+				<StartProjectForm initial={form} {team} workspace={slug} {closed} />
 			{/if}
 
 			{#if listing.kind === "loading"}

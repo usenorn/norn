@@ -13,7 +13,7 @@
 	import PageBar from "#lib/components/norn/page-bar.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import ActivityFeedView from "#lib/activity/activity-feed.svelte";
-	import type { ActivityFeed } from "#lib/activity/activity.js";
+	import type { ActivityEvent, ActivityFeed } from "#lib/activity/activity.js";
 	import { goto, invalidate } from "$app/navigation";
 	import { keys } from "#lib/api/keys.js";
 	import { page } from "$app/state";
@@ -30,7 +30,6 @@
 	import * as Select from "#lib/components/ui/select/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
-	import { Textarea } from "#lib/components/ui/textarea/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import LinkedDocs from "#lib/docs/linked-docs.svelte";
 	import { docsPath, type DocBacklinks } from "#lib/docs/docs.js";
@@ -48,7 +47,7 @@
 	import { api } from "#lib/api/index.js";
 	import { listCursor } from "#lib/shortcuts/list-cursor.svelte.js";
 	import { bindShortcuts } from "#lib/shortcuts/registry.svelte.js";
-	import { nthState, setStatus, statusIndexOf, statusMessage } from "#lib/issues/set-status.js";
+	import { nthState, statusIndexOf } from "#lib/issues/set-status.js";
 	import { showFailure, showSuccess } from "#lib/toast/toasts.js";
 	import ShortcutBar from "#lib/shortcuts/shortcut-bar.svelte";
 	import { issuePageSize } from "#lib/issues/filter.js";
@@ -56,16 +55,16 @@
 	import {
 		groupByCategory,
 		healthLabel,
-		healths,
-		projectFailureMessage,
+		projectRefusal,
 		projectStates,
 		projectStanding,
 		projectsPath,
-		readProjectFailure,
 		stateLabel,
 		targetLine,
-		type ProjectFailure,
-		type ProjectHealth,
+		type ProjectDetail,
+		type ProjectLink,
+		type ProjectMember,
+		type ProjectRefusal,
 		type ProjectState,
 	} from "#lib/projects/projects.js";
 	import { categoryLabels } from "#lib/team/states.js";
@@ -75,21 +74,43 @@
 	import { projectPreviewStates } from "./preview";
 	import type { PageProps } from "./$types";
 	import { attempt, type ApiResult } from "#lib/api/attempt.js";
-	import { cursorOf, grew, moreFailedLine, rowsOf, taken, type Listed } from "#lib/api/listed.js";
+	import { cursorOf, rowsOf, taken, type Listed } from "#lib/api/listed.js";
+	import { Further } from "#lib/api/further.svelte.js";
+	import { Tentative } from "#lib/api/tentative.svelte.js";
+	import { Turns } from "#lib/api/turns.js";
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
+	import LoadMore from "#lib/components/norn/load-more.svelte";
+	import { StatusMoves } from "#lib/issues/status-moves.svelte.js";
+	import type { ProjectDetailsInput } from "#lib/projects/project-details-schema.js";
+	import type { ProjectLinkInput } from "#lib/projects/project-link-schema.js";
+	import ProjectStatusForm from "#lib/projects/project-status-form.svelte";
+	import type { ProjectStatusInput } from "#lib/projects/project-status-schema.js";
+	import { useRealtime } from "#lib/realtime/connection.svelte.js";
 	import { Pending } from "#lib/api/pending.svelte.js";
 	import { copyText } from "#lib/clipboard.js";
 	import type { ColumnPaging } from "#lib/issues/paging.js";
 
 	let { data }: PageProps = $props();
 
+	type ReadyDetail = Extract<ProjectDetail, { kind: "ready" }>;
+	type Change = (detail: ReadyDetail) => ReadyDetail;
+	type Section = "state" | "members" | "links" | "archive";
+
 	const slug = $derived(data.workspace.slug);
+	const realtime = useRealtime();
 
 	const preview = $derived(
 		import.meta.env.DEV
 			? projectPreviewStates[page.url.searchParams.get("state") ?? ""]
 			: undefined
 	);
-	const detail = $derived(preview?.detail ?? data.detail);
+	const base = $derived(preview?.detail ?? data.detail);
+	const changes = new Tentative<Change>();
+	const detail = $derived.by((): ProjectDetail => {
+		if (base.kind !== "ready") return base;
+
+		return changes.over(base).reduce((held, change) => change(held), base);
+	});
 	const progress = $derived(preview?.progress ?? data.progress);
 
 	const ready = $derived(detail.kind === "ready" ? detail : null);
@@ -102,14 +123,46 @@
 			: false
 	);
 
-	let accumulated = $state.raw<{ source: Listed<Issue>; rows: Listed<Issue> } | null>(null);
-	let localPaging = $state<ColumnPaging>({ kind: "idle" });
+	const listing = $derived<Listed<Issue>>(ready?.rows ?? { kind: "loading" });
+	const further = new Further<Issue>(() => ({
+		source: base,
+		scope: ready?.project.id ?? "",
+		nextCursor: cursorOf(listing),
+		read: async (at) => {
+			const outcome = await attempt({
+				run: () =>
+					api.GET("/workspaces/{workspaceId}/issues", {
+						params: {
+							path: { workspaceId: data.workspace.id },
+							query: { projectId: project?.id, limit: issuePageSize, cursor: at },
+						},
+					}),
+			});
 
-	const base = $derived<Listed<Issue>>(ready?.rows ?? { kind: "loading" });
-	const listing = $derived(accumulated && accumulated.source === base ? accumulated.rows : base);
-	const loaded = $derived(rowsOf(listing));
-	const nextCursor = $derived(cursorOf(listing));
-	const paging = $derived<ColumnPaging>(preview?.paging ?? localPaging);
+			return outcome.kind === "done"
+				? { rows: outcome.value.issues, nextCursor: outcome.value.nextCursor }
+				: null;
+		},
+		keyOf: (issue) => issue.id,
+	}));
+	const moves = new StatusMoves(() => ({
+		workspaceId: data.workspace.id,
+		loaded: base,
+		hrefOf: (issue) => workspacePath(slug, `/issues/${issue.reference}`),
+		catchUp: () => {
+			if (realtime?.connected) realtime.refetch(keys.issues(data.workspace.id));
+			else void invalidate(keys.issues(data.workspace.id));
+		},
+	}));
+	const loaded = $derived(moves.over(further.after(rowsOf(listing))));
+	const paging = $derived<ColumnPaging>(
+		preview?.paging ??
+			(further.loading
+				? { kind: "loading" }
+				: further.failed
+					? { kind: "unavailable" }
+					: { kind: "idle" })
+	);
 	const groups = $derived(groupByCategory(loaded));
 
 	const rows = $derived(groups.flatMap((group) => group.issues));
@@ -120,32 +173,14 @@
 	}));
 
 	bindShortcuts({
-		"status-set": (binding) => void moveStatus(statusIndexOf(binding)),
+		"status-set": (binding) => moveStatus(statusIndexOf(binding)),
 	});
 
-	async function moveStatus(nth: number) {
+	function moveStatus(nth: number) {
 		const issue = cursor.row;
 		const state = issue && nthState(data.states, issue.teamId, nth);
 
-		if (!issue || !state) return;
-
-		const outcome = await setStatus(data.workspace.id, issue, state);
-		const href = workspacePath(slug, `/issues/${issue.reference}`);
-
-		if (outcome.kind === "changed") {
-			showSuccess(statusMessage(outcome, issue.reference), { href });
-
-			await Promise.all([
-				invalidate(keys.page(page.route.id)),
-				invalidate(keys.issues(data.workspace.id)),
-			]);
-
-			return;
-		}
-
-		if (outcome.kind !== "unchanged") {
-			showFailure(statusMessage(outcome, issue.reference), { href });
-		}
+		if (issue && state) void moves.move(issue, state);
 	}
 
 	const members = $derived(ready?.members ?? []);
@@ -157,48 +192,19 @@
 	const earlier = $derived(ready?.updates.slice(1) ?? []);
 	const posting = $derived(page.url.searchParams.has("status"));
 
-	async function loadMore() {
-		if (!nextCursor || !project) return;
-
-		const source = base;
-		const held = listing;
-
-		localPaging = { kind: "loading" };
-
-		const outcome = await attempt({
-			run: () =>
-				api.GET("/workspaces/{workspaceId}/issues", {
-					params: {
-						path: { workspaceId: data.workspace.id },
-						query: { projectId: project.id, limit: issuePageSize, cursor: nextCursor },
-					},
-				}),
-		});
-
-		if (outcome.kind !== "done") {
-			localPaging = { kind: "unavailable" };
-
-			return;
-		}
-
-		accumulated = {
-			source,
-			rows: grew(held, { rows: outcome.value.issues, nextCursor: outcome.value.nextCursor }),
-		};
-		localPaging = { kind: "idle" };
-	}
-
-	let health = $state<ProjectHealth>("on_track");
-	let body = $state("");
-	let feedPaging = $state<ColumnPaging>({ kind: "idle" });
 	const pending = new Pending();
-	const working = $derived(pending.any);
-	let failure = $state<ProjectFailure | null>(null);
+	const turns = new Turns();
+	let failures = $state.raw<Partial<Record<Section, string>>>({});
+	let confirmingRemoval = $state(false);
+	let confirmingDiscard = $state(false);
 
 	let candidateQuery = $state("");
 	let candidates = $state<Listed<Membership>>({ kind: "empty" });
-	const offered = $derived(rowsOf(candidates));
-	let adding = $state("");
+	const offered = $derived(
+		rowsOf(candidates).filter(
+			(candidate) => !members.some((member) => member.accountId === candidate.accountId)
+		)
+	);
 	let candidateDebounce: ReturnType<typeof setTimeout> | undefined;
 
 	$effect(() => () => clearTimeout(candidateDebounce));
@@ -209,170 +215,227 @@
 		goto(next, { replace: true, reset: false });
 	}
 
-	let loadedActivity = $state.raw<ActivityFeed | null>(null);
+	const activityPages = new Further<ActivityEvent>(() => {
+		const feed = ready?.activity;
 
+		return {
+			source: base,
+			scope: ready?.project.id ?? "",
+			nextCursor: feed?.kind === "ready" ? feed.nextCursor : undefined,
+			read: async (at) => {
+				const outcome = await attempt({
+					run: () =>
+						api.GET("/workspaces/{workspaceId}/projects/{projectId}/activity", {
+							params: {
+								path: { workspaceId: data.workspace.id, projectId: ready?.project.id ?? "" },
+								query: { cursor: at },
+							},
+						}),
+				});
 
-	const activity = $derived<ActivityFeed>(
-		loadedActivity ?? (ready ? ready.activity : { kind: "loading" })
-	);
+				return outcome.kind === "done"
+					? { rows: outcome.value.events, nextCursor: outcome.value.nextCursor }
+					: null;
+			},
+			keyOf: (event) => event.id,
+		};
+	});
+
+	const activity = $derived.by((): ActivityFeed => {
+		const feed = ready?.activity ?? { kind: "loading" as const };
+
+		return feed.kind === "ready"
+			? {
+					kind: "ready",
+					events: activityPages.after(feed.events),
+					nextCursor: activityPages.nextCursor,
+				}
+			: feed;
+	});
 
 	function when(instant: string): string {
 		return onDateAndTime(instant, data.workspace.timezone);
 	}
 
-	async function moreActivity(): Promise<void> {
-		const base = activity;
+	function accept(change: Change) {
+		changes.settle(changes.begin(change), base);
+	}
 
-		if (!ready || base.kind !== "ready" || !base.nextCursor) return;
+	async function act<T>(
+		section: Section,
+		change: Change,
+		run: () => Promise<ApiResult<T>>,
+		refreshed: string = keys.page(page.route.id)
+	): Promise<string | null> {
+		const id = changes.begin(change);
 
-		feedPaging = { kind: "loading" };
+		failures = { ...failures, [section]: undefined };
+
+		const outcome = await turns.take(section, () => attempt({ run }));
+
+		if (outcome.kind === "done") {
+			changes.settle(id, base);
+			void invalidate(refreshed);
+
+			return null;
+		}
+
+		changes.drop(id);
+
+		const { line } = projectRefusal(outcome);
+
+		failures = { ...failures, [section]: line };
+
+		return line;
+	}
+
+	async function postStatus(input: ProjectStatusInput): Promise<ProjectRefusal | null> {
+		if (!project) return null;
 
 		const outcome = await attempt({
 			run: () =>
-				api.GET("/workspaces/{workspaceId}/projects/{projectId}/activity", {
-					params: {
-						path: { workspaceId: data.workspace.id, projectId: ready.project.id },
-						query: { cursor: base.nextCursor },
-					},
+				api.POST("/workspaces/{workspaceId}/projects/{projectId}/status", {
+					params: { path: { workspaceId: data.workspace.id, projectId: project.id } },
+					body: input,
 				}),
 		});
 
-		if (outcome.kind !== "done") {
-			feedPaging = { kind: "unavailable" };
+		if (outcome.kind !== "done") return projectRefusal(outcome);
 
-			return;
-		}
+		accept((held) => ({
+			...held,
+			project: { ...held.project, health: outcome.value.health },
+			updates: [outcome.value, ...held.updates],
+		}));
+		dismiss();
+		void invalidate(keys.projects(data.workspace.id));
 
-		loadedActivity = {
-			kind: "ready",
-			events: [...base.events, ...outcome.value.events],
-			nextCursor: outcome.value.nextCursor,
-		};
-		feedPaging = { kind: "idle" };
+		return null;
 	}
 
-	async function act<T>(key: string, run: () => Promise<ApiResult<T>>): Promise<boolean> {
-		failure = null;
+	async function pinLink(input: ProjectLinkInput): Promise<ProjectRefusal | null> {
+		if (!project) return null;
 
-		const done = await pending.once(key, async () => {
-			const outcome = await attempt({ run });
+		failures = { ...failures, links: undefined };
 
-			if (outcome.kind === "refused") {
-				failure = readProjectFailure(outcome.problem);
-
-				return false;
-			}
-
-			if (outcome.kind === "unknown") {
-				failure = { kind: "unavailable" };
-
-				return false;
-			}
-
-			await invalidate(keys.projects(data.workspace.id));
-
-			return true;
+		const outcome = await attempt({
+			run: () =>
+				api.POST("/workspaces/{workspaceId}/projects/{projectId}/links", {
+					params: { path: { workspaceId: data.workspace.id, projectId: project.id } },
+					body: input,
+				}),
 		});
 
-		return done ?? false;
+		if (outcome.kind !== "done") return projectRefusal(outcome);
+
+		accept((held) => ({ ...held, links: [...held.links, outcome.value] }));
+		void invalidate(keys.page(page.route.id));
+
+		return null;
 	}
 
-	async function postStatus() {
-		if (!project || !body.trim()) return;
+	async function unpinLink(link: ProjectLink) {
+		if (!project) return;
 
-		const done = await act("status", () =>
-			api.POST("/workspaces/{workspaceId}/projects/{projectId}/status", {
-				params: { path: { workspaceId: data.workspace.id, projectId: project.id } },
-				body: { health, body: body.trim() },
+		const failure = await act(
+			"links",
+			(held) => ({ ...held, links: held.links.filter((each) => each.id !== link.id) }),
+			() =>
+				api.DELETE("/workspaces/{workspaceId}/projects/{projectId}/links/{linkId}", {
+					params: {
+						path: { workspaceId: data.workspace.id, projectId: project.id, linkId: link.id },
+					},
+				})
+		);
+
+		if (failure) return;
+
+		showSuccess(`Unpinned ${link.label}`, {
+			action: "Undo",
+			onaction: async () => {
+				const refusal = await pinLink({ label: link.label, url: link.url });
+
+				if (refusal) failures = { ...failures, links: refusal.line };
+			},
+		});
+	}
+
+	async function saveDetails(input: ProjectDetailsInput): Promise<ProjectRefusal | null> {
+		if (!project) return null;
+
+		const outcome = await pending.once("details", () =>
+			attempt({
+				run: () =>
+					api.PATCH("/workspaces/{workspaceId}/projects/{projectId}", {
+						params: { path: { workspaceId: data.workspace.id, projectId: project.id } },
+						body: {
+							name: input.name,
+							description: input.description,
+							agentInstructions: input.agentInstructions,
+							...(input.targetOn ? { targetOn: input.targetOn } : {}),
+							...(input.leadAccountId ? { leadAccountId: input.leadAccountId } : {}),
+							...(input.teamIds.join() !== (project.teamIds ?? []).join()
+								? { teamIds: input.teamIds }
+								: {}),
+							clear: [
+								...(input.targetOn ? [] : (["targetOn"] as const)),
+								...(input.leadAccountId ? [] : (["lead"] as const)),
+							],
+						},
+					}),
 			})
 		);
 
-		if (done) {
-			body = "";
-			dismiss();
+		if (!outcome) return null;
+		if (outcome.kind !== "done") return projectRefusal(outcome);
+
+		const saved = outcome.value;
+
+		accept((held) => ({
+			...held,
+			project: { ...saved, health: saved.health ?? held.project.health },
+		}));
+		closeEditing();
+		showSuccess(`Saved ${saved.name}`);
+		void invalidate(keys.projects(data.workspace.id));
+
+		return null;
+	}
+
+	function closeEditing() {
+		editing = false;
+		unsaved = false;
+	}
+
+	async function setState(next: ProjectState): Promise<string | null> {
+		if (!project || project.state === next) return null;
+
+		const before = project.state;
+		const failure = await act(
+			"state",
+			(held) => ({ ...held, project: { ...held.project, state: next } }),
+			() =>
+				api.PATCH("/workspaces/{workspaceId}/projects/{projectId}", {
+					params: { path: { workspaceId: data.workspace.id, projectId: project.id } },
+					body: { state: next },
+				}),
+			keys.projects(data.workspace.id)
+		);
+
+		if (!failure) {
+			showSuccess(`Moved ${project.name} to ${stateLabel(next)}`, {
+				action: "Undo",
+				onaction: () => void setState(before),
+			});
 		}
+
+		return failure;
 	}
 
-	async function pinLink(label: string, url: string) {
-		if (!project) return;
+	async function settle(next: ProjectState) {
+		const failure = await setState(next);
 
-		await act("links", () =>
-			api.POST("/workspaces/{workspaceId}/projects/{projectId}/links", {
-				params: { path: { workspaceId: data.workspace.id, projectId: project.id } },
-				body: { label, url },
-			})
-		);
-	}
-
-	async function unpinLink(linkId: string) {
-		if (!project) return;
-
-		await act(`link:${linkId}`, () =>
-			api.DELETE("/workspaces/{workspaceId}/projects/{projectId}/links/{linkId}", {
-				params: {
-					path: { workspaceId: data.workspace.id, projectId: project.id, linkId },
-				},
-			})
-		);
-	}
-
-	async function saveDetails(input: {
-		name: string;
-		description: string;
-		agentInstructions: string;
-		targetOn: string;
-		leadAccountId: string;
-		teamIds: string[];
-	}) {
-		if (!project) return false;
-
-		const saved = await act("details", () =>
-			api.PATCH("/workspaces/{workspaceId}/projects/{projectId}", {
-				params: { path: { workspaceId: data.workspace.id, projectId: project.id } },
-				body: {
-					name: input.name,
-					description: input.description,
-					agentInstructions: input.agentInstructions,
-					...(input.targetOn ? { targetOn: input.targetOn } : {}),
-					...(input.leadAccountId ? { leadAccountId: input.leadAccountId } : {}),
-					...(input.teamIds.join() !== (project.teamIds ?? []).join()
-						? { teamIds: input.teamIds }
-						: {}),
-					clear: [
-						...(input.targetOn ? [] : (["targetOn"] as const)),
-						...(input.leadAccountId ? [] : (["lead"] as const)),
-					],
-				},
-			})
-		);
-
-		if (saved) {
-			editing = false;
-			unsaved = false;
-		}
-
-		return saved;
-	}
-
-	async function setState(next: ProjectState) {
-		if (!project || project.state === next) return;
-
-		await act("state", () =>
-			api.PATCH("/workspaces/{workspaceId}/projects/{projectId}", {
-				params: { path: { workspaceId: data.workspace.id, projectId: project.id } },
-				body: { state: next },
-			})
-		);
-	}
-
-	async function settle(next: ProjectState, said: string) {
-		if (!project) return;
-
-		const name = project.name;
-
-		await setState(next);
-
-		if (!failure) showSuccess(`${said} ${name}`);
+		if (failure) showFailure(failure);
 	}
 
 	async function copyLink() {
@@ -387,26 +450,45 @@
 	async function setArchived(archive: boolean) {
 		if (!project) return;
 
-		await act("archive", () =>
-			api.POST(
-				archive
-					? "/workspaces/{workspaceId}/projects/{projectId}/archive"
-					: "/workspaces/{workspaceId}/projects/{projectId}/unarchive",
-				{ params: { path: { workspaceId: data.workspace.id, projectId: project.id } } }
-			)
+		const failure = await act(
+			"archive",
+			(held) => ({ ...held, project: { ...held.project, archived: archive } }),
+			() =>
+				api.POST(
+					archive
+						? "/workspaces/{workspaceId}/projects/{projectId}/archive"
+						: "/workspaces/{workspaceId}/projects/{projectId}/unarchive",
+					{ params: { path: { workspaceId: data.workspace.id, projectId: project.id } } }
+				),
+			keys.projects(data.workspace.id)
 		);
+
+		if (failure) return;
+
+		showSuccess(archive ? `Archived ${project.name}` : `Brought back ${project.name}`, {
+			action: "Undo",
+			onaction: () => void setArchived(!archive),
+		});
 	}
 
-	async function remove() {
-		if (!project) return;
+	async function remove(): Promise<string | null> {
+		if (!project) return null;
 
-		const done = await act("delete", () =>
-			api.DELETE("/workspaces/{workspaceId}/projects/{projectId}", {
-				params: { path: { workspaceId: data.workspace.id, projectId: project.id } },
-			})
-		);
+		const { id, name } = project;
+		const outcome = await attempt({
+			run: () =>
+				api.DELETE("/workspaces/{workspaceId}/projects/{projectId}", {
+					params: { path: { workspaceId: data.workspace.id, projectId: id } },
+				}),
+		});
 
-		if (done) await goto(projectsPath(slug));
+		if (outcome.kind !== "done") return projectRefusal(outcome).line;
+
+		await goto(projectsPath(slug));
+		void invalidate(keys.projects(data.workspace.id));
+		showSuccess(`Deleted ${name}`);
+
+		return null;
 	}
 
 	async function findCandidates(query: string) {
@@ -433,12 +515,7 @@
 			return;
 		}
 
-		candidates = taken(
-			outcome.value.members.filter(
-				(candidate) => !members.some((member) => member.accountId === candidate.accountId)
-			),
-			true
-		);
+		candidates = taken(outcome.value.members, true);
 	}
 
 	function searchCandidates(value: string) {
@@ -447,35 +524,83 @@
 		candidateDebounce = setTimeout(() => findCandidates(value), searchDebounceMs);
 	}
 
-	async function addMember(accountId: string) {
+	async function addMember(candidate: Membership) {
 		if (!project) return;
 
-		adding = accountId;
+		const { accountId } = candidate;
 
-		const added = await act(`member:${accountId}`, () =>
-			api.POST("/workspaces/{workspaceId}/projects/{projectId}/members", {
-				params: { path: { workspaceId: data.workspace.id, projectId: project.id } },
-				body: { accountId },
-			})
+		await act(
+			"members",
+			(held) => ({
+				...held,
+				members: [
+					...held.members.filter((member) => member.accountId !== accountId),
+					{
+						projectId: held.project.id,
+						accountId,
+						displayName: memberName(candidate),
+						email: candidate.email ?? "",
+						createdAt: data.now,
+					},
+				],
+			}),
+			() =>
+				api.POST("/workspaces/{workspaceId}/projects/{projectId}/members", {
+					params: { path: { workspaceId: data.workspace.id, projectId: project.id } },
+					body: { accountId },
+				})
 		);
-
-		if (added) candidates = taken(offered.filter((one) => one.accountId !== accountId), true);
-
-		adding = "";
 	}
 
-	async function removeMember(accountId: string) {
+	async function removeMember(member: ProjectMember) {
 		if (!project) return;
 
-		await act(`member:${accountId}`, () =>
-			api.DELETE("/workspaces/{workspaceId}/projects/{projectId}/members/{accountId}", {
-				params: {
-					path: { workspaceId: data.workspace.id, projectId: project.id, accountId },
-				},
-			})
+		const failure = await act(
+			"members",
+			(held) => ({
+				...held,
+				members: held.members.filter((each) => each.accountId !== member.accountId),
+			}),
+			() =>
+				api.DELETE("/workspaces/{workspaceId}/projects/{projectId}/members/{accountId}", {
+					params: {
+						path: {
+							workspaceId: data.workspace.id,
+							projectId: project.id,
+							accountId: member.accountId,
+						},
+					},
+				})
+		);
+
+		if (failure) return;
+
+		showSuccess(`Took ${member.displayName} off ${project.name}`, {
+			action: "Undo",
+			onaction: () => void restoreMember(member),
+		});
+	}
+
+	async function restoreMember(member: ProjectMember) {
+		if (!project) return;
+
+		await act(
+			"members",
+			(held) => ({ ...held, members: [...held.members, member] }),
+			() =>
+				api.POST("/workspaces/{workspaceId}/projects/{projectId}/members", {
+					params: { path: { workspaceId: data.workspace.id, projectId: project.id } },
+					body: { accountId: member.accountId },
+				})
 		);
 	}
 </script>
+
+{#snippet failed(section: Section)}
+	{#if failures[section]}
+		<p role="alert" class="text-sm text-destructive">{failures[section]}</p>
+	{/if}
+{/snippet}
 
 <svelte:head>
 	<title>{project ? project.name : "Project"} · {data.workspace.name} · Norn</title>
@@ -514,19 +639,19 @@
 						<Button
 							variant="ghost"
 							size="sm"
-							disabled={working}
-							onclick={() => ((editing = false), (unsaved = false))}
+							disabled={pending.busy("details")}
+							onclick={() => (unsaved ? (confirmingDiscard = true) : closeEditing())}
 						>
 							Cancel
 						</Button>
-						<Button type="submit" form="project-details-form" size="sm" disabled={working}>
-							{working ? "Saving" : "Save changes"}
+						<Button type="submit" form="project-details-form" size="sm" loading={pending.busy("details")}>
+							Save changes
 						</Button>
 					{:else}
 						<Button
 							variant="ghost"
 							size="sm"
-							disabled={working || settled}
+							disabled={settled}
 							onclick={() => (editing = true)}
 						>
 							<Chisel name="edit" />
@@ -547,17 +672,19 @@
 							</DropdownMenu.Trigger>
 							<DropdownMenu.Content align="end" class="w-53">
 								<DropdownMenu.Item
-									disabled={working || settled}
+									disabled={settled}
 									onSelect={() => (editing = true)}
 								>
 									<Chisel name="edit" />
 									Edit details
 								</DropdownMenu.Item>
-								<DropdownMenu.Item
-									onSelect={() => goto(workspacePath(slug, `/issues?project=${project.id}`))}
-								>
-									<Chisel name="add" />
-									Add issues
+								<DropdownMenu.Item>
+									{#snippet child({ props })}
+										<a href={workspacePath(slug, `/issues?project=${project.id}`)} {...props}>
+											<Chisel name="add" />
+											Add issues
+										</a>
+									{/snippet}
 								</DropdownMenu.Item>
 								<DropdownMenu.Item onSelect={copyLink}>
 									<Chisel name="link" />
@@ -565,16 +692,16 @@
 								</DropdownMenu.Item>
 								<DropdownMenu.Separator />
 								<DropdownMenu.Item
-									disabled={working || project.archived || project.state === "completed"}
-									onSelect={() => settle("completed", "Completed")}
+									disabled={project.archived || project.state === "completed"}
+									onSelect={() => settle("completed")}
 								>
 									<CircleCheck aria-hidden="true" />
 									Mark completed
 								</DropdownMenu.Item>
 								<DropdownMenu.Item
 									variant="destructive"
-									disabled={working || project.archived || project.state === "cancelled"}
-									onSelect={() => settle("cancelled", "Cancelled")}
+									disabled={project.archived || project.state === "cancelled"}
+									onSelect={() => settle("cancelled")}
 								>
 									<CircleX aria-hidden="true" />
 									Cancel project
@@ -617,12 +744,6 @@
 			{:else if detail.kind === "unavailable" || !project}
 				<LoadFailure resource="this project" retry />
 			{:else}
-				{#if failure}
-					<Notice variant="destructive" title="Couldn’t update the project">
-						{projectFailureMessage(failure)}
-					</Notice>
-				{/if}
-
 				{#if project.archived}
 					<Notice variant="warning" title="This project is archived">
 						It stays readable and its issues are untouched. Nothing about it can change until it
@@ -631,7 +752,6 @@
 							<Button
 								variant="secondary"
 								size="sm"
-								disabled={working}
 								onclick={() => setArchived(false)}
 							>
 								Bring it back
@@ -645,7 +765,7 @@
 						{project}
 						members={preview?.people ?? data.members}
 						teams={data.teams ?? []}
-						locked={working}
+						locked={pending.busy("details")}
 						onsave={saveDetails}
 						ondirty={(value) => (unsaved = value)}
 					/>
@@ -679,44 +799,7 @@
 					</div>
 
 					{#if posting}
-						<div class="flex flex-col gap-3 rounded-lg border border-line-strong bg-paper-1 p-3">
-							<div class="flex flex-col gap-1.5">
-								<span class="text-sm text-ink-900" id="project-health-label">How is it going</span>
-								<Select.Root
-									type="single"
-									value={health}
-									onValueChange={(value) => (health = value as ProjectHealth)}
-									disabled={working}
-								>
-									<Select.Trigger aria-labelledby="project-health-label">
-										{healthLabel(health)}
-									</Select.Trigger>
-									<Select.Content>
-										{#each healths as option (option)}
-											<Select.Item value={option}>{healthLabel(option)}</Select.Item>
-										{/each}
-									</Select.Content>
-								</Select.Root>
-							</div>
-
-							<div class="flex flex-col gap-1.5">
-								<label for="project-status-body" class="text-sm text-ink-900">What changed</label>
-								<Textarea
-									id="project-status-body"
-									rows={4}
-									disabled={working}
-									placeholder="Auth migration slipped a week; the rest is on track."
-									bind:value={body}
-								/>
-							</div>
-
-							<div class="flex gap-2">
-								<Button disabled={working || !body.trim()} onclick={postStatus}>
-									{working ? "Posting" : "Post update"}
-								</Button>
-								<Button variant="secondary" disabled={working} onclick={dismiss}>Cancel</Button>
-							</div>
-						</div>
+						<ProjectStatusForm onpost={postStatus} oncancel={dismiss} />
 					{/if}
 
 					{#if latest}
@@ -829,22 +912,12 @@
 						{/each}
 					{/if}
 
-					{#if nextCursor || paging.kind === "unavailable"}
-						<div class="flex flex-col items-start gap-2">
-							{#if paging.kind === "unavailable"}
-								<p role="status" class="text-sm text-muted-foreground">{moreFailedLine}</p>
-							{/if}
-							{#if nextCursor}
-								<Button
-									variant="secondary"
-									size="sm"
-									onclick={loadMore}
-									disabled={paging.kind === "loading"}
-								>
-									{paging.kind === "loading" ? "Loading" : "Load more"}
-								</Button>
-							{/if}
-						</div>
+					{#if further.nextCursor}
+						<LoadMore
+							loading={paging.kind === "loading"}
+							failed={paging.kind === "unavailable"}
+							onmore={() => further.more()}
+						/>
 					{/if}
 				</section>
 				<section class="flex flex-col gap-2">
@@ -855,7 +928,7 @@
 							type="single"
 							value={project.state}
 							onValueChange={(value) => setState(value as ProjectState)}
-							disabled={working || project.archived}
+							disabled={project.archived}
 						>
 							<Select.Trigger aria-labelledby="project-state-label">
 								{stateLabel(project.state)}
@@ -866,6 +939,7 @@
 								{/each}
 							</Select.Content>
 						</Select.Root>
+						{@render failed("state")}
 					</div>
 				</section>
 
@@ -883,9 +957,9 @@
 									<Button
 										variant="ghost"
 										size="icon-sm"
-										disabled={working || project.archived}
+										disabled={project.archived}
 										aria-label="Take {member.displayName} off {project.name}"
-										onclick={() => removeMember(member.accountId)}
+										onclick={() => removeMember(member)}
 									>
 										<X aria-hidden="true" />
 									</Button>
@@ -895,6 +969,7 @@
 					{/if}
 
 					{#if !project.archived}
+						{@render failed("members")}
 						<div class="flex flex-col gap-2" role="search">
 							<label for="project-member-search" class="text-sm font-medium text-ink-900">
 								Add someone
@@ -906,7 +981,6 @@
 								autocapitalize="none"
 								spellcheck="false"
 								placeholder="Search {data.workspace.name} by name or email"
-								disabled={working}
 								value={candidateQuery}
 								oninput={(event) => searchCandidates(event.currentTarget.value)}
 							/>
@@ -927,8 +1001,7 @@
 											<Button
 												variant="ghost"
 												size="option"
-												disabled={working}
-												onclick={() => addMember(candidate.accountId)}
+												onclick={() => addMember(candidate)}
 											>
 												<PersonAvatar
 													accountId={candidate.accountId}
@@ -939,7 +1012,7 @@
 													{memberName(candidate)}
 												</span>
 												<span class="shrink-0 text-sm text-muted-foreground">
-													{adding === candidate.accountId ? "Adding" : "Add"}
+													Add
 												</span>
 											</Button>
 										</li>
@@ -1018,14 +1091,17 @@
 					</div>
 					<div class="flex flex-wrap gap-2">
 						{#if !project.archived}
-							<Button variant="destructive" disabled={working} onclick={() => setArchived(true)}>
+							<Button
+								variant="destructive"
+								disabled={!settled}
+								onclick={() => setArchived(true)}
+							>
 								Archive project
 							</Button>
 						{/if}
-						<Button variant="ghost" disabled={working} onclick={remove}>
-							{working ? "Deleting" : "Delete project"}
-						</Button>
+						<Button variant="ghost" onclick={() => (confirmingRemoval = true)}>Delete project</Button>
 					</div>
+					{@render failed("archive")}
 				</SectionPanel>
 			{/if}
 			</div>
@@ -1039,7 +1115,8 @@
 						{progress}
 						teams={data.teams ?? []}
 						timezone={data.workspace.timezone}
-						locked={working || project.archived}
+						locked={project.archived}
+						failure={failures.links}
 						onadd={pinLink}
 						onremove={unpinLink}
 					/>
@@ -1048,9 +1125,13 @@
 						<ActivityFeedView
 							feed={activity}
 							{when}
-							paging={feedPaging}
+							paging={activityPages.loading
+								? { kind: "loading" }
+								: activityPages.failed
+									? { kind: "unavailable" }
+									: { kind: "idle" }}
 							emptyLine="Nothing has changed since this project was created."
-							onmore={moreActivity}
+							onmore={() => void activityPages.more()}
 						/>
 					</section>
 				</div>
@@ -1060,3 +1141,24 @@
 
 	<ShortcutBar ids={["cursor-down", "cursor-open", "status-set", "issue-new", "help"]} />
 </div>
+
+{#if project}
+	<ConfirmDialog
+		bind:open={confirmingRemoval}
+		title="Delete {project.name}?"
+		description="This is permanent. Its issues are not deleted — they carry on without a project."
+		action="Delete project"
+		onconfirm={remove}
+	/>
+	<ConfirmDialog
+		bind:open={confirmingDiscard}
+		title="Discard your changes?"
+		description="What you changed in {project.name} has not been saved."
+		action="Discard changes"
+		onconfirm={async () => {
+			closeEditing();
+
+			return null;
+		}}
+	/>
+{/if}

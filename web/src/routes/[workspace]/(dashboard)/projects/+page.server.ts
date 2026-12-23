@@ -2,12 +2,15 @@ import { redirect } from "@sveltejs/kit";
 import { teamProjectsPath, type ProjectListing } from "#lib/projects/projects.js";
 import { keys } from "#lib/api/keys.js";
 import { projectsPreviewStates } from "./preview";
-import type { PageServerLoad } from "./$types";
+import { startProject, startProjectForm, type StartProjectForm } from "#lib/projects/start-project.server.js";
+import type { Actions, PageServerLoad } from "./$types";
 
-export type ProjectsData = { listing: ProjectListing };
+export type ProjectsData = { listing: ProjectListing; form: StartProjectForm };
 
 export const load: PageServerLoad = async ({ depends, route, locals, params, url }): Promise<ProjectsData> => {
 	depends(keys.page(route.id));
+
+	const form = await startProjectForm();
 
 	const [{ workspace }, teams] = await Promise.all([
 		locals.scope.reach(),
@@ -34,7 +37,7 @@ export const load: PageServerLoad = async ({ depends, route, locals, params, url
 	}
 
 	if (import.meta.env.DEV && projectsPreviewStates[url.searchParams.get("state") ?? ""]) {
-		return { listing: { kind: "loading" } };
+		return { form, listing: { kind: "loading" } };
 	}
 
 	const archived = url.searchParams.get("archived") === "1";
@@ -43,9 +46,11 @@ export const load: PageServerLoad = async ({ depends, route, locals, params, url
 		params: { path: { workspaceId: workspace.id }, query: { archived } },
 	});
 
-	if (projects.error || !projects.data) return { listing: { kind: "unavailable" } };
+	if (projects.error || !projects.data) return { form, listing: { kind: "unavailable" } };
 
-	if (projects.data.length === 0) return { listing: { kind: archived ? "no_matches" : "empty" } };
+	if (projects.data.length === 0) return { form, listing: { kind: archived ? "no_matches" : "empty" } };
 
-	return { listing: { kind: "ready", projects: projects.data } };
+	return { form, listing: { kind: "ready", projects: projects.data } };
 };
+
+export const actions: Actions = { default: (event) => startProject(event) };

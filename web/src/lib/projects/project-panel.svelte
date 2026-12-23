@@ -11,9 +11,10 @@
 	import { totalIssues, type IssueProgress } from "#lib/issues/board.js";
 	import { onCalendarDate, onDate } from "#lib/time.js";
 	import type { Team } from "#lib/team/teams.js";
-	import { projectStanding, teamsLine, type Project, type ProjectLink, type ProjectMember } from "./projects";
+	import { projectStanding, teamsLine, type Project, type ProjectLink, type ProjectMember, type ProjectRefusal } from "./projects";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { Input } from "#lib/components/ui/input/index.js";
+	import ProjectLinkForm from "./project-link-form.svelte";
+	import type { ProjectLinkInput } from "./project-link-schema";
 	import X from "@lucide/svelte/icons/x";
 
 	let {
@@ -24,6 +25,7 @@
 		teams,
 		timezone,
 		locked = false,
+		failure,
 		onadd,
 		onremove,
 	}: {
@@ -34,30 +36,18 @@
 		teams: Team[];
 		timezone: string;
 		locked?: boolean;
-		onadd: (label: string, url: string) => Promise<void>;
-		onremove: (linkId: string) => Promise<void>;
+		failure?: string;
+		onadd: (input: ProjectLinkInput) => Promise<ProjectRefusal | null>;
+		onremove: (link: ProjectLink) => void;
 	} = $props();
 
 	let adding = $state(false);
-	let label = $state("");
-	let address = $state("");
-	let busy = $state(false);
+	async function add(input: ProjectLinkInput): Promise<ProjectRefusal | null> {
+		const refusal = await onadd(input);
 
-	async function submit(event: SubmitEvent) {
-		event.preventDefault();
+		if (!refusal) adding = false;
 
-		if (busy || label.trim() === "" || address.trim() === "") return;
-
-		busy = true;
-
-		try {
-			await onadd(label.trim(), address.trim());
-			label = "";
-			address = "";
-			adding = false;
-		} finally {
-			busy = false;
-		}
+		return refusal;
 	}
 
 	const breakdown = $derived<{ category: StateCategory; count: number }[]>(
@@ -175,8 +165,8 @@
 								variant="ghost"
 								size="icon-sm"
 								aria-label="Remove {link.label}"
-								onclick={() => onremove(link.id)}
-								class="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+								onclick={() => onremove(link)}
+								class="opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 focus-visible:opacity-100"
 							>
 								<X aria-hidden="true" />
 							</Button>
@@ -190,32 +180,13 @@
 			</SupportingText>
 		{/if}
 
+		{#if failure}
+			<p role="alert" class="text-sm text-destructive">{failure}</p>
+		{/if}
+
 		{#if !locked}
 			{#if adding}
-				<form onsubmit={submit} class="flex flex-col gap-1.5">
-					<Input bind:value={label} placeholder="What it is" disabled={busy} autocomplete="off" />
-					<Input
-						bind:value={address}
-						type="url"
-						placeholder="https://"
-						disabled={busy}
-						autocomplete="off"
-					/>
-					<div class="flex gap-1.5">
-						<Button type="submit" size="sm" disabled={busy || !label.trim() || !address.trim()}>
-							{busy ? "Pinning" : "Pin it"}
-						</Button>
-						<Button
-							type="button"
-							variant="ghost"
-							size="sm"
-							disabled={busy}
-							onclick={() => (adding = false)}
-						>
-							Cancel
-						</Button>
-					</div>
-				</form>
+				<ProjectLinkForm onadd={add} oncancel={() => (adding = false)} />
 			{:else}
 				<div>
 					<Button variant="ghost" size="sm" class="-ml-2" onclick={() => (adding = true)}>

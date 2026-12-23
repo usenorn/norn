@@ -1,4 +1,4 @@
-import { retryLine } from "#lib/api/attempt.js";
+import { retryLine, unknownLine, type Outcome } from "#lib/api/attempt.js";
 import type { components } from "#lib/api/dashboard.gen.js";
 import type { ActivityFeed } from "#lib/activity/activity.js";
 import type { Listed } from "#lib/api/listed.js";
@@ -123,6 +123,19 @@ const failureMessages: Record<ProjectFailure["kind"], string> = {
 	forbidden: "Only the project lead or a workspace administrator can change this project.",
 	unavailable: retryLine,
 };
+
+export type ProjectRefusal = { line: string; fields: string[] };
+
+export function projectRefusal(outcome: Exclude<Outcome<unknown>, { kind: "done" }>): ProjectRefusal {
+	if (outcome.kind === "unknown") return { line: unknownLine, fields: [] };
+
+	const failure = readProjectFailure(outcome.problem);
+
+	return {
+		line: projectFailureMessage(failure),
+		fields: failure.kind === "invalid" ? failure.fields : [],
+	};
+}
 
 export function projectFailureMessage(failure: ProjectFailure): string {
 	return failureMessages[failure.kind];
