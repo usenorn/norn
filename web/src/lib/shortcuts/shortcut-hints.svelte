@@ -45,9 +45,18 @@
 		return { id: shortcut.id, keys: keycap(shortcut, apple), label: shortcut.label };
 	}
 
+	const following = $derived(
+		registry.pending === ""
+			? []
+			: registry.active.filter((shortcut) =>
+					shortcut.keys.some((binding) => binding.startsWith(`${registry.pending} `))
+				)
+	);
 	const bound = $derived(ids.filter((id) => registry.bound(id)));
 	const hints = $derived(
-		bound.filter((id) => id !== "help").map((id) => hintOf(shortcutOf(id), bound))
+		following.length > 0
+			? following.map((shortcut) => hintOf(shortcut, []))
+			: bound.filter((id) => id !== "help").map((id) => hintOf(shortcutOf(id), bound))
 	);
 	const help = $derived(bound.includes("help") ? hintOf(shortcutOf("help"), bound) : null);
 </script>

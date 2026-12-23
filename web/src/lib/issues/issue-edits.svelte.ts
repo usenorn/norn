@@ -41,6 +41,14 @@ export class IssueEdits {
 			.reduce((issue, shown) => ({ ...issue, ...shown.fields }), this.latest(read));
 	}
 
+	show(issueId: string, fields: Partial<DescribedIssue>): () => void {
+		const id = ++this.#sequence;
+
+		this.#shown = [...this.#shown, { id, issueId, fields }];
+
+		return () => (this.#shown = this.#shown.filter((shown) => shown.id !== id));
+	}
+
 	async idle(): Promise<void> {
 		await this.#last;
 	}

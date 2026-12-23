@@ -11,6 +11,7 @@ export type Watching<T> = {
 	identify: (value: T) => string;
 	every?: number;
 	patience?: number;
+	onended?: (value: T | null) => void;
 };
 
 export class Watch<T> {
@@ -40,6 +41,7 @@ export class Watch<T> {
 
 		if (seed !== undefined && this.#watching.settled(seed)) {
 			this.#id = "";
+			this.#watching.onended?.(seed);
 
 			return;
 		}
@@ -108,6 +110,7 @@ export class Watch<T> {
 		if (this.#watching.settled(result.data)) {
 			this.#clear();
 			this.#id = "";
+			this.#watching.onended?.(result.data);
 
 			return;
 		}
@@ -123,6 +126,7 @@ export class Watch<T> {
 		if (this.#missed > (this.#watching.patience ?? 4)) {
 			this.#clear();
 			this.#state = { kind: "unreadable", value: this.value };
+			this.#watching.onended?.(null);
 
 			return;
 		}

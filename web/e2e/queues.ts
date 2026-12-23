@@ -82,15 +82,19 @@ export async function refuse(page: Page, pattern: RegExp, status = 500) {
 	});
 }
 
-export async function hold(page: Page, pattern: RegExp): Promise<() => void> {
+export async function hold(
+	page: Page,
+	pattern: RegExp,
+	{ reads = false }: { reads?: boolean } = {}
+): Promise<() => void> {
 	let release = () => {};
 	const held = new Promise<void>((settle) => (release = settle));
 
 	await page.route(pattern, async (route) => {
-		if (route.request().method() === "GET") return route.fallback();
+		if (!reads && route.request().method() === "GET") return route.fallback();
 
 		await held;
-		await route.fallback();
+		await route.fallback().catch(() => {});
 	});
 
 	return release;

@@ -194,6 +194,7 @@
 	import { Pending } from "#lib/api/pending.svelte.js";
 	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
 	import { expectedVersion, remember } from "#lib/issues/versions.js";
+	import { bulkFields } from "#lib/issues/pending.js";
 	import { IssueEdits, type IssueChange } from "#lib/issues/issue-edits.svelte.js";
 	import { setIssueLabels } from "#lib/labels/set-issue-labels.js";
 	import { parseDate } from "@internationalized/date";
@@ -531,6 +532,22 @@
 		issues: issue
 			? [{ id: issue.id, reference: issue.reference, title: issue.title, teamId: issue.teamId }]
 			: [],
+		show: (change, issueIds) => {
+			const fields = bulkFields(change, data.states);
+
+			if (!fields) return null;
+
+			const releases = issueIds.map((issueId) => edits.show(issueId, fields));
+			const drop = () => releases.forEach((release) => release());
+
+			return {
+				settle: async () => {
+					await data.opened;
+					drop();
+				},
+				drop,
+			};
+		},
 	}));
 	const assigned = $derived(delegationPreview?.assigned ?? Boolean(issue?.assigneeAccountId));
 	const following = $derived(ready?.follow === "following");

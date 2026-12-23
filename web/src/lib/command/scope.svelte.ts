@@ -1,13 +1,16 @@
 import { getContext, setContext, untrack } from "svelte";
+import type { BulkChange } from "./apply";
 import type { CommandScope, IssueTarget } from "./model";
 
 const key = Symbol("norn.command-targets");
 
 export type TargetSlot = "selection" | "open";
 
+export type ShownChange = { settle: (unchanged: string[]) => void | Promise<void>; drop: () => void };
+
 export type CommandSurface = {
 	issues: IssueTarget[];
-	onapplied?: () => void | Promise<void>;
+	show?: (change: BulkChange, issueIds: string[]) => ShownChange | null;
 };
 
 export class CommandTargets {

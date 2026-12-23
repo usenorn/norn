@@ -1,9 +1,11 @@
+import { redirect } from "@sveltejs/kit";
 import * as env from "$app/env/public";
 import type { Handle, HandleServerError } from "@sveltejs/kit/hooks";
 import { actingSlot, signedInAccounts } from "#lib/api/acting.server.js";
 import captureEarlyKeys from "#lib/shortcuts/capture-early-keys.js?raw";
 import { apiForEvent, correlationHeader } from "#lib/api/server.js";
 import { isPublicRoadmapRoute, onRoadmapHost } from "#lib/roadmap/host.js";
+import { workspacePath } from "#lib/workspace/navigation.js";
 import { workspaceScope } from "#lib/workspace/scope.server.js";
 
 const publicRoadmapHeaders = { "cache-control": "no-store", "x-robots-tag": "noindex" };
@@ -29,6 +31,10 @@ export const handle: Handle = async ({ event, resolve }) => {
 		}
 
 		return response;
+	}
+
+	if (event.route.id === "/[workspace]/(dashboard)" && event.params.workspace) {
+		redirect(307, workspacePath(event.params.workspace, "/my-tasks") + event.url.search);
 	}
 
 	event.locals.signedIn = signedInAccounts(event);

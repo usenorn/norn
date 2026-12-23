@@ -1070,7 +1070,20 @@
 				title: issue.title,
 				teamId: issue.teamId,
 			})),
-		onapplied: clearSelection,
+		show: (change, issueIds) => {
+			const fields = bulkFields(change, states);
+
+			if (!fields) return null;
+
+			const shown = new Map(
+				issueIds.map((issueId) => [issueId, edits.begin({ issueId, fields })])
+			);
+
+			return {
+				settle: (unchanged) => settleBulk(shown, unchanged),
+				drop: () => shown.forEach((id) => edits.drop(id)),
+			};
+		},
 	}));
 
 	registerNewIssue(() => ({

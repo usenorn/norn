@@ -7,7 +7,7 @@
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import PageBar from "#lib/components/norn/page-bar.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import { goto } from "$app/navigation";
+	import { goto, invalidate } from "$app/navigation";
 	import { page } from "$app/state";
 	import CircleDot from "@lucide/svelte/icons/circle-dot";
 	import FileText from "@lucide/svelte/icons/file-text";
@@ -17,6 +17,8 @@
 	import UserRound from "@lucide/svelte/icons/user-round";
 	import Users from "@lucide/svelte/icons/users";
 	import { Button } from "#lib/components/ui/button/index.js";
+	import { Progress } from "#lib/components/ui/progress/index.js";
+	import { keys } from "#lib/api/keys.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { listCursor } from "#lib/shortcuts/list-cursor.svelte.js";
 	import ShortcutBar from "#lib/shortcuts/shortcut-bar.svelte";
@@ -44,6 +46,8 @@
 	const query = $derived(preview?.query ?? data.query);
 
 	let typed = $state("");
+	let committed: string | null = null;
+	let retrying = $state(false);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
 	const rows = $derived(
@@ -56,8 +60,22 @@
 	}));
 
 	$effect(() => {
-		typed = query;
+		if (query !== committed) typed = query;
+
+		committed = null;
 	});
+
+	const pending = $derived(!preview && (retrying || typed.trim() !== query.trim()));
+
+	async function retry() {
+		retrying = true;
+
+		try {
+			await invalidate(keys.page(page.route.id));
+		} finally {
+			retrying = false;
+		}
+	}
 
 	const glyphs: Record<SearchKind, typeof CircleDot> = {
 		issue: CircleDot,
@@ -76,6 +94,7 @@
 
 	function commit() {
 		clearTimeout(timer);
+		committed = typed;
 
 		void goto(searchPath(slug, typed), {
 			replace: true,
@@ -131,7 +150,15 @@
 				onkeydown={steer}
 			/>
 
-			{#if listing.kind === "idle"}
+			<div class="h-0.5 flex-none">
+				{#if pending}
+					<Progress indeterminate class="h-full" aria-label="Searching" />
+				{/if}
+			</div>
+
+			{#if listing.kind === "idle" && pending}
+				<Skeleton class="h-40" aria-busy="true" />
+			{:else if listing.kind === "idle"}
 				<SupportingText size="body">
 					Type a word, part of a word, an issue reference like
 					<span class="font-mono text-sm">ENG-412</span>, or just its number.
@@ -142,6 +169,11 @@
 				<SupportingText size="body">
 					We could not run that search. Nothing changed &mdash; wait a moment and try again.
 				</SupportingText>
+				<Button variant="secondary" size="sm" class="self-start" loading={retrying} onclick={retry}>
+					Try again
+				</Button>
+			{:else if listing.kind === "no_matches" && pending}
+				<Skeleton class="h-40" aria-busy="true" />
 			{:else if listing.kind === "no_matches"}
 				<div class="flex flex-col items-center gap-3 px-6 py-12 text-center">
 					<Illustration subject="spool" />
