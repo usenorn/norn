@@ -9,7 +9,7 @@ import type { UploadTask } from "#lib/attachments/upload.js";
 import type { DelegationFailure, DelegationPanel } from "#lib/agents/delegation.js";
 import type { IssueQuestion } from "#lib/questions/questions.js";
 import type { MembershipRole } from "#lib/workspace/members.js";
-import type { IssueDetail } from "./+page.server";
+import type { IssueDetail } from "#lib/issues/detail.js";
 
 export type IssueDetailPreview = { detail: IssueDetail; role?: MembershipRole };
 

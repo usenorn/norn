@@ -191,7 +191,7 @@
 		delegationPreviewStates,
 		issueDetailPreviewStates,
 	} from "./preview";
-	import type { IssueDetail } from "./+page.server";
+	import { detailOf, type IssueAround, type IssueDetail } from "#lib/issues/detail.js";
 	import type { Issue, IssueComment } from "#lib/realtime/connection.svelte.js";
 	import type { PageProps } from "./$types";
 	import { copyText } from "#lib/clipboard.js";
@@ -321,13 +321,13 @@
 			if (event.issueId !== openIssue) return;
 
 			if (event.kind === "issue.updated") {
-				pushed = { source: ready, issue: event.payload as Issue };
+				pushed = { source: data.opened, issue: event.payload as Issue };
 			}
 
 			if (event.kind === "comment.posted") {
-				const held = pushedComments.source === ready ? pushedComments.comments : [];
+				const held = pushedComments.source === data.opened ? pushedComments.comments : [];
 
-				pushedComments = { source: ready, comments: [...held, event.payload as IssueComment] };
+				pushedComments = { source: data.opened, comments: [...held, event.payload as IssueComment] };
 			}
 
 			if (event.kind === "comment.edited" || event.kind === "comment.deleted") {
@@ -365,7 +365,29 @@
 	let delegated = $state<DelegationPanel | null>(null);
 	let delegationFailed = $state<DelegationFailure | null>(null);
 
-	const detail = $derived<IssueDetail>(preview?.detail ?? data.detail);
+	let arrived = $state.raw<IssueAround | null>(null);
+
+	$effect(() => {
+		const arriving = data.around;
+
+		if (!(arriving instanceof Promise)) return;
+
+		let superseded = false;
+
+		void arriving.then((around) => {
+			if (!superseded) arrived = around;
+		});
+
+		return () => {
+			superseded = true;
+		};
+	});
+
+	const around = $derived(data.around instanceof Promise ? arrived : data.around);
+	const detail = $derived<IssueDetail>(
+		preview?.detail ??
+			detailOf(data.opened, around, { states: data.states, labels: data.labels, members: data.members })
+	);
 	const ready = $derived(detail.kind === "ready" ? detail : null);
 	const delegation = $derived<DelegationPanel>(
 		delegationPreview?.panel ?? delegated ?? (ready ? ready.delegation : { kind: "loading" })
@@ -373,7 +395,7 @@
 	const agents = $derived(delegatableAgents(ready?.members ?? [], ready?.agents ?? []));
 	const people = $derived(assignees(ready?.members ?? []));
 	const delegationFailure = $derived(delegationFailed ?? delegationPreview?.failure ?? null);
-	const issue = $derived((pushed?.source === ready ? pushed.issue : null) ?? ready?.issue ?? null);
+	const issue = $derived((pushed?.source === data.opened ? pushed.issue : null) ?? ready?.issue ?? null);
 	const cycling = $derived(issue ? cyclingTeams(data.cycles).has(issue.teamId) : false);
 	const done = $derived(issue ? finished(issue.state.category) : false);
 	registerCommandTargets("open", () => ({
@@ -500,7 +522,7 @@
 	);
 
 	function withPushed(base: CommentThread): CommentThread {
-		if (pushedComments.source !== ready || pushedComments.comments.length === 0) return base;
+		if (pushedComments.source !== data.opened || pushedComments.comments.length === 0) return base;
 
 		const existing = base.kind === "ready" ? base.comments : [];
 		const known = new Set(existing.map((comment) => comment.id));
