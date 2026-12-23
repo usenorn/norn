@@ -166,135 +166,49 @@ func NewWorker(
 	}
 }
 
+type recurring struct {
+	schedule string
+	task     string
+	queue    string
+}
+
+func (w *Worker) schedule() error {
+	for _, entry := range []recurring{
+		{w.saml.CertificateSweepSchedule, entity.TaskTypeSSOCertificateSweep, entity.QueueDefault},
+		{w.cycles.GenerationSchedule, entity.TaskTypeCycleGeneration, entity.QueueDefault},
+		{w.attachments.ReclaimSchedule, entity.TaskTypeAttachmentReclaim, entity.QueueDefault},
+		{w.notifications.FanOutSchedule, entity.TaskTypeNotificationFanOut, entity.QueueInteractive},
+		{w.notifications.DigestSchedule, entity.TaskTypeNotificationDigest, entity.QueueMail},
+		{w.tokens.ExpirySweepSchedule, entity.TaskTypeAPITokenExpirySweep, entity.QueueMail},
+		{w.executions.LeaseSweepSchedule, entity.TaskTypeExecutionLeaseSweep, entity.QueueDefault},
+		{w.questions.ExpirySweepSchedule, entity.TaskTypeQuestionExpirySweep, entity.QueueDefault},
+		{w.telegram.SweepSchedule, entity.TaskTypeTelegramSweep, entity.QueueDefault},
+		{w.audit.SweepSchedule, entity.TaskTypeAuditSweep, entity.QueueMail},
+		{w.webhooks.FanOutSchedule, entity.TaskTypeWebhookFanOut, entity.QueueWebhook},
+		{w.webhooks.SweepSchedule, entity.TaskTypeWebhookSweep, entity.QueueWebhook},
+		{w.imports.RescueSchedule, entity.TaskTypeImportRescue, entity.QueueImport},
+		{w.sourceControl.ReconcileSchedule, entity.TaskTypeSCMReconcile, entity.QueueSCM},
+		{w.knowledge.RefreshSweepSchedule, entity.TaskTypeKnowledgeSweep, entity.QueueDefault},
+		{w.knowledge.EvidenceSweepSchedule, entity.TaskTypeMemoryEvidenceSweep, entity.QueueDefault},
+	} {
+		if _, err := w.scheduler.Register(
+			entry.schedule,
+			asynq.NewTask(entry.task, nil),
+			asynq.Queue(entry.queue),
+			asynq.Unique(entity.RecurringTaskLock),
+		); err != nil {
+			return fmt.Errorf("schedule %s: %w", entry.task, err)
+		}
+	}
+
+	return nil
+}
+
 func (w *Worker) Run(ctx context.Context) error {
 	ctx = logging.Into(ctx, w.logger)
 
-	if _, err := w.scheduler.Register(
-		w.saml.CertificateSweepSchedule,
-		asynq.NewTask(entity.TaskTypeSSOCertificateSweep, nil),
-		asynq.Queue(entity.QueueDefault),
-	); err != nil {
-		return fmt.Errorf("register certificate sweep: %w", err)
-	}
-
-	if _, err := w.scheduler.Register(
-		w.cycles.GenerationSchedule,
-		asynq.NewTask(entity.TaskTypeCycleGeneration, nil),
-		asynq.Queue(entity.QueueDefault),
-	); err != nil {
-		return fmt.Errorf("register cycle generation: %w", err)
-	}
-
-	if _, err := w.scheduler.Register(
-		w.attachments.ReclaimSchedule,
-		asynq.NewTask(entity.TaskTypeAttachmentReclaim, nil),
-		asynq.Queue(entity.QueueDefault),
-	); err != nil {
-		return fmt.Errorf("register attachment reclaim: %w", err)
-	}
-
-	if _, err := w.scheduler.Register(
-		w.notifications.FanOutSchedule,
-		asynq.NewTask(entity.TaskTypeNotificationFanOut, nil),
-		asynq.Queue(entity.QueueDefault),
-	); err != nil {
-		return fmt.Errorf("register notification fan-out: %w", err)
-	}
-
-	if _, err := w.scheduler.Register(
-		w.notifications.DigestSchedule,
-		asynq.NewTask(entity.TaskTypeNotificationDigest, nil),
-		asynq.Queue(entity.QueueMail),
-	); err != nil {
-		return fmt.Errorf("register notification digest: %w", err)
-	}
-
-	if _, err := w.scheduler.Register(
-		w.tokens.ExpirySweepSchedule,
-		asynq.NewTask(entity.TaskTypeAPITokenExpirySweep, nil),
-		asynq.Queue(entity.QueueMail),
-	); err != nil {
-		return fmt.Errorf("register api token expiry sweep: %w", err)
-	}
-
-	if _, err := w.scheduler.Register(
-		w.executions.LeaseSweepSchedule,
-		asynq.NewTask(entity.TaskTypeExecutionLeaseSweep, nil),
-		asynq.Queue(entity.QueueDefault),
-	); err != nil {
-		return fmt.Errorf("register execution lease sweep: %w", err)
-	}
-
-	if _, err := w.scheduler.Register(
-		w.questions.ExpirySweepSchedule,
-		asynq.NewTask(entity.TaskTypeQuestionExpirySweep, nil),
-		asynq.Queue(entity.QueueDefault),
-	); err != nil {
-		return fmt.Errorf("register question expiry sweep: %w", err)
-	}
-
-	if _, err := w.scheduler.Register(
-		w.telegram.SweepSchedule,
-		asynq.NewTask(entity.TaskTypeTelegramSweep, nil),
-		asynq.Queue(entity.QueueDefault),
-	); err != nil {
-		return fmt.Errorf("register telegram update sweep: %w", err)
-	}
-
-	if _, err := w.scheduler.Register(
-		w.audit.SweepSchedule,
-		asynq.NewTask(entity.TaskTypeAuditSweep, nil),
-		asynq.Queue(entity.QueueMail),
-	); err != nil {
-		return fmt.Errorf("register audit retention sweep: %w", err)
-	}
-
-	if _, err := w.scheduler.Register(
-		w.webhooks.FanOutSchedule,
-		asynq.NewTask(entity.TaskTypeWebhookFanOut, nil),
-		asynq.Queue(entity.QueueWebhook),
-	); err != nil {
-		return fmt.Errorf("register webhook fan-out: %w", err)
-	}
-
-	if _, err := w.scheduler.Register(
-		w.webhooks.SweepSchedule,
-		asynq.NewTask(entity.TaskTypeWebhookSweep, nil),
-		asynq.Queue(entity.QueueWebhook),
-	); err != nil {
-		return fmt.Errorf("register webhook retention sweep: %w", err)
-	}
-
-	if _, err := w.scheduler.Register(
-		w.imports.RescueSchedule,
-		asynq.NewTask(entity.TaskTypeImportRescue, nil),
-		asynq.Queue(entity.QueueImport),
-	); err != nil {
-		return fmt.Errorf("register import rescue: %w", err)
-	}
-
-	if _, err := w.scheduler.Register(
-		w.sourceControl.ReconcileSchedule,
-		asynq.NewTask(entity.TaskTypeSCMReconcile, nil),
-		asynq.Queue(entity.QueueSCM),
-	); err != nil {
-		return fmt.Errorf("register source control reconcile: %w", err)
-	}
-
-	if _, err := w.scheduler.Register(
-		w.knowledge.RefreshSweepSchedule,
-		asynq.NewTask(entity.TaskTypeKnowledgeSweep, nil),
-		asynq.Queue(entity.QueueDefault),
-	); err != nil {
-		return fmt.Errorf("register knowledge refresh sweep: %w", err)
-	}
-
-	if _, err := w.scheduler.Register(
-		w.knowledge.EvidenceSweepSchedule,
-		asynq.NewTask(entity.TaskTypeMemoryEvidenceSweep, nil),
-		asynq.Queue(entity.QueueDefault),
-	); err != nil {
-		return fmt.Errorf("register memory evidence sweep: %w", err)
+	if err := w.schedule(); err != nil {
+		return err
 	}
 
 	if err := w.server.Start(w.mux); err != nil {

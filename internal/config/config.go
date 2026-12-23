@@ -285,14 +285,16 @@ type Valkey struct {
 }
 
 type Asynq struct {
-	Addr            string         `mapstructure:"addr"`
-	Username        string         `mapstructure:"username"`
-	Password        string         `mapstructure:"password"`
-	DB              int            `mapstructure:"db"`
-	Concurrency     int            `mapstructure:"concurrency"`
-	Queues          map[string]int `mapstructure:"queues"`
-	ShutdownTimeout time.Duration  `mapstructure:"shutdown_timeout"`
-	MaxRetry        int            `mapstructure:"max_retry"`
+	Addr                   string         `mapstructure:"addr"`
+	Username               string         `mapstructure:"username"`
+	Password               string         `mapstructure:"password"`
+	DB                     int            `mapstructure:"db"`
+	Concurrency            int            `mapstructure:"concurrency"`
+	InteractiveConcurrency int            `mapstructure:"interactive_concurrency"`
+	InteractiveQueues      map[string]int `mapstructure:"interactive_queues"`
+	Queues                 map[string]int `mapstructure:"queues"`
+	ShutdownTimeout        time.Duration  `mapstructure:"shutdown_timeout"`
+	MaxRetry               int            `mapstructure:"max_retry"`
 }
 
 type SMTP struct {

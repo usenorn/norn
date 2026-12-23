@@ -21,6 +21,7 @@ type JobProducer interface {
 	EnqueueIssuePurge(ctx context.Context, payload entity.IssuePurgePayload, processAt time.Time) error
 	EnqueueBulkApply(ctx context.Context, payload entity.BulkApplyPayload) error
 	EnqueueWebhookFanOut(ctx context.Context) error
+	EnqueueNotificationFanOut(ctx context.Context) error
 	EnqueueWebhookDeliver(ctx context.Context, payload entity.WebhookDeliverPayload, processAt time.Time) error
 	EnqueueImportStage(ctx context.Context, payload entity.ImportStagePayload, processAt time.Time) error
 	EnqueueImportExecute(ctx context.Context, payload entity.ImportExecutePayload, processAt time.Time) error

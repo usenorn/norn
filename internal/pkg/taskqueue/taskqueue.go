@@ -2,8 +2,10 @@ package taskqueue
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/hibiken/asynq"
@@ -21,7 +23,8 @@ type Inspector struct {
 }
 
 type Server struct {
-	*asynq.Server
+	shared      *asynq.Server
+	interactive *asynq.Server
 }
 
 func redisOpt(cfg config.Asynq) asynq.RedisClientOpt {
@@ -66,18 +69,47 @@ func NewInspector(cfg config.Asynq) (*Inspector, func(), error) {
 }
 
 func NewServer(cfg config.Asynq, logger *slog.Logger) *Server {
-	server := asynq.NewServer(redisOpt(cfg), asynq.Config{
-		Concurrency:     cfg.Concurrency,
-		Queues:          cfg.Queues,
-		ShutdownTimeout: cfg.ShutdownTimeout,
-		Logger:          serverLogger{logger: logger},
-		LogLevel:        asynq.InfoLevel,
-		BaseContext: func() context.Context {
-			return logging.Into(context.Background(), logger)
-		},
-	})
+	serving := func(concurrency int, queues map[string]int) *asynq.Server {
+		return asynq.NewServer(redisOpt(cfg), asynq.Config{
+			Concurrency:     concurrency,
+			Queues:          queues,
+			ShutdownTimeout: cfg.ShutdownTimeout,
+			Logger:          serverLogger{logger: logger},
+			LogLevel:        asynq.InfoLevel,
+			BaseContext: func() context.Context {
+				return logging.Into(context.Background(), logger)
+			},
+		})
+	}
 
-	return &Server{Server: server}
+	return &Server{
+		shared:      serving(cfg.Concurrency, cfg.Queues),
+		interactive: serving(cfg.InteractiveConcurrency, cfg.InteractiveQueues),
+	}
+}
+
+func (s *Server) Start(handler asynq.Handler) error {
+	if err := s.interactive.Start(handler); err != nil {
+		return err
+	}
+
+	if err := s.shared.Start(handler); err != nil {
+		s.interactive.Shutdown()
+
+		return err
+	}
+
+	return nil
+}
+
+func (s *Server) Shutdown() {
+	var stopping sync.WaitGroup
+
+	for _, server := range []*asynq.Server{s.interactive, s.shared} {
+		stopping.Go(server.Shutdown)
+	}
+
+	stopping.Wait()
 }
 
 type Scheduler struct {
@@ -89,5 +121,10 @@ func NewScheduler(cfg config.Asynq, logger *slog.Logger) *Scheduler {
 		Logger:   &serverLogger{logger: logger},
 		LogLevel: asynq.InfoLevel,
 		Location: time.UTC,
+		PostEnqueueFunc: func(_ *asynq.TaskInfo, err error) {
+			if err != nil && !errors.Is(err, asynq.ErrDuplicateTask) {
+				logger.Error("scheduled task was not enqueued", "error", err)
+			}
+		},
 	})}
 }

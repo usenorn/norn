@@ -982,6 +982,8 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("asynq.password", "")
 	v.SetDefault("asynq.db", 1)
 	v.SetDefault("asynq.concurrency", 10)
+	v.SetDefault("asynq.interactive_concurrency", 5)
+	v.SetDefault("asynq.interactive_queues", map[string]int{"interactive": 1})
 	v.SetDefault("asynq.queues", map[string]int{"default": 6, "mail": 3, "webhook": 3, "import": 1, "scm": 2})
 	v.SetDefault("asynq.shutdown_timeout", 20*time.Second)
 	v.SetDefault("asynq.max_retry", 5)

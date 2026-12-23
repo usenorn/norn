@@ -48,17 +48,19 @@ const (
 	TaskTypeMemoryEvidenceSweep     = "memory:evidence_sweep"
 
 	AttachmentReclaimTaskID = "attachment-reclaim"
-	WebhookFanOutTaskID     = "webhook-fan-out"
 	ImportRescueTaskID      = "import-rescue"
 	SCMReconcileTaskID      = "scm-reconcile"
 
 	WorkerHealthReadHeaderTimeout = 5 * time.Second
 
-	QueueDefault = "default"
-	QueueMail    = "mail"
-	QueueWebhook = "webhook"
-	QueueImport  = "import"
-	QueueSCM     = "scm"
+	RecurringTaskLock = 10 * time.Minute
+
+	QueueInteractive = "interactive"
+	QueueDefault     = "default"
+	QueueMail        = "mail"
+	QueueWebhook     = "webhook"
+	QueueImport      = "import"
+	QueueSCM         = "scm"
 )
 
 var ErrTaskNotFound = errors.New("task not found")
