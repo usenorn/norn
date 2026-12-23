@@ -60,6 +60,7 @@ func New(
 		middleware.Recovery,
 		middleware.CorrelationID,
 		middleware.AccessLog,
+		middleware.ServerTiming(cfg),
 		middleware.SecurityHeaders,
 		middleware.Cookies,
 		middleware.ClientCapture(cfg),

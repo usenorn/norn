@@ -905,6 +905,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("http.request_timeout", 25*time.Second)
 	v.SetDefault("http.shutdown_timeout", 20*time.Second)
 	v.SetDefault("http.max_request_bytes", int64(4<<20))
+	v.SetDefault("http.server_timing", false)
 	v.SetDefault("http.client_ip_header", "")
 	v.SetDefault("http.trusted_proxies", []string{})
 

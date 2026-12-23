@@ -214,6 +214,7 @@ type HTTP struct {
 	RequestTimeout    time.Duration `mapstructure:"request_timeout"`
 	ShutdownTimeout   time.Duration `mapstructure:"shutdown_timeout"`
 	MaxRequestBytes   int64         `mapstructure:"max_request_bytes"`
+	ServerTiming      bool          `mapstructure:"server_timing"`
 	ClientIPHeader    string        `mapstructure:"client_ip_header"`
 	TrustedProxies    []string      `mapstructure:"trusted_proxies"`
 }
