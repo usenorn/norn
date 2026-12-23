@@ -62,6 +62,16 @@ export function withPage(
 	}));
 }
 
+export function withRefreshed(
+	held: BoardPages,
+	source: string,
+	key: string,
+	issues: Issue[],
+	cursor: string | undefined
+): BoardPages {
+	return written(held, source, key, () => ({ issues, cursor, paging: { kind: "idle" } }));
+}
+
 export function withAnswer(held: BoardPages, answered: unknown): BoardPages {
 	const issue = answered as Partial<Issue> | null | undefined;
 

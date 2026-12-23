@@ -1,5 +1,5 @@
 import { tick, untrack } from "svelte";
-import { afterNavigate } from "$app/navigation";
+import { afterNavigate, preloadData } from "$app/navigation";
 import { bindShortcuts } from "./registry.svelte";
 import { registerRoam } from "./roam/roam.svelte";
 
@@ -8,15 +8,19 @@ export type ListCursorSurface<T> = {
 	open?: (row: T, index: number) => void;
 	keyOf?: (row: T) => string;
 	referenceOf?: (row: T) => string;
+	hrefOf?: (row: T) => string;
 	left?: () => boolean;
 	right?: () => boolean;
 };
+
+const restBeforePreloadMs = 150;
 
 export class ListCursor<T> {
 	#surface: () => ListCursorSurface<T>;
 	#wanted = $state(0);
 	#held = $state.raw<string | undefined>(undefined);
 	#following = false;
+	#resting: ReturnType<typeof setTimeout> | undefined;
 
 	#index = $derived.by(() => {
 		const rows = this.#rows;
@@ -93,6 +97,21 @@ export class ListCursor<T> {
 		this.to(this.at + by);
 	}
 
+	preload() {
+		clearTimeout(this.#resting);
+
+		this.#resting = setTimeout(() => {
+			const row = this.row;
+			const href = row === undefined ? undefined : this.#surface().hrefOf?.(row);
+
+			if (href) void preloadData(href).catch(() => undefined);
+		}, restBeforePreloadMs);
+	}
+
+	stop() {
+		clearTimeout(this.#resting);
+	}
+
 	land(reference: string): boolean {
 		const referenceOf = this.#surface().referenceOf;
 
@@ -139,6 +158,7 @@ export function listCursor<T>(surface: () => ListCursorSurface<T>): ListCursor<T
 
 	const step = (by: number) => {
 		cursor.move(by);
+		cursor.preload();
 		void cursor.reveal();
 	};
 
@@ -155,6 +175,8 @@ export function listCursor<T>(surface: () => ListCursorSurface<T>): ListCursor<T
 		if (!reference || !from?.route.id?.endsWith("/issues/[reference]")) return;
 		if (cursor.land(reference)) void cursor.reveal();
 	});
+
+	$effect(() => () => cursor.stop());
 
 	registerRoam(() => ({
 		up: () => step(-1),

@@ -59,11 +59,11 @@
 		pickingCycle = what === "cycle";
 		pickingMore = what === "more";
 
-		if (what === "cycle") reloadFailedCycles();
+		if (what === "cycle") readCycles();
 	}
 
-	function reloadFailedCycles() {
-		if (cycles?.kind === "failed") onreloadcycles();
+	function readCycles() {
+		if (cycles && cycles.kind !== "ready") onreloadcycles();
 	}
 
 	const stateOptions = $derived<PickerOption[]>(
@@ -154,7 +154,7 @@
 				(open) => {
 					pickingCycle = open;
 
-					if (open) reloadFailedCycles();
+					if (open) readCycles();
 				}
 			}
 			options={cycleOptions}

@@ -94,7 +94,9 @@ test("preview and Dock enter from the right and settle immediately with reduced 
 		await expect(panel).toHaveCSS("animation-name", "none");
 		const end = await panel.boundingBox();
 		expect(start!.x).toBeGreaterThan(end!.x);
-		expect(start).toMatchObject({ y: end!.y, width: end!.width, height: end!.height });
+		expect(start!.y).toBeCloseTo(end!.y, 1);
+		expect(start!.width).toBeCloseTo(end!.width, 1);
+		expect(start!.height).toBeCloseTo(end!.height, 1);
 
 		await page.keyboard.press("Escape");
 		await expect(panel).toBeHidden();

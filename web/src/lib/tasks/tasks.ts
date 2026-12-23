@@ -11,6 +11,7 @@ export type GroupingContext = { states: WorkflowState[]; projects: Project[] };
 export function taskOf(issue: Issue, assignee: string | null): Task {
 	return {
 		id: issue.reference,
+		...(issue.number === 0 ? { draftKey: issue.id } : {}),
 		title: issue.title,
 		state: { name: issue.state.name, category: issue.state.category },
 		priority: issue.priority,

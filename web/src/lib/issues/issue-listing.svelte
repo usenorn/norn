@@ -13,7 +13,7 @@
 	import { tick, untrack } from "svelte";
 	import { goto, invalidate } from "$app/navigation";
 	import { keys } from "#lib/api/keys.js";
-	import { page } from "$app/state";
+	import { navigating, page } from "$app/state";
 	import ChevronDown from "@lucide/svelte/icons/chevron-down";
 	import CircleHelp from "@lucide/svelte/icons/circle-help";
 	import Folder from "@lucide/svelte/icons/folder";
@@ -57,6 +57,7 @@
 	import { linkTo } from "#lib/issues/linking.js";
 	import { withReturn } from "#lib/issues/return-to-list.js";
 	import { edgeScroll, type TouchDragHandlers } from "#lib/issues/touch-drag.js";
+	import { handOver } from "#lib/issues/queue.js";
 	import { rememberOrder } from "#lib/issues/visit-order.js";
 	import { failures, rangeBetween, settled, type BulkActionResult } from "#lib/issues/bulk.js";
 	import { api } from "#lib/api/index.js";
@@ -79,6 +80,13 @@
 		issueTabs,
 		orderings,
 		tabLabels,
+		carriesDisplay,
+		displayCookie,
+		keepDisplay,
+		presentationOf,
+		readDisplay,
+		readLayout,
+		readTab,
 		writeDisplay,
 	} from "#lib/issues/display.js";
 	import {
@@ -88,6 +96,7 @@
 		withLoading,
 		withAnswer,
 		withPage,
+		withRefreshed,
 		type BoardPages,
 	} from "#lib/issues/paging.js";
 	import { columnQuery, tallyTotal } from "#lib/issues/filter.js";
@@ -133,6 +142,8 @@
 	import { cycleWindow } from "#lib/time.js";
 	import { cyclingTeams, openCycles, type TeamCyclesRead } from "#lib/cycles/cycles.js";
 	import type { IssuesListingData, IssuesListingScope, IssuesPreview } from "./listing";
+	import { gather } from "#lib/api/listed.js";
+	import type { Changes } from "#lib/issues/linking.js";
 	import Retry from "#lib/components/norn/retry.svelte";
 	import { Watch } from "#lib/api/watch.svelte.js";
 
@@ -168,7 +179,38 @@
 	const members = $derived(preview?.members ?? data.members ?? []);
 	const people = $derived(assignees(members));
 	const labels = $derived(preview?.labels ?? data.labels ?? []);
-	const display = $derived(preview?.display ?? data.display);
+	const inPlace = $derived(
+		!current && page.shallow?.url.pathname === basePath ? page.shallow.url.searchParams : null
+	);
+	const display = $derived.by(() => {
+		const loaded = preview?.display ?? data.display;
+
+		return inPlace
+			? { ...loaded, ...presentationOf(readDisplay(inPlace, surfaceDefaults.issues)) }
+			: loaded;
+	});
+	const layout = $derived(inPlace ? readLayout(inPlace) : data.layout);
+	const arrivingAt = $derived(
+		!current && navigating.to && !navigating.shallow && navigating.to.url.pathname === basePath
+			? navigating.to.url.searchParams
+			: null
+	);
+	const chosen = $derived(arrivingAt && carriesDisplay(arrivingAt) ? arrivingAt : null);
+	const chosenDisplay = $derived(chosen ? readDisplay(chosen, surfaceDefaults.issues) : display);
+	const chosenTab = $derived(chosen ? readTab(chosen) : data.tab);
+
+	$effect(() => {
+		if (current || preview || !carriesDisplay(inPlace ?? page.url.searchParams)) return;
+
+		keepDisplay(
+			displayCookie("issues", page.data.member?.id ?? "", data.workspace.id),
+			writeDisplay(display, layout, data.tab)
+		);
+	});
+
+	function present(changes: Changes) {
+		void goto(linkWith(changes), { shallow: !current, replace: !current, reset: false });
+	}
 	const facets = $derived(preview?.facets ?? data.facets);
 
 	const base = $derived(preview?.issues ?? data.issues);
@@ -188,7 +230,46 @@
 	$effect(() => {
 		base;
 		creations = unsettled(untrack(() => creations));
+		untrack(() => void refreshPages());
 	});
+
+	async function refreshPages() {
+		const loaded = base;
+		const from = signature;
+		const extra = Object.entries(pagesOf(pages, from)).filter(([, held]) => held.issues.length > 0);
+
+		await Promise.all(
+			extra.map(async ([key, held]) => {
+				const first =
+					display.grouping === "none"
+						? data.nextCursor
+						: tallies?.find((tally) => tally.key === key)?.nextCursor;
+				const fresh = await gather(
+					(cursor) => readColumn(key, cursor),
+					first ?? undefined,
+					held.issues.length
+				);
+
+				if (!fresh || base !== loaded || pagesOf(pages, from)[key] !== held) return;
+
+				pages = withRefreshed(pages, from, key, fresh.rows, fresh.nextCursor);
+			})
+		);
+	}
+
+	async function readColumn(key: string, cursor: string) {
+		const read = await attempt({
+			run: () =>
+				api.POST("/workspaces/{workspaceId}/issues/query", {
+					params: { path: { workspaceId: data.workspace.id } },
+					body: columnQuery(data.query, columnFilter(display.grouping, key), cursor),
+				}),
+		});
+
+		return read.kind === "done"
+			? { rows: read.value.issues, nextCursor: read.value.nextCursor }
+			: null;
+	}
 
 	const arriving = $derived(creations.map((creation) => creation.issue));
 	const draftIDs = $derived(new Set(unsettled(creations).map((creation) => creation.issue.id)));
@@ -281,7 +362,7 @@
 
 		for (const [kind, value] of Object.entries(facets)) if (value) q.set(kind, value);
 
-		for (const [key, value] of writeDisplay(display, data.layout, data.tab)) q.set(key, value);
+		for (const [key, value] of writeDisplay(display, layout, data.tab)) q.set(key, value);
 
 		return q;
 	});
@@ -290,12 +371,25 @@
 		linkTo(basePath, params, changes)
 	);
 
+	function switchLayout(event: MouseEvent, layout: "board" | null) {
+		if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+
+		event.preventDefault();
+		present({ layout });
+	}
+
 	const cleared = $derived(clearedLink(pickableFacets, linkWith));
 
 	const returnTo = $derived(linkWith({}));
 	const issueHref = $derived((reference: string) =>
 		withReturn(at(`/issues/${reference}`), returnTo)
 	);
+
+	$effect(() => {
+		if (current || preview) return;
+
+		handOver(returnTo, { kind: "issues", basePath, listing: { ...data, display, layout } });
+	});
 
 	$effect(() => {
 		if (current) return;
@@ -499,26 +593,11 @@
 
 		pages = withLoading(pages, from, column.key);
 
-		try {
-			const { data: next, error } = await api.POST("/workspaces/{workspaceId}/issues/query", {
-				params: { path: { workspaceId: data.workspace.id } },
-				body: columnQuery(
-					data.query,
-					columnFilter(display.grouping, column.key),
-					column.load.cursor
-				),
-			});
+		const next = column.load.cursor ? await readColumn(column.key, column.load.cursor) : null;
 
-			if (error || !next) {
-				pages = withFailure(pages, from, column.key);
-
-				return;
-			}
-
-			pages = withPage(pages, from, column.key, next.issues, next.nextCursor);
-		} catch {
-			pages = withFailure(pages, from, column.key);
-		}
+		pages = next
+			? withPage(pages, from, column.key, next.rows, next.nextCursor)
+			: withFailure(pages, from, column.key);
 	}
 
 	function onDragStart(event: DragEvent, id: string) {
@@ -798,15 +877,9 @@
 			: { kind: "loading", teamId: selectedTeam };
 	});
 
-	$effect(() => {
-		const teamId = selectedTeam;
-
-		if (!teamId || !cycling.has(teamId) || untrack(() => selectionCycles?.teamId) === teamId) return;
-
-		void loadCycles(teamId);
-	});
-
 	async function loadCycles(teamId: string) {
+		if (selectionCycles?.teamId === teamId && selectionCycles.kind !== "failed") return;
+
 		selectionCycles = { kind: "loading", teamId };
 
 		const read = await api
@@ -971,6 +1044,7 @@
 	const cursor = listCursor(() => ({
 		rows: flat,
 		referenceOf: (issue) => issue.reference,
+		hrefOf: (issue) => (draftIDs.has(issue.id) ? "" : issueHref(issue.reference)),
 		open: (issue) => {
 			if (!draftIDs.has(issue.id)) void goto(issueHref(issue.reference));
 		},
@@ -1017,8 +1091,8 @@
 			if (issue && !draftIDs.has(issue.id)) toggle(issue.id);
 		},
 		"issue-filter": () => (filterOpen = true),
-		"issue-list": () => void goto(linkWith({ layout: null })),
-		"issue-board": () => void goto(linkWith({ layout: "board" })),
+		"issue-list": () => present({ layout: null }),
+		"issue-board": () => present({ layout: "board" }),
 		"status-set": (binding) => void pickStatus(statusIndexOf(binding)),
 	});
 
@@ -1062,7 +1136,7 @@
 	}
 
 	$effect(() => {
-		if (data.layout !== "board" || cursor.row === undefined) return;
+		if (layout !== "board" || cursor.row === undefined) return;
 
 		const released = [
 			shortcuts.register("cursor-left", () => step(-1)),
@@ -1107,7 +1181,7 @@
 
 	const filtered = $derived(facetCount(facets) > 0);
 	const savable = $derived(
-		filtered || data.layout === "board" || !atDefaults(display, surfaceDefaults.issues)
+		filtered || layout === "board" || !atDefaults(display, surfaceDefaults.issues)
 	);
 </script>
 
@@ -1295,28 +1369,33 @@
 				<div class="inline-flex shrink-0 gap-0.5 rounded-md border border-line-default bg-sidebar p-0.5">
 					<Button
 						href={linkWith({ layout: null })}
+						data-sveltekit-preload-data={false}
+						onclick={(event: MouseEvent) => switchLayout(event, null)}
 						variant="segment"
 						size="icon-sm"
 						aria-label="List view"
 						title="List view"
-						aria-current={data.layout === "list" ? "true" : undefined}
+						aria-current={layout === "list" ? "true" : undefined}
 					>
 						<Chisel name="list" class="size-icon-toolbar" aria-hidden="true" />
 					</Button>
 					<Button
 						href={linkWith({ layout: "board" })}
+						data-sveltekit-preload-data={false}
+						onclick={(event: MouseEvent) => switchLayout(event, "board")}
 						variant="segment"
 						size="icon-sm"
 						aria-label="Board view"
 						title="Board view"
-						aria-current={data.layout === "board" ? "true" : undefined}
+						aria-current={layout === "board" ? "true" : undefined}
 					>
 						<Chisel name="board" class="size-icon-toolbar" aria-hidden="true" />
 					</Button>
 				</div>
 			<div class="flex shrink-0 items-center gap-1">
 				<DisplayMenu
-					{display}
+					display={chosenDisplay}
+					onpresent={present}
 					defaults={surfaceDefaults.issues}
 					perTeam={ambiguous}
 					groupings={boardGroupings}
@@ -1346,8 +1425,8 @@
 						<a
 							href={linkWith({ tab })}
 							role="tab"
-							aria-selected={data.tab === tab}
-							data-active={data.tab === tab}
+							aria-selected={chosenTab === tab}
+							data-active={chosenTab === tab}
 							class="relative inline-flex h-11 items-center gap-1.5 text-sm font-medium whitespace-nowrap text-muted-foreground motion-control after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-transparent after:motion-control hover:text-ink-900 hover:after:bg-line-strong data-[active=true]:text-ink-900 data-[active=true]:after:bg-thread"
 						>
 							{tabLabels[tab]}
@@ -1397,7 +1476,10 @@
 		</ConsoleBar>
 	</div>
 
-	<div class="relative flex min-h-0 flex-1 flex-col">
+	<div
+		aria-busy={arrivingAt !== null}
+		class="relative flex min-h-0 flex-1 flex-col motion-stale"
+	>
 		{#if saving}
 			<div class="floating-panel absolute inset-x-3 top-2 z-10 mx-auto max-w-140 p-4">
 				<SaveViewForm
@@ -1479,7 +1561,7 @@
 				</SupportingText>
 				<CreateAction disabled={teams.length === 0} onclick={() => raising.raise()}>New issue</CreateAction>
 			</Empty.Root>
-		{:else if data.layout === "list"}
+		{:else if layout === "list"}
 			<div bind:this={dragScroller} class="flex-1 overflow-auto motion-reveal px-1.5">
 				{#each columns as column (column.key)}
 					{@const shut = collapsed.has(column.key)}
@@ -1675,6 +1757,7 @@
 				working={bulkBusy}
 				onretry={() => bulkWatch.retry()}
 				onretryfailed={retryFailed}
+				ondismiss={clearSelection}
 			/>
 		</div>
 	{/if}
@@ -1705,7 +1788,7 @@
 				...(flat.length > 0
 					? ([
 							"cursor-down",
-							...(data.layout === "board" ? (["cursor-left", "cursor-right"] as const) : []),
+							...(layout === "board" ? (["cursor-left", "cursor-right"] as const) : []),
 							"cursor-open",
 							"issue-preview",
 							"status-set",

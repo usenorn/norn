@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { goto } from "$app/navigation";
 	import Check from "@lucide/svelte/icons/check";
 	import ChevronDown from "@lucide/svelte/icons/chevron-down";
 	import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
@@ -18,7 +17,7 @@
 		type Grouping,
 		type Ordering,
 	} from "#lib/issues/display.js";
-	import type { LinkWith } from "#lib/issues/linking.js";
+	import type { Changes, LinkWith } from "#lib/issues/linking.js";
 
 	let {
 		display,
@@ -26,6 +25,8 @@
 		groupings,
 		orderings,
 		linkWith,
+		onpresent,
+		regroups = true,
 		emptyGroups = true,
 		perTeam = false,
 	}: {
@@ -34,33 +35,46 @@
 		groupings: Grouping[];
 		orderings: Ordering[];
 		linkWith: LinkWith;
+		onpresent: (changes: Changes) => void;
+		regroups?: boolean;
 		emptyGroups?: boolean;
 		perTeam?: boolean;
 	} = $props();
 
 	let open = $state(false);
 
-	const groupLink = $derived((grouping: Grouping) =>
-		linkWith({ group: grouping === defaults.grouping ? null : grouping })
-	);
+	const groupChange = $derived((grouping: Grouping): Changes => ({
+		group: grouping === defaults.grouping ? null : grouping,
+	}));
 
 	const orderLink = $derived((ordering: Ordering) =>
 		linkWith({ order: ordering === defaults.ordering ? null : ordering })
 	);
 
-	const resetLink = $derived(
-		linkWith({
-			group: defaults.grouping,
-			order: defaults.ordering,
-			empty: defaults.showEmpty ? "1" : "0",
-			hide: rowProperties.filter((property) => !defaults.shown.includes(property)).join(",") || null,
-		})
+	const resetChange = $derived<Changes>({
+		group: defaults.grouping,
+		order: defaults.ordering,
+		empty: defaults.showEmpty ? "1" : "0",
+		hide: rowProperties.filter((property) => !defaults.shown.includes(property)).join(",") || null,
+	});
+
+	const resetsInPlace = $derived(
+		display.ordering === defaults.ordering && (!regroups || display.grouping === defaults.grouping)
 	);
+
+	function inPlace(event: MouseEvent, changes: Changes) {
+		if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+
+		event.preventDefault();
+		onpresent(changes);
+	}
 </script>
 
-{#snippet choice(href: string, label: string, chosen: boolean)}
+{#snippet choice(href: string, label: string, chosen: boolean, onclick?: (event: MouseEvent) => void)}
 	<a
 		{href}
+		{onclick}
+		data-sveltekit-preload-data={onclick ? false : undefined}
 		aria-current={chosen ? "true" : undefined}
 		class="flex h-8.5 items-center gap-2 rounded-option px-3 text-md text-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
 	>
@@ -92,7 +106,12 @@
 		<div class="flex flex-col">
 			<span class="caption px-1.5 pt-1 pb-1 text-ink-600">Group by</span>
 			{#each groupings as grouping (grouping)}
-				{@render choice(groupLink(grouping), groupingLabels[grouping], display.grouping === grouping)}
+				{@render choice(
+					linkWith(groupChange(grouping)),
+					groupingLabels[grouping],
+					display.grouping === grouping,
+					regroups ? undefined : (event) => inPlace(event, groupChange(grouping))
+				)}
 			{/each}
 
 			<span class="-mx-1.5 my-1.5 h-px bg-line-subtle" aria-hidden="true"></span>
@@ -109,8 +128,7 @@
 					<span class="flex-1">Show empty groups</span>
 					<Switch
 						checked={display.showEmpty}
-						onCheckedChange={() =>
-							goto(linkWith({ empty: display.showEmpty ? null : "1" }), { reset: false })}
+						onCheckedChange={() => onpresent({ empty: display.showEmpty ? null : "1" })}
 					/>
 				</label>
 			{/if}
@@ -119,8 +137,7 @@
 					<span class="flex-1">Show {rowPropertyLabels[property].toLowerCase()}</span>
 					<Switch
 						checked={display.shown.includes(property)}
-						onCheckedChange={() =>
-							goto(linkWith({ hide: hiddenParam(display.shown, property) }), { reset: false })}
+						onCheckedChange={() => onpresent({ hide: hiddenParam(display.shown, property) })}
 					/>
 				</label>
 			{/each}
@@ -128,7 +145,9 @@
 			{#if !atDefaults(display, defaults)}
 				<span class="-mx-1.5 my-1.5 h-px bg-line-subtle" aria-hidden="true"></span>
 				<a
-					href={resetLink}
+					href={linkWith(resetChange)}
+					data-sveltekit-preload-data={resetsInPlace ? false : undefined}
+					onclick={resetsInPlace ? (event) => inPlace(event, resetChange) : undefined}
 					class="flex h-7 items-center rounded-sm px-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
 				>
 					Reset display

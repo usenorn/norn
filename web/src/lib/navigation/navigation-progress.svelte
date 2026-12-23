@@ -3,7 +3,7 @@
 	import { Progress } from "#lib/components/ui/progress/index.js";
 </script>
 
-{#if navigating.to}
+{#if navigating.to && !navigating.shallow}
 	<Progress
 		indeterminate
 		surface="page"

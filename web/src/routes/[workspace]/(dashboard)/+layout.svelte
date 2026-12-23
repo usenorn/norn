@@ -73,7 +73,7 @@
 	const pathname = $derived(page.url.pathname);
 	const contextUrl = $derived.by(() => {
 		const from = page.params.reference && listReturn(page.url, slug, "");
-		return from ? new URL(from, page.url.href) : page.url;
+		return from ? new URL(from, page.url.href) : (page.shallow?.url ?? page.url);
 	});
 	const search = $derived(contextUrl.searchParams);
 	const current = $derived((href: string) => isCurrent(contextUrl.pathname, contextUrl.searchParams, href));

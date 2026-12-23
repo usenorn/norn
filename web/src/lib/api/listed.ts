@@ -41,4 +41,30 @@ export function grew<T>(listing: Listed<T>, page: Page<T>): Listed<T> {
 	return { kind: "ready", rows: [...listing.rows, ...page.rows], nextCursor: page.nextCursor };
 }
 
+export async function gather<T>(
+	read: (cursor: string) => Promise<Page<T> | null>,
+	from: string | undefined,
+	wanted: number
+): Promise<Page<T> | null> {
+	const rows: T[] = [];
+	let cursor = from;
+
+	while (cursor && rows.length < wanted) {
+		const page = await read(cursor);
+
+		if (!page) return null;
+
+		rows.push(...page.rows);
+		cursor = page.nextCursor;
+	}
+
+	return { rows, nextCursor: cursor };
+}
+
+export function joined<T extends { id: string }>(first: T[], rest: T[]): T[] {
+	const held = new Set(first.map((row) => row.id));
+
+	return [...first, ...rest.filter((row) => !held.has(row.id))];
+}
+
 export const moreFailedLine = "We could not load any more. Nothing changed — try again.";

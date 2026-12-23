@@ -150,6 +150,15 @@
 	}
 }
 
+@utility motion-stale {
+	transition: opacity var(--duration-base) var(--ease-out);
+
+	&[aria-busy='true'] {
+		opacity: 0.55;
+		transition-delay: 120ms;
+	}
+}
+
 @utility motion-control {
 	transition:
 		var(--transition-control),

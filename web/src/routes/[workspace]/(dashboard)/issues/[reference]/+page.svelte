@@ -2154,7 +2154,7 @@
 				href={backToList}
 				class="relative text-md whitespace-nowrap text-ink-600 motion-control hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:after:absolute pointer-coarse:after:-inset-3"
 			>
-				{data.queue?.kind === "tasks" ? "My tasks" : "Issues"}
+				{data.queue?.from.split("?")[0] === at("/my-tasks") ? "My tasks" : "Issues"}
 			</a>
 			{#if issue}
 				{#if issue.projectName && issue.projectSlug}

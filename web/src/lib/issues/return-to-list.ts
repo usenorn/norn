@@ -19,7 +19,7 @@ export function listReturn(url: ReadonlyURL, workspace: string, fallback: string
 	let target: URL;
 
 	try {
-		target = new URL(asked, url.href);
+		target = new URL(asked, url.origin);
 	} catch {
 		return fallback;
 	}

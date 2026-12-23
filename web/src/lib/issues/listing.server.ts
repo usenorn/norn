@@ -9,7 +9,6 @@ import {
 	surfaceDefaults,
 	readLayout,
 	readTab,
-	writeDisplay,
 } from "#lib/issues/display.js";
 import { facetFilters, readFacets } from "#lib/issues/facets.js";
 import { appliedView, viewQuery, viewTeams } from "#lib/views/applied.js";
@@ -34,7 +33,6 @@ export type ListingRequest = {
 	scope: ListingScope;
 	url: URL;
 	cookies: Cookies;
-	rememberDisplay?: boolean;
 };
 
 function byPositionThenName(a: WorkflowState, b: WorkflowState): number {
@@ -53,15 +51,6 @@ export async function issuesListing(request: ListingRequest): Promise<IssuesList
 	const layout = readLayout(chosen);
 	const tab = readTab(chosen);
 	const today = calendarDate(now, timezone);
-
-	if (request.rememberDisplay !== false && carriesDisplay(q)) {
-		cookies.set(remembered, writeDisplay(display, layout, tab).toString(), {
-			path: "/",
-			httpOnly: true,
-			sameSite: "lax",
-			maxAge: 60 * 60 * 24 * 365,
-		});
-	}
 
 	const options = { tab, layout, facets, display, today };
 

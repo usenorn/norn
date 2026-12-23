@@ -26,6 +26,11 @@ test("a property on an open issue changes before the server answers, and a secon
 	let release = () => {};
 	const held = new Promise<void>((settle) => (release = settle));
 	const versions = await patches(page, (sent) => (sent === 1 ? held : undefined));
+	let saved = 0;
+
+	page.on("response", (response) => {
+		if (response.request().method() === "PATCH" && response.ok()) saved += 1;
+	});
 
 	await page.goto(at(`/issues/${fixture().issues[3].reference}`));
 
@@ -42,6 +47,7 @@ test("a property on an open issue changes before the server answers, and a secon
 
 	await expect.poll(() => versions.length).toBe(2);
 	expect(versions[1]).toBe(versions[0] + 1);
+	await expect.poll(() => saved).toBe(2);
 
 	await page.reload();
 	await expect(priority).toHaveAccessibleName("Priority: Medium");

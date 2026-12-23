@@ -4,8 +4,10 @@ import { expectedVersion, remember } from "./versions";
 import type { WorkflowState } from "#lib/team/states.js";
 import type { Issue } from "./issues";
 
+type TargetState = Issue["state"];
+
 export type StatusOutcome =
-	| { kind: "changed"; state: WorkflowState }
+	| { kind: "changed"; state: TargetState }
 	| { kind: "unchanged" }
 	| { kind: "stale" }
 	| { kind: "uncertain" }
@@ -28,10 +30,16 @@ export function statusIndexOf(binding: string): number {
 export async function setStatus(
 	workspaceId: string,
 	issue: Issue,
-	state: WorkflowState
+	state: TargetState
 ): Promise<StatusOutcome> {
-	if (issue.state.id === state.id) return { kind: "unchanged" };
+	return issue.state.id === state.id ? { kind: "unchanged" } : sendStatus(workspaceId, issue, state);
+}
 
+export async function sendStatus(
+	workspaceId: string,
+	issue: Pick<Issue, "id" | "version">,
+	state: TargetState
+): Promise<StatusOutcome> {
 	const outcome = await attempt({
 		run: () =>
 			api.PATCH("/workspaces/{workspaceId}/issues/{issueId}", {
