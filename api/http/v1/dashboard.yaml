@@ -6529,6 +6529,21 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [notifications]
+      operationId: wakeWorkspaceNotification
+      summary: Bring a hidden thread back before its time
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/NotificationSubjectKind'
+        - $ref: '#/components/parameters/NotificationSubjectId'
+      responses:
+        '204':
+          description: The thread is back in the inbox
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
 
   /workspaces/{workspaceId}/issues/{issueId}/follow:
     get:

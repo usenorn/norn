@@ -113,6 +113,26 @@ func (h *handler) SnoozeWorkspaceNotification(
 	return api.SnoozeWorkspaceNotification204Response{}, nil
 }
 
+func (h *handler) WakeWorkspaceNotification(
+	ctx context.Context,
+	request api.WakeWorkspaceNotificationRequestObject,
+) (api.WakeWorkspaceNotificationResponseObject, error) {
+	subject := entity.NotificationSubject{
+		Kind: entity.NotificationSubjectKind(request.SubjectKind),
+		ID:   request.SubjectId,
+	}
+
+	if err := h.notifications.Wake(ctx, request.WorkspaceId, subject); err != nil {
+		if problem, ok := problemFor(err); ok {
+			return problem, nil
+		}
+
+		return nil, err
+	}
+
+	return api.WakeWorkspaceNotification204Response{}, nil
+}
+
 func (h *handler) GetWorkspaceIssueFollow(
 	ctx context.Context,
 	request api.GetWorkspaceIssueFollowRequestObject,

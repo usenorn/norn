@@ -302,6 +302,15 @@ VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (workspace_id, account_id, subject_kind, subject_id)
 DO UPDATE SET snoozed_until = excluded.snoozed_until, updated_at = now()`
 
+const wakeQuery = `
+UPDATE workspace_notification_reads
+SET snoozed_until = NULL, updated_at = now()
+WHERE workspace_id = $1
+  AND account_id = $2
+  AND subject_kind = $3
+  AND subject_id = $4
+  AND snoozed_until IS NOT NULL`
+
 const claimDigestQuery = `
 INSERT INTO workspace_notification_digests (workspace_id, account_id, window_started_at)
 VALUES ($1, $2, $3)
@@ -510,6 +519,22 @@ func (r *notificationRepository) Snooze(
 		string(subject.Kind), subject.ID.String(), until,
 	); err != nil {
 		return fmt.Errorf("snooze notification: %w", err)
+	}
+
+	return nil
+}
+
+func (r *notificationRepository) Wake(
+	ctx context.Context,
+	workspaceID, accountID uuid.UUID,
+	subject entity.NotificationSubject,
+) error {
+	if _, err := r.db.Querier(ctx).ExecContext(
+		ctx, wakeQuery,
+		workspaceID.String(), accountID.String(),
+		string(subject.Kind), subject.ID.String(),
+	); err != nil {
+		return fmt.Errorf("wake notification: %w", err)
 	}
 
 	return nil

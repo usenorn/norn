@@ -199,6 +199,39 @@ func TestReadingSettlesAnEntryUntilSomethingNewArrives(t *testing.T) {
 	}
 }
 
+func TestWakingASnoozedEntryBringsItBackUnread(t *testing.T) {
+	f := newInboxFixture(t)
+
+	team := f.team(t, "LATER")
+	subject := entity.NotificationSubject{Kind: entity.NotificationSubjectTeam, ID: team}
+	page := entity.NotificationPage{Filter: entity.NotificationFilterUnread, Limit: 10}
+	ctx := context.Background()
+
+	f.deliver(t, team, 1, inboxOnly)
+
+	if err := f.repository.Snooze(
+		ctx, f.workspaceID, f.readerID, subject, time.Now().Add(time.Hour),
+	); err != nil {
+		t.Fatalf("snooze: %v", err)
+	}
+
+	if listed := f.inbox(t, page); len(listed) != 0 {
+		t.Fatalf("a snoozed entry is still listed: %+v", listed)
+	}
+
+	if err := f.repository.Wake(ctx, f.workspaceID, f.readerID, subject); err != nil {
+		t.Fatalf("wake: %v", err)
+	}
+
+	if listed := f.inbox(t, page); len(listed) != 1 || listed[0].Subject.ID != team {
+		t.Fatalf("unread holds %+v after waking, want the entry back", listed)
+	}
+
+	if unread := f.unread(t); unread != 1 {
+		t.Fatalf("counted %d unread after waking, want 1", unread)
+	}
+}
+
 func TestAnEntryDisappearsTheMomentItsSubjectIsNoLongerVisible(t *testing.T) {
 	f := newInboxFixture(t)
 

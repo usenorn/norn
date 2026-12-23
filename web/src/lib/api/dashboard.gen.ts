@@ -4278,7 +4278,8 @@ export interface paths {
         put?: never;
         /** Hide one thread until a chosen time */
         post: operations["snoozeWorkspaceNotification"];
-        delete?: never;
+        /** Bring a hidden thread back before its time */
+        delete: operations["wakeWorkspaceNotification"];
         options?: never;
         head?: never;
         patch?: never;
@@ -20594,6 +20595,32 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    wakeWorkspaceNotification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+                subjectKind: components["parameters"]["NotificationSubjectKind"];
+                subjectId: components["parameters"]["NotificationSubjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The thread is back in the inbox */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };

@@ -15920,6 +15920,11 @@ type ClientInterface interface {
 	// Corresponds with POST /workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/read (the `ReadWorkspaceNotification` operationId).
 	ReadWorkspaceNotification(ctx context.Context, workspaceId WorkspaceId, subjectKind NotificationSubjectKind, subjectId NotificationSubjectId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// WakeWorkspaceNotification Bring a hidden thread back before its time
+	//
+	// Corresponds with DELETE /workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/snooze (the `WakeWorkspaceNotification` operationId).
+	WakeWorkspaceNotification(ctx context.Context, workspaceId WorkspaceId, subjectKind NotificationSubjectKind, subjectId NotificationSubjectId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// SnoozeWorkspaceNotificationWithBody Hide one thread until a chosen time
 	//
 	// Takes any type of body and a specified content type.
@@ -23520,6 +23525,21 @@ func (c *Client) CountUnreadWorkspaceNotifications(ctx context.Context, workspac
 // Corresponds with POST /workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/read (the `ReadWorkspaceNotification` operationId).
 func (c *Client) ReadWorkspaceNotification(ctx context.Context, workspaceId WorkspaceId, subjectKind NotificationSubjectKind, subjectId NotificationSubjectId, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewReadWorkspaceNotificationRequest(c.Server, workspaceId, subjectKind, subjectId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// WakeWorkspaceNotification Bring a hidden thread back before its time
+//
+// Corresponds with DELETE /workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/snooze (the `WakeWorkspaceNotification` operationId).
+func (c *Client) WakeWorkspaceNotification(ctx context.Context, workspaceId WorkspaceId, subjectKind NotificationSubjectKind, subjectId NotificationSubjectId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewWakeWorkspaceNotificationRequest(c.Server, workspaceId, subjectKind, subjectId)
 	if err != nil {
 		return nil, err
 	}
@@ -40051,6 +40071,54 @@ func NewReadWorkspaceNotificationRequest(server string, workspaceId WorkspaceId,
 	return req, nil
 }
 
+// NewWakeWorkspaceNotificationRequest constructs an http.Request for the WakeWorkspaceNotification method
+func NewWakeWorkspaceNotificationRequest(server string, workspaceId WorkspaceId, subjectKind NotificationSubjectKind, subjectId NotificationSubjectId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "workspaceId", workspaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "subjectKind", subjectKind, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "subjectId", subjectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/workspaces/%s/notifications/%s/%s/snooze", pathParam0, pathParam1, pathParam2)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewSnoozeWorkspaceNotificationRequest calls the generic SnoozeWorkspaceNotification builder with application/json body
 func NewSnoozeWorkspaceNotificationRequest(server string, workspaceId WorkspaceId, subjectKind NotificationSubjectKind, subjectId NotificationSubjectId, body SnoozeWorkspaceNotificationJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -49448,6 +49516,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/read (the `ReadWorkspaceNotification` operationId).
 	ReadWorkspaceNotificationWithResponse(ctx context.Context, workspaceId WorkspaceId, subjectKind NotificationSubjectKind, subjectId NotificationSubjectId, reqEditors ...RequestEditorFn) (*ReadWorkspaceNotificationResponse, error)
+
+	// WakeWorkspaceNotificationWithResponse Bring a hidden thread back before its time
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/snooze (the `WakeWorkspaceNotification` operationId).
+	WakeWorkspaceNotificationWithResponse(ctx context.Context, workspaceId WorkspaceId, subjectKind NotificationSubjectKind, subjectId NotificationSubjectId, reqEditors ...RequestEditorFn) (*WakeWorkspaceNotificationResponse, error)
 
 	// SnoozeWorkspaceNotificationWithBodyWithResponse Hide one thread until a chosen time
 	//
@@ -71434,6 +71509,68 @@ func (r ReadWorkspaceNotificationResponse) ContentType() string {
 	return ""
 }
 
+type WakeWorkspaceNotificationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Problem
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r WakeWorkspaceNotificationResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r WakeWorkspaceNotificationResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r WakeWorkspaceNotificationResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r WakeWorkspaceNotificationResponse) GetApplicationproblemJSON500() *Problem {
+	return r.ApplicationproblemJSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r WakeWorkspaceNotificationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r WakeWorkspaceNotificationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r WakeWorkspaceNotificationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r WakeWorkspaceNotificationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type SnoozeWorkspaceNotificationResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -86733,6 +86870,19 @@ func (c *ClientWithResponses) ReadWorkspaceNotificationWithResponse(ctx context.
 		return nil, err
 	}
 	return ParseReadWorkspaceNotificationResponse(rsp)
+}
+
+// WakeWorkspaceNotificationWithResponse Bring a hidden thread back before its time
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/snooze (the `WakeWorkspaceNotification` operationId).
+func (c *ClientWithResponses) WakeWorkspaceNotificationWithResponse(ctx context.Context, workspaceId WorkspaceId, subjectKind NotificationSubjectKind, subjectId NotificationSubjectId, reqEditors ...RequestEditorFn) (*WakeWorkspaceNotificationResponse, error) {
+	rsp, err := c.WakeWorkspaceNotification(ctx, workspaceId, subjectKind, subjectId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseWakeWorkspaceNotificationResponse(rsp)
 }
 
 // SnoozeWorkspaceNotificationWithBodyWithResponse Hide one thread until a chosen time
@@ -105791,6 +105941,56 @@ func ParseReadWorkspaceNotificationResponse(rsp *http.Response) (*ReadWorkspaceN
 	return response, nil
 }
 
+// ParseWakeWorkspaceNotificationResponse parses an HTTP response from a WakeWorkspaceNotificationWithResponse call
+func ParseWakeWorkspaceNotificationResponse(rsp *http.Response) (*WakeWorkspaceNotificationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &WakeWorkspaceNotificationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseSnoozeWorkspaceNotificationResponse parses an HTTP response from a SnoozeWorkspaceNotificationWithResponse call
 func ParseSnoozeWorkspaceNotificationResponse(rsp *http.Response) (*SnoozeWorkspaceNotificationResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -114672,6 +114872,9 @@ type ServerInterface interface {
 	// ReadWorkspaceNotification Mark one thread as read
 	// (POST /workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/read)
 	ReadWorkspaceNotification(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, subjectKind NotificationSubjectKind, subjectId NotificationSubjectId)
+	// WakeWorkspaceNotification Bring a hidden thread back before its time
+	// (DELETE /workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/snooze)
+	WakeWorkspaceNotification(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, subjectKind NotificationSubjectKind, subjectId NotificationSubjectId)
 	// SnoozeWorkspaceNotification Hide one thread until a chosen time
 	// (POST /workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/snooze)
 	SnoozeWorkspaceNotification(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, subjectKind NotificationSubjectKind, subjectId NotificationSubjectId)
@@ -116808,6 +117011,12 @@ func (_ Unimplemented) CountUnreadWorkspaceNotifications(w http.ResponseWriter, 
 // ReadWorkspaceNotification Mark one thread as read
 // (POST /workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/read)
 func (_ Unimplemented) ReadWorkspaceNotification(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, subjectKind NotificationSubjectKind, subjectId NotificationSubjectId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// WakeWorkspaceNotification Bring a hidden thread back before its time
+// (DELETE /workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/snooze)
+func (_ Unimplemented) WakeWorkspaceNotification(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, subjectKind NotificationSubjectKind, subjectId NotificationSubjectId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -127499,6 +127708,50 @@ func (siw *ServerInterfaceWrapper) ReadWorkspaceNotification(w http.ResponseWrit
 	handler.ServeHTTP(w, r)
 }
 
+// WakeWorkspaceNotification operation middleware
+func (siw *ServerInterfaceWrapper) WakeWorkspaceNotification(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "subjectKind" -------------
+	var subjectKind NotificationSubjectKind
+
+	err = runtime.BindStyledParameterWithOptions("simple", "subjectKind", chi.URLParam(r, "subjectKind"), &subjectKind, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "subjectKind", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "subjectId" -------------
+	var subjectId NotificationSubjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "subjectId", chi.URLParam(r, "subjectId"), &subjectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "subjectId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.WakeWorkspaceNotification(w, r, workspaceId, subjectKind, subjectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SnoozeWorkspaceNotification operation middleware
 func (siw *ServerInterfaceWrapper) SnoozeWorkspaceNotification(w http.ResponseWriter, r *http.Request) {
 
@@ -133366,6 +133619,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/read", wrapper.ReadWorkspaceNotification)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/snooze", wrapper.WakeWorkspaceNotification)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/snooze", wrapper.SnoozeWorkspaceNotification)
@@ -159999,6 +160255,84 @@ func (response ReadWorkspaceNotification500ApplicationProblemPlusJSONResponse) V
 	return err
 }
 
+type WakeWorkspaceNotificationRequestObject struct {
+	WorkspaceId WorkspaceId             `json:"workspaceId"`
+	SubjectKind NotificationSubjectKind `json:"subjectKind"`
+	SubjectId   NotificationSubjectId   `json:"subjectId"`
+}
+
+type WakeWorkspaceNotificationResponseObject interface {
+	VisitWakeWorkspaceNotificationResponse(w http.ResponseWriter) error
+}
+
+type WakeWorkspaceNotification204Response struct {
+}
+
+func (response WakeWorkspaceNotification204Response) VisitWakeWorkspaceNotificationResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type WakeWorkspaceNotification401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response WakeWorkspaceNotification401ApplicationProblemPlusJSONResponse) VisitWakeWorkspaceNotificationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WakeWorkspaceNotification403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response WakeWorkspaceNotification403ApplicationProblemPlusJSONResponse) VisitWakeWorkspaceNotificationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WakeWorkspaceNotification404ApplicationProblemPlusJSONResponse Problem
+
+func (response WakeWorkspaceNotification404ApplicationProblemPlusJSONResponse) VisitWakeWorkspaceNotificationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WakeWorkspaceNotification500ApplicationProblemPlusJSONResponse Problem
+
+func (response WakeWorkspaceNotification500ApplicationProblemPlusJSONResponse) VisitWakeWorkspaceNotificationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SnoozeWorkspaceNotificationRequestObject struct {
 	WorkspaceId WorkspaceId             `json:"workspaceId"`
 	SubjectKind NotificationSubjectKind `json:"subjectKind"`
@@ -173579,6 +173913,9 @@ type StrictServerInterface interface {
 	// ReadWorkspaceNotification Mark one thread as read
 	// (POST /workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/read)
 	ReadWorkspaceNotification(ctx context.Context, request ReadWorkspaceNotificationRequestObject) (ReadWorkspaceNotificationResponseObject, error)
+	// WakeWorkspaceNotification Bring a hidden thread back before its time
+	// (DELETE /workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/snooze)
+	WakeWorkspaceNotification(ctx context.Context, request WakeWorkspaceNotificationRequestObject) (WakeWorkspaceNotificationResponseObject, error)
 	// SnoozeWorkspaceNotification Hide one thread until a chosen time
 	// (POST /workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/snooze)
 	SnoozeWorkspaceNotification(ctx context.Context, request SnoozeWorkspaceNotificationRequestObject) (SnoozeWorkspaceNotificationResponseObject, error)
@@ -182392,6 +182729,34 @@ func (sh *strictHandler) ReadWorkspaceNotification(w http.ResponseWriter, r *htt
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ReadWorkspaceNotificationResponseObject); ok {
 		if err := validResponse.VisitReadWorkspaceNotificationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// WakeWorkspaceNotification operation middleware
+func (sh *strictHandler) WakeWorkspaceNotification(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, subjectKind NotificationSubjectKind, subjectId NotificationSubjectId) {
+	var request WakeWorkspaceNotificationRequestObject
+
+	request.WorkspaceId = workspaceId
+	request.SubjectKind = subjectKind
+	request.SubjectId = subjectId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.WakeWorkspaceNotification(ctx, request.(WakeWorkspaceNotificationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "WakeWorkspaceNotification")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(WakeWorkspaceNotificationResponseObject); ok {
+		if err := validResponse.VisitWakeWorkspaceNotificationResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

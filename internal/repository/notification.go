@@ -44,6 +44,11 @@ type Notification interface {
 		subject entity.NotificationSubject,
 		until time.Time,
 	) error
+	Wake(
+		ctx context.Context,
+		workspaceID, accountID uuid.UUID,
+		subject entity.NotificationSubject,
+	) error
 	DigestRecipients(ctx context.Context, window time.Time) ([]entity.NotificationDigestClaim, error)
 	DigestEntries(
 		ctx context.Context,

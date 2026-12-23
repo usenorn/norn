@@ -171,6 +171,23 @@ func (s *notificationsService) Snooze(
 	return s.notifications.Snooze(ctx, workspaceID, decision.Actor.AccountID, subject, until)
 }
 
+func (s *notificationsService) Wake(
+	ctx context.Context,
+	workspaceID uuid.UUID,
+	subject entity.NotificationSubject,
+) error {
+	decision, err := s.decide(ctx, workspaceID, entity.ActionManage)
+	if err != nil {
+		return err
+	}
+
+	if !subject.Kind.Valid() {
+		return entity.ErrNotificationNotFound
+	}
+
+	return s.notifications.Wake(ctx, workspaceID, decision.Actor.AccountID, subject)
+}
+
 func (s *notificationsService) Following(
 	ctx context.Context,
 	workspaceID, issueID uuid.UUID,

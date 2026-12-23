@@ -40,6 +40,7 @@ type Notifications interface {
 		subject entity.NotificationSubject,
 		until time.Time,
 	) error
+	Wake(ctx context.Context, workspaceID uuid.UUID, subject entity.NotificationSubject) error
 	Following(ctx context.Context, workspaceID, issueID uuid.UUID) (entity.IssueFollower, error)
 	Followers(ctx context.Context, workspaceID, issueID uuid.UUID) ([]entity.IssueFollower, error)
 	SetFollowing(

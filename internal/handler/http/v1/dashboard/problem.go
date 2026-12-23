@@ -2990,6 +2990,10 @@ func (r problemResponse) VisitReadWorkspaceNotificationResponse(w http.ResponseW
 	return r.write(w)
 }
 
+func (r problemResponse) VisitWakeWorkspaceNotificationResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
+
 func (r problemResponse) VisitSnoozeWorkspaceNotificationResponse(w http.ResponseWriter) error {
 	return r.write(w)
 }
