@@ -2,6 +2,7 @@
 	import type { Snippet } from "svelte";
 	import { api } from "#lib/api/index.js";
 	import { attempt } from "#lib/api/attempt.js";
+	import { teamFilter } from "./filter";
 	import { candidateOf, type IssueCandidate } from "./issues";
 	import PropertyPicker, { type PickerOption } from "./property-picker.svelte";
 
@@ -16,6 +17,7 @@
 
 	let {
 		workspaceId,
+		teamId,
 		open = $bindable(false),
 		placeholder = "Search issues…",
 		leading = [],
@@ -26,6 +28,7 @@
 		trigger,
 	}: {
 		workspaceId: string;
+		teamId?: string;
 		open?: boolean;
 		placeholder?: string;
 		leading?: PickerOption[];
@@ -78,6 +81,7 @@
 					params: { path: { workspaceId } },
 					body: {
 						...(text === "" ? {} : { text }),
+						...(teamId ? { filter: teamFilter(teamId) } : {}),
 						sort: [{ field: "updatedAt", descending: true }],
 						limit: Math.min(offered + excluded.length, mostRead),
 					},

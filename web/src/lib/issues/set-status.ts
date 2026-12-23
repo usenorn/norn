@@ -8,7 +8,6 @@ type TargetState = Issue["state"];
 
 export type StatusOutcome =
 	| { kind: "changed"; state: TargetState }
-	| { kind: "unchanged" }
 	| { kind: "stale" }
 	| { kind: "uncertain" }
 	| { kind: "unavailable" };
@@ -25,14 +24,6 @@ export function nthState(
 
 export function statusIndexOf(binding: string): number {
 	return Number(binding) - 1;
-}
-
-export async function setStatus(
-	workspaceId: string,
-	issue: Issue,
-	state: TargetState
-): Promise<StatusOutcome> {
-	return issue.state.id === state.id ? { kind: "unchanged" } : sendStatus(workspaceId, issue, state);
 }
 
 export async function sendStatus(
@@ -68,7 +59,5 @@ export function statusMessage(outcome: StatusOutcome, reference: string): string
 			return unknownLine;
 		case "unavailable":
 			return `${reference} did not move. Nothing changed — try again in a moment.`;
-		case "unchanged":
-			return "";
 	}
 }
