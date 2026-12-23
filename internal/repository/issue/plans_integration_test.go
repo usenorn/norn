@@ -12,55 +12,6 @@ import (
 	"github.com/usenorn/norn/internal/pkg/postgres/postgrestest"
 )
 
-func planOf(t *testing.T, client *postgres.Client, statement string, args ...any) string {
-	t.Helper()
-
-	ctx := context.Background()
-
-	conn, err := client.Conn(ctx)
-	if err != nil {
-		t.Fatalf("take a connection: %v", err)
-	}
-
-	defer func() { _ = conn.Close() }()
-
-	for _, setting := range []string{
-		"SET enable_seqscan = off",
-		"SET enable_bitmapscan = off",
-		"SET enable_sort = off",
-		"SET enable_incremental_sort = off",
-	} {
-		if _, err := conn.ExecContext(ctx, setting); err != nil {
-			t.Fatalf("%s: %v", setting, err)
-		}
-	}
-
-	rows, err := conn.QueryContext(ctx, "EXPLAIN (COSTS OFF) "+statement, args...)
-	if err != nil {
-		t.Fatalf("explain: %v", err)
-	}
-
-	defer func() { _ = rows.Close() }()
-
-	var plan strings.Builder
-
-	for rows.Next() {
-		var line string
-
-		if err := rows.Scan(&line); err != nil {
-			t.Fatalf("read the plan: %v", err)
-		}
-
-		plan.WriteString(line + "\n")
-	}
-
-	if err := rows.Err(); err != nil {
-		t.Fatalf("read the plan: %v", err)
-	}
-
-	return plan.String()
-}
-
 func TestEverySingleKeySortIsReadInOrderFromAnIndex(t *testing.T) {
 	client := postgrestest.Scratch(t, "norn_issue_plans")
 	repository := &issueRepository{db: client}
@@ -83,7 +34,7 @@ func TestEverySingleKeySortIsReadInOrderFromAnIndex(t *testing.T) {
 				Sort:     []entity.IssueSort{{Field: field, Descending: descending}},
 			})
 
-			plan := planOf(t, client, statement, args...)
+			plan := postgrestest.OrderedPlan(t, client, statement, args...)
 
 			if strings.Contains(plan, "Sort") {
 				t.Errorf(
@@ -173,7 +124,7 @@ func TestEachSoughtGroupIsReadFromTheIndexThatOrdersIt(t *testing.T) {
 			[]entity.IssueGroupTally{{Key: key, Issues: entity.IssueGroupSeekFloor + 1}},
 		)
 
-		if plan := planOf(t, client, statement, args...); !strings.Contains(plan, index) {
+		if plan := postgrestest.OrderedPlan(t, client, statement, args...); !strings.Contains(plan, index) {
 			t.Errorf("a board grouped by %s does not read its columns from %s:\n%s", group, index, plan)
 		}
 	}
