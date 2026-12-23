@@ -16,6 +16,7 @@ const (
 	IssuePageDefaultSize  = 50
 	IssuePageMaxSize      = 200
 	IssueGroupPageMaxSize = 50
+	IssueGroupSeekFloor   = 4000
 )
 
 var (

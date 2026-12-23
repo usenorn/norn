@@ -426,38 +426,161 @@ func (r *issueRepository) pageStatement(
 	return statement, b.args
 }
 
+const groupSource = `
+FROM workspace_issues i
+JOIN workspace_workflow_states s ON s.id = i.state_id AND s.team_id = i.team_id`
+
+// workspace_issues_state_fkey already pins a state to its issue's team. Repeating that here makes
+// the planner multiply two selectivities that are really one and abandon the ordered index.
+const seekSource = `
+FROM workspace_issues i
+JOIN workspace_workflow_states s ON s.id = i.state_id`
+
+type seekColumn struct {
+	column string
+	cast   string
+}
+
+var seekColumns = map[entity.IssueGroupBy]seekColumn{
+	entity.IssueGroupByState:    {column: "i.state_id", cast: "::uuid"},
+	entity.IssueGroupByPriority: {column: "i.priority"},
+	entity.IssueGroupByAssignee: {column: "i.assignee_account_id", cast: "::uuid"},
+	entity.IssueGroupByTeam:     {column: "i.team_id", cast: "::uuid"},
+	entity.IssueGroupByProject:  {column: "i.project_id", cast: "::uuid"},
+	entity.IssueGroupByCycle:    {column: "i.cycle_id", cast: "::uuid"},
+}
+
+const groupedProjection = `
+SELECT` + issueColumns + `,
+       r.group_key` + issueJoins + `
+JOIN ranked r ON r.issue_id = i.id
+ORDER BY r.group_position, r.group_key`
+
+func matched(tallies []entity.IssueGroupTally) (int, []string, bool) {
+	total := 0
+	keys := make([]string, 0, len(tallies))
+	ungrouped := false
+
+	for _, tally := range tallies {
+		if tally.Issues == 0 {
+			continue
+		}
+
+		total += tally.Issues
+
+		if tally.Key == "" {
+			ungrouped = true
+
+			continue
+		}
+
+		keys = append(keys, tally.Key)
+	}
+
+	return total, keys, ungrouped
+}
+
+func seeksInIndexOrder(sort []entity.IssueSort) bool {
+	return sort[0].Field == entity.IssueSortFieldCreatedAt
+}
+
 func (r *issueRepository) groupPageStatement(
 	scope entity.TeamScope,
 	page entity.IssuePage,
-	key string,
 	groupBy entity.IssueGroupBy,
+	tallies []entity.IssueGroupTally,
 ) (string, []any) {
-	b := &builder{}
-
 	sort, err := entity.NormalizedIssueSort(page.Sort)
 	if err != nil {
 		sort = entity.DefaultIssueSort()
 	}
 
-	joins := issueJoins
-	if groupBy == entity.IssueGroupByLabel {
-		joins += groupLabelJoin
+	total, keys, ungrouped := matched(tallies)
+	seek, seekable := seekColumns[groupBy]
+
+	if seekable && seeksInIndexOrder(sort) && total > entity.IssueGroupSeekFloor {
+		return groupSeekStatement(scope, page, sort, seek, keys, ungrouped)
 	}
 
-	ranked := "WITH ranked AS (" +
+	return groupWindowStatement(scope, page, sort, groupBy)
+}
+
+func groupWindowStatement(
+	scope entity.TeamScope,
+	page entity.IssuePage,
+	sort []entity.IssueSort,
+	groupBy entity.IssueGroupBy,
+) (string, []any) {
+	b := &builder{}
+	key := groupKeys[groupBy]
+
+	source := groupSource
+	if groupBy == entity.IssueGroupByLabel {
+		source += groupLabelJoin
+	}
+
+	statement := "WITH positioned AS (" +
 		"\nSELECT i.id AS issue_id, " + key + " AS group_key," +
 		"\n       row_number() OVER (PARTITION BY " + key +
 		" ORDER BY " + sortTerms(sort) + ") AS group_position" +
-		joins +
+		source +
 		"\nWHERE " + b.where(scope, page, page.Filter) + b.legacy(page) +
-		"\n)"
+		"\n), ranked AS (" +
+		"\nSELECT issue_id, group_key, group_position" +
+		"\nFROM positioned" +
+		"\nWHERE group_position <= " + b.bind(page.PerGroup) +
+		"\nORDER BY group_position, group_key" +
+		"\nLIMIT " + b.bind(page.Limit) +
+		"\n)" + groupedProjection
 
-	statement := ranked +
-		"\nSELECT" + issueColumns + ",\n       r.group_key" + issueJoins +
-		"\nJOIN ranked r ON r.issue_id = i.id" +
-		"\nWHERE r.group_position <= " + b.bind(page.PerGroup) +
-		"\nORDER BY r.group_position, r.group_key" +
-		"\nLIMIT " + b.bind(page.Limit)
+	return statement, b.args
+}
+
+// Ranking a whole workspace to keep fifty rows a column reads and sorts every issue in it. When
+// the tallies say the match is that large, each column's head is read straight off the index that
+// already holds it in order, and the cost follows the page instead of the workspace.
+func groupSeekStatement(
+	scope entity.TeamScope,
+	page entity.IssuePage,
+	sort []entity.IssueSort,
+	seek seekColumn,
+	keys []string,
+	ungrouped bool,
+) (string, []any) {
+	b := &builder{}
+
+	held := b.bind(keys)
+	where := b.where(scope, page, page.Filter) + b.legacy(page)
+	perGroup := b.bind(page.PerGroup)
+
+	head := func(belongs string) string {
+		return "CROSS JOIN LATERAL unnest(ARRAY(" +
+			"\n  SELECT i.id" +
+			seekSource +
+			"\n  WHERE " + where + " AND " + belongs +
+			"\n  ORDER BY " + sortTerms(sort) +
+			"\n  LIMIT " + perGroup +
+			"\n)) WITH ORDINALITY AS head(issue_id, group_position)"
+	}
+
+	heads := "\nSELECT head.issue_id, held.raw AS group_key, head.group_position" +
+		"\nFROM unnest(" + held + "::text[]) AS held(raw)" +
+		"\n" + head(seek.column+" = held.raw"+seek.cast)
+
+	if ungrouped {
+		heads += "\nUNION ALL" +
+			"\nSELECT head.issue_id, '' AS group_key, head.group_position" +
+			"\nFROM (SELECT 1) AS nobody" +
+			"\n" + head(seek.column+" IS NULL")
+	}
+
+	statement := "WITH heads AS (" + heads +
+		"\n), ranked AS (" +
+		"\nSELECT issue_id, group_key, group_position" +
+		"\nFROM heads" +
+		"\nORDER BY group_position, group_key" +
+		"\nLIMIT " + b.bind(page.Limit) +
+		"\n)" + groupedProjection
 
 	return statement, b.args
 }
@@ -489,7 +612,7 @@ func tallyStatement(
 	b := &builder{}
 	where := b.where(scope, page, page.Filter) + b.legacy(page)
 
-	joins := issueJoins
+	joins := groupSource
 	if groupBy == entity.IssueGroupByLabel {
 		joins += groupLabelJoin
 	}

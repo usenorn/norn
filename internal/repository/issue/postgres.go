@@ -878,13 +878,13 @@ func (r *issueRepository) ListVisibleByGroup(
 	scope entity.TeamScope,
 	page entity.IssuePage,
 	groupBy entity.IssueGroupBy,
+	tallies []entity.IssueGroupTally,
 ) ([]entity.IssueGroupSlice, error) {
-	key, known := groupKeys[groupBy]
-	if !known {
+	if _, known := groupKeys[groupBy]; !known {
 		return nil, entity.ErrIssueGroupUnknown
 	}
 
-	statement, args := r.groupPageStatement(scope, page, key, groupBy)
+	statement, args := r.groupPageStatement(scope, page, groupBy, tallies)
 
 	rows, err := r.db.Querier(ctx).QueryContext(ctx, statement, args...)
 	if err != nil {

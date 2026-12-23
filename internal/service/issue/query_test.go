@@ -300,7 +300,7 @@ func TestAGroupWhoseIssuesFallOutsideTheFlatPageStillComesBack(t *testing.T) {
 	only := issuesOf(workspaceID, teamID, 1)
 
 	h.issues.EXPECT().
-		ListVisibleByGroup(gomock.Any(), gomock.Any(), gomock.Any(), entity.IssueGroupByState).
+		ListVisibleByGroup(gomock.Any(), gomock.Any(), gomock.Any(), entity.IssueGroupByState, gomock.Any()).
 		Return(groupedOf(only, inProgress), nil)
 
 	h.issues.EXPECT().
@@ -341,7 +341,7 @@ func TestATruncatedGroupCarriesItsOwnContinuation(t *testing.T) {
 	sort := []entity.IssueSort{{Field: entity.IssueSortFieldPriority}}
 
 	h.issues.EXPECT().
-		ListVisibleByGroup(gomock.Any(), gomock.Any(), gomock.Any(), entity.IssueGroupByState).
+		ListVisibleByGroup(gomock.Any(), gomock.Any(), gomock.Any(), entity.IssueGroupByState, gomock.Any()).
 		Return([]entity.IssueGroupSlice{{Key: key, Issues: held}}, nil)
 
 	h.issues.EXPECT().
@@ -385,7 +385,7 @@ func TestACompleteGroupCarriesNoContinuation(t *testing.T) {
 	h.expectScope(workspaceID, entity.TeamScope{WorkspaceID: workspaceID, TeamIDs: []uuid.UUID{teamID}})
 
 	h.issues.EXPECT().
-		ListVisibleByGroup(gomock.Any(), gomock.Any(), gomock.Any(), entity.IssueGroupByState).
+		ListVisibleByGroup(gomock.Any(), gomock.Any(), gomock.Any(), entity.IssueGroupByState, gomock.Any()).
 		Return([]entity.IssueGroupSlice{{Key: key, Issues: issuesOf(workspaceID, teamID, 2)}}, nil)
 
 	h.issues.EXPECT().
@@ -418,7 +418,7 @@ func TestAGroupWithNoRowsKeepsItsRealCount(t *testing.T) {
 	h.expectScope(workspaceID, entity.TeamScope{WorkspaceID: workspaceID, AllTeams: true})
 
 	h.issues.EXPECT().
-		ListVisibleByGroup(gomock.Any(), gomock.Any(), gomock.Any(), entity.IssueGroupByState).
+		ListVisibleByGroup(gomock.Any(), gomock.Any(), gomock.Any(), entity.IssueGroupByState, gomock.Any()).
 		Return(nil, nil)
 
 	h.issues.EXPECT().
@@ -453,7 +453,7 @@ func TestAnIssueInTwoLabelGroupsIsListedOnce(t *testing.T) {
 	both := issuesOf(workspaceID, teamID, 1)
 
 	h.issues.EXPECT().
-		ListVisibleByGroup(gomock.Any(), gomock.Any(), gomock.Any(), entity.IssueGroupByLabel).
+		ListVisibleByGroup(gomock.Any(), gomock.Any(), gomock.Any(), entity.IssueGroupByLabel, gomock.Any()).
 		Return([]entity.IssueGroupSlice{
 			{Key: "bug", Issues: both},
 			{Key: "frontend", Issues: both},
@@ -491,14 +491,21 @@ func TestTheGroupedPageAndItsTalliesShareOnePredicate(t *testing.T) {
 		Field: entity.IssueFilterFieldPriority, Op: entity.IssueFilterOpIs, Values: []string{"urgent"},
 	}
 
-	var listed, tallied entity.IssuePage
+	var (
+		listed, tallied entity.IssuePage
+		handed          []entity.IssueGroupTally
+	)
+
+	counted := []entity.IssueGroupTally{{Key: uuid.NewString(), Issues: 7}}
 
 	h.issues.EXPECT().
-		ListVisibleByGroup(gomock.Any(), gomock.Any(), gomock.Any(), entity.IssueGroupByState).
+		ListVisibleByGroup(gomock.Any(), gomock.Any(), gomock.Any(), entity.IssueGroupByState, gomock.Any()).
 		DoAndReturn(func(
 			_ context.Context, _ entity.TeamScope, page entity.IssuePage, _ entity.IssueGroupBy,
+			tallies []entity.IssueGroupTally,
 		) ([]entity.IssueGroupSlice, error) {
 			listed = page
+			handed = tallies
 
 			return nil, nil
 		})
@@ -510,7 +517,7 @@ func TestTheGroupedPageAndItsTalliesShareOnePredicate(t *testing.T) {
 		) ([]entity.IssueGroupTally, error) {
 			tallied = page
 
-			return nil, nil
+			return counted, nil
 		})
 
 	if _, err := h.service.Query(context.Background(), workspaceID, service.QueryIssuesInput{
@@ -526,6 +533,14 @@ func TestTheGroupedPageAndItsTalliesShareOnePredicate(t *testing.T) {
 			"the rows were fetched under %+v and counted under %+v. A count taken against a "+
 				"different predicate is the lie this whole change exists to remove.",
 			listed, tallied,
+		)
+	}
+
+	if !reflect.DeepEqual(handed, counted) {
+		t.Fatalf(
+			"the rows were fetched knowing %+v, want the counts just taken %+v: they decide "+
+				"which groups are read and how",
+			handed, counted,
 		)
 	}
 }
