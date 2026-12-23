@@ -17,8 +17,8 @@ export type Invite = {
 };
 
 export type InviteBatch =
-	| { kind: "composing" }
 	| { kind: "results"; rows: Invite[] }
+	| { kind: "forbidden" }
 	| { kind: "unavailable" };
 
 type InvitationResult = components["schemas"]["InvitationResult"];
