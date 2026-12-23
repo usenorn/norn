@@ -1,34 +1,53 @@
 import { fail, redirect } from "@sveltejs/kit";
 import { message, superValidate, type Infer } from "sveltekit-superforms";
 import { zod4 } from "sveltekit-superforms/adapters";
-import { signInCodeSchema } from "#lib/auth/sign-in-code-schema.js";
-import { codeDelivery, forgetDelivery } from "#lib/auth/code-delivery.server.js";
-import { signInCodeFailure } from "#lib/auth/sign-in-code.js";
-import { safeReturn } from "#lib/auth/return-to.js";
-import { withSlot } from "#lib/account/accounts.js";
-import { leaveIfSignedIn } from "#lib/auth/signed-in.js";
-import type { SignInCodeFailure } from "#lib/auth/types.js";
+import { arrivalAfterSignIn } from "#lib/account/landing.server.js";
+import {
+	codeDelivery,
+	deliveryOf,
+	forgetDelivery,
+	rememberDelivery,
+} from "#lib/auth/code-delivery.server.js";
+import { resendCodeSchema, signInCodeSchema } from "#lib/auth/sign-in-code-schema.js";
+import { codeResendFailure, signInCodeFailure } from "#lib/auth/sign-in-code.js";
+import { authPath } from "#lib/auth/return-to.js";
+import { leaveIfSignedIn } from "#lib/auth/signed-in.server.js";
+import type { CodeResend, SignInCodeFailure } from "#lib/auth/types.js";
 import type { Actions, PageServerLoad } from "./$types";
 
 type CodeForm = Infer<typeof signInCodeSchema>;
+type ResendForm = Infer<typeof resendCodeSchema>;
+
+const codeFormId = "sign-in-code";
+const resendFormId = "resend-code";
 
 export const load: PageServerLoad = async ({ cookies, locals, url }) => {
-	await leaveIfSignedIn(locals, url);
+	await leaveIfSignedIn({ cookies, locals, url });
 
 	const challengeId = url.searchParams.get("challenge") ?? "";
 
-	if (!challengeId) redirect(303, "/sign-in");
+	if (!challengeId) redirect(303, authPath(url, "/sign-in"));
 
-	const form = await superValidate<CodeForm, SignInCodeFailure>(zod4(signInCodeSchema));
-
-	form.data.challengeId = challengeId;
-
-	return { form, delivery: codeDelivery(cookies, challengeId) };
+	return {
+		form: await superValidate<CodeForm, SignInCodeFailure>(
+			{ challengeId },
+			zod4(signInCodeSchema),
+			{ id: codeFormId, errors: false }
+		),
+		resendForm: await superValidate<ResendForm, CodeResend>(
+			{ challengeId },
+			zod4(resendCodeSchema),
+			{ id: resendFormId }
+		),
+		delivery: codeDelivery(cookies, challengeId),
+	};
 };
 
 export const actions: Actions = {
-	default: async ({ cookies, locals, request, url }) => {
-		const form = await superValidate<CodeForm, SignInCodeFailure>(request, zod4(signInCodeSchema));
+	verify: async ({ cookies, locals, request, url }) => {
+		const form = await superValidate<CodeForm, SignInCodeFailure>(request, zod4(signInCodeSchema), {
+			id: codeFormId,
+		});
 
 		const { challengeId, code } = form.data;
 		form.data.code = "";
@@ -46,6 +65,25 @@ export const actions: Actions = {
 		}
 
 		forgetDelivery(cookies, challengeId);
-		redirect(303, withSlot(safeReturn(url.searchParams.get("return")), data.slot));
+		redirect(
+			303,
+			await arrivalAfterSignIn({ cookies, locals }, data.slot, url.searchParams.get("return"))
+		);
+	},
+
+	resend: async ({ cookies, locals, request }) => {
+		const form = await superValidate<ResendForm, CodeResend>(request, zod4(resendCodeSchema), {
+			id: resendFormId,
+		});
+
+		if (!form.valid) return fail(400, { form });
+
+		const { data, response } = await locals.api.POST("/auth/login/resend", { body: form.data });
+
+		if (!data) return message(form, codeResendFailure(response.status), { status: 400 });
+
+		rememberDelivery(cookies, data);
+
+		return message(form, { kind: "sent", delivery: deliveryOf(data) });
 	},
 };

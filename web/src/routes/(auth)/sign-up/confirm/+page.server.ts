@@ -1,8 +1,7 @@
 import { redirect } from "@sveltejs/kit";
 import { keys } from "#lib/api/keys.js";
 import { signUpConfirmFailure } from "#lib/auth/sign-up.js";
-import { safeReturn } from "#lib/auth/return-to.js";
-import { withSlot } from "#lib/account/accounts.js";
+import { arrivalAfterSignIn } from "#lib/account/landing.server.js";
 import type { SignUpConfirmation } from "#lib/auth/types.js";
 import { signUpConfirmPreviewStates } from "./preview";
 import type { Actions, PageServerLoad } from "./$types";
@@ -22,7 +21,7 @@ export const load: PageServerLoad = ({ depends, route, url }): ConfirmSignUpData
 };
 
 export const actions: Actions = {
-	default: async ({ locals, request, url }) => {
+	default: async ({ cookies, locals, request, url }) => {
 		const token = String((await request.formData()).get("token") ?? "");
 
 		if (!token) return { confirmation: { kind: "no_token" } as SignUpConfirmation };
@@ -34,6 +33,6 @@ export const actions: Actions = {
 
 		// The browser may already hold other sessions, and only the account this link just created
 		// should be the one it lands in.
-		redirect(303, withSlot(safeReturn(url.searchParams.get("return")), data.slot));
+		redirect(303, await arrivalAfterSignIn({ cookies, locals }, data.slot, url.searchParams.get("return")));
 	},
 };

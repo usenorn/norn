@@ -1,12 +1,14 @@
+import { redirect } from "@sveltejs/kit";
 import { exchangeFrom } from "#lib/auth/sso.js";
 import { keys } from "#lib/api/keys.js";
-import { beginSso } from "#lib/auth/sign-in-step.js";
+import { beginSso, ssoWorkspace } from "#lib/auth/sign-in-step.js";
 import { reachWorkspaceSignIn } from "#lib/auth/workspace-sign-in.js";
 import type { SsoExchange } from "#lib/auth/types.js";
 import type { PageServerLoad } from "./$types";
 
 export const load: PageServerLoad = async ({
 	depends,
+	isDataRequest,
 	route,
 	locals,
 	url,
@@ -19,10 +21,7 @@ export const load: PageServerLoad = async ({
 		? await reachWorkspaceSignIn(locals.api, workspace)
 		: ({ kind: "none" } as const);
 
-	const workspaceProvider =
-		entry.kind === "ready"
-			? (entry.signIn.options.find((option) => option.method === "sso")?.workspace ?? null)
-			: null;
+	const workspaceProvider = entry.kind === "ready" ? ssoWorkspace(entry.signIn.options) : null;
 	const provider = workspaceProvider?.host ?? "";
 
 	const returned = exchangeFrom(url);
@@ -45,7 +44,7 @@ export const load: PageServerLoad = async ({
 		};
 	}
 
-	const { data, error } = await beginSso(
+	const { data, error, response } = await beginSso(
 		locals.api,
 		{ workspace, protocol: workspaceProvider?.protocol },
 		url.searchParams.get("return_to") ?? ""
@@ -66,8 +65,11 @@ export const load: PageServerLoad = async ({
 							}
 						: {
 								kind: "stage",
-								stage: "discovery",
-								message: "This workspace does not use single sign-on.",
+								stage: response.status === 404 ? "discovery" : "request",
+								message:
+									response.status === 404
+										? "This workspace does not use single sign-on."
+										: "This instance could not start a sign-in just now. Try again in a moment.",
 								diagnostics: [{ key: "workspace", value: workspace }],
 								reference: "",
 							},
@@ -76,6 +78,8 @@ export const load: PageServerLoad = async ({
 			provider,
 		};
 	}
+
+	if (!isDataRequest) redirect(303, data.authorizationUrl, { external: true });
 
 	return {
 		exchange: { status: "pending", phase: "redirecting", authorizationUrl: data.authorizationUrl },

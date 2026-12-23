@@ -6,11 +6,11 @@
 	import { zod4Client } from "sveltekit-superforms/adapters";
 	import ArrowLeft from "@lucide/svelte/icons/arrow-left";
 	import CircleAlert from "@lucide/svelte/icons/circle-alert";
-	import { authPath } from "#lib/auth/return-to.js";
+	import { actionPath, authPath } from "#lib/auth/return-to.js";
 	import { signInCodeSchema } from "#lib/auth/sign-in-code-schema.js";
 	import { getArrival } from "#lib/auth/workspace-arrival.svelte";
 	import SignInKeys from "#lib/auth/sign-in-keys.svelte";
-	import type { SignInCodeFailure } from "#lib/auth/types.js";
+	import type { CodeDelivery, CodeResend, SignInCodeFailure } from "#lib/auth/types.js";
 	import Heading from "#lib/components/norn/heading.svelte";
 	import InstanceLine from "#lib/components/norn/instance-line.svelte";
 	import Stitch from "#lib/components/norn/stitch.svelte";
@@ -19,6 +19,8 @@
 	import { signInCodePreviewStates } from "./preview";
 	import type { PageProps } from "./$types";
 
+	const resendFormId = "resend-code";
+
 	let { data }: PageProps = $props();
 
 	const preview = $derived(
@@ -26,16 +28,25 @@
 			? signInCodePreviewStates[page.url.searchParams.get("state") ?? ""]
 			: undefined
 	);
-	const email = $derived(preview?.email ?? data.delivery?.email);
 	const back = $derived(authPath(page.url, "/sign-in"));
 	let entering = $state(false);
 	let keyway: HTMLDivElement;
 	const arrival = getArrival();
 	const verified = $derived(arrival.active);
+	let dropped = $state(false);
 
 	const form = superForm(untrack(() => data.form), {
 		validators: zod4Client(signInCodeSchema),
 		resetForm: false,
+		onSubmit() {
+			dropped = false;
+			resent.set(undefined);
+			resendDropped = false;
+		},
+		onError: () => {
+			dropped = true;
+			$formData.code = "";
+		},
 		onResult({ result }) {
 			if (result.type !== "redirect" || !keyway?.isConnected) return;
 			arrival.start({ email, origin: keyway.getBoundingClientRect(), destination: result.location });
@@ -43,19 +54,56 @@
 	});
 
 	const { form: formData, enhance, submitting, message, errors } = form;
+
+	let resendDropped = $state(false);
+
+	const resend = superForm(untrack(() => data.resendForm), {
+		resetForm: false,
+		onSubmit: () => {
+			resendDropped = false;
+		},
+		invalidateAll: false,
+		onUpdated({ form: answered }) {
+			if (answered.message?.kind !== "sent") return;
+			held = answered.message.delivery;
+			dropped = false;
+			$formData.code = "";
+			message.set(undefined);
+			errors.clear();
+		},
+		onError: () => {
+			resendDropped = true;
+		},
+	});
+
+	const { enhance: resendEnhance, submitting: resending, message: resent } = resend;
+
+	let held = $state.raw<CodeDelivery | null>(null);
+	const delivery = $derived(held ?? data.delivery);
+	const email = $derived(preview?.email ?? delivery?.email);
+	const resendAnswer = $derived<CodeResend["kind"] | undefined>(
+		resendDropped ? "unavailable" : ($resent?.kind ?? preview?.resend)
+	);
+
 	let help = $state(false);
 	let input = $state<HTMLInputElement | null>(null);
 	let seconds = $state<number | null>(null);
+	let wait = $state(0);
 	const failure = $derived<SignInCodeFailure | undefined>($message ?? preview?.failure);
 	const expired = $derived(seconds === 0);
-	const ended = $derived(expired || failure?.kind === "spent" || failure?.kind === "rate_limited");
-	const countdown = $derived(
-		seconds === null
-			? null
-			: [Math.floor(seconds / 60), seconds % 60].map((n) => String(n).padStart(2, "0")).join(":")
+	const ended = $derived(
+		expired ||
+			failure?.kind === "spent" ||
+			failure?.kind === "rate_limited" ||
+			resendAnswer === "ended"
 	);
+	const countdown = $derived(seconds === null ? null : clock(seconds));
 	const notice = $derived.by(() => {
 		if (expired) return "This code has expired. Start again.";
+		if (resendAnswer === "ended") return "This sign-in is over. Start again.";
+		if (resendAnswer === "too_soon") return "One was just sent. Ask again in a moment.";
+		if (resendAnswer === "unavailable") return "Couldn’t send one. Your last code works.";
+		if (dropped) return "Couldn’t check your code. Try again.";
 		switch (failure?.kind) {
 			case "incorrect":
 				if (failure.attemptsLeft === 1) return "One try left. Use the newest email.";
@@ -70,6 +118,10 @@
 		}
 	});
 
+	function clock(left: number): string {
+		return [Math.floor(left / 60), left % 60].map((part) => String(part).padStart(2, "0")).join(":");
+	}
+
 	async function submitCode(code: string) {
 		await tick();
 		if (ended || verified || $submitting || $formData.code !== code) return;
@@ -81,16 +133,21 @@
 	});
 
 	$effect(() => {
-		const delivery = data.delivery;
 		if (!delivery) {
 			seconds = null;
+			wait = 0;
 			return;
 		}
 
-		const deadline = Date.now() + delivery.remaining;
+		const now = Date.now();
+		const deadline = now + delivery.remaining;
+		const allowed = now + delivery.resendIn;
+		const left = (moment: number) => Math.max(0, Math.ceil((moment - Date.now()) / 1000));
 		const update = () => {
-			const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+			const remaining = left(deadline);
+
 			seconds = remaining;
+			wait = left(allowed);
 			if (!remaining) clearInterval(timer);
 		};
 		const timer = setInterval(update, 1000);
@@ -99,11 +156,15 @@
 	});
 
 	$effect(() => {
+		if (resendAnswer) help = false;
+	});
+
+	$effect(() => {
 		if ($submitting || verified || ended) {
 			help = false;
 			return;
 		}
-		if (!input) return;
+		if (!input || $resending) return;
 		const frame = requestAnimationFrame(() => input?.focus({ preventScroll: true }));
 		return () => cancelAnimationFrame(frame);
 	});
@@ -112,7 +173,7 @@
 <svelte:head><title>Check your email · Norn</title></svelte:head>
 
 <div class="stage" class:entering={entering && !verified} class:verified>
-	<form method="POST" use:enhance aria-busy={$submitting}>
+	<form method="POST" action={actionPath(page.url, "verify")} use:enhance aria-busy={$submitting}>
 		<input type="hidden" name="challengeId" value={$formData.challengeId} />
 		<div class="intro">
 			<Heading as="h1" size="access">Check your email</Heading>
@@ -162,7 +223,20 @@
 			</Form.Control>
 			<div class="feedback">
 				{#if help}
-					<span role="status">Check spam or start again to get a new code.</span>
+					<span role="status">
+						{#if wait > 0}
+							Check spam, or ask for another code in {clock(wait)}.
+						{:else}
+							Check spam, or
+							<Button type="submit" form={resendFormId} variant="link" size="inline" loading={$resending}>
+								send another code
+							</Button>.
+						{/if}
+					</span>
+				{:else if $resending}
+					<span role="status">Sending another code…</span>
+				{:else if resendAnswer === "sent" && !$submitting && !$errors.code?.length && !failure && !$formData.code}
+					<span role="status">A new code is on its way. The old one no longer works.</span>
 				{:else if $submitting}
 					<span role="status">Checking your code…</span>
 				{:else if notice || $errors.code?.length}
@@ -197,15 +271,28 @@
 				<Button href={back} variant="link" size="inline">
 					<ArrowLeft /> Back to sign in
 				</Button>
-				<Button variant="link" size="inline" aria-expanded={help} disabled={$submitting} onclick={() => (help = !help)}>
+				<Button variant="link" size="inline" aria-expanded={help} disabled={$submitting || $resending} onclick={() => (help = !help)}>
 					{help ? "Close help" : "No email?"}
 				</Button>
-				<noscript>Check spam if your email hasn’t arrived.</noscript>
+				<noscript>
+					Check spam if your email hasn’t arrived, or
+					<button type="submit" form={resendFormId}>send another code</button>.
+				</noscript>
 			</div>
 			<InstanceLine instance={data.auth} />
 		</footer>
 	</form>
 </div>
+
+<form
+	id={resendFormId}
+	method="POST"
+	action={actionPath(page.url, "resend")}
+	use:resendEnhance
+	class="hidden"
+>
+	<input type="hidden" name="challengeId" value={$formData.challengeId} />
+</form>
 
 <style>
 	.stage {
@@ -216,7 +303,7 @@
 		text-align: center;
 	}
 
-	form {
+	.stage > form {
 		display: flex;
 		flex: 1;
 		flex-direction: column;

@@ -18,6 +18,7 @@
 	import { Input } from "#lib/components/ui/input/index.js";
 	import InstanceLine from "#lib/components/norn/instance-line.svelte";
 	import { newPasswordSchema, resetRequestSchema } from "#lib/auth/reset-password-schema.js";
+	import DroppedSubmission, { Dropped } from "#lib/auth/dropped-submission.svelte";
 	import { minPasswordLength } from "#lib/auth/sign-up-schema.js";
 	import type { PasswordReset } from "#lib/auth/types.js";
 	import { resetPasswordPreviewStates } from "./preview";
@@ -27,6 +28,8 @@
 	const passwordFormId = "new-password-form";
 
 	let { data }: PageProps = $props();
+
+	const dropped = new Dropped();
 
 	const preview = $derived(
 		import.meta.env.DEV
@@ -41,6 +44,7 @@
 		id: requestFormId,
 		validators: zod4Client(resetRequestSchema),
 		resetForm: false,
+		...dropped.events,
 	});
 	const {
 		form: requestData,
@@ -54,6 +58,7 @@
 		id: passwordFormId,
 		validators: zod4Client(newPasswordSchema),
 		resetForm: false,
+		...dropped.events,
 	});
 	const {
 		form: passwordData,
@@ -195,6 +200,8 @@
 
 <SignInPanel {title} description={lede}>
 	{#snippet content()}
+		<DroppedSubmission {dropped} />
+
 		{#if notice}
 			{@const NoticeIcon = notice.icon}
 			<Alert.Root variant={notice.variant}>

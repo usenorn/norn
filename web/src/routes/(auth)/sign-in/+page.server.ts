@@ -6,7 +6,7 @@ import { signInFailure } from "#lib/auth/sign-in.js";
 import { rememberDelivery } from "#lib/auth/code-delivery.server.js";
 import { codeEntry } from "#lib/auth/sign-in-code.js";
 import { carriedURL, safeReturn } from "#lib/auth/return-to.js";
-import { addingAccount, leaveIfSignedIn } from "#lib/auth/signed-in.js";
+import { addingAccount, leaveIfSignedIn } from "#lib/auth/signed-in.server.js";
 import {
 	discoverSignIn,
 	beginSso,
@@ -24,6 +24,10 @@ type PasswordForm = Infer<typeof signInSchema>;
 const identifyFormId = "sign-in-identify";
 const passwordFormId = "sign-in-password";
 
+function keepsItsStep(request: Request): boolean {
+	return request.headers.get("accept")?.includes("application/json") ?? false;
+}
+
 async function stepAgain(api: App.Locals["api"], email: string, workspace: string): Promise<SignInStep> {
 	if (workspace) {
 		const entry = await reachWorkspaceSignIn(api, workspace);
@@ -38,8 +42,8 @@ async function stepAgain(api: App.Locals["api"], email: string, workspace: strin
 		: { kind: "methods", email, workspace: "", options: [{ method: "password" }] };
 }
 
-export const load: PageServerLoad = async ({ locals, url }) => {
-	await leaveIfSignedIn(locals, url);
+export const load: PageServerLoad = async ({ cookies, locals, url }) => {
+	await leaveIfSignedIn({ cookies, locals, url });
 
 	const entry: WorkspaceEntry = await reachWorkspaceSignIn(locals.api, url.searchParams.get("workspace") ?? "");
 
@@ -109,11 +113,13 @@ export const actions: Actions = {
 
 		const password = form.data.password;
 		const workspace = String(body.get("workspace") ?? "");
+		const step = async () =>
+			keepsItsStep(request) ? undefined : await stepAgain(locals.api, form.data.email, workspace);
 
 		form.data.password = "";
 
 		if (!form.valid) {
-			form.message = { step: await stepAgain(locals.api, form.data.email, workspace) };
+			form.message = { step: await step() };
 
 			return fail(400, { form });
 		}
@@ -130,7 +136,7 @@ export const actions: Actions = {
 		return message(
 			form,
 			{
-				step: await stepAgain(locals.api, form.data.email, workspace),
+				step: await step(),
 				failure: (error && signInFailure(error)) ?? { kind: "unavailable" },
 			},
 			{ status: 401 }

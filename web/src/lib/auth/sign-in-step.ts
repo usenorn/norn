@@ -12,7 +12,7 @@ export type SignInStep =
 	| { kind: "methods"; email: string; workspace: string; options: SignInOption[] }
 	| { kind: "closed"; email: string };
 
-export type SignInOutcome = { step: SignInStep; failure?: SignInFailure };
+export type SignInOutcome = { step?: SignInStep; failure?: SignInFailure };
 
 export type MethodGroup =
 	| { method: "sso"; workspaces: SignInWorkspace[] }
@@ -56,6 +56,10 @@ export function providerLabel(workspace: SignInWorkspace, among: number): string
 	const provider = workspace.host ?? "single sign-on";
 
 	return among > 1 ? `${workspace.name} · ${provider}` : `Continue with ${provider}`;
+}
+
+export function ssoWorkspace(options: SignInOptions["options"]): SignInWorkspace | null {
+	return options.find((option) => option.method === "sso")?.workspace ?? null;
 }
 
 export function beginSso(

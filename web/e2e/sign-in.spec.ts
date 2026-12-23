@@ -1,6 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { at, fixture, statePath } from "./fixture";
 
+const verification = (url: URL) =>
+	url.pathname === "/sign-in/code" && url.search.startsWith("?/verify");
+
 test.use({ storageState: { cookies: [], origins: [] } });
 
 for (const width of [360, 1440]) {
@@ -119,7 +122,10 @@ for (const width of [360, 1440]) {
 		await page.evaluate(() => document.fonts.ready);
 		const bounds = await keys.first().boundingBox();
 		const button = await submit.boundingBox();
+		const logo = await page.getByRole("link", { name: "Norn", exact: true }).boundingBox();
+		const centre = (box: typeof button) => (box?.x ?? 0) + (box?.width ?? 0) / 2;
 
+		expect(Math.abs(centre(button) - centre(logo))).toBeLessThan(2);
 		await code.fill("123");
 		await code.press("Enter");
 		await expect(page.getByText("The code is six digits.")).toBeVisible();
@@ -143,7 +149,7 @@ for (const method of ["typing", "paste", "autofill"]) {
 		await expect(code).toBeFocused();
 		const release = Promise.withResolvers<void>();
 		const submissions: string[] = [];
-		await page.route(page.url(), async (route) => {
+		await page.route(verification, async (route) => {
 			const body = new URLSearchParams(route.request().postData() ?? "");
 			submissions.push(body.get("code") ?? "");
 			await release.promise;
@@ -181,7 +187,7 @@ test.describe("opening a workspace", () => {
 	test.beforeEach(async ({ page }) => {
 		await page.goto("/sign-in/code?challenge=layout&add=1");
 		await expect(page.getByLabel("Six-digit sign-in code")).toBeFocused();
-		await page.route(page.url(), (route) => route.fulfill({
+		await page.route(verification, (route) => route.fulfill({
 			json: { type: "redirect", status: 303, location: at("/my-tasks") },
 		}));
 	});
