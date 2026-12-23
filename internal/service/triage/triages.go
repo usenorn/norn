@@ -76,6 +76,10 @@ func (s *triagesService) decide(
 	})
 }
 
+func oldestFirst() []entity.IssueSort {
+	return []entity.IssueSort{{Field: entity.IssueSortFieldCreatedAt}}
+}
+
 func (s *triagesService) Queue(
 	ctx context.Context,
 	workspaceID uuid.UUID,
@@ -90,6 +94,7 @@ func (s *triagesService) Queue(
 		Limit:    input.Limit,
 		Waiting:  true,
 		Statuses: []entity.IssueStatus{entity.IssueStatusActive},
+		Sort:     oldestFirst(),
 	}.Normalized()
 
 	if input.Cursor != "" {
@@ -116,7 +121,7 @@ func (s *triagesService) Queue(
 
 		last := queue.Issues[len(queue.Issues)-1]
 		queue.NextCursor = entity.IssueQueryCursor{
-			Keys:    entity.IssueSortKeys(last, entity.DefaultIssueSort()),
+			Keys:    entity.IssueSortKeys(last, page.Sort),
 			IssueID: last.ID,
 		}.Encode()
 	}

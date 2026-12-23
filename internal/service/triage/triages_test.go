@@ -571,6 +571,49 @@ func TestTheQueueOnlyEverAsksForWaitingWork(t *testing.T) {
 	}
 }
 
+func TestTheQueueStartsWithWhateverHasWaitedLongest(t *testing.T) {
+	h := newHarness(t)
+
+	oldest, next := h.waiting(), h.waiting()
+	oldest.CreatedAt = time.Date(2026, 9, 1, 9, 0, 0, 0, time.UTC)
+	next.ID = uuid.New()
+	next.CreatedAt = oldest.CreatedAt.Add(time.Hour)
+
+	var asked entity.IssuePage
+
+	h.issues.EXPECT().
+		ListVisible(gomock.Any(), gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, _ entity.TeamScope, page entity.IssuePage) ([]entity.Issue, error) {
+			asked = page
+
+			return []entity.Issue{oldest, next}, nil
+		})
+
+	h.issues.EXPECT().
+		TallyByGroup(gomock.Any(), gomock.Any(), gomock.Any(), entity.IssueGroupByTeam).
+		Return(nil, nil)
+
+	queue, err := h.service.Queue(
+		context.Background(), h.workspaceID, service.TriageQueueInput{Limit: 1},
+	)
+	if err != nil {
+		t.Fatalf("Queue: %v", err)
+	}
+
+	if len(asked.Sort) != 1 || asked.Sort[0].Field != entity.IssueSortFieldCreatedAt || asked.Sort[0].Descending {
+		t.Fatalf("the queue is sorted by %+v, want the oldest arrival first", asked.Sort)
+	}
+
+	cursor, err := entity.DecodeIssueQueryCursor(queue.NextCursor)
+	if err != nil {
+		t.Fatalf("decode the cursor: %v", err)
+	}
+
+	if len(queue.Issues) != 1 || cursor.IssueID != oldest.ID {
+		t.Fatalf("the next page starts after %s, want it after %s", cursor.IssueID, oldest.ID)
+	}
+}
+
 func TestAnIssueJoinsTheCycleOnlyOnceTriageLetsItThrough(t *testing.T) {
 	h := newHarness(t)
 
