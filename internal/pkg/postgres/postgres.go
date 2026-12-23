@@ -13,6 +13,11 @@ import (
 	"github.com/usenorn/norn/internal/observability/querystats"
 )
 
+const (
+	planCacheModeParam = "plan_cache_mode"
+	customPlans        = "force_custom_plan"
+)
+
 type Client struct {
 	*sql.DB
 
@@ -31,6 +36,12 @@ func New(cfg config.Postgres) (*Client, func(), error) {
 	poolConfig.MaxConnIdleTime = cfg.MaxConnIdleTime
 	poolConfig.ConnConfig.ConnectTimeout = cfg.ConnectTimeout
 	poolConfig.ConnConfig.Tracer = querystats.Tracer{}
+
+	// Most list queries switch optional filters off with a boolean parameter. Under a cached
+	// generic plan PostgreSQL cannot fold those switches away, so it picks one index for every
+	// combination and filters the rest row by row; planning with the actual values lets each
+	// execution use the index its filters name.
+	poolConfig.ConnConfig.RuntimeParams[planCacheModeParam] = customPlans
 
 	pool, err := pgxpool.NewWithConfig(context.Background(), poolConfig)
 	if err != nil {
