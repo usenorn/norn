@@ -70,7 +70,7 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { api } from "#lib/api/index.js";
 	import { useShortcuts } from "#lib/shortcuts/registry.svelte.js";
-	import { showSuccess, showToast } from "#lib/toast/toasts.js";
+	import { showFailure, showSuccess, showToast } from "#lib/toast/toasts.js";
 	import { keys } from "#lib/api/keys.js";
 	import { useRealtime } from "#lib/realtime/connection.svelte.js";
 	import { calendarDate, cycleWindow, dueValue, onDate, onDateAndTime, overdue } from "#lib/time.js";
@@ -80,6 +80,7 @@
 		issueFailureMessage,
 		priorityLabel,
 		readIssueFailure,
+		type DescribedIssue,
 		type Issue as ListedIssue,
 		type IssueFailure,
 		type IssuePriority,
@@ -177,6 +178,7 @@
 	import { canCreateLabels } from "#lib/labels/create-label.js";
 	import LabelChips from "#lib/labels/label-chips.svelte";
 	import LabelPicker from "#lib/labels/label-picker.svelte";
+	import { IssueEdits, type IssueChange } from "#lib/issues/issue-edits.svelte.js";
 	import { setIssueLabels } from "#lib/labels/set-issue-labels.js";
 	import { parseDate } from "@internationalized/date";
 	import { workspacePath } from "#lib/workspace/navigation.js";
@@ -247,37 +249,48 @@
 	let describedConflict = $state.raw<{ mine: Document; theirs: Document } | null>(null);
 	let showingHistory = $state(false);
 
+	const edits = new IssueEdits(
+		(issueId, body) =>
+			api.PATCH("/workspaces/{workspaceId}/issues/{issueId}", {
+				params: { path: { workspaceId: data.workspace.id, issueId } },
+				body,
+			}),
+		(answered) => {
+			if (answered.id === issue?.id && answered.version === editingVersion + 1) {
+				editingVersion = answered.version;
+			}
+		}
+	);
+
 	const describeSaver = new Autosave(() => saveDescribed());
 
 	async function saveDescribed(): Promise<SaveOutcome> {
 		if (!issue || sameDocument(describing, describedBase)) return "saved";
 
 		const writing = describing;
-		const against = editingVersion;
 
-		const saved = await api.PATCH("/workspaces/{workspaceId}/issues/{issueId}", {
-			params: { path: { workspaceId: data.workspace.id, issueId: issue.id } },
-			body: { expectedVersion: against, descriptionDoc: writing },
-		});
+		const outcome = await edits.change(
+			issue,
+			{ descriptionDoc: writing },
+			{ descriptionDoc: writing },
+			() => editingVersion
+		);
 
-		const error = saved.error;
+		if (outcome.kind === "unknown") return "unknown";
 
-		if (error) {
-			const read = readIssueFailure(error);
+		if (outcome.kind === "refused") {
+			if (readIssueFailure(outcome.problem).kind !== "stale") return "failed";
 
-			if (read.kind === "stale") {
-				describedConflict = { mine: writing, theirs: asDocument(issue.descriptionDoc) };
+			await invalidate(keys.page(page.route.id));
 
-				return "conflict";
-			}
+			describedConflict = { mine: writing, theirs: asDocument(issue.descriptionDoc) };
 
-			return read.kind === "unavailable" ? "unknown" : "failed";
+			return "conflict";
 		}
 
-		if (!saved.data || !("version" in saved.data)) return "unknown";
+		if (!outcome.value) return "unknown";
 
 		describedBase = writing;
-		editingVersion = saved.data.version;
 
 		return "saved";
 	}
@@ -395,7 +408,13 @@
 	const agents = $derived(delegatableAgents(ready?.members ?? [], ready?.agents ?? []));
 	const people = $derived(assignees(ready?.members ?? []));
 	const delegationFailure = $derived(delegationFailed ?? delegationPreview?.failure ?? null);
-	const issue = $derived((pushed?.source === data.opened ? pushed.issue : null) ?? ready?.issue ?? null);
+	const read = $derived.by(() => {
+		const opened = ready?.issue ?? null;
+		const arrived = pushed?.source === data.opened ? pushed.issue : null;
+
+		return arrived && arrived.version >= (opened?.version ?? 0) ? arrived : opened;
+	});
+	const issue = $derived(read && edits.over(read));
 	const cycling = $derived(issue ? cyclingTeams(data.cycles).has(issue.teamId) : false);
 	const done = $derived(issue ? finished(issue.state.category) : false);
 	registerCommandTargets("open", () => ({
@@ -543,8 +562,8 @@
 
 			describeSaver.stop();
 
-			const clear: string[] = [];
-			const body: Record<string, unknown> = {};
+			const clear: NonNullable<IssueChange["clear"]> = [];
+			const body: IssueChange = {};
 
 			if (pending.data.title !== issue.title) body.title = pending.data.title;
 
@@ -572,7 +591,7 @@
 
 			const written = describing;
 
-			if (await patch(body, editingVersion)) {
+			if (await patch(body, {}, () => editingVersion)) {
 				describedBase = written;
 				editingField = null;
 				describedConflict = null;
@@ -648,19 +667,21 @@
 
 		labelFailure = null;
 		failure = null;
+		applied = labelIds.flatMap((id) => known.find((label) => label.id === id) ?? []);
 
-		const outcome = await setIssueLabels({
-			workspaceId: data.workspace.id,
-			issue,
-			labelIds,
-			optimistic: () =>
-				(applied = labelIds.flatMap((id) => known.find((label) => label.id === id) ?? [])),
-		});
+		await edits.idle();
+
+		if (turn !== labelTurn) return;
+
+		const outcome = await setIssueLabels({ workspaceId: data.workspace.id, issue, labelIds });
 
 		if (outcome.kind === "superseded") return;
 
 		if (outcome.kind === "changed") {
 			const count = outcome.issue.labels.length;
+
+			edits.accept(outcome.issue);
+			catchUp();
 
 			announce(`This issue now carries ${count} ${count === 1 ? "label" : "labels"}.`);
 		} else {
@@ -668,43 +689,50 @@
 				outcome.kind === "refused"
 					? refusedLabelFailure(outcome.problem, outcome.status)
 					: { kind: "unavailable" };
-		}
 
-		await invalidate(keys.page(page.route.id));
+			await invalidate(keys.page(page.route.id));
+		}
 
 		if (turn === labelTurn) applied = null;
 	}
 
-	async function patch(body: Record<string, unknown>, expected?: number): Promise<boolean> {
+	async function patch(
+		body: IssueChange,
+		fields: Partial<DescribedIssue>,
+		expected?: () => number
+	): Promise<boolean> {
 		if (!issue) return false;
 
-		working = true;
+		const target = issue;
+
 		failure = null;
 		labelFailure = null;
 
-		try {
-			const { error } = await api.PATCH("/workspaces/{workspaceId}/issues/{issueId}", {
-				params: { path: { workspaceId: data.workspace.id, issueId: issue.id } },
-				body: { expectedVersion: expected ?? issue.version, ...body },
-			});
+		const outcome = await edits.change(target, body, fields, expected);
 
-			if (error) {
-				failure = readIssueFailure(error);
-				await invalidate(keys.page(page.route.id));
-
-				return false;
-			}
-
-			await invalidate(keys.page(page.route.id));
+		if (outcome.kind === "done") {
+			catchUp();
 
 			return true;
-		} catch {
-			failure = { kind: "unavailable" };
+		}
+
+		const refused: IssueFailure =
+			outcome.kind === "refused" ? readIssueFailure(outcome.problem) : { kind: "uncertain" };
+
+		if (issue?.id !== target.id) {
+			showFailure(`${target.reference} did not change.`, { detail: issueFailureMessage(refused) });
 
 			return false;
-		} finally {
-			working = false;
 		}
+
+		failure = refused;
+		await invalidate(keys.page(page.route.id));
+
+		return false;
+	}
+
+	function catchUp() {
+		if (!realtime?.connected) void invalidate(keys.page(page.route.id));
 	}
 
 	async function move(stateId: string) {
@@ -712,7 +740,7 @@
 
 		const target = (ready?.states ?? []).find((state) => state.id === stateId);
 
-		if (await patch({ stateId })) {
+		if (await patch({ stateId }, target ? { state: target } : {})) {
 			announce(`Moved ${issue.reference} to ${target?.name ?? "another status"}`);
 
 			return;
@@ -785,25 +813,36 @@
 	async function setPriority(priority: IssuePriority) {
 		if (!issue || issue.priority === priority) return;
 
-		await patch({ priority });
+		await patch({ priority }, { priority });
 	}
 
 	async function setAssignee(accountId: string) {
-		if (!issue) return;
+		if (!issue || (issue.assigneeAccountId ?? "") === accountId) return;
 
-		await patch(accountId === "" ? { clear: ["assignee"] } : { assigneeId: accountId });
+		await patch(accountId === "" ? { clear: ["assignee"] } : { assigneeId: accountId }, {
+			assigneeAccountId: accountId || undefined,
+		});
 	}
 
 	async function setCycle(cycleId: string) {
 		if (!issue || (issue.cycleId ?? "") === cycleId) return;
 
-		await patch(cycleId === "" ? { clear: ["cycle"] } : { cycleId });
+		await patch(cycleId === "" ? { clear: ["cycle"] } : { cycleId }, {
+			cycleId: cycleId || undefined,
+			cycleNumber: ready?.cycles.find((cycle) => cycle.id === cycleId)?.number,
+		});
 	}
 
 	async function setProject(projectId: string) {
 		if (!issue || (issue.projectId ?? "") === projectId) return;
 
-		await patch(projectId === "" ? { clear: ["project"] } : { projectId });
+		const project = ready?.projects.find((candidate) => candidate.id === projectId);
+
+		await patch(projectId === "" ? { clear: ["project"] } : { projectId }, {
+			projectId: projectId || undefined,
+			projectName: project?.name,
+			projectSlug: project?.slug,
+		});
 	}
 
 	async function addRelation(
@@ -863,6 +902,7 @@
 
 		working = true;
 		failure = null;
+		await edits.idle();
 
 		try {
 			const { error } = await api.POST("/workspaces/{workspaceId}/issues/{issueId}/parent", {
@@ -886,7 +926,9 @@
 		const stateId = pendingStateId;
 		pendingStateId = "";
 
-		await patch({ stateId, acknowledgeOpenChildren: true });
+		const target = (ready?.states ?? []).find((state) => state.id === stateId);
+
+		await patch({ stateId, acknowledgeOpenChildren: true }, target ? { state: target } : {});
 	}
 
 	async function setStatus(status: "active" | "archived" | "pending_deletion") {
@@ -894,6 +936,7 @@
 
 		working = true;
 		failure = null;
+		await edits.idle();
 
 		try {
 			const { error } = await api.POST("/workspaces/{workspaceId}/issues/{issueId}/status", {
@@ -916,6 +959,7 @@
 
 		working = true;
 		failure = null;
+		await edits.idle();
 
 		try {
 			const { data: moved, error } = await api.POST(
@@ -1423,13 +1467,16 @@
 	async function setEstimate(points: string) {
 		if (!issue) return;
 
-		await patch(points === "" ? { clear: ["estimate"] } : { estimate: Number(points) });
+		const estimate = points === "" ? undefined : Number(points);
+		if (issue.estimate === estimate) return;
+
+		await patch(estimate === undefined ? { clear: ["estimate"] } : { estimate }, { estimate });
 	}
 
 	async function setDue(date: string) {
-		if (!issue) return;
+		if (!issue || (issue.dueOn ?? "") === date) return;
 
-		await patch(date === "" ? { clear: ["dueOn"] } : { dueOn: date });
+		await patch(date === "" ? { clear: ["dueOn"] } : { dueOn: date }, { dueOn: date || undefined });
 	}
 	const dirty = $derived(
 		Boolean(issue) &&
@@ -1456,7 +1503,7 @@
 	});
 
 	const unsaved = $derived(
-		Boolean(issue) && editingField !== "description" && !sameDocument(describing, describedBase)
+		Boolean(issue) && editingField !== "description" && !edits.saving && !sameDocument(describing, describedBase)
 	);
 
 	const watchers = $derived(
@@ -2435,7 +2482,10 @@
 					{/if}
 
 					{#if failure}
-						<Alert.Root variant={failure.kind === "labels_out_of_scope" ? "default" : "destructive"}>
+						<Alert.Root
+							{@attach (alert) => alert.scrollIntoView({ block: "nearest" })}
+							variant={failure.kind === "labels_out_of_scope" ? "default" : "destructive"}
+						>
 							<CircleX aria-hidden="true" />
 							<Alert.Title>
 								{failure.kind === "stale"
@@ -2444,7 +2494,9 @@
 										? "This move drops labels"
 										: failure.kind === "children_open"
 											? "Work beneath this is unfinished"
-											: "Couldn’t update the issue"}
+											: failure.kind === "uncertain"
+												? "That may not have saved"
+												: "Couldn’t update the issue"}
 							</Alert.Title>
 							<Alert.Description>
 								{issueFailureMessage(failure)}
