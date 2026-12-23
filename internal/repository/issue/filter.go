@@ -481,7 +481,7 @@ func matched(tallies []entity.IssueGroupTally) (int, []string, bool) {
 }
 
 func seeksInIndexOrder(sort []entity.IssueSort) bool {
-	return sort[0].Field == entity.IssueSortFieldCreatedAt
+	return sort[0].Field == entity.IssueSortFieldRank
 }
 
 func (r *issueRepository) groupPageStatement(

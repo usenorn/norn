@@ -140,12 +140,12 @@ func TestEachSoughtGroupIsReadFromTheIndexThatOrdersIt(t *testing.T) {
 	scope := entity.TeamScope{WorkspaceID: populatedWorkspace(t, client), AllTeams: true, IncludePrivate: true}
 
 	indexes := map[entity.IssueGroupBy]string{
-		entity.IssueGroupByState:    "workspace_issues_state_page_idx",
-		entity.IssueGroupByPriority: "workspace_issues_priority_page_idx",
-		entity.IssueGroupByAssignee: "workspace_issues_assignee_page_idx",
-		entity.IssueGroupByTeam:     "workspace_issues_team_page_idx",
-		entity.IssueGroupByProject:  "workspace_issues_project_page_idx",
-		entity.IssueGroupByCycle:    "workspace_issues_cycle_page_idx",
+		entity.IssueGroupByState:    "workspace_issues_state_rank_idx",
+		entity.IssueGroupByPriority: "workspace_issues_priority_rank_idx",
+		entity.IssueGroupByAssignee: "workspace_issues_assignee_rank_idx",
+		entity.IssueGroupByTeam:     "workspace_issues_team_rank_idx",
+		entity.IssueGroupByProject:  "workspace_issues_project_rank_idx",
+		entity.IssueGroupByCycle:    "workspace_issues_cycle_rank_idx",
 	}
 
 	for group := range seekColumns {
@@ -163,7 +163,12 @@ func TestEachSoughtGroupIsReadFromTheIndexThatOrdersIt(t *testing.T) {
 
 		statement, args := repository.groupPageStatement(
 			scope,
-			entity.IssuePage{Limit: 200, PerGroup: 50, Statuses: []entity.IssueStatus{entity.IssueStatusActive}},
+			entity.IssuePage{
+				Limit:    200,
+				PerGroup: 50,
+				Statuses: []entity.IssueStatus{entity.IssueStatusActive},
+				Sort:     []entity.IssueSort{{Field: entity.IssueSortFieldRank}},
+			},
 			group,
 			[]entity.IssueGroupTally{{Key: key, Issues: entity.IssueGroupSeekFloor + 1}},
 		)

@@ -341,7 +341,7 @@ func TestEveryCompiledStatementDecidesAboutTriage(t *testing.T) {
 		for shape, tallies := range groupShapes() {
 			ranked, _ := (&issueRepository{}).groupPageStatement(
 				scopeOf(uuid.New()),
-				entity.IssuePage{Limit: 200, PerGroup: 25},
+				manuallyOrdered,
 				group,
 				tallies,
 			)
@@ -404,10 +404,15 @@ func TestAGroupedPageRanksInsideEachGroupAndNotAcrossThem(t *testing.T) {
 	}
 }
 
+var manuallyOrdered = entity.IssuePage{
+	Limit: 200, PerGroup: 25,
+	Sort: []entity.IssueSort{{Field: entity.IssueSortFieldRank}},
+}
+
 func TestAWorkspaceSizedGroupedPageReadsEachGroupsHeadAndStaysScoped(t *testing.T) {
 	for group, seek := range seekColumns {
 		t.Run(string(group), func(t *testing.T) {
-			statement, args := soughtPageOf(group, entity.IssuePage{Limit: 200, PerGroup: 25})
+			statement, args := soughtPageOf(group, manuallyOrdered)
 
 			if !strings.Contains(statement, seek.column+" = held.raw") {
 				t.Fatalf("the %s page does not read one group at a time:\n%s", group, statement)
@@ -459,7 +464,7 @@ func TestOnlyAnOrderAnIndexHoldsIsSoughtGroupByGroup(t *testing.T) {
 	}
 
 	for _, group := range []entity.IssueGroupBy{entity.IssueGroupByLabel, entity.IssueGroupByStateCategory} {
-		if statement, _ := soughtPageOf(group, entity.IssuePage{Limit: 200, PerGroup: 25}); !strings.Contains(statement, "PARTITION BY") {
+		if statement, _ := soughtPageOf(group, manuallyOrdered); !strings.Contains(statement, "PARTITION BY") {
 			t.Fatalf("grouping by %s has no column to seek on yet was sought:\n%s", group, statement)
 		}
 	}
