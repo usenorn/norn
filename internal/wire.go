@@ -67,6 +67,7 @@ import (
 	changesetrepo "github.com/usenorn/norn/internal/repository/changeset"
 	codebaserepo "github.com/usenorn/norn/internal/repository/codebase"
 	cyclerepo "github.com/usenorn/norn/internal/repository/cycle"
+	dependencyrepo "github.com/usenorn/norn/internal/repository/dependency"
 	directoryrepo "github.com/usenorn/norn/internal/repository/directory"
 	docrepo "github.com/usenorn/norn/internal/repository/doc"
 	doclinkrepo "github.com/usenorn/norn/internal/repository/doclink"
@@ -202,6 +203,7 @@ import (
 	previewgatewaysvc "github.com/usenorn/norn/internal/service/previewgateway"
 	previewproxysvc "github.com/usenorn/norn/internal/service/previewproxy"
 	projectsvc "github.com/usenorn/norn/internal/service/project"
+	readinesssvc "github.com/usenorn/norn/internal/service/readiness"
 	retrievalsvc "github.com/usenorn/norn/internal/service/retrieval"
 	roadmapsvc "github.com/usenorn/norn/internal/service/roadmap"
 	runnersvc "github.com/usenorn/norn/internal/service/runner"
@@ -322,6 +324,7 @@ var baseSet = wire.NewSet(
 	agentthrottlerepo.Set,
 	apitokenrepo.Set,
 	auditrepo.Set,
+	dependencyrepo.Set,
 	directoryrepo.Set,
 	passwordhistoryrepo.Set,
 	signinthrottlerepo.Set,
@@ -370,6 +373,7 @@ var baseSet = wire.NewSet(
 	bulkoperationsvc.Set,
 	cyclesvc.Set,
 	projectsvc.Set,
+	readinesssvc.Set,
 	roadmapsvc.Set,
 	docsvc.Set,
 	doclinksvc.Set,

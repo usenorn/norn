@@ -63,6 +63,7 @@ type handler struct {
 	auditLog          service.AuditLog
 	directories       service.Directories
 	licensing         service.Licensing
+	readiness         service.Readiness
 	imports           service.Imports
 	sourceControl     service.SourceControl
 	sourceControlApps service.SourceControlApps
@@ -126,6 +127,7 @@ func New(
 	auditLog service.AuditLog,
 	directories service.Directories,
 	licensing service.Licensing,
+	readiness service.Readiness,
 	imports service.Imports,
 	sourceControl service.SourceControl,
 	sourceControlApps service.SourceControlApps,
@@ -188,6 +190,7 @@ func New(
 		auditLog:          auditLog,
 		directories:       directories,
 		licensing:         licensing,
+		readiness:         readiness,
 		imports:           imports,
 		sourceControl:     sourceControl,
 		sourceControlApps: sourceControlApps,

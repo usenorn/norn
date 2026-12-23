@@ -4224,6 +4224,24 @@ func (e RateLimitedProblemCode) Valid() bool {
 	}
 }
 
+// Defines values for ReadinessStatus.
+const (
+	ReadinessStatusReady       ReadinessStatus = "ready"
+	ReadinessStatusUnavailable ReadinessStatus = "unavailable"
+)
+
+// Valid indicates whether the value is a known member of the ReadinessStatus enum.
+func (e ReadinessStatus) Valid() bool {
+	switch e {
+	case ReadinessStatusReady:
+		return true
+	case ReadinessStatusUnavailable:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ResetLinkExpiredProblemCode.
 const (
 	ResetLinkExpired ResetLinkExpiredProblemCode = "reset_link_expired"
@@ -10074,6 +10092,14 @@ type ReadSamlMetadataRequest struct {
 	MetadataUrl *string `json:"metadataUrl,omitempty"`
 }
 
+// Readiness defines model for Readiness.
+type Readiness struct {
+	Status ReadinessStatus `json:"status"`
+}
+
+// ReadinessStatus defines model for Readiness.Status.
+type ReadinessStatus string
+
 // ReassignTriageIssueRequest defines model for ReassignTriageIssueRequest.
 type ReassignTriageIssueRequest struct {
 	AcknowledgeLabelLoss *bool              `json:"acknowledgeLabelLoss,omitempty"`
@@ -13725,6 +13751,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /public/roadmap/entries/{entryId} (the `GetPublicRoadmapEntry` operationId).
 	GetPublicRoadmapEntry(ctx context.Context, entryId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetReadiness Report whether the service can reach its stores
+	//
+	// Corresponds with GET /ready (the `GetReadiness` operationId).
+	GetReadiness(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// EnrolRunnerWithBody Bind this machine to the agent whose token authorises the call
 	//
@@ -17904,6 +17935,21 @@ func (c *Client) GetPublicRoadmap(ctx context.Context, reqEditors ...RequestEdit
 // Corresponds with GET /public/roadmap/entries/{entryId} (the `GetPublicRoadmapEntry` operationId).
 func (c *Client) GetPublicRoadmapEntry(ctx context.Context, entryId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetPublicRoadmapEntryRequest(c.Server, entryId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetReadiness Report whether the service can reach its stores
+//
+// Corresponds with GET /ready (the `GetReadiness` operationId).
+func (c *Client) GetReadiness(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetReadinessRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -27844,6 +27890,33 @@ func NewGetPublicRoadmapEntryRequest(server string, entryId string) (*http.Reque
 	}
 
 	operationPath := fmt.Sprintf("/public/roadmap/entries/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetReadinessRequest constructs an http.Request for the GetReadiness method
+func NewGetReadinessRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/ready")
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -47160,6 +47233,13 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /public/roadmap/entries/{entryId} (the `GetPublicRoadmapEntry` operationId).
 	GetPublicRoadmapEntryWithResponse(ctx context.Context, entryId string, reqEditors ...RequestEditorFn) (*GetPublicRoadmapEntryResponse, error)
 
+	// GetReadinessWithResponse Report whether the service can reach its stores
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /ready (the `GetReadiness` operationId).
+	GetReadinessWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetReadinessResponse, error)
+
 	// EnrolRunnerWithBodyWithResponse Bind this machine to the agent whose token authorises the call
 	//
 	// The bearer token is an ordinary agent API token, the same one an MCP client uses. It says which agent this machine may act as and is read once: it is never stored, and it is not what the machine keeps. What comes back is a refresh secret bound to the device key, shown here and never again.
@@ -53173,6 +53253,54 @@ func (r GetPublicRoadmapEntryResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetPublicRoadmapEntryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetReadinessResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Readiness
+	// JSON503 the response for an HTTP 503 `application/json` response
+	JSON503 *Readiness
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetReadinessResponse) GetJSON200() *Readiness {
+	return r.JSON200
+}
+
+// GetJSON503 returns the response for an HTTP 503 `application/json` response
+func (r GetReadinessResponse) GetJSON503() *Readiness {
+	return r.JSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GetReadinessResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetReadinessResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetReadinessResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetReadinessResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -82608,6 +82736,19 @@ func (c *ClientWithResponses) GetPublicRoadmapEntryWithResponse(ctx context.Cont
 	return ParseGetPublicRoadmapEntryResponse(rsp)
 }
 
+// GetReadinessWithResponse Report whether the service can reach its stores
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /ready (the `GetReadiness` operationId).
+func (c *ClientWithResponses) GetReadinessWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetReadinessResponse, error) {
+	rsp, err := c.GetReadiness(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetReadinessResponse(rsp)
+}
+
 // EnrolRunnerWithBodyWithResponse Bind this machine to the agent whose token authorises the call
 //
 // The bearer token is an ordinary agent API token, the same one an MCP client uses. It says which agent this machine may act as and is read once: it is never stored, and it is not what the machine keeps. What comes back is a refresh secret bound to the device key, shown here and never again.
@@ -91441,6 +91582,39 @@ func ParseGetPublicRoadmapEntryResponse(rsp *http.Response) (*GetPublicRoadmapEn
 			headers.CacheControl = &value
 		}
 		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetReadinessResponse parses an HTTP response from a GetReadinessWithResponse call
+func ParseGetReadinessResponse(rsp *http.Response) (*GetReadinessResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetReadinessResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Readiness
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Readiness
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
+
 	}
 
 	return response, nil
@@ -114654,6 +114828,9 @@ type ServerInterface interface {
 	// GetPublicRoadmapEntry Read one published roadmap entry by its public identifier
 	// (GET /public/roadmap/entries/{entryId})
 	GetPublicRoadmapEntry(w http.ResponseWriter, r *http.Request, entryId string)
+	// GetReadiness Report whether the service can reach its stores
+	// (GET /ready)
+	GetReadiness(w http.ResponseWriter, r *http.Request)
 	// EnrolRunner Bind this machine to the agent whose token authorises the call
 	// (POST /runners)
 	EnrolRunner(w http.ResponseWriter, r *http.Request)
@@ -116037,6 +116214,12 @@ func (_ Unimplemented) GetPublicRoadmap(w http.ResponseWriter, r *http.Request) 
 // GetPublicRoadmapEntry Read one published roadmap entry by its public identifier
 // (GET /public/roadmap/entries/{entryId})
 func (_ Unimplemented) GetPublicRoadmapEntry(w http.ResponseWriter, r *http.Request, entryId string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetReadiness Report whether the service can reach its stores
+// (GET /ready)
+func (_ Unimplemented) GetReadiness(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -119030,6 +119213,20 @@ func (siw *ServerInterfaceWrapper) GetPublicRoadmapEntry(w http.ResponseWriter, 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetPublicRoadmapEntry(w, r, entryId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetReadiness operation middleware
+func (siw *ServerInterfaceWrapper) GetReadiness(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetReadiness(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -133329,6 +133526,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/health", wrapper.GetHealth)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/ready", wrapper.GetReadiness)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/instance", wrapper.GetInstance)
 	})
 	r.Group(func(r chi.Router) {
@@ -137105,6 +137305,41 @@ func (response GetPublicRoadmapEntry500ApplicationProblemPlusJSONResponse) Visit
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetReadinessRequestObject struct {
+}
+
+type GetReadinessResponseObject interface {
+	VisitGetReadinessResponse(w http.ResponseWriter) error
+}
+
+type GetReadiness200JSONResponse Readiness
+
+func (response GetReadiness200JSONResponse) VisitGetReadinessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetReadiness503JSONResponse Readiness
+
+func (response GetReadiness503JSONResponse) VisitGetReadinessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -173926,6 +174161,9 @@ type StrictServerInterface interface {
 	// GetPublicRoadmapEntry Read one published roadmap entry by its public identifier
 	// (GET /public/roadmap/entries/{entryId})
 	GetPublicRoadmapEntry(ctx context.Context, request GetPublicRoadmapEntryRequestObject) (GetPublicRoadmapEntryResponseObject, error)
+	// GetReadiness Report whether the service can reach its stores
+	// (GET /ready)
+	GetReadiness(ctx context.Context, request GetReadinessRequestObject) (GetReadinessResponseObject, error)
 	// EnrolRunner Bind this machine to the agent whose token authorises the call
 	// (POST /runners)
 	EnrolRunner(ctx context.Context, request EnrolRunnerRequestObject) (EnrolRunnerResponseObject, error)
@@ -176036,6 +176274,30 @@ func (sh *strictHandler) GetPublicRoadmapEntry(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetPublicRoadmapEntryResponseObject); ok {
 		if err := validResponse.VisitGetPublicRoadmapEntryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetReadiness operation middleware
+func (sh *strictHandler) GetReadiness(w http.ResponseWriter, r *http.Request) {
+	var request GetReadinessRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetReadiness(ctx, request.(GetReadinessRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetReadiness")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetReadinessResponseObject); ok {
+		if err := validResponse.VisitGetReadinessResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

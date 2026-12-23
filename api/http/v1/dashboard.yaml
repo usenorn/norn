@@ -58,6 +58,24 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Health' }
 
+  /ready:
+    get:
+      tags: [health]
+      operationId: getReadiness
+      summary: Report whether the service can reach its stores
+      security: []
+      responses:
+        '200':
+          description: The service can take traffic
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Readiness' }
+        '503':
+          description: A store the service depends on is out of reach
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Readiness' }
+
   /instance:
     get:
       tags: [instance]
@@ -16668,6 +16686,12 @@ components:
       properties:
         token: { type: string }
         password: { type: string }
+
+    Readiness:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [ready, unavailable] }
 
     Health:
       type: object
