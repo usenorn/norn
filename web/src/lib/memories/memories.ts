@@ -243,7 +243,6 @@ export type MemoryHistory =
 			memory: Memory;
 			revisions: MemoryRevisionSummary[];
 			nextCursor?: string;
-			chosen?: MemoryChosen;
 	  };
 
 export const memoryStatusLabels: Record<MemoryStatus, string> = {
@@ -494,6 +493,8 @@ export type MemoryFailure =
 	| { kind: "not_found" }
 	| { kind: "invalid" }
 	| { kind: "unavailable" };
+
+export type MemoryWriteFailure = MemoryFailure | { kind: "overtaken"; now: Memory };
 
 const conflictKinds: Record<string, MemoryFailure["kind"]> = {
 	memory_stale: "stale",

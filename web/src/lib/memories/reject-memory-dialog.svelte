@@ -29,6 +29,7 @@
 		SPA: true,
 		validators: zod4Client(rejectMemorySchema),
 		resetForm: false,
+		invalidateAll: false,
 		onSubmit: () => {
 			failure = "";
 		},

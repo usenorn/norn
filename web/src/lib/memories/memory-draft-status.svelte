@@ -33,7 +33,7 @@
 		</div>
 	</div>
 {:else if draft.kind === "unavailable"}
-	<LoadFailure resource="this memory" />
+	<LoadFailure resource="this memory" retry />
 {:else}
 	<Alert.Root>
 		<Chisel name="private" />

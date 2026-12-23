@@ -8,12 +8,14 @@
 		title,
 		description,
 		action,
+		destructive = true,
 		onconfirm,
 	}: {
 		open?: boolean;
 		title: string;
 		description: string;
 		action: string;
+		destructive?: boolean;
 		onconfirm: () => Promise<string | null>;
 	} = $props();
 
@@ -56,7 +58,7 @@
 
 		<AlertDialog.Footer>
 			<AlertDialog.Cancel disabled={confirming}>Cancel</AlertDialog.Cancel>
-			<Button variant="destructive" loading={confirming} onclick={confirm}>{action}</Button>
+			<Button variant={destructive ? "destructive" : "default"} loading={confirming} onclick={confirm}>{action}</Button>
 		</AlertDialog.Footer>
 	</AlertDialog.Content>
 </AlertDialog.Root>

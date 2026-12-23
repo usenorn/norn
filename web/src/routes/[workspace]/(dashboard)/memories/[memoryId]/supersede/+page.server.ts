@@ -7,24 +7,25 @@ import {
 	memoryContentFields,
 	memoryContentOf,
 	memoryPath,
-	readMemoryFailure,
 	type MemoryDraft,
-	type MemoryFailure,
+	type MemoryWriteFailure,
 } from "#lib/memories/memories.js";
-import { readMemoryDraft, readProjects } from "#lib/memories/memories.server.js";
+import { readMemoryDraft, readProjects, readWriteFailure } from "#lib/memories/memories.server.js";
 import { supersedeMemoryFormId, supersedeMemorySchema } from "#lib/memories/memory-schema.js";
 import { supersedeMemoryPreviewStates } from "./preview";
 import type { Actions, PageServerLoad } from "./$types";
 
 type SupersedeForm = Infer<typeof supersedeMemorySchema>;
 
-export const load: PageServerLoad = async ({ depends, locals, params, url }) => {
+export const load: PageServerLoad = async ({ depends, route, locals, params, url }) => {
+	depends(keys.page(route.id));
+
 	const { workspace } = await locals.scope.reach();
 
 	depends(keys.memory(params.memoryId));
 
 	if (import.meta.env.DEV && supersedeMemoryPreviewStates[url.searchParams.get("state") ?? ""]?.draft) {
-		const form = await superValidate<SupersedeForm, MemoryFailure>(zod4(supersedeMemorySchema), {
+		const form = await superValidate<SupersedeForm, MemoryWriteFailure>(zod4(supersedeMemorySchema), {
 			id: supersedeMemoryFormId,
 		});
 
@@ -38,7 +39,7 @@ export const load: PageServerLoad = async ({ depends, locals, params, url }) => 
 
 	const form =
 		draft.kind === "ready"
-			? await superValidate<SupersedeForm, MemoryFailure>(
+			? await superValidate<SupersedeForm, MemoryWriteFailure>(
 					{
 						...memoryContentFields(draft.memory),
 						effectiveFrom: "",
@@ -50,7 +51,7 @@ export const load: PageServerLoad = async ({ depends, locals, params, url }) => 
 					zod4(supersedeMemorySchema),
 					{ id: supersedeMemoryFormId, errors: false }
 				)
-			: await superValidate<SupersedeForm, MemoryFailure>(zod4(supersedeMemorySchema), { id: supersedeMemoryFormId });
+			: await superValidate<SupersedeForm, MemoryWriteFailure>(zod4(supersedeMemorySchema), { id: supersedeMemoryFormId });
 
 	return { draft, form, projects };
 };
@@ -58,7 +59,7 @@ export const load: PageServerLoad = async ({ depends, locals, params, url }) => 
 export const actions: Actions = {
 	default: async ({ locals, params, request }) => {
 		const body = await request.formData();
-		const form = await superValidate<SupersedeForm, MemoryFailure>(body, zod4(supersedeMemorySchema), {
+		const form = await superValidate<SupersedeForm, MemoryWriteFailure>(body, zod4(supersedeMemorySchema), {
 			id: supersedeMemoryFormId,
 		});
 
@@ -81,7 +82,11 @@ export const actions: Actions = {
 			},
 		});
 
-		if (error || !data) return message(form, readMemoryFailure(error), { status: 400 });
+		if (error || !data) {
+			const path = { workspaceId, memoryId: params.memoryId };
+
+			return message(form, await readWriteFailure(locals.api, path, error), { status: 400 });
+		}
 
 		redirect(303, memoryPath(params.workspace, data.id));
 	},

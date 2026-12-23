@@ -3,6 +3,7 @@
 	import { indexBody } from "#lib/components/norn/index-body.js";
 	import ActionGroup from "#lib/components/norn/action-group.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
+	import { tick } from "svelte";
 	import { page } from "$app/state";
 	import { superForm } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";
@@ -29,12 +30,19 @@
 		id: correctMemoryFormId,
 		validators: zod4Client(correctMemorySchema),
 		resetForm: false,
+		invalidateAll: false,
 	});
 
 	const { form: formData, enhance, message, submitting } = form;
 
 	const failure = $derived(preview?.failure ?? $message);
 	const busy = $derived(preview?.submitting ?? $submitting);
+
+	async function overwrite(version: number) {
+		$formData.expectedVersion = version;
+		await tick();
+		form.submit();
+	}
 </script>
 
 <svelte:head>
@@ -63,6 +71,9 @@
 					retry={memoryEditPath(slug, draft.memory.id)}
 					workspace={slug}
 					memoryId={draft.memory.id}
+					overwrite="Save mine over it"
+					{busy}
+					onoverwrite={overwrite}
 				/>
 			{/if}
 

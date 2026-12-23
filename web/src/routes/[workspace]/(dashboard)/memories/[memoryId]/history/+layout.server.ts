@@ -1,0 +1,26 @@
+import { keys } from "#lib/api/keys.js";
+import type { MemoryHistory } from "#lib/memories/memories.js";
+import { readMemoryHistory, readProjects } from "#lib/memories/memories.server.js";
+import type { Project } from "#lib/projects/projects.js";
+import { memoryHistoryPreviewStates } from "./preview";
+import type { LayoutServerLoad } from "./$types";
+
+type HistoryScope = { history: MemoryHistory; projects: Project[] };
+
+export const load: LayoutServerLoad = async ({ depends, route, locals, params, url }): Promise<HistoryScope> => {
+	depends(keys.page(route.id));
+	depends(keys.memory(params.memoryId));
+
+	const { workspace } = await locals.scope.reach();
+
+	if (import.meta.env.DEV && memoryHistoryPreviewStates[url.searchParams.get("state") ?? ""]) {
+		return { history: { kind: "loading" }, projects: [] };
+	}
+
+	const [history, projects] = await Promise.all([
+		readMemoryHistory(locals.api, workspace.id, params.memoryId, url.searchParams.get("cursor") ?? undefined),
+		readProjects(locals.api, workspace.id),
+	]);
+
+	return { history, projects };
+};

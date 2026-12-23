@@ -8,7 +8,7 @@
 	import Notice from "#lib/components/norn/notice.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import History from "@lucide/svelte/icons/history";
-	import { page } from "$app/state";
+	import { navigating, page } from "$app/state";
 	import * as Empty from "#lib/components/ui/empty/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
@@ -44,7 +44,12 @@
 	const history = $derived(preview?.history ?? data.history);
 	const ready = $derived(history.kind === "ready" ? history : null);
 	const memory = $derived(ready?.memory ?? null);
-	const chosen = $derived(ready?.chosen?.kind === "ready" ? ready.chosen.revision : null);
+	const opened = $derived(preview ? preview.chosen : data.chosen);
+	const chosen = $derived(opened?.kind === "ready" ? opened.revision : null);
+	const heading = $derived(
+		navigating.to?.url.pathname === page.url.pathname ? navigating.to.url.searchParams.get("revision") : null
+	);
+	const marked = $derived(heading ?? chosen?.id);
 	const cursor = $derived(page.url.searchParams.get("cursor") ?? undefined);
 </script>
 
@@ -69,7 +74,7 @@
 				</div>
 			</div>
 		{:else if history.kind === "unavailable" || !ready || !memory}
-			<LoadFailure resource="memory history" />
+			<LoadFailure resource="memory history" retry />
 		{:else}
 			<div class="flex flex-col gap-1">
 				<Heading>
@@ -97,7 +102,7 @@
 						<Eyebrow class="text-ink-600">Changes</Eyebrow>
 						<ul class="grid grid-flow-col auto-cols-[74%] gap-1 overflow-x-auto md:flex md:flex-col md:overflow-visible" aria-label="Changes">
 							{#each ready.revisions as revision (revision.id)}
-								{@const current = revision.id === chosen?.id}
+								{@const current = revision.id === marked}
 								<li>
 									<a
 										href={memoryHistoryPath(slug, memory.id, revision.id, cursor)}
@@ -135,8 +140,8 @@
 						</div>
 					</div>
 
-					<section class="flex min-w-0 flex-col gap-4 motion-reveal" aria-label="Chosen change">
-						{#if ready.chosen?.kind === "unavailable"}
+					<section class="flex min-w-0 flex-col gap-4 motion-reveal" aria-label="Chosen change" aria-busy={heading !== null || undefined}>
+						{#if opened?.kind === "unavailable"}
 							<Notice variant="destructive" title="We could not open this change">
 								Pick it again in a moment.
 							</Notice>

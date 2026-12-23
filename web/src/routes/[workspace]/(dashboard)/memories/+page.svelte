@@ -94,7 +94,7 @@
 				{/each}
 			</LoadingStack>
 		{:else if list.kind === "unavailable"}
-			<LoadFailure resource="memories" />
+			<LoadFailure resource="memories" retry />
 		{:else if list.kind === "empty" && filtered}
 			<Empty.Root>
 				<Illustration subject="spool" />
