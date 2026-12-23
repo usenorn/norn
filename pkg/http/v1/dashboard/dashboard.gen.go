@@ -7135,8 +7135,11 @@ type CreateIssueRequest struct {
 	// IdempotencyKey A value the caller invents for this one issue. Sending the same request again with the same key answers with the issue the first one raised rather than raising a second, so a lost answer can be asked for again safely.
 	IdempotencyKey *string               `json:"idempotencyKey,omitempty"`
 	LabelIds       *[]openapi_types.UUID `json:"labelIds,omitempty"`
-	Priority       *IssuePriority        `json:"priority,omitempty"`
-	ProjectId      *openapi_types.UUID   `json:"projectId,omitempty"`
+
+	// ParentId An active issue this one is filed under as it is raised
+	ParentId  *openapi_types.UUID `json:"parentId,omitempty"`
+	Priority  *IssuePriority      `json:"priority,omitempty"`
+	ProjectId *openapi_types.UUID `json:"projectId,omitempty"`
 
 	// Reasoning What the agent saw, what it read, and what it is unsure about, so deciding a proposal is a read rather than an investigation.
 	Reasoning *AgentReasoning `json:"reasoning,omitempty"`
@@ -8653,8 +8656,11 @@ type InvitationWorkspace struct {
 
 // Issue defines model for Issue.
 type Issue struct {
-	ArchivedAt         *time.Time          `json:"archivedAt,omitempty"`
-	AssigneeAccountId  *openapi_types.UUID `json:"assigneeAccountId,omitempty"`
+	ArchivedAt        *time.Time          `json:"archivedAt,omitempty"`
+	AssigneeAccountId *openapi_types.UUID `json:"assigneeAccountId,omitempty"`
+
+	// AutomationPaused True when source control no longer moves this issue
+	AutomationPaused   *bool               `json:"automationPaused,omitempty"`
 	Blocked            *bool               `json:"blocked,omitempty"`
 	ChildProgress      *IssueProgress      `json:"childProgress,omitempty"`
 	CompletedAt        *time.Time          `json:"completedAt,omitempty"`
@@ -9104,8 +9110,11 @@ type IssueStatus string
 
 // IssueSummary defines model for IssueSummary.
 type IssueSummary struct {
-	ArchivedAt               *time.Time          `json:"archivedAt,omitempty"`
-	AssigneeAccountId        *openapi_types.UUID `json:"assigneeAccountId,omitempty"`
+	ArchivedAt        *time.Time          `json:"archivedAt,omitempty"`
+	AssigneeAccountId *openapi_types.UUID `json:"assigneeAccountId,omitempty"`
+
+	// AutomationPaused True when source control no longer moves this issue
+	AutomationPaused         *bool               `json:"automationPaused,omitempty"`
 	Blocked                  *bool               `json:"blocked,omitempty"`
 	ChildProgress            *IssueProgress      `json:"childProgress,omitempty"`
 	CompletedAt              *time.Time          `json:"completedAt,omitempty"`

@@ -19,6 +19,7 @@ type CreateIssueInput struct {
 	StateID           uuid.UUID
 	CycleID           uuid.UUID
 	ProjectID         uuid.UUID
+	ParentID          uuid.UUID
 	LabelIDs          []uuid.UUID
 	TemplateID        uuid.UUID
 	Origin            *entity.ImportOrigin

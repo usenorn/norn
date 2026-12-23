@@ -517,6 +517,7 @@ func creationFrom(proposal entity.AgentProposal) service.CreateIssueInput {
 		&input.AssigneeAccountID: change.AssigneeID,
 		&input.CycleID:           change.CycleID,
 		&input.ProjectID:         change.ProjectID,
+		&input.ParentID:          change.ParentID,
 	} {
 		if source != nil {
 			*target = *source

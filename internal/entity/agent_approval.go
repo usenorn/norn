@@ -218,6 +218,7 @@ type AgentChange struct {
 	DueOn           *string         `json:"dueOn,omitempty"`
 	CycleID         *uuid.UUID      `json:"cycleId,omitempty"`
 	ProjectID       *uuid.UUID      `json:"projectId,omitempty"`
+	ParentID        *uuid.UUID      `json:"parentId,omitempty"`
 	Clear           []string        `json:"clear,omitempty"`
 	LabelIDs        []uuid.UUID     `json:"labelIds,omitempty"`
 	Doc             *AgentDocChange `json:"doc,omitempty"`

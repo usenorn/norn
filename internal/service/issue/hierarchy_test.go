@@ -297,3 +297,88 @@ func TestAnAlreadyCompleteParentIsNotReCheckedForOpenChildren(t *testing.T) {
 		)
 	}
 }
+
+func TestAnIssueRaisedUnderAParentIsFiledThereInTheSameCreation(t *testing.T) {
+	h := newHarness(t)
+
+	workspaceID, teamID, parentID := uuid.New(), uuid.New(), uuid.New()
+	parent := entity.Issue{
+		ID: parentID, Status: entity.IssueStatusActive, Depth: entity.IssueMaxDepth - 1, ReferenceKey: "PLT", Number: 4,
+	}
+
+	h.expectRaising(workspaceID, teamID)
+	h.issues.EXPECT().GetVisible(gomock.Any(), workspaceID, parentID, gomock.Any()).Return(parent, nil)
+
+	var childID uuid.UUID
+
+	h.issues.EXPECT().
+		SetParent(gomock.Any(), gomock.Any(), gomock.Any(), &parentID, entity.IssueMaxDepth, gomock.Any()).
+		DoAndReturn(func(_ context.Context, child uuid.UUID, _ int, _ *uuid.UUID, _ int, _ any) error {
+			childID = child
+
+			return nil
+		})
+	h.issues.EXPECT().
+		GetVisible(gomock.Any(), workspaceID, gomock.Not(parentID), gomock.Any()).
+		DoAndReturn(func(
+			_ context.Context, _, asked uuid.UUID, _ entity.TeamScope,
+		) (entity.Issue, error) {
+			return entity.Issue{ID: asked, WorkspaceID: workspaceID, ParentIssueID: parentID}, nil
+		})
+
+	raised, err := h.service.Create(context.Background(), service.CreateIssueInput{
+		WorkspaceID: workspaceID,
+		TeamID:      teamID,
+		Title:       "Split the export",
+		ParentID:    parentID,
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	if raised.ID != childID || raised.ParentIssueID != parentID {
+		t.Fatalf("raised %+v, want the issue that was filed under %v", raised, parentID)
+	}
+}
+
+func TestAnIssueIsNotRaisedUnderAParentThatCannotTakeIt(t *testing.T) {
+	parentID := uuid.New()
+
+	for name, refused := range map[string]struct {
+		parent entity.Issue
+		want   func(error) bool
+	}{
+		"an archived parent": {
+			parent: entity.Issue{ID: parentID, Status: entity.IssueStatusArchived, Depth: 1},
+			want:   func(err error) bool { return errors.Is(err, entity.ErrIssueParentNotActive) },
+		},
+		"a parent at the deepest place": {
+			parent: entity.Issue{ID: parentID, Status: entity.IssueStatusActive, Depth: entity.IssueMaxDepth},
+			want: func(err error) bool {
+				var tooDeep entity.IssueTooDeepError
+
+				return errors.As(err, &tooDeep)
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			workspaceID, teamID := uuid.New(), uuid.New()
+
+			h.expectRaising(workspaceID, teamID)
+			h.issues.EXPECT().
+				GetVisible(gomock.Any(), workspaceID, parentID, gomock.Any()).
+				Return(refused.parent, nil)
+
+			_, err := h.service.Create(context.Background(), service.CreateIssueInput{
+				WorkspaceID: workspaceID,
+				TeamID:      teamID,
+				Title:       "Split the export",
+				ParentID:    parentID,
+			})
+			if !refused.want(err) {
+				t.Fatalf("Create returned %v", err)
+			}
+		})
+	}
+}

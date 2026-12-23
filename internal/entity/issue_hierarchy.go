@@ -7,8 +7,9 @@ import (
 )
 
 const (
-	IssueMaxDepth  = 5
-	IssueRootDepth = 1
+	IssueMaxDepth   = 5
+	IssueRootDepth  = 1
+	IssueLeafHeight = 0
 )
 
 var (

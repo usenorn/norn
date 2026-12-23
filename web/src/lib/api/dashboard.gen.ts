@@ -8985,6 +8985,8 @@ export interface components {
             /** Format: uuid */
             parentId?: string;
             parentReference?: string;
+            /** @description True when source control no longer moves this issue */
+            automationPaused?: boolean;
             /** Format: int32 */
             depth?: number;
             /** Format: uuid */
@@ -9248,6 +9250,11 @@ export interface components {
              * @description A cycle on the same team; the issue is filed into it as it is raised
              */
             cycleId?: string;
+            /**
+             * Format: uuid
+             * @description An active issue this one is filed under as it is raised
+             */
+            parentId?: string;
             labelIds?: string[];
             /**
              * Format: uuid

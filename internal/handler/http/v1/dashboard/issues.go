@@ -143,6 +143,10 @@ func (h *handler) CreateWorkspaceIssue(
 		input.CycleID = *request.Body.CycleId
 	}
 
+	if request.Body.ParentId != nil {
+		input.ParentID = *request.Body.ParentId
+	}
+
 	if request.Body.LabelIds != nil {
 		input.LabelIDs = *request.Body.LabelIds
 	}

@@ -13897,6 +13897,9 @@ components:
         archivedAt: { type: string, format: date-time }
         parentId: { type: string, format: uuid }
         parentReference: { type: string }
+        automationPaused:
+          type: boolean
+          description: True when source control no longer moves this issue
         depth: { type: integer, format: int32 }
         cycleId: { type: string, format: uuid }
         cycleNumber: { type: integer, format: int32 }
@@ -14310,6 +14313,10 @@ components:
           type: string
           format: uuid
           description: A cycle on the same team; the issue is filed into it as it is raised
+        parentId:
+          type: string
+          format: uuid
+          description: An active issue this one is filed under as it is raised
         labelIds:
           type: array
           items: { type: string, format: uuid }

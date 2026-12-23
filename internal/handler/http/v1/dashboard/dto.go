@@ -446,6 +446,10 @@ func issueSummaryDTO(issue entity.Issue) api.IssueSummary {
 
 	dto.ParentReference = nilIfEmpty(issue.ParentReference)
 
+	if issue.SCMAutomationSuppressed {
+		dto.AutomationPaused = &issue.SCMAutomationSuppressed
+	}
+
 	if issue.ArchivedAt != nil {
 		shelved := *issue.ArchivedAt
 		dto.ArchivedAt = &shelved

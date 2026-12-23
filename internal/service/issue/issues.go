@@ -256,6 +256,13 @@ func (s *issuesService) Create(ctx context.Context, input service.CreateIssueInp
 			return err
 		}
 
+		if input.ParentID != uuid.Nil {
+			created, err = s.raiseUnder(ctx, created, input.ParentID, decision)
+			if err != nil {
+				return err
+			}
+		}
+
 		if claim.Key != "" {
 			if err := s.requests.Settle(ctx, input.WorkspaceID, claim.ID, created.ID); err != nil {
 				return err
@@ -1317,13 +1324,9 @@ func (s *issuesService) SetParent(
 		var parent entity.Issue
 
 		if input.ParentID != nil {
-			parent, err = s.issues.GetVisible(ctx, workspaceID, *input.ParentID, decision.Scope)
+			parent, err = s.parentTaking(ctx, workspaceID, *input.ParentID, decision)
 			if err != nil {
 				return err
-			}
-
-			if parent.Status != entity.IssueStatusActive {
-				return entity.ErrIssueParentNotActive
 			}
 
 			ancestors, err := s.issues.Ancestors(ctx, parent.ID)
@@ -1402,6 +1405,53 @@ func (s *issuesService) SetParent(
 	}
 
 	return reparented, nil
+}
+
+func (s *issuesService) parentTaking(
+	ctx context.Context,
+	workspaceID, parentID uuid.UUID,
+	decision entity.Decision,
+) (entity.Issue, error) {
+	parent, err := s.issues.GetVisible(ctx, workspaceID, parentID, decision.Scope)
+	if err != nil {
+		return entity.Issue{}, err
+	}
+
+	if parent.Status != entity.IssueStatusActive {
+		return entity.Issue{}, entity.ErrIssueParentNotActive
+	}
+
+	return parent, nil
+}
+
+func (s *issuesService) raiseUnder(
+	ctx context.Context,
+	child entity.Issue,
+	parentID uuid.UUID,
+	decision entity.Decision,
+) (entity.Issue, error) {
+	parent, err := s.parentTaking(ctx, child.WorkspaceID, parentID, decision)
+	if err != nil {
+		return entity.Issue{}, err
+	}
+
+	if !entity.FitsWithinDepth(parent.Depth, entity.IssueLeafHeight) {
+		return entity.Issue{}, entity.IssueTooDeepError{Depth: parent.Depth + 1, Max: entity.IssueMaxDepth}
+	}
+
+	if err := s.issues.SetParent(
+		ctx, child.ID, child.Version, &parentID, parent.Depth+1, time.Now().UTC(),
+	); err != nil {
+		return entity.Issue{}, err
+	}
+
+	if err := s.recordHierarchy(
+		ctx, child.WorkspaceID, child, decision, entity.ActivityKindChildAdded, parentID,
+	); err != nil {
+		return entity.Issue{}, err
+	}
+
+	return s.issues.GetVisible(ctx, child.WorkspaceID, child.ID, decision.Scope)
 }
 
 func (s *issuesService) recordHierarchy(
