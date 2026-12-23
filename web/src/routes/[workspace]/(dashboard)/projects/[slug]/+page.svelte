@@ -78,6 +78,7 @@
 	import { Further } from "#lib/api/further.svelte.js";
 	import { Tentative } from "#lib/api/tentative.svelte.js";
 	import { Turns } from "#lib/api/turns.js";
+	import MemberSearch from "#lib/workspace/member-search.svelte";
 	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
 	import LoadMore from "#lib/components/norn/load-more.svelte";
 	import { StatusMoves } from "#lib/issues/status-moves.svelte.js";
@@ -197,17 +198,6 @@
 	let failures = $state.raw<Partial<Record<Section, string>>>({});
 	let confirmingRemoval = $state(false);
 	let confirmingDiscard = $state(false);
-
-	let candidateQuery = $state("");
-	let candidates = $state<Listed<Membership>>({ kind: "empty" });
-	const offered = $derived(
-		rowsOf(candidates).filter(
-			(candidate) => !members.some((member) => member.accountId === candidate.accountId)
-		)
-	);
-	let candidateDebounce: ReturnType<typeof setTimeout> | undefined;
-
-	$effect(() => () => clearTimeout(candidateDebounce));
 
 	function dismiss() {
 		const next = new URL(page.url.href);
@@ -489,39 +479,6 @@
 		showSuccess(`Deleted ${name}`);
 
 		return null;
-	}
-
-	async function findCandidates(query: string) {
-		if (!project || !query) {
-			candidates = { kind: "empty" };
-
-			return;
-		}
-
-		candidates = { kind: "loading" };
-
-		const outcome = await attempt({
-			run: () =>
-				api.GET("/workspaces/{workspaceId}/members", {
-					params: { path: { workspaceId: data.workspace.id }, query: { query, limit: 8 } },
-				}),
-		});
-
-		if (candidateQuery !== query) return;
-
-		if (outcome.kind !== "done") {
-			candidates = { kind: "unavailable" };
-
-			return;
-		}
-
-		candidates = taken(outcome.value.members, true);
-	}
-
-	function searchCandidates(value: string) {
-		candidateQuery = value;
-		clearTimeout(candidateDebounce);
-		candidateDebounce = setTimeout(() => findCandidates(value), searchDebounceMs);
 	}
 
 	async function addMember(candidate: Membership) {
@@ -970,56 +927,17 @@
 
 					{#if !project.archived}
 						{@render failed("members")}
-						<div class="flex flex-col gap-2" role="search">
-							<label for="project-member-search" class="text-sm font-medium text-ink-900">
-								Add someone
-							</label>
-							<Input
-								id="project-member-search"
-								type="search"
-								enterkeyhint="search"
-								autocapitalize="none"
-								spellcheck="false"
-								placeholder="Search {data.workspace.name} by name or email"
-								value={candidateQuery}
-								oninput={(event) => searchCandidates(event.currentTarget.value)}
-							/>
-							{#if candidates.kind === "loading"}
-								<SupportingText>Looking…</SupportingText>
-							{:else if candidates.kind === "unavailable"}
-								<SupportingText>
-									We could not search just now. Nothing changed &mdash; try again.
-								</SupportingText>
-							{:else if candidates.kind === "no_matches"}
-								<SupportingText>
-									Nobody in {data.workspace.name} matches that, or they are already here.
-								</SupportingText>
-							{:else if candidates.kind === "ready"}
-								<RowGroup as="ul">
-									{#each offered as candidate (candidate.accountId)}
-										<li>
-											<Button
-												variant="ghost"
-												size="option"
-												onclick={() => addMember(candidate)}
-											>
-												<PersonAvatar
-													accountId={candidate.accountId}
-													name={memberName(candidate)}
-													size="sm"
-												/>
-												<span class="min-w-0 flex-1 truncate text-left text-md text-ink-900">
-													{memberName(candidate)}
-												</span>
-												<span class="shrink-0 text-sm text-muted-foreground">
-													Add
-												</span>
-											</Button>
-										</li>
-									{/each}
-								</RowGroup>
-							{/if}
-						</div>
+						<MemberSearch
+							workspaceId={data.workspace.id}
+							label="Add someone"
+							placeholder="Search {data.workspace.name} by name or email"
+							present={members.map((member) => member.accountId)}
+							onpick={addMember}
+						>
+							{#snippet nobody()}
+								Nobody in {data.workspace.name} matches that.
+							{/snippet}
+						</MemberSearch>
 					{/if}
 				</section>
 

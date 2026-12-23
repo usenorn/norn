@@ -11,7 +11,7 @@
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { invalidate } from "$app/navigation";
 	import { page } from "$app/state";
-	import { defaults, superForm } from "sveltekit-superforms";
+	import { defaults, setError, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
 	import * as Form from "#lib/components/ui/form/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -20,11 +20,15 @@
 	import TeamKey from "#lib/components/norn/team-key.svelte";
 	import TeamMembers from "#lib/team/team-members.svelte";
 	import { api } from "#lib/api/index.js";
+	import { attempt, outcomeLine, retryLine } from "#lib/api/attempt.js";
+	import { Tentative } from "#lib/api/tentative.svelte.js";
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
+	import { showSuccess } from "#lib/toast/toasts.js";
 	import { keys } from "#lib/api/keys.js";
 	import { teamIssuesPath } from "#lib/issues/listing.js";
 	import { teamProjectsPath } from "#lib/projects/projects.js";
 	import { workspacePath } from "#lib/workspace/navigation.js";
-	import { teamPath, teamSettingsPath } from "#lib/team/teams.js";
+	import { teamPath, teamSettingsPath, type Team, type TeamOverview } from "#lib/team/teams.js";
 	import { teamProfileSchema } from "#lib/team/team-profile-schema.js";
 	import { managesTeams } from "#lib/workspace/members.js";
 	import { teamOverviewPreviewStates } from "./preview";
@@ -38,67 +42,74 @@
 			? teamOverviewPreviewStates[page.url.searchParams.get("state") ?? ""]
 			: undefined
 	);
-	const overview = $derived(preview?.overview ?? data.overview);
+	const base = $derived(preview?.overview ?? data.overview);
+	const saved = new Tentative<Team>();
+	const overview = $derived.by((): TeamOverview => {
+		const team = saved.over(base).at(-1);
+
+		return base.kind === "ready" && team ? { kind: "ready", team } : base;
+	});
 	const team = $derived(overview.kind === "ready" ? overview.team : null);
 	const here = $derived(team ? teamPath(slug, team.key) : "");
 	const readOnly = $derived(!managesTeams(data.members, data.member.id));
 
 	let editing = $state(false);
-	let failure = $state<string | null>(null);
+	let discarding = $state(false);
 
 	const form = superForm(defaults(zod4(teamProfileSchema)), {
 		id: "team-profile",
 		SPA: true,
 		validators: zod4Client(teamProfileSchema),
 		resetForm: false,
+		invalidateAll: false,
 		onUpdate: async ({ form: pending }) => {
 			if (!pending.valid || !team) return;
 
-			failure = null;
-
-			const { error } = await api.PATCH("/workspaces/{workspaceId}/teams/{teamId}", {
-				params: { path: { workspaceId: data.workspace.id, teamId: team.id } },
-				body: { name: pending.data.name, description: pending.data.description },
+			const { id } = team;
+			const outcome = await attempt({
+				run: () =>
+					api.PATCH("/workspaces/{workspaceId}/teams/{teamId}", {
+						params: { path: { workspaceId: data.workspace.id, teamId: id } },
+						body: { name: pending.data.name, description: pending.data.description },
+					}),
 			});
 
-			if (error) {
-				failure =
-					error.status === 403
-						? "Only workspace admins can change a team."
-						: "Try again in a moment.";
+			if (outcome.kind !== "done") {
+				setError(
+					pending,
+					"",
+					outcomeLine(
+						outcome,
+						outcome.kind === "refused" && outcome.status === 403
+							? "Only workspace admins can change a team."
+							: retryLine
+					)
+				);
 
 				return;
 			}
 
+			saved.settle(saved.begin(outcome.value), base);
 			editing = false;
-			await invalidate(keys.page(page.route.id));
+			showSuccess(`Saved ${outcome.value.name}`);
+			void invalidate(keys.teams(data.workspace.id));
 		},
 	});
 
-	const { form: formData, enhance, submitting } = form;
+	const { form: formData, enhance, submitting, errors, isTainted } = form;
 
-	$effect(() => {
+	function edit() {
 		if (!team) return;
 
 		const { name, description } = team;
 
-		formData.update((current) => ({ ...current, name, description }), { taint: false });
-	});
-
-	function edit() {
-		failure = null;
+		form.reset({ keepMessage: false, data: { name, description } });
 		editing = true;
 	}
 
 	function cancel() {
-		editing = false;
-		failure = null;
-
-		if (!team) return;
-
-		const { name, description } = team;
-
-		formData.update((current) => ({ ...current, name, description }), { taint: false });
+		if (isTainted()) discarding = true;
+		else editing = false;
 	}
 </script>
 
@@ -186,12 +197,6 @@
 				</section>
 			{:else}
 				<section class="flex flex-col gap-4">
-					{#if failure}
-						<Notice variant="destructive" title="Couldn’t update the team">
-							{failure}
-						</Notice>
-					{/if}
-
 					{#if editing}
 						<form method="POST" use:enhance class="flex flex-col gap-4">
 							<Form.Field {form} name="name">
@@ -220,10 +225,14 @@
 								<Form.FieldErrors />
 							</Form.Field>
 
+							{#if $errors._errors}
+								<Notice variant="destructive" title="Couldn’t update the team">
+									{$errors._errors.join(" ")}
+								</Notice>
+							{/if}
+
 							<div class="flex flex-wrap gap-2">
-								<Button type="submit" size="sm" disabled={$submitting}>
-									{$submitting ? "Saving" : "Save"}
-								</Button>
+								<Button type="submit" size="sm" loading={$submitting}>Save</Button>
 								<Button
 									type="button"
 									variant="ghost"
@@ -262,3 +271,15 @@
 		</div>
 	</div>
 </div>
+
+<ConfirmDialog
+	bind:open={discarding}
+	title="Discard your changes?"
+	description="What you wrote about this team has not been saved."
+	action="Discard changes"
+	onconfirm={async () => {
+		editing = false;
+
+		return null;
+	}}
+/>

@@ -35,6 +35,8 @@ export const load: PageServerLoad = async ({ depends, route, locals, params, url
 
 	if (!team) return { overview: { kind: "not_found" }, roster: { kind: "unavailable" }, tab };
 
+	if (tab === "overview") return { overview: { kind: "ready", team }, roster: { kind: "loading" }, tab };
+
 	const members = await locals.api.GET("/workspaces/{workspaceId}/teams/{teamId}/members", {
 		params: { path: { workspaceId: workspace.id, teamId: team.id } },
 	});
