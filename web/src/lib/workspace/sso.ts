@@ -1,4 +1,6 @@
 import type { components, operations } from "#lib/api/dashboard.gen.js";
+import type { SamlConnectionInput } from "./saml-schema";
+import type { SsoConnectionInput } from "./sso-schema";
 
 export type OidcConnection = components["schemas"]["WorkspaceOidcConnection"];
 export type OidcEndpoints = components["schemas"]["OidcEndpoints"];
@@ -194,4 +196,76 @@ export function enforcementProblem(problem: PolicyProblem): EnforcementBlocker |
 	if ("blocker" in problem && problem.blocker) return problem.blocker;
 
 	return null;
+}
+
+export function oidcValues(connection: OidcConnection): SsoConnectionInput {
+	return {
+		issuer: connection.endpoints.issuer,
+		manual: !connection.discovered,
+		authorizationEndpoint: connection.endpoints.authorizationEndpoint,
+		tokenEndpoint: connection.endpoints.tokenEndpoint,
+		jwksUri: connection.endpoints.jwksUri,
+		userinfoEndpoint: connection.endpoints.userinfoEndpoint ?? "",
+		clientId: connection.clientId,
+		clientSecret: "",
+		scopes: scopeText(connection.scopes),
+		groupsClaim: connection.groupsClaim ?? "",
+		adminGroup: connection.adminGroup ?? "",
+		provisioning: connection.provisioning,
+	};
+}
+
+export function samlValues(connection: SamlConnection): SamlConnectionInput {
+	return {
+		source: connection.providerMetadataUrl ? "url" : "manual",
+		metadataUrl: connection.providerMetadataUrl ?? "",
+		metadata: "",
+		entityId: connection.descriptor.entityId,
+		ssoUrl: connection.descriptor.ssoUrl,
+		certificate: connection.descriptor.certificates[0] ?? "",
+		emailAttribute: connection.mapping.email ?? "",
+		nameAttribute: connection.mapping.name ?? "",
+		groupsAttribute: connection.mapping.groups ?? "",
+		allowIdpInitiated: connection.allowIdpInitiated,
+		adminGroup: connection.adminGroup ?? "",
+		provisioning: connection.provisioning,
+	};
+}
+
+export function oidcField(
+	failure: SsoFailure,
+	manual: boolean
+): "issuer" | "authorizationEndpoint" | "jwksUri" | null {
+	if (failure.kind !== "stage") return null;
+
+	switch (failure.stage) {
+		case "discovery":
+			return "issuer";
+		case "endpoints":
+			return manual ? "authorizationEndpoint" : "issuer";
+		case "jwks":
+			return manual ? "jwksUri" : "issuer";
+		default:
+			return null;
+	}
+}
+
+const samlSourceFields = { url: "metadataUrl", paste: "metadata", manual: null } as const;
+
+export function samlField(
+	failure: SsoFailure,
+	source: SamlConnectionInput["source"]
+): "metadataUrl" | "metadata" | "certificate" | "ssoUrl" | null {
+	if (failure.kind !== "stage") return null;
+
+	switch (failure.stage) {
+		case "metadata":
+			return samlSourceFields[source];
+		case "certificate":
+			return samlSourceFields[source] ?? "certificate";
+		case "request":
+			return samlSourceFields[source] ?? "ssoUrl";
+		default:
+			return null;
+	}
 }

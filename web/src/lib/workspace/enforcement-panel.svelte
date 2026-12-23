@@ -4,15 +4,19 @@
 	import Notice from "#lib/components/norn/notice.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { refreshAll } from "$app/navigation";
-	import Copy from "@lucide/svelte/icons/copy";
 	import ShieldCheck from "@lucide/svelte/icons/shield-check";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
+	import CopyButton from "#lib/components/norn/copy-button.svelte";
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import { attempt, unknownLine } from "#lib/api/attempt.js";
 	import { api } from "#lib/api/index.js";
 	import {
 		blockerCopy,
 		enforcementProblem,
 		type Enforcement,
+		type PolicyProblem,
 		type RecoveryCodes,
 	} from "#lib/workspace/sso.js";
 
@@ -20,67 +24,59 @@
 		workspace,
 		enforcement,
 		codes,
-		busy = false,
-		onbusy,
 	}: {
 		workspace: { id: string; name: string };
 		enforcement: Enforcement;
 		codes: RecoveryCodes;
-		busy?: boolean;
-		onbusy: (working: boolean) => void;
 	} = $props();
 
-	let saved = $state<Enforcement | null>(null);
-	let issued = $state<RecoveryCodes | null>(null);
-	let failed = $state(false);
+	let saved = $state.raw<{ over: Enforcement; value: Enforcement } | null>(null);
+	let issued = $state.raw<RecoveryCodes | null>(null);
+	let failure = $state<string | null>(null);
 	let working = $state(false);
-	let copied = $state(false);
 
-	const policy = $derived<Enforcement>(saved ?? enforcement);
+	const policy = $derived<Enforcement>(saved?.over === enforcement ? saved.value : enforcement);
 	const shown = $derived<RecoveryCodes>(issued ?? codes);
 	const enforcing = $derived(policy.kind === "available" && policy.enforcing);
-	const disabled = $derived(busy || working);
 
 	async function set(next: "any" | "sso") {
 		working = true;
-		failed = false;
-		onbusy(true);
+		failure = null;
 
-		try {
-			const { data, error } = await api.PUT("/workspaces/{workspaceId}/auth-policy", {
-				params: { path: { workspaceId: workspace.id } },
-				body: { enforcement: next },
-			});
+		const answer = await attempt({
+			run: () =>
+				api.PUT("/workspaces/{workspaceId}/auth-policy", {
+					params: { path: { workspaceId: workspace.id } },
+					body: { enforcement: next },
+				}),
+		});
 
-			if (error) {
-				const blocker = enforcementProblem(error);
-				saved = blocker ? { kind: "blocked", blocker } : policy;
-				failed = !blocker;
+		working = false;
 
-				return;
-			}
+		if (answer.kind === "refused") {
+			const blocker = enforcementProblem(answer.problem as PolicyProblem);
 
-			if (!data) return;
+			if (blocker) saved = { over: enforcement, value: { kind: "blocked", blocker } };
+			else failure = "The sign-in policy was not changed. Try again in a moment.";
 
-			saved = { kind: "available", enforcing: data.policy.enforcement === "sso" };
-			issued = data.recoveryCodes?.length
-				? { kind: "issued", codes: data.recoveryCodes }
-				: { kind: "none" };
-
-			await refreshAll();
-		} catch {
-			failed = true;
-		} finally {
-			working = false;
-			onbusy(false);
+			return;
 		}
-	}
 
-	async function copyCodes() {
-		if (shown.kind !== "issued") return;
+		if (answer.kind === "unknown") {
+			failure = unknownLine;
 
-		await navigator.clipboard.writeText(shown.codes.join("\n"));
-		copied = true;
+			return;
+		}
+
+		const { policy: settled, recoveryCodes } = answer.value;
+
+		saved = {
+			over: enforcement,
+			value: { kind: "available", enforcing: settled.enforcement === "sso" },
+		};
+		issued = recoveryCodes?.length ? { kind: "issued", codes: recoveryCodes } : { kind: "none" };
+
+		void refreshAll();
 	}
 </script>
 
@@ -93,12 +89,6 @@
 		</SupportingText>
 	</div>
 
-	{#if failed}
-		<Notice variant="destructive" title="Couldn’t save the sign-in policy">
-			Try again in a moment.
-		</Notice>
-	{/if}
-
 	{#if policy.kind === "blocked"}
 		<Notice variant="warning" title="Not yet">
 			{blockerCopy[policy.blocker]}
@@ -109,10 +99,7 @@
 		<div class="flex flex-col gap-2 rounded-lg border border-line-strong bg-paper-1 p-3">
 			<div class="flex items-baseline justify-between gap-2">
 				<Eyebrow class="text-ink-600">Recovery codes — shown once</Eyebrow>
-				<Button variant="secondary" size="sm" onclick={copyCodes}>
-					<Copy aria-hidden="true" />
-					{copied ? "Copied" : "Copy all"}
-				</Button>
+				<CopyButton text={shown.codes.join("\n")} label="Copy all" />
 			</div>
 			<ul class="grid grid-cols-1 gap-1 sm:grid-cols-2">
 				{#each shown.codes as code (code)}
@@ -127,32 +114,38 @@
 		</div>
 	{/if}
 
-	<div class="flex flex-col gap-1 rounded-lg border border-line-subtle p-3">
-		<Eyebrow class="text-ink-600">Status</Eyebrow>
-		{#if policy.kind === "loading"}
-			<p class="text-md text-muted-foreground" aria-live="polite">Loading…</p>
-		{:else if enforcing}
-			<p class="flex items-center gap-1.5 text-md text-ink-900">
-				<ShieldCheck class="size-icon-toolbar shrink-0" aria-hidden="true" />
-				Everyone signs in through your provider.
-			</p>
-		{:else}
-			<p class="flex items-center gap-1.5 text-md text-ink-900">
-				<Chisel name="api-key" class="size-icon-toolbar shrink-0 text-muted-foreground" aria-hidden="true" />
-				A Norn password still works here.
-			</p>
-		{/if}
-	</div>
+	{#if policy.kind === "unavailable"}
+		<LoadFailure resource="the sign-in policy" retry />
+	{:else}
+		<div class="flex flex-col gap-1 rounded-lg border border-line-subtle p-3">
+			<Eyebrow class="text-ink-600">Status</Eyebrow>
+			{#if policy.kind === "loading"}
+				<p class="text-md text-muted-foreground" aria-live="polite">Loading…</p>
+			{:else if enforcing}
+				<p class="flex items-center gap-1.5 text-md text-ink-900">
+					<ShieldCheck class="size-icon-toolbar shrink-0" aria-hidden="true" />
+					Everyone signs in through your provider.
+				</p>
+			{:else}
+				<p class="flex items-center gap-1.5 text-md text-ink-900">
+					<Chisel name="api-key" class="size-icon-toolbar shrink-0 text-muted-foreground" aria-hidden="true" />
+					A Norn password still works here.
+				</p>
+			{/if}
+		</div>
 
-	<div>
-		{#if enforcing}
-			<Button variant="secondary" disabled={disabled} onclick={() => set("any")}>
-				{working ? "Saving" : "Allow passwords again"}
-			</Button>
-		{:else}
-			<Button disabled={disabled} onclick={() => set("sso")}>
-				{working ? "Saving" : "Require single sign-on"}
-			</Button>
-		{/if}
-	</div>
+		<div>
+			{#if enforcing}
+				<Button variant="secondary" loading={working} onclick={() => set("any")}>
+					Allow passwords again
+				</Button>
+			{:else}
+				<Button loading={working} disabled={policy.kind === "loading"} onclick={() => set("sso")}>
+					Require single sign-on
+				</Button>
+			{/if}
+		</div>
+
+		<ControlFailure line={failure} />
+	{/if}
 </section>

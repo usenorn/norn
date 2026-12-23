@@ -3,7 +3,6 @@
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { superForm, type Infer, type SuperValidated } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";
-	import Copy from "@lucide/svelte/icons/copy";
 	import ShieldAlert from "@lucide/svelte/icons/shield-alert";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Form from "#lib/components/ui/form/index.js";
@@ -12,6 +11,9 @@
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
+	import CopyButton from "#lib/components/norn/copy-button.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import { attempt } from "#lib/api/attempt.js";
 	import { api } from "#lib/api/index.js";
 	import { onDate } from "#lib/time.js";
 	import { samlConnectionSchema } from "#lib/workspace/saml-schema.js";
@@ -19,7 +21,9 @@
 		certificateAdvice,
 		certificateLine,
 		certificateUrgent,
+		samlValues,
 		saveFailure,
+		type SaveProblem,
 		type SamlConnection,
 		type SsoOutcome,
 	} from "#lib/workspace/sso.js";
@@ -30,94 +34,80 @@
 		workspace,
 		connection,
 		form: validated,
-		busy = false,
+		previewed = false,
 		onoutcome,
-		onbusy,
+		onsaved,
 	}: {
 		workspace: { id: string; name: string; slug: string; timezone: string };
 		connection: SamlConnection | null;
 		form: SuperValidated<Infer<typeof samlConnectionSchema>, SsoOutcome>;
-		busy?: boolean;
+		previewed?: boolean;
 		onoutcome: (outcome: SsoOutcome) => void;
-		onbusy: (working: boolean) => void;
+		onsaved: () => void;
 	} = $props();
 
 	let testing = $state(false);
-	let copied = $state(false);
 
 	// svelte-ignore state_referenced_locally
 	const form = superForm(validated, {
 		id: formId,
 		validators: zod4Client(samlConnectionSchema),
 		resetForm: false,
+		invalidateAll: false,
+		applyAction: "never",
 		onSubmit: () => {
 			onoutcome({ kind: "idle" });
 		},
+		onUpdated: ({ form: posted }) => {
+			onoutcome(posted.message ?? { kind: "idle" });
+			if (posted.message?.kind === "saved") onsaved();
+		},
+		onError: () => {
+			onoutcome({ kind: "failed", failure: { kind: "unavailable" } });
+		},
 	});
-	const { form: formData, errors, enhance, submitting, message } = form;
+	const { form: formData, errors, enhance, submitting, tainted } = form;
 
-	const working = $derived(busy || testing || $submitting);
+	const working = $derived(testing || $submitting);
+	const unsaved = $derived(form.isTainted($tainted));
 
 	$effect(() => {
-		const posted = $message;
-
-		if (posted) onoutcome(posted);
-	});
-
-	$effect(() => onbusy($submitting || testing));
-
-	$effect(() => {
-		if (!connection) return;
-
-		formData.update(
-			(current) => ({
-				...current,
-				source: connection.providerMetadataUrl ? "url" : "manual",
-				metadataUrl: connection.providerMetadataUrl ?? "",
-				entityId: connection.descriptor.entityId,
-				ssoUrl: connection.descriptor.ssoUrl,
-				certificate: connection.descriptor.certificates[0] ?? "",
-				emailAttribute: connection.mapping.email ?? "",
-				nameAttribute: connection.mapping.name ?? "",
-				groupsAttribute: connection.mapping.groups ?? "",
-				adminGroup: connection.adminGroup ?? "",
-				allowIdpInitiated: connection.allowIdpInitiated,
-				provisioning: connection.provisioning,
-			}),
-			{ taint: false }
-		);
+		if (previewed && connection) formData.set(samlValues(connection), { taint: false });
 	});
 
 	async function test() {
 		testing = true;
 		onoutcome({ kind: "idle" });
 
-		try {
-			const { data, error } = await api.POST("/workspaces/{workspaceId}/sso/saml/test", {
-				params: { path: { workspaceId: workspace.id } },
-			});
+		const answer = await attempt({
+			run: () =>
+				api.POST("/workspaces/{workspaceId}/sso/saml/test", {
+					params: { path: { workspaceId: workspace.id } },
+				}),
+		});
 
-			if (error) {
-				onoutcome({ kind: "failed", failure: saveFailure(error) });
+		if (answer.kind === "done") {
+			window.location.assign(answer.value.authorizationUrl);
 
-				return;
-			}
-
-			if (data) window.location.assign(data.authorizationUrl);
-		} catch {
-			onoutcome({ kind: "failed", failure: { kind: "unavailable" } });
-		} finally {
-			testing = false;
+			return;
 		}
-	}
 
-	async function copyMetadata() {
-		if (!connection) return;
-
-		await navigator.clipboard.writeText(connection.metadataUrl);
-		copied = true;
+		testing = false;
+		onoutcome({
+			kind: "failed",
+			failure:
+				answer.kind === "refused"
+					? saveFailure(answer.problem as SaveProblem)
+					: { kind: "unavailable" },
+		});
 	}
 </script>
+
+<svelte:window
+	onpageshow={(event) => {
+		if (event.persisted) testing = false;
+	}}
+/>
 
 {#if connection}
 	{@const daysLeft = connection.certificateDaysLeft}
@@ -137,10 +127,7 @@
 	<div class="flex flex-col gap-1 rounded-lg border border-line-subtle p-3">
 		<div class="flex items-baseline justify-between gap-2">
 			<Eyebrow class="text-ink-600">Norn's metadata</Eyebrow>
-			<Button variant="ghost" size="sm" onclick={copyMetadata}>
-				<Copy aria-hidden="true" />
-				{copied ? "Copied" : "Copy"}
-			</Button>
+			<CopyButton text={connection.metadataUrl} variant="ghost" />
 		</div>
 		<span class="font-mono text-sm break-all text-ink-900">{connection.metadataUrl}</span>
 		<SupportingText>
@@ -391,13 +378,16 @@
 </form>
 
 <div class="flex flex-wrap gap-2">
-	<Button type="submit" form={formId} disabled={working}>
-		{$submitting ? "Saving" : connection ? "Save changes" : "Save provider"}
+	<Button type="submit" form={formId} loading={$submitting} disabled={working}>
+		{connection ? "Save changes" : "Save provider"}
 	</Button>
 
 	{#if connection}
-		<Button type="button" variant="secondary" disabled={working} onclick={test}>
+		<Button type="button" variant="secondary" loading={testing} disabled={working || unsaved} onclick={test}>
 			{testing ? "Opening your provider" : "Test connection"}
 		</Button>
+		{#if unsaved}
+			<Metadata size="label">Save your changes before testing.</Metadata>
+		{/if}
 	{/if}
 </div>
