@@ -355,6 +355,7 @@ func issueDTO(issue entity.Issue) api.Issue {
 	return api.Issue{
 		ArchivedAt:               summary.ArchivedAt,
 		AssigneeAccountId:        summary.AssigneeAccountId,
+		AutomationPaused:         summary.AutomationPaused,
 		Blocked:                  summary.Blocked,
 		ChildProgress:            summary.ChildProgress,
 		CompletedAt:              summary.CompletedAt,
