@@ -5,7 +5,7 @@
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { page } from "$app/state";
-	import { enhance as confirmEnhance } from "$app/forms";
+	import { applyAction, enhance as confirmEnhance, type SubmitFunction } from "$app/forms";
 	import { superForm } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";
 	import Stitch from "#lib/components/norn/stitch.svelte";
@@ -23,7 +23,9 @@
 	import { Input } from "#lib/components/ui/input/index.js";
 	import InstanceLine from "#lib/components/norn/instance-line.svelte";
 	import { minPasswordLength } from "#lib/auth/sign-up-schema.js";
-	import { ssoEntryPoint } from "#lib/auth/workspace-sign-in.js";
+	import DroppedSubmission, { Dropped } from "#lib/auth/dropped-submission.svelte";
+	import SsoLink from "#lib/auth/sso-link.svelte";
+	import { workspacePath } from "#lib/workspace/navigation.js";
 	import { acceptInvitationSchema } from "#lib/workspace/accept-invitation-schema.js";
 	import {
 		invitedHeadline,
@@ -50,6 +52,10 @@
 	);
 
 	let timezone = $state("UTC");
+	let joining = $state(false);
+	let chosen = "";
+
+	const dropped = new Dropped();
 
 	const auth = $derived(data.auth);
 
@@ -58,6 +64,17 @@
 		id: formId,
 		validators: zod4Client(acceptInvitationSchema),
 		resetForm: false,
+		...dropped.events,
+		onSubmit() {
+			dropped.events.onSubmit();
+			chosen = $formData.password;
+		},
+		onUpdated({ form: answered }) {
+			if (answered.message?.kind === "joined") return;
+			formData.update((entered) => ({ ...entered, password: chosen, repeat: chosen }), {
+				taint: false,
+			});
+		},
 	});
 	const { form: formData, enhance, submitting, message } = form;
 
@@ -65,7 +82,12 @@
 		timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 	});
 
-	const invitation = $derived<AcceptInvitation>($message ?? preview ?? data.invitation);
+	const offered = $derived<AcceptInvitation>(preview ?? data.invitation);
+	const refused = $derived(
+		$message?.kind === "unavailable" &&
+			(offered.kind === "create_account" || offered.kind === "confirm")
+	);
+	const invitation = $derived<AcceptInvitation>(refused ? offered : ($message ?? offered));
 
 	const detail = $derived<InvitationDetail | undefined>(
 		invitation.kind === "create_account" ||
@@ -112,7 +134,21 @@
 		return null;
 	});
 
-	const busy = $derived($submitting);
+	const busy = $derived($submitting || joining);
+
+	const confirming: SubmitFunction = () => {
+		joining = true;
+		dropped.current = false;
+
+		return async ({ result }) => {
+			try {
+				if (result.type === "error") dropped.current = true;
+				else await applyAction(result);
+			} finally {
+				joining = false;
+			}
+		};
+	};
 
 	const passwordHint = $derived(
 		$formData.password.length > 0 && $formData.password.length < minPasswordLength
@@ -203,6 +239,14 @@
 				body: "The invitation link is spent now and cannot be used again.",
 			};
 		}
+		if (refused) {
+			return {
+				variant: "destructive" as const,
+				icon: CircleX,
+				title: "The invitation could not be accepted",
+				body: "Nothing changed. Wait a moment and try again.",
+			};
+		}
 		if (invitation.kind === "unavailable") {
 			return {
 				variant: "destructive" as const,
@@ -218,41 +262,35 @@
 
 	authStep(() => invitation.kind);
 
-	const action = $derived.by(() => {
+	type Action = { label: string; href?: string; form?: string; sso?: string };
+
+	const action = $derived.by<Action>(() => {
 		switch (invitation.kind) {
 			case "create_account":
 				return {
 					label: busy ? "Joining" : "Create account and join",
-					href: null,
 					form: formId,
-					onclick: null,
 				};
 			case "confirm":
 				return {
 					label: busy ? "Joining" : `Join ${invitation.workspace.name}`,
-					href: null,
 					form: confirmFormId,
-					onclick: null,
 				};
 			case "sso_required":
-				return {
-					label: "Continue with single sign-on",
-					href: ssoEntryPoint(invitation.workspace.slug, `${page.url.pathname}${page.url.search}`),
-					form: null,
-					onclick: null,
-				};
+				return { label: "Continue with single sign-on", sso: invitation.workspace.slug };
 			case "sign_in_required":
 			case "already_accepted":
-				return { label: "Sign in", href: "/sign-in", form: null, onclick: null };
+				return { label: "Sign in", href: "/sign-in" };
 			case "joined":
 				return {
 					label: `Open ${invitation.workspace.name}`,
-					href: withSlot(`/${invitation.workspace.slug}`, invitation.slot ?? null),
-					form: null,
-					onclick: null,
+					href: withSlot(
+						workspacePath(invitation.workspace.slug, "/my-tasks"),
+						invitation.slot ?? null
+					),
 				};
 			default:
-				return { label: "Back to sign in", href: "/sign-in", form: null, onclick: null };
+				return { label: "Back to sign in", href: "/sign-in" };
 		}
 	});
 
@@ -296,6 +334,8 @@
 				<SupportingText size="body">{lede}</SupportingText>
 			</div>
 		{/if}
+
+		<DroppedSubmission {dropped} />
 
 		{#if notice}
 			{@const NoticeIcon = notice.icon}
@@ -430,14 +470,23 @@
 					id={confirmFormId}
 					method="POST"
 					action={`?/confirm&${sessionParam}=${invitation.slot}`}
-					use:confirmEnhance
+					use:confirmEnhance={confirming}
 				>
 					<input type="hidden" name="timezone" value={timezone} />
 					<input type="hidden" name="token" value={data.token ?? ""} />
 				</form>
 			{/if}
 
-			{#if action.href}
+			{#if action.sso}
+				<SsoLink
+					workspace={action.sso}
+					returnTo={`${page.url.pathname}${page.url.search}`}
+					size="access"
+					class="w-full"
+				>
+					{action.label}
+				</SsoLink>
+			{:else if action.href}
 				<Button href={action.href} size="access" class="w-full">{action.label}</Button>
 			{:else if action.form}
 				<Button type="submit" form={action.form} size="access" class="w-full" loading={busy}>
