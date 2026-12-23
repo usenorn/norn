@@ -1,5 +1,5 @@
 import { createCssVariablesTheme, createHighlighter, type BundledLanguage, type Highlighter } from "shiki";
-import { highlightedLanguages, languageOf, syntaxTones, type DiffFile, type DiffHunk, type DiffLine } from "./diff";
+import { languageOf, syntaxTones, type DiffFile, type DiffHunk, type DiffLine } from "./diff";
 
 const theme = createCssVariablesTheme({ name: "norn-syntax", variablePrefix: "--syntax-", fontStyle: false });
 
@@ -11,7 +11,7 @@ const unhighlighted = [/\.lock$/, /(^|\/)package-lock\.json$/, /(^|\/)pnpm-lock\
 let loading: Promise<Highlighter> | null = null;
 
 function highlighter(): Promise<Highlighter> {
-	loading ??= createHighlighter({ themes: [theme], langs: highlightedLanguages });
+	loading ??= createHighlighter({ themes: [theme], langs: [] });
 
 	return loading;
 }
@@ -48,6 +48,9 @@ export async function highlighted(files: DiffFile[], budget = highlightLinesMax)
 	if (chosen.size === 0) return files;
 
 	const shiki = await highlighter();
+	const languages = new Set([...chosen].map((file) => languageOf(file.path)));
+
+	await shiki.loadLanguage(...[...languages].filter((language) => language !== undefined));
 
 	return files.map((file) => {
 		const language = languageOf(file.path);

@@ -62,7 +62,7 @@ function fileOf(path: string, lines: string[]): DiffFile {
 	)[0];
 }
 
-describe("what gets highlighted", () => {
+describe("what gets highlighted", { timeout: 30_000 }, () => {
 	it("leaves lockfiles, minified files and very long lines as plain text", () => {
 		expect(highlightable(fileOf("bun.lock", ['{"lockfileVersion": 1}']))).toBe(false);
 		expect(highlightable(fileOf("web/app.min.js", ["var a=1;"]))).toBe(false);

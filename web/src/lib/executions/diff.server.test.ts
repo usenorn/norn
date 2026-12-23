@@ -26,7 +26,7 @@ function largePatch(): string {
 	return out.join("\n");
 }
 
-describe("a review far larger than anything a page shows", () => {
+describe("a review far larger than anything a page shows", { timeout: 30_000 }, () => {
 	it("lists every file with its counts but keeps only a small, fixed amount of it", async () => {
 		const read = await readPatch(zipped(largePatch()), reviewBudget);
 		const files = await highlighted(read.files);

@@ -107,10 +107,6 @@ const languagesByExtension: Record<string, BundledLanguage> = {
 
 const languageOfName: Record<string, BundledLanguage> = { Dockerfile: "dockerfile" };
 
-export const highlightedLanguages: BundledLanguage[] = [
-	...new Set([...Object.values(languagesByExtension), ...Object.values(languageOfName)]),
-];
-
 export function languageOf(path: string): BundledLanguage | undefined {
 	const name = path.split("/").at(-1) ?? "";
 
