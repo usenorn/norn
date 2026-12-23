@@ -1415,6 +1415,12 @@ func problemFor(err error) (problemResponse, bool) {
 	case errors.Is(err, entity.ErrWorkflowStateIsCompletion):
 		return workflowStateConflictProblem(api.StateIsCompletion, err), true
 
+	case errors.Is(err, entity.ErrIssueTemplateNameUsed):
+		return issueTemplateConflictProblem(api.TemplateNameTaken, err), true
+
+	case errors.Is(err, entity.ErrTooManyIssueTemplates):
+		return issueTemplateConflictProblem(api.TemplateLimitReached, err), true
+
 	case errors.Is(err, entity.ErrSignUpsClosed):
 		base := baseProblem(http.StatusForbidden, err.Error())
 
@@ -1612,6 +1618,22 @@ func workflowStateConflictProblem(code api.WorkflowStateConflictProblemCode, err
 	return problemResponse{
 		status: http.StatusConflict,
 		body: api.WorkflowStateConflictProblem{
+			Code:     code,
+			Detail:   base.Detail,
+			Instance: base.Instance,
+			Status:   base.Status,
+			Title:    base.Title,
+			Type:     base.Type,
+		},
+	}
+}
+
+func issueTemplateConflictProblem(code api.IssueTemplateConflictProblemCode, err error) problemResponse {
+	base := baseProblem(http.StatusConflict, err.Error())
+
+	return problemResponse{
+		status: http.StatusConflict,
+		body: api.IssueTemplateConflictProblem{
 			Code:     code,
 			Detail:   base.Detail,
 			Instance: base.Instance,

@@ -6689,6 +6689,10 @@ export interface components {
             /** @enum {string} */
             code: "state_name_taken" | "state_last_in_category" | "state_is_default" | "state_is_completion";
         };
+        IssueTemplateConflictProblem: components["schemas"]["Problem"] & {
+            /** @enum {string} */
+            code: "template_name_taken" | "template_limit_reached";
+        };
         /** @enum {string} */
         IssuePriority: "urgent" | "high" | "medium" | "low" | "none";
         UpdateIssueRequest: {
@@ -11385,6 +11389,15 @@ export interface components {
             };
             content: {
                 "application/problem+json": components["schemas"]["WorkflowStateConflictProblem"];
+            };
+        };
+        /** @description The team already keeps a template with that name, or as many as it can */
+        IssueTemplateConflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["IssueTemplateConflictProblem"];
             };
         };
         /** @description The file is too big, or the workspace has no room for it */
@@ -17821,7 +17834,7 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
+            409: components["responses"]["IssueTemplateConflict"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };

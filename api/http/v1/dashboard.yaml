@@ -4366,7 +4366,7 @@ paths:
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/Problem' }
-        '409': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/IssueTemplateConflict' }
         '422': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
 
@@ -9633,6 +9633,12 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/WorkflowStateConflictProblem' }
 
+    IssueTemplateConflict:
+      description: The team already keeps a template with that name, or as many as it can
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/IssueTemplateConflictProblem' }
+
     StorageRefused:
       description: The file is too big, or the workspace has no room for it
       content:
@@ -10508,6 +10514,18 @@ components:
                 - state_last_in_category
                 - state_is_default
                 - state_is_completion
+
+    IssueTemplateConflictProblem:
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required: [code]
+          properties:
+            code:
+              type: string
+              enum:
+                - template_name_taken
+                - template_limit_reached
 
     IssuePriority:
       type: string

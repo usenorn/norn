@@ -3480,6 +3480,24 @@ func (e IssueStatus) Valid() bool {
 	}
 }
 
+// Defines values for IssueTemplateConflictProblemCode.
+const (
+	TemplateLimitReached IssueTemplateConflictProblemCode = "template_limit_reached"
+	TemplateNameTaken    IssueTemplateConflictProblemCode = "template_name_taken"
+)
+
+// Valid indicates whether the value is a known member of the IssueTemplateConflictProblemCode enum.
+func (e IssueTemplateConflictProblemCode) Valid() bool {
+	switch e {
+	case TemplateLimitReached:
+		return true
+	case TemplateNameTaken:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for LabelColor.
 const (
 	LabelColorBlue    LabelColor = "blue"
@@ -9184,6 +9202,20 @@ type IssueTemplate struct {
 	WorkspaceId openapi_types.UUID  `json:"workspaceId"`
 }
 
+// IssueTemplateConflictProblem defines model for IssueTemplateConflictProblem.
+type IssueTemplateConflictProblem struct {
+	Code     IssueTemplateConflictProblemCode `json:"code"`
+	Detail   *string                          `json:"detail,omitempty"`
+	Errors   *[]FieldError                    `json:"errors,omitempty"`
+	Instance *string                          `json:"instance,omitempty"`
+	Status   int32                            `json:"status"`
+	Title    string                           `json:"title"`
+	Type     string                           `json:"type"`
+}
+
+// IssueTemplateConflictProblemCode defines model for IssueTemplateConflictProblem.Code.
+type IssueTemplateConflictProblemCode string
+
 // IssueTemplateList defines model for IssueTemplateList.
 type IssueTemplateList struct {
 	Templates []IssueTemplate `json:"templates"`
@@ -12320,6 +12352,9 @@ type InvitationLinkUnusable = InvitationUnusableProblem
 
 // IssueConflict defines model for IssueConflict.
 type IssueConflict = IssueConflictProblem
+
+// IssueTemplateConflict defines model for IssueTemplateConflict.
+type IssueTemplateConflict = IssueTemplateConflictProblem
 
 // LabelConflict defines model for LabelConflict.
 type LabelConflict = LabelConflictProblem
@@ -64056,7 +64091,7 @@ type SaveWorkspaceIssueTemplateResponse struct {
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *Problem
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
-	ApplicationproblemJSON409 *Problem
+	ApplicationproblemJSON409 *IssueTemplateConflict
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
 	ApplicationproblemJSON422 *Problem
 	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
@@ -64084,7 +64119,7 @@ func (r SaveWorkspaceIssueTemplateResponse) GetApplicationproblemJSON404() *Prob
 }
 
 // GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
-func (r SaveWorkspaceIssueTemplateResponse) GetApplicationproblemJSON409() *Problem {
+func (r SaveWorkspaceIssueTemplateResponse) GetApplicationproblemJSON409() *IssueTemplateConflict {
 	return r.ApplicationproblemJSON409
 }
 
@@ -99980,7 +100015,7 @@ func ParseSaveWorkspaceIssueTemplateResponse(rsp *http.Response) (*SaveWorkspace
 		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
-		var dest Problem
+		var dest IssueTemplateConflict
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -134076,6 +134111,8 @@ type InvitationLinkUnusableApplicationProblemPlusJSONResponse InvitationUnusable
 
 type IssueConflictApplicationProblemPlusJSONResponse IssueConflictProblem
 
+type IssueTemplateConflictApplicationProblemPlusJSONResponse IssueTemplateConflictProblem
+
 type LabelConflictApplicationProblemPlusJSONResponse LabelConflictProblem
 
 type MembershipConflictApplicationProblemPlusJSONResponse MembershipConflictProblem
@@ -150708,7 +150745,9 @@ func (response SaveWorkspaceIssueTemplate404ApplicationProblemPlusJSONResponse) 
 	return err
 }
 
-type SaveWorkspaceIssueTemplate409ApplicationProblemPlusJSONResponse Problem
+type SaveWorkspaceIssueTemplate409ApplicationProblemPlusJSONResponse struct {
+	IssueTemplateConflictApplicationProblemPlusJSONResponse
+}
 
 func (response SaveWorkspaceIssueTemplate409ApplicationProblemPlusJSONResponse) VisitSaveWorkspaceIssueTemplateResponse(w http.ResponseWriter) error {
 
