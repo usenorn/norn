@@ -1,31 +1,36 @@
+<script lang="ts" module>
+	export type KnownPerson = { id: string; name: string; detail?: string };
+</script>
+
 <script lang="ts">
 	import SearchSelect from "#lib/components/norn/search-select.svelte";
-	import { foundMember, matchingMembers } from "#lib/workspace/member.remote.js";
-	import { memberName, searchDebounceMs } from "#lib/workspace/members.js";
-	import type { ImportTargetOption } from "./imports";
+	import { foundMember, matchingMembers } from "./member.remote";
+	import { memberName, searchDebounceMs } from "./members";
 
 	let {
 		workspaceId,
 		value,
 		known,
 		disabled,
+		unset,
 		onpick,
 		...field
 	}: {
 		workspaceId: string;
 		value: string;
-		known: ImportTargetOption[];
+		known: KnownPerson[];
 		disabled: boolean;
+		unset: string;
 		onpick: (accountId: string) => void;
 		[attribute: string]: unknown;
 	} = $props();
 
 	let search = $state("");
 	let text = $state("");
-	let picked = $state.raw<ImportTargetOption | null>(null);
+	let picked = $state.raw<KnownPerson | null>(null);
 
 	const asked = $derived(text ? matchingMembers({ workspaceId, text }) : null);
-	const people = $derived<ImportTargetOption[]>(
+	const people = $derived<KnownPerson[]>(
 		text
 			? (asked?.current ?? []).map((member) => ({
 					id: member.accountId,
@@ -41,7 +46,7 @@
 		value && !held ? foundMember({ workspaceId, accountId: value }) : null
 	);
 	const label = $derived.by(() => {
-		if (!value) return "Choose what it becomes";
+		if (!value) return unset;
 		if (held) return held.name;
 		if (looked?.current?.kind === "member") return memberName(looked.current.member);
 

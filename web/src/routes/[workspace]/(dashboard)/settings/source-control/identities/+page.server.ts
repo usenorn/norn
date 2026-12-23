@@ -1,6 +1,17 @@
-import type { SCMIdentity } from "#lib/source-control/source-control.js";
+import { fail } from "@sveltejs/kit";
+import { message, setError, superValidate } from "sveltekit-superforms";
+import { zod4 } from "sveltekit-superforms/adapters";
 import { keys } from "#lib/api/keys.js";
-import type { PageServerLoad } from "./$types";
+import { mapIdentitySchema, type MapIdentityInput } from "#lib/source-control/source-control-schema.js";
+import {
+	refusalLine,
+	sourceControlFailure,
+	type SCMIdentity,
+	type SourceControlOutcome,
+} from "#lib/source-control/source-control.js";
+import { memberName } from "#lib/workspace/members.js";
+import type { KnownPerson } from "#lib/workspace/person-select.svelte";
+import type { Actions, PageServerLoad } from "./$types";
 
 export type SCMIdentityView =
 	| { kind: "loading" }
@@ -8,9 +19,17 @@ export type SCMIdentityView =
 	| { kind: "forbidden" }
 	| { kind: "unavailable" };
 
+const mapFormId = "map-scm-identity";
+
+const mapForm = () =>
+	superValidate<MapIdentityInput, SourceControlOutcome<SCMIdentity>>(zod4(mapIdentitySchema), {
+		id: mapFormId,
+	});
+
 export type SCMIdentityPageData = {
 	view: SCMIdentityView;
-	members: { id: string; name: string }[];
+	members: KnownPerson[];
+	form: Awaited<ReturnType<typeof mapForm>>;
 };
 
 export const load: PageServerLoad = async ({ depends, route, locals }): Promise<SCMIdentityPageData> => {
@@ -18,29 +37,49 @@ export const load: PageServerLoad = async ({ depends, route, locals }): Promise<
 
 	const { workspace } = await locals.scope.reach();
 
-	const [identities, members] = await Promise.all([
+	const [identities, members, form] = await Promise.all([
 		locals.api.GET("/workspaces/{workspaceId}/source-control/identities", {
 			params: { path: { workspaceId: workspace.id } },
 		}),
-		locals.api.GET("/workspaces/{workspaceId}/members", {
-			params: { path: { workspaceId: workspace.id } },
-		}),
+		locals.scope.members(),
+		mapForm(),
 	]);
 
-	const roster = (members.data?.members ?? [])
-		.filter((member) => member.kind !== "integration")
-		.map((member) => ({
-			id: member.accountId,
-			name: member.displayName || member.email || member.accountId,
-		}));
+	const known = members
+		.filter((member) => member.kind !== "integration" && !member.deactivatedAt)
+		.map((member) => ({ id: member.accountId, name: memberName(member), detail: member.email }));
 
 	if (identities.error) {
-		if (identities.response.status === 403) {
-			return { view: { kind: "forbidden" }, members: roster };
-		}
+		const kind = identities.response.status === 403 ? "forbidden" : "unavailable";
 
-		return { view: { kind: "unavailable" }, members: roster };
+		return { view: { kind }, members: known, form };
 	}
 
-	return { view: { kind: "ready", identities: identities.data ?? [] }, members: roster };
+	return { view: { kind: "ready", identities: identities.data ?? [] }, members: known, form };
+};
+
+export const actions: Actions = {
+	map: async ({ locals, request }) => {
+		const form = await superValidate<MapIdentityInput, SourceControlOutcome<SCMIdentity>>(
+			request,
+			zod4(mapIdentitySchema),
+			{ id: mapFormId }
+		);
+
+		if (!form.valid) return fail(400, { form });
+
+		const { workspace } = await locals.scope.reach();
+		const { data, error, response } = await locals.api.POST(
+			"/workspaces/{workspaceId}/source-control/identities",
+			{ params: { path: { workspaceId: workspace.id } }, body: form.data }
+		);
+
+		if (data) return message(form, { kind: "done", value: data });
+
+		const line = refusalLine(error);
+
+		if (sourceControlFailure(error).kind === "identity_mapped") return setError(form, "login", line);
+
+		return message(form, { kind: "failed", line }, { status: response.status >= 500 ? 500 : 400 });
+	},
 };

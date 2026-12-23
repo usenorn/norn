@@ -6,7 +6,7 @@
 	import { priorities } from "#lib/issues/issues.js";
 	import LabelDot from "#lib/labels/label-dot.svelte";
 	import type { MappingInput } from "./import-schema";
-	import PersonTarget from "./person-target.svelte";
+	import PersonSelect from "#lib/workspace/person-select.svelte";
 	import {
 		decisionLabel,
 		decisionsFor,
@@ -103,10 +103,11 @@
 	{:else if row.decision === "map"}
 		<div class="w-56">
 			{#if mapping.kind === "user"}
-				<PersonTarget
+				<PersonSelect
 					{workspaceId}
 					value={row.targetId}
 					known={options}
+					unset="Choose what it becomes"
 					{disabled}
 					aria-label="What {name} becomes"
 					onpick={(targetId) => onchange({ targetId })}

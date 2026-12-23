@@ -3,10 +3,13 @@
 	import Notice from "#lib/components/norn/notice.svelte";
 	import SectionPanel from "#lib/components/norn/section-panel.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import { tick } from "svelte";
+	import { onMount, tick } from "svelte";
 	import { goto } from "$app/navigation";
+	import { page } from "$app/state";
 
+	import { attempt, outcomeLine, type ApiResult } from "#lib/api/attempt.js";
 	import { api } from "#lib/api/index.js";
+	import { showSuccess } from "#lib/toast/toasts.js";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
@@ -14,13 +17,11 @@
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 	import {
 		appNoticeMessage,
-		detailOf,
-		failureMessage,
-		sourceControlFailure,
+		refusalLine,
 		sourceControlPath,
 		type SourceControlAppNotice,
 		type SourceControlAppState,
-		type SourceControlFailure,
+		type SourceControlInstallation,
 	} from "./source-control";
 
 	let {
@@ -36,7 +37,6 @@
 		workspaceSlug: string;
 		application: SourceControlAppState;
 		connectedTo?: string | null;
-		/** How many repositories the workspace watches. Nothing works until this is above zero. */
 		repositoryCount?: number;
 		connectHref?: string;
 		notice?: SourceControlAppNotice;
@@ -48,112 +48,120 @@
 
 	let onOwnNetwork = $state(false);
 	let authority = $state("");
-	let working = $state(false);
+	let leaving = $state(false);
 	let chosen = $state("");
-	let failure = $state.raw<SourceControlFailure | undefined>(undefined);
-	let failureDetail = $state("");
+	let failure = $state<string | null>(null);
 
-	function refused(problem: Parameters<typeof detailOf>[0]) {
-		const mapped = sourceControlFailure(problem);
+	// svelte-ignore state_referenced_locally
+	const arrival = notice;
+	const shownNotice = $derived(notice ?? arrival);
 
-		failure = mapped;
-		failureDetail = detailOf(problem, mapped);
+	onMount(() => {
+		const { searchParams } = page.url;
+
+		if (searchParams.has("registered") || searchParams.has("failed")) {
+			void goto(sourceControlPath(workspaceSlug), { shallow: true, replace: true, reset: false });
+		}
+	});
+
+	async function leave<T>(
+		run: () => Promise<ApiResult<T>>,
+		depart: (answer: T) => void | Promise<void>
+	) {
+		if (leaving) return;
+
+		leaving = true;
+		failure = null;
+
+		const outcome = await attempt({ run });
+
+		if (outcome.kind === "done") return depart(outcome.value);
+
+		leaving = false;
+		failure = outcomeLine(outcome, outcome.kind === "refused" ? refusalLine(outcome.problem) : "");
 	}
 
-	async function register() {
-		working = true;
-		failure = undefined;
+	const register = () =>
+		leave(
+			() =>
+				api.POST("/workspaces/{workspaceId}/source-control/application/registration", {
+					params: { path: { workspaceId } },
+					body: {
+						allowPrivateAddress: onOwnNetwork || undefined,
+						caCertificate: authority.trim() || undefined,
+					},
+				}),
+			async (registration) => {
+				manifestAction = `${registration.target}?state=${encodeURIComponent(registration.state)}`;
+				manifestBody = registration.manifest;
 
-		const { data, error } = await api.POST(
-			"/workspaces/{workspaceId}/source-control/application/registration",
-			{
-				params: { path: { workspaceId } },
-				body: {
-					allowPrivateAddress: onOwnNetwork || undefined,
-					caCertificate: authority.trim() || undefined,
-				},
-			},
+				await tick();
+				manifestForm?.submit();
+			}
 		);
 
-		working = false;
-
-		if (error) {
-			refused(error);
-
-			return;
-		}
-
-		if (!data) return;
-
-		manifestAction = `${data.target}?state=${encodeURIComponent(data.state)}`;
-		manifestBody = data.manifest;
-
-		await tick();
-		manifestForm?.submit();
-	}
-
-	async function signIn() {
-		working = true;
-		failure = undefined;
-
-		const { data, error } = await api.POST(
-			"/workspaces/{workspaceId}/source-control/application/authorization",
-			{ params: { path: { workspaceId } } },
+	const signIn = () =>
+		leave(
+			() =>
+				api.POST("/workspaces/{workspaceId}/source-control/application/authorization", {
+					params: { path: { workspaceId } },
+				}),
+			({ url }) => {
+				window.location.href = url;
+			}
 		);
 
-		working = false;
+	async function use(handle: string, installation: SourceControlInstallation) {
+		if (chosen) return;
 
-		if (error) {
-			refused(error);
+		chosen = installation.externalId;
+		failure = null;
 
-			return;
-		}
-
-		if (data) window.location.href = data.url;
-	}
-
-	async function use(handle: string, installationId: string) {
-		working = true;
-		chosen = installationId;
-		failure = undefined;
-
-		const { error } = await api.POST("/workspaces/{workspaceId}/source-control/connections", {
-			params: { path: { workspaceId } },
-			body: { provider: "github", installationHandle: handle, installationId },
+		const outcome = await attempt({
+			run: () =>
+				api.POST("/workspaces/{workspaceId}/source-control/connections", {
+					params: { path: { workspaceId } },
+					body: {
+						provider: "github",
+						installationHandle: handle,
+						installationId: installation.externalId,
+					},
+				}),
 		});
 
-		working = false;
-		chosen = "";
-
-		if (error) {
-			refused(error);
-
-			return;
+		if (outcome.kind === "done") {
+			await goto(sourceControlPath(workspaceSlug), { reset: false });
+			showSuccess(`Connected as ${installation.accountLogin}`);
+		} else {
+			failure = outcomeLine(outcome, outcome.kind === "refused" ? refusalLine(outcome.problem) : "");
 		}
 
-		await goto(sourceControlPath(workspaceSlug), { refreshAll: true });
+		chosen = "";
 	}
 </script>
+
+<svelte:window
+	onpageshow={(event) => {
+		if (event.persisted) leaving = false;
+	}}
+/>
 
 <SectionPanel>
 	<Heading>GitHub</Heading>
 
-	{#if notice?.kind === "registered"}
+	{#if shownNotice?.kind === "registered"}
 		<Notice variant="success" title="The application is registered">
-			{appNoticeMessage(notice)}
+			{appNoticeMessage(shownNotice)}
 		</Notice>
-	{:else if notice}
+	{:else if shownNotice}
 		<Alert.Root variant="destructive">
 			<Alert.Title>Couldn’t finish connecting GitHub</Alert.Title>
-			<Alert.Description>{appNoticeMessage(notice)}</Alert.Description>
+			<Alert.Description>{appNoticeMessage(shownNotice)}</Alert.Description>
 		</Alert.Root>
 	{/if}
 
 	{#if failure}
-		<Alert.Root variant="destructive">
-			<Alert.Title>Couldn’t update the GitHub connection</Alert.Title>
-			<Alert.Description>{failureDetail || failureMessage(failure)}</Alert.Description>
-		</Alert.Root>
+		<Notice variant="destructive" title="Couldn’t update the GitHub connection">{failure}</Notice>
 	{/if}
 
 	{#if application.kind === "choosing"}
@@ -177,10 +185,11 @@
 					</div>
 					<Button
 						variant="secondary"
-						disabled={working}
-						onclick={() => use(application.handle, installation.externalId)}
+						loading={chosen === installation.externalId}
+						disabled={chosen !== ""}
+						onclick={() => use(application.handle, installation)}
 					>
-						{chosen === installation.externalId ? "Connecting…" : "Use this one"}
+						Use this one
 					</Button>
 				</li>
 			{/each}
@@ -252,8 +261,8 @@
 						{/if}
 					</p>
 					{#if application.installed && !connectedTo}
-						<Button size="sm" class="w-max" disabled={working} onclick={signIn}>
-							{working ? "Opening GitHub…" : "Connect GitHub"}
+						<Button size="sm" class="w-max" loading={leaving} onclick={signIn}>
+							{leaving ? "Opening GitHub" : "Connect GitHub"}
 						</Button>
 					{/if}
 				</div>
@@ -303,7 +312,7 @@
 			<Checkbox
 				id="application-on-own-network"
 				checked={onOwnNetwork}
-				disabled={working}
+				disabled={leaving}
 				onCheckedChange={(checked) => (onOwnNetwork = checked === true)}
 			/>
 			<div class="flex flex-col gap-0.5">
@@ -321,7 +330,7 @@
 				<Textarea
 					id="application-authority"
 					bind:value={authority}
-					disabled={working}
+					disabled={leaving}
 					rows={4}
 					placeholder="-----BEGIN CERTIFICATE-----"
 				/>
@@ -331,8 +340,8 @@
 			</div>
 		{/if}
 
-		<Button disabled={working} onclick={register} class="self-start">
-			{working ? "Opening GitHub…" : "Register the application"}
+		<Button loading={leaving} onclick={register} class="self-start">
+			{leaving ? "Opening GitHub" : "Register the application"}
 		</Button>
 	{:else}
 		<SupportingText>

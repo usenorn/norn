@@ -3,26 +3,28 @@ import { message, superValidate } from "sveltekit-superforms";
 import { zod4 } from "sveltekit-superforms/adapters";
 
 import { keys } from "#lib/api/keys.js";
-import { connectRepositoriesSchema } from "#lib/source-control/source-control-schema.js";
+import { inParallel } from "#lib/api/in-parallel.js";
+import { connectRepositoriesFormId, connectRepositoriesSchema, type ConnectRepositoriesInput } from "#lib/source-control/source-control-schema.js";
 import {
-	detailOf,
-	sourceControlFailure,
+	refusalLine,
 	sourceControlPath,
-	type AvailableSourceControlRepository,
+	type ConnectRepositoriesOutcome,
+	type RefusedRepository,
+	type RepositoryOffer,
 	type SourceControlConnection,
 } from "#lib/source-control/source-control.js";
 import type { Actions, PageServerLoad } from "./$types";
+
+const connectingAtOnce = 5;
 
 export type ConnectRepositoriesView =
 	| { kind: "no_connection" }
 	| {
 			kind: "choose";
 			connections: SourceControlConnection[];
-			chosen: SourceControlConnection;
-			offered: AvailableSourceControlRepository[];
-			/** True when the platform could not be asked, which is not the same as offering none. */
-			offerUnreadable: boolean;
-			connected: string[];
+			chosenId: string;
+			connected: { connectionId: string; fullName: string }[];
+			offer?: RepositoryOffer;
 	  }
 	| { kind: "forbidden" }
 	| { kind: "unavailable" };
@@ -46,121 +48,91 @@ export const load: PageServerLoad = async ({ depends, route, url, locals }) => {
 		locals.api.GET("/workspaces/{workspaceId}/source-control/repositories", {
 			params: { path: { workspaceId: workspace.id } },
 		}),
-		locals.api.GET("/workspaces/{workspaceId}/teams", {
-			params: { path: { workspaceId: workspace.id } },
-		}),
+		locals.scope.teams(),
 	]);
 
-	const reachable = (teams.data ?? []).map((team) => ({
+	const reachable = (teams ?? []).map((team) => ({
 		id: team.id,
 		key: team.key,
 		name: team.name,
 	}));
 
-	const form = await superValidate(zod4(connectRepositoriesSchema));
-
 	if (listing.error) {
 		const kind = listing.response.status === 403 ? "forbidden" : "unavailable";
 
-		return { view: { kind } as ConnectRepositoriesView, teams: reachable, form };
+		return { view: { kind } as ConnectRepositoriesView, teams: reachable };
 	}
 
 	const connections = listing.data ?? [];
 
 	if (connections.length === 0) {
-		return { view: { kind: "no_connection" } as ConnectRepositoriesView, teams: reachable, form };
+		return { view: { kind: "no_connection" } as ConnectRepositoriesView, teams: reachable };
 	}
 
-	// One connection is preselected rather than left on an empty option, because leaving it empty
-	// is what kept the offer from ever being read.
 	const wanted = url.searchParams.get("connection");
 	const chosen = connections.find((one) => one.id === wanted) ?? connections[0];
-
-	form.data.connectionId = chosen.id;
-
-	let offered: AvailableSourceControlRepository[] = [];
-	let offerUnreadable = false;
-
-	if (chosen.authKind === "app") {
-		const available = await locals.api.GET(
-			"/workspaces/{workspaceId}/source-control/connections/{connectionId}/available-repositories",
-			{ params: { path: { workspaceId: workspace.id, connectionId: chosen.id } } },
-		);
-
-		offered = available.data ?? [];
-		offerUnreadable = Boolean(available.error);
-	}
 
 	return {
 		view: {
 			kind: "choose",
 			connections,
-			chosen,
-			offered,
-			offerUnreadable,
-			connected: (repositories.data ?? [])
-				.filter((one) => one.connectionId === chosen.id)
-				.map((one) => one.fullName),
+			chosenId: chosen.id,
+			connected: (repositories.data ?? []).map(({ connectionId, fullName }) => ({
+				connectionId,
+				fullName,
+			})),
 		} as ConnectRepositoriesView,
 		teams: reachable,
-		form,
 	};
 };
 
 export const actions: Actions = {
 	default: async ({ request, locals, params }) => {
-		// The action replaces the whole query string, so anything it needs travels in the body.
-		const posted = await request.formData();
-		const workspaceId = String(posted.get("workspaceId") ?? "");
-		const form = await superValidate(posted, zod4(connectRepositoriesSchema));
+		const form = await superValidate<ConnectRepositoriesInput, ConnectRepositoriesOutcome>(
+			request,
+			zod4(connectRepositoriesSchema),
+			{ id: connectRepositoriesFormId }
+		);
 
 		if (!form.valid) return fail(400, { form });
 
-		const refused: string[] = [];
+		const { workspace } = await locals.scope.reach();
+		const { connectionId, fullNames, mirrorLabel, teamId, pathPrefix } = form.data;
 
-		for (const fullName of form.data.fullNames) {
+		const connect = async (fullName: string): Promise<RefusedRepository | null> => {
 			const { data: added, error } = await locals.api.POST(
 				"/workspaces/{workspaceId}/source-control/repositories",
 				{
-					params: { path: { workspaceId } },
-					body: {
-						connectionId: form.data.connectionId,
-						fullName,
-						mirrorLabel: form.data.mirrorLabel || undefined,
-					},
-				},
+					params: { path: { workspaceId: workspace.id } },
+					body: { connectionId, fullName, mirrorLabel: mirrorLabel || undefined },
+				}
 			);
 
-			if (error || !added) {
-				const said = detailOf(error, sourceControlFailure(error));
+			if (!added) return { fullName, line: refusalLine(error), connected: false };
+			if (!teamId) return null;
 
-				refused.push(`${fullName} — ${said}`);
-
-				continue;
-			}
-
-			if (!form.data.teamId) continue;
-
-			// Routing is a narrowing, so it is only written when somebody asked for one.
 			const { error: unrouted } = await locals.api.POST(
 				"/workspaces/{workspaceId}/source-control/repositories/{repositoryId}/routes",
 				{
-					params: { path: { workspaceId, repositoryId: added.repository.id } },
-					body: { teamId: form.data.teamId, pathPrefix: form.data.pathPrefix || "" },
-				},
+					params: { path: { workspaceId: workspace.id, repositoryId: added.repository.id } },
+					body: { teamId, pathPrefix: pathPrefix || "" },
+				}
 			);
 
-			if (unrouted) {
-				refused.push(
-					`${fullName} is connected, but routing it failed — ${detailOf(unrouted, sourceControlFailure(unrouted))}`,
-				);
-			}
-		}
+			return unrouted ? { fullName, line: refusalLine(unrouted), connected: true } : null;
+		};
 
-		// Every repository is reported by name: one opaque failure for a batch tells nobody which
-		// of them landed.
+		const answers = await inParallel(fullNames, connectingAtOnce, connect);
+		const refused = answers.filter((answer) => answer !== null);
+
 		if (refused.length > 0) {
-			return message(form, { kind: "partial", refused }, { status: 400 });
+			form.data.fullNames = refused.filter((one) => !one.connected).map((one) => one.fullName);
+
+			return message(
+				form,
+				{ kind: "partial", connected: fullNames.length - form.data.fullNames.length, refused },
+				{ status: 400 }
+			);
 		}
 
 		redirect(303, sourceControlPath(params.workspace));

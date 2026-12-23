@@ -1,12 +1,21 @@
 <script lang="ts">
 	import * as NativeSelect from "#lib/components/ui/native-select/index.js";
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import { attempt, outcomeLine, unknownLine, type Outcome } from "#lib/api/attempt.js";
+	import { keys } from "#lib/api/keys.js";
+	import { Pending } from "#lib/api/pending.svelte.js";
+	import { pollWhileVisible } from "#lib/api/polling.js";
+	import { SettingEdits } from "#lib/api/setting-edits.svelte.js";
+	import { showFailure, showSuccess } from "#lib/toast/toasts.js";
 	import Heading from "#lib/components/norn/heading.svelte";
 	import SectionPanel from "#lib/components/norn/section-panel.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import { goto } from "$app/navigation";
+	import { goto, invalidate } from "$app/navigation";
 	import { page } from "$app/state";
-	import { defaults, setError, superForm } from "sveltekit-superforms";
-	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
+	import { superForm } from "sveltekit-superforms";
+	import { zod4Client } from "sveltekit-superforms/adapters";
 	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 
 	import { api } from "#lib/api/index.js";
@@ -22,16 +31,16 @@
 		directionLabel,
 		directionOrder,
 		deliveryOutcomeLabel,
-		detailOf,
 		failureMessage,
 		providerLabel,
+		refusalLine,
 		routeLabel,
 		sourceControlConnectionPath,
-		sourceControlFailure,
 		sourceControlPath,
 		type MirrorDirection,
-		type SourceControlFailure,
+		type SourceControlRepository,
 		type SourceControlRepositoryView,
+		type SourceControlRoute,
 	} from "#lib/source-control/source-control.js";
 	import { addRouteSchema } from "#lib/source-control/source-control-schema.js";
 	import { sourceControlRepositoryPreviewStates } from "./preview";
@@ -47,19 +56,44 @@
 			: undefined,
 	);
 
-	let loaded = $state.raw<SourceControlRepositoryView | undefined>(undefined);
-	let failure = $state.raw<SourceControlFailure | undefined>(undefined);
-	let failureDetail = $state("");
-	let removing = $state("");
-	let disconnecting = $state(false);
-	let confirmingRemove = $state(false);
-	let savingDirection = $state(false);
-	let savingAnnounce = $state(false);
+	const awaitedDeliveryMs = 15_000;
 
-	const view = $derived(loaded ?? preview?.view ?? data.view);
+	let held = $state.raw<{ over: SourceControlRepositoryView; routes: SourceControlRoute[] } | null>(
+		null
+	);
+	let routeFailure = $state<string | null>(null);
+	let refusals = $state.raw<Record<string, string>>({});
+	let confirming = $state(false);
+
+	const refresh = () => invalidate(keys.page(page.route.id));
+	const removing = new Pending();
+	const edits = new SettingEdits<SourceControlRepository>(refresh);
+
+	const loaded = $derived<SourceControlRepositoryView>(preview?.view ?? data.view);
+	const view = $derived.by<SourceControlRepositoryView>(() => {
+		if (loaded.kind !== "detail") return loaded;
+
+		return {
+			...loaded,
+			repository: edits.over(loaded.repository),
+			routes: held?.over === loaded ? held.routes : loaded.routes,
+		};
+	});
 	const workspace = $derived(page.data.workspace);
 	const timezone = $derived(page.data.session?.account?.timezone ?? "UTC");
-	const shown = $derived(failure ?? preview?.failure);
+	const shownRouteFailure = $derived(
+		routeFailure ?? (preview?.failure ? failureMessage(preview.failure) : null)
+	);
+	const awaitingDelivery = $derived(
+		!preview &&
+			loaded.kind === "detail" &&
+			!loaded.deliveriesUnavailable &&
+			loaded.deliveries.length === 0
+	);
+
+	$effect(() => {
+		if (awaitingDelivery) return pollWhileVisible(refresh, awaitedDeliveryMs);
+	});
 
 	const teamName = $derived((id: string) => {
 		const team = data.teams.find((one) => one.id === id);
@@ -67,197 +101,117 @@
 		return team ? `${team.key} · ${team.name}` : "A team you cannot see";
 	});
 
-	function record(error: unknown) {
-		const mapped = sourceControlFailure(error as never);
+	const lineOf = (outcome: Outcome<unknown>) =>
+		outcomeLine(outcome, outcome.kind === "refused" ? refusalLine(outcome.problem) : "");
 
-		failure = mapped;
-		failureDetail = detailOf(error as never, mapped);
+	function keepRoutes(routes: SourceControlRoute[]) {
+		held = { over: loaded, routes };
+		void refresh();
 	}
 
-	const routeForm = superForm(defaults(zod4(addRouteSchema)), {
-		id: "add-source-control-route",
-		SPA: true,
+	// svelte-ignore state_referenced_locally
+	const routeForm = superForm(data.form, {
 		validators: zod4Client(addRouteSchema),
-		resetForm: false,
-		onUpdate: async ({ form: entered }) => {
-			if (!entered.valid || view.kind !== "detail") return;
+		resetForm: true,
+		invalidateAll: false,
+		applyAction: "never",
+		onSubmit: () => {
+			routeFailure = null;
+		},
+		onUpdated: ({ form: answered }) => {
+			const outcome = answered.message;
 
-			failure = undefined;
-			failureDetail = "";
+			if (outcome?.kind === "failed") routeFailure = outcome.line;
+			if (outcome?.kind !== "done" || view.kind !== "detail") return;
 
-			const { data: added, error } = await api.POST(
-				"/workspaces/{workspaceId}/source-control/repositories/{repositoryId}/routes",
-				{
-					params: {
-						path: { workspaceId: workspace.id, repositoryId: view.repository.id },
-					},
-					body: {
-						teamId: entered.data.teamId,
-						pathPrefix: entered.data.pathPrefix || undefined,
-					},
-				},
-			);
-
-			if (error) {
-				const mapped = sourceControlFailure(error);
-				const said = detailOf(error, mapped);
-
-				if (mapped.kind === "already_routed") {
-					setError(entered, "pathPrefix", said);
-				} else {
-					failure = mapped;
-					failureDetail = said;
-				}
-
-				return;
-			}
-
-			if (!added || view.kind !== "detail") return;
-
-			loaded = { ...view, routes: [added, ...view.routes] };
+			keepRoutes([outcome.value, ...view.routes]);
+			showSuccess("Route added");
+		},
+		onError: () => {
+			routeFailure = unknownLine;
 		},
 	});
 
 	const { form: routeFields, enhance: routeEnhance, submitting: routing } = routeForm;
 
-	async function removeRoute(routeId: string) {
-		if (view.kind !== "detail") return;
+	async function restoreRoute({ repositoryId, teamId, pathPrefix }: SourceControlRoute) {
+		const outcome = await attempt({
+			run: () =>
+				api.POST("/workspaces/{workspaceId}/source-control/repositories/{repositoryId}/routes", {
+					params: { path: { workspaceId: workspace.id, repositoryId } },
+					body: { teamId, pathPrefix: pathPrefix || undefined },
+				}),
+		});
 
-		removing = routeId;
-		failure = undefined;
-		failureDetail = "";
-
-		const { error } = await api.DELETE(
-			"/workspaces/{workspaceId}/source-control/routes/{routeId}",
-			{ params: { path: { workspaceId: workspace.id, routeId } } },
-		);
-
-		removing = "";
-
-		if (error) {
-			record(error);
-
-			return;
-		}
-
-		if (view.kind !== "detail") return;
-
-		loaded = { ...view, routes: view.routes.filter((route) => route.id !== routeId) };
+		if (outcome.kind !== "done") showFailure(lineOf(outcome));
+		else if (view.kind === "detail") keepRoutes([outcome.value, ...view.routes]);
 	}
 
-	async function setDirection(direction: MirrorDirection) {
-		if (view.kind !== "detail") return;
+	async function removeRoute(route: SourceControlRoute) {
+		refusals = { ...refusals, [route.id]: "" };
 
-		savingDirection = true;
-		failure = undefined;
-		failureDetail = "";
+		await removing.once(route.id, async () => {
+			const outcome = await attempt({
+				run: () =>
+					api.DELETE("/workspaces/{workspaceId}/source-control/routes/{routeId}", {
+						params: { path: { workspaceId: workspace.id, routeId: route.id } },
+					}),
+			});
 
-		const { data: updated, error } = await api.PATCH(
-			"/workspaces/{workspaceId}/source-control/repositories/{repositoryId}",
-			{
-				params: {
-					path: { workspaceId: workspace.id, repositoryId: view.repository.id },
-				},
-				body: { syncDirection: direction },
-			},
-		);
+			if (outcome.kind !== "done") {
+				refusals = { ...refusals, [route.id]: lineOf(outcome) };
 
-		savingDirection = false;
+				return;
+			}
 
-		if (error) {
-			record(error);
+			if (view.kind === "detail") keepRoutes(view.routes.filter((one) => one.id !== route.id));
 
-			return;
-		}
-
-		if (updated && view.kind === "detail") {
-			loaded = { ...view, repository: updated };
-		}
+			showSuccess("Route removed", { action: "Undo", onaction: () => void restoreRoute(route) });
+		});
 	}
 
-	async function setPolling(disabled: boolean) {
-		if (view.kind !== "detail") return;
+	function change(
+		control: string,
+		patch: Pick<
+			Partial<SourceControlRepository>,
+			"syncDirection" | "webhooksDisabled" | "announceDescription"
+		>
+	) {
+		if (loaded.kind !== "detail") return;
 
-		savingDirection = true;
-		failure = undefined;
-		failureDetail = "";
+		const { repository } = loaded;
 
-		const { data: updated, error } = await api.PATCH(
-			"/workspaces/{workspaceId}/source-control/repositories/{repositoryId}",
-			{
-				params: {
-					path: { workspaceId: workspace.id, repositoryId: view.repository.id },
-				},
-				body: { webhooksDisabled: disabled },
-			},
-		);
-
-		savingDirection = false;
-
-		if (error) {
-			record(error);
-
-			return;
-		}
-
-		if (updated && view.kind === "detail") {
-			loaded = { ...view, repository: updated };
-		}
+		void edits.perform({
+			control,
+			loaded: () => (loaded.kind === "detail" ? loaded.repository : repository),
+			change: (current) => ({ ...current, ...patch }),
+			run: () =>
+				api.PATCH("/workspaces/{workspaceId}/source-control/repositories/{repositoryId}", {
+					params: { path: { workspaceId: workspace.id, repositoryId: repository.id } },
+					body: patch,
+				}),
+			confirmed: (updated) => () => updated,
+			refused: refusalLine,
+		});
 	}
 
-	async function setAnnounceDescription(announce: boolean) {
-		if (view.kind !== "detail") return;
+	async function disconnect(): Promise<string | null> {
+		if (view.kind !== "detail") return null;
 
-		savingAnnounce = true;
-		failure = undefined;
-		failureDetail = "";
+		const { id, fullName } = view.repository;
+		const outcome = await attempt({
+			run: () =>
+				api.DELETE("/workspaces/{workspaceId}/source-control/repositories/{repositoryId}", {
+					params: { path: { workspaceId: workspace.id, repositoryId: id } },
+				}),
+		});
 
-		const { data: updated, error } = await api.PATCH(
-			"/workspaces/{workspaceId}/source-control/repositories/{repositoryId}",
-			{
-				params: {
-					path: { workspaceId: workspace.id, repositoryId: view.repository.id },
-				},
-				body: { announceDescription: announce },
-			},
-		);
-
-		savingAnnounce = false;
-
-		if (error) {
-			record(error);
-
-			return;
-		}
-
-		if (updated && view.kind === "detail") {
-			loaded = { ...view, repository: updated };
-		}
-	}
-
-	async function disconnect() {
-		if (view.kind !== "detail") return;
-
-		disconnecting = true;
-		failure = undefined;
-		failureDetail = "";
-
-		const { error } = await api.DELETE(
-			"/workspaces/{workspaceId}/source-control/repositories/{repositoryId}",
-			{
-				params: { path: { workspaceId: workspace.id, repositoryId: view.repository.id } },
-			},
-		);
-
-		disconnecting = false;
-
-		if (error) {
-			record(error);
-
-			return;
-		}
+		if (outcome.kind !== "done") return lineOf(outcome);
 
 		await goto(sourceControlPath(workspace.slug));
+		showSuccess(`${fullName} is disconnected`);
+
+		return null;
 	}
 </script>
 
@@ -306,10 +260,7 @@
 				<Alert.Description>{failureMessage({ kind: "forbidden" })}</Alert.Description>
 			</Alert.Root>
 		{:else if view.kind === "unavailable"}
-			<Alert.Root variant="destructive">
-				<Alert.Title>Source control could not be reached</Alert.Title>
-				<Alert.Description>{failureMessage({ kind: "unavailable" })}</Alert.Description>
-			</Alert.Root>
+			<LoadFailure resource="this repository" retry />
 		{:else}
 			{#if view.connection.authKind === "app"}
 				<Alert.Root variant="muted">
@@ -330,13 +281,6 @@
 				</Alert.Root>
 			{/if}
 
-			{#if shown}
-				<Alert.Root variant="destructive">
-					<Alert.Title>Couldn’t update the repository</Alert.Title>
-					<Alert.Description>{failureDetail || failureMessage(shown)}</Alert.Description>
-				</Alert.Root>
-			{/if}
-
 			<SectionPanel>
 				<Heading>Routes</Heading>
 				<SupportingText>
@@ -344,7 +288,9 @@
 					wins, and a route with no path is where everything else goes.
 				</SupportingText>
 
-				{#if view.routes.length === 0}
+				{#if view.routesUnavailable}
+					<LoadFailure resource="its routes" retry />
+				{:else if view.routes.length === 0}
 					<SupportingText>
 						No route narrows this repository, so a change here can link an issue on any team. Add
 						one only to restrict it — once a route exists, changes whose paths match none of them
@@ -357,26 +303,29 @@
 								<div class="grid min-w-0 flex-1 gap-1 sm:grid-cols-2 sm:items-baseline sm:gap-4">
 									<span class="font-mono text-xs wrap-anywhere text-ink-900">{routeLabel(route)}</span>
 									<span class="truncate text-sm text-muted-foreground">{teamName(route.teamId)}</span>
+									<ControlFailure line={refusals[route.id]} />
 								</div>
 								<Button
 									variant="secondary"
-									onclick={() => removeRoute(route.id)}
-									disabled={removing === route.id}
+									onclick={() => removeRoute(route)}
+									loading={removing.busy(route.id)}
+									aria-label="Remove the route for {routeLabel(route)}"
 								>
-									{removing === route.id ? "Removing…" : "Remove"}
+									Remove
 								</Button>
 							</li>
 						{/each}
 					</ul>
 				{/if}
 
-				<form method="POST" use:routeEnhance class="flex flex-col gap-4 border-t border-line-subtle pt-4">
+				<form method="POST" action="?/addRoute" use:routeEnhance class="flex flex-col gap-4 border-t border-line-subtle pt-4">
 					<Form.Field form={routeForm} name="teamId">
 						<Form.Control>
 							{#snippet children({ props })}
 								<Form.Label>Team</Form.Label>
 								<NativeSelect.Root
 									{...props}
+									disabled={$routing}
 									bind:value={$routeFields.teamId}
 								>
 									<NativeSelect.Option value="">Choose a team</NativeSelect.Option>
@@ -395,6 +344,7 @@
 								<Form.Label>Path</Form.Label>
 								<Input
 									{...props}
+									disabled={$routing}
 									bind:value={$routeFields.pathPrefix}
 									placeholder="services/api — leave empty for everything else"
 								/>
@@ -408,10 +358,9 @@
 					</Form.Field>
 
 					<div class="flex flex-wrap gap-2">
-						<Button type="submit" disabled={$routing}>
-							{$routing ? "Adding…" : "Add a route"}
-						</Button>
+						<Button type="submit" loading={$routing}>Add a route</Button>
 					</div>
+					<ControlFailure line={shownRouteFailure} />
 				</form>
 			</SectionPanel>
 
@@ -425,8 +374,7 @@
 					<Checkbox
 						id="webhooks-disabled"
 						checked={view.repository.webhooksDisabled ?? false}
-						disabled={savingDirection}
-						onCheckedChange={(checked) => setPolling(checked === true)}
+						onCheckedChange={(checked) => change("webhooks", { webhooksDisabled: checked === true })}
 					/>
 					<div class="flex flex-col gap-0.5">
 						<Label for="webhooks-disabled">This forge cannot reach Norn</Label>
@@ -435,6 +383,7 @@
 							installing and repairing a webhook here, and changes are noticed at the interval
 							below rather than at once.
 						</SupportingText>
+						<ControlFailure line={edits.failure("webhooks")} />
 					</div>
 				</div>
 
@@ -443,14 +392,15 @@
 					<NativeSelect.Root
 						id="sync-direction"
 						value={view.repository.syncDirection ?? "both"}
-						onchange={(event) => setDirection(event.currentTarget.value as MirrorDirection)}
-						disabled={savingDirection}
+						onchange={(event) =>
+							change("direction", { syncDirection: event.currentTarget.value as MirrorDirection })}
 						class="max-w-md"
 					>
 						{#each directionOrder as option (option)}
 							<NativeSelect.Option value={option}>{directionLabel(option)}</NativeSelect.Option>
 						{/each}
 					</NativeSelect.Root>
+					<ControlFailure line={edits.failure("direction")} />
 				</div>
 			</SectionPanel>
 
@@ -465,8 +415,7 @@
 					<Checkbox
 						id="announce-description"
 						checked={view.repository.announceDescription ?? false}
-						disabled={savingAnnounce}
-						onCheckedChange={(checked) => setAnnounceDescription(checked === true)}
+						onCheckedChange={(checked) => change("announce", { announceDescription: checked === true })}
 					/>
 					<div class="flex flex-col gap-0.5">
 						<Label for="announce-description">Carry the issue description too</Label>
@@ -474,6 +423,7 @@
 							The description as it stood when the change arrived, whole. It is written once and
 							never rewritten, so a description edited later stays in Norn alone.
 						</SupportingText>
+						<ControlFailure line={edits.failure("announce")} />
 					</div>
 				</div>
 			</SectionPanel>
@@ -481,7 +431,9 @@
 			<SectionPanel>
 				<Heading>What the platform sent</Heading>
 
-				{#if view.deliveries.length === 0}
+				{#if view.deliveriesUnavailable}
+					<LoadFailure resource="what the platform sent" retry />
+				{:else if view.deliveries.length === 0}
 					<SupportingText>
 						Nothing has arrived yet. Push a branch naming an issue and it appears here.
 					</SupportingText>
@@ -514,25 +466,20 @@
 					stay exactly as readable. The credential itself is untouched.
 				</SupportingText>
 
-				{#if confirmingRemove}
-					<div class="flex flex-wrap gap-2">
-						<Button variant="destructive" onclick={disconnect} disabled={disconnecting}>
-							{disconnecting ? "Disconnecting…" : "Yes, disconnect"}
-						</Button>
-						<Button
-							variant="secondary"
-							onclick={() => (confirmingRemove = false)}
-							disabled={disconnecting}
-						>
-							Keep it
-						</Button>
-					</div>
-				{:else}
-					<Button variant="secondary" onclick={() => (confirmingRemove = true)} class="self-start">
-						Disconnect
-					</Button>
-				{/if}
+				<Button variant="secondary" onclick={() => (confirming = true)} class="self-start">
+					Disconnect
+				</Button>
 			</SectionPanel>
 		{/if}
 	</SettingsBody>
 </div>
+
+{#if view.kind === "detail"}
+	<ConfirmDialog
+		bind:open={confirming}
+		title="Disconnect {view.repository.fullName}?"
+		description="Its routes go with it and Norn stops watching it. Links and mirrors already on issues stay exactly as readable."
+		action="Disconnect"
+		onconfirm={disconnect}
+	/>
+{/if}

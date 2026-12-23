@@ -2,11 +2,6 @@ import type { ConnectRepositoriesView } from "./+page.server";
 
 export type ConnectRepositoriesPreview = { view: ConnectRepositoriesView };
 
-/**
- * Guarded so nothing here is reachable in production, with every fixture inlined inside the
- * literal: a hoisted constant shared between entries survives tree-shaking even when the map
- * does not.
- */
 export const connectRepositoriesPreviewStates: Record<string, ConnectRepositoriesPreview> =
 	import.meta.env.DEV
 		? {
@@ -29,21 +24,8 @@ export const connectRepositoriesPreviewStates: Record<string, ConnectRepositorie
 								updatedAt: "2026-08-13T09:00:00Z",
 							},
 						],
-						chosen: {
-							id: "c1",
-							provider: "github",
-							authKind: "app",
-							tokenSet: false,
-							tokenHint: "",
-							status: "connected",
-							identityLogin: "nornbot[bot]",
-							accountLogin: "northwind",
-							verifiedAt: "2026-08-13T09:00:00Z",
-							repositoryCount: 1,
-							createdAt: "2026-08-11T09:00:00Z",
-							updatedAt: "2026-08-13T09:00:00Z",
-						},
-						offered: [
+						chosenId: "c1",
+						offer: { kind: "offered", repositories: [
 							{
 								externalId: "1",
 								fullName: "northwind/platform",
@@ -52,9 +34,8 @@ export const connectRepositoriesPreviewStates: Record<string, ConnectRepositorie
 							},
 							{ externalId: "2", fullName: "northwind/web", private: false, defaultBranch: "main" },
 							{ externalId: "3", fullName: "northwind/docs", private: false, defaultBranch: "main" },
-						],
-						offerUnreadable: false,
-						connected: ["northwind/docs"],
+						] },
+						connected: [{ connectionId: "c1", fullName: "northwind/docs" }],
 					},
 				},
 				offer_unreadable: {
@@ -76,22 +57,8 @@ export const connectRepositoriesPreviewStates: Record<string, ConnectRepositorie
 								updatedAt: "2026-08-13T09:00:00Z",
 							},
 						],
-						chosen: {
-							id: "c1",
-							provider: "github",
-							authKind: "app",
-							tokenSet: false,
-							tokenHint: "",
-							status: "connected",
-							identityLogin: "nornbot[bot]",
-							accountLogin: "northwind",
-							verifiedAt: "2026-08-13T09:00:00Z",
-							repositoryCount: 0,
-							createdAt: "2026-08-11T09:00:00Z",
-							updatedAt: "2026-08-13T09:00:00Z",
-						},
-						offered: [],
-						offerUnreadable: true,
+						chosenId: "c1",
+						offer: { kind: "unreadable" },
 						connected: [],
 					},
 				},
@@ -114,22 +81,8 @@ export const connectRepositoriesPreviewStates: Record<string, ConnectRepositorie
 								updatedAt: "2026-08-13T09:00:00Z",
 							},
 						],
-						chosen: {
-							id: "c1",
-							provider: "github",
-							authKind: "app",
-							tokenSet: false,
-							tokenHint: "",
-							status: "connected",
-							identityLogin: "nornbot[bot]",
-							accountLogin: "northwind",
-							verifiedAt: "2026-08-13T09:00:00Z",
-							repositoryCount: 0,
-							createdAt: "2026-08-11T09:00:00Z",
-							updatedAt: "2026-08-13T09:00:00Z",
-						},
-						offered: [],
-						offerUnreadable: false,
+						chosenId: "c1",
+						offer: { kind: "offered", repositories: [] },
 						connected: [],
 					},
 				},

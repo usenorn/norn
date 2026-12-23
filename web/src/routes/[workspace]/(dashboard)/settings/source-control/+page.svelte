@@ -1,16 +1,24 @@
 <script lang="ts">
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import Retry from "#lib/components/norn/retry.svelte";
+	import { unknownLine } from "#lib/api/attempt.js";
+	import { keys } from "#lib/api/keys.js";
+	import { pollWhileVisible } from "#lib/api/polling.js";
+	import { showSuccess } from "#lib/toast/toasts.js";
 	import LoadingStack from "#lib/components/norn/loading-stack.svelte";
 	import Chisel from "#lib/components/norn/chisel.svelte";
 	import * as NativeSelect from "#lib/components/ui/native-select/index.js";
 	import Heading from "#lib/components/norn/heading.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
+	import { untrack } from "svelte";
+	import { invalidate } from "$app/navigation";
 	import { page } from "$app/state";
-	import { defaults, setError, superForm } from "sveltekit-superforms";
-	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
+	import { superForm } from "sveltekit-superforms";
+	import { zod4Client } from "sveltekit-superforms/adapters";
 	import GitBranch from "@lucide/svelte/icons/git-branch";
 	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 
-	import { api } from "#lib/api/index.js";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Empty from "#lib/components/ui/empty/index.js";
@@ -23,17 +31,16 @@
 	import {
 		brokenLabel,
 		connectionLabel,
-		detailOf,
 		failureMessage,
 		providerLabel,
 		routingLabel,
 		sourceControlConnectPath,
 		sourceControlConnectionPath,
-		sourceControlFailure,
 		sourceControlIdentitiesPath,
 		sourceControlRepositoryPath,
 		sourceControlVerdict,
-		type SourceControlFailure,
+		type SourceControlConnection,
+		type SourceControlOutcome,
 		type SourceControlView,
 	} from "#lib/source-control/source-control.js";
 	import { connectSourceControlSchema } from "#lib/source-control/source-control-schema.js";
@@ -48,11 +55,21 @@
 			: undefined,
 	);
 
-	let loaded = $state.raw<SourceControlView | undefined>(undefined);
-	let failure = $state.raw<SourceControlFailure | undefined>(undefined);
-	let failureDetail = $state("");
+	let connected = $state.raw<{ over: SourceControlView; connection: SourceControlConnection } | null>(
+		null
+	);
+	let failure = $state<string | null>(null);
+	let token = "";
 
-	const view = $derived(loaded ?? preview?.view ?? data.view);
+	const loaded = $derived<SourceControlView>(preview?.view ?? data.view);
+	const view = $derived.by<SourceControlView>(() => {
+		if (connected?.over !== loaded) return loaded;
+		if (loaded.kind !== "list") {
+			return { kind: "list", connections: [connected.connection], repositories: [] };
+		}
+
+		return { ...loaded, connections: [connected.connection, ...loaded.connections] };
+	});
 	const workspace = $derived(page.data.workspace);
 
 	const connections = $derived(view.kind === "list" ? view.connections : []);
@@ -64,7 +81,7 @@
 		view.kind === "list" ? Boolean(view.repositoriesUnavailable) : false,
 	);
 
-	const shown = $derived(failure ?? preview?.failure);
+	const shown = $derived(failure ?? (preview?.failure ? failureMessage(preview.failure) : null));
 	const shownApplication = $derived(preview?.application ?? data.application);
 	const shownNotice = $derived(preview?.notice ?? data.notice);
 
@@ -78,55 +95,34 @@
 		}),
 	);
 
+	const installRecheckMs = 15_000;
+
 	function deliversCentrally(connectionId: string): boolean {
 		return connections.some(
 			(connection) => connection.id === connectionId && connection.authKind === "app",
 		);
 	}
 
-	const connectForm = superForm(defaults(zod4(connectSourceControlSchema)), {
-		id: "connect-source-control",
-		SPA: true,
+	const refresh = () => invalidate(keys.page(page.route.id));
+
+	// svelte-ignore state_referenced_locally
+	const connectForm = superForm(data.form, {
 		validators: zod4Client(connectSourceControlSchema),
-		resetForm: false,
-		onUpdate: async ({ form: entered }) => {
-			if (!entered.valid) return;
+		resetForm: true,
+		invalidateAll: false,
+		applyAction: "never",
+		onSubmit: ({ formData }) => {
+			failure = null;
+			token = String(formData.get("token") ?? "");
+		},
+		onUpdate: ({ form: answered }) => {
+			if (answered.message?.kind !== "done") answered.data.token = token;
 
-			failure = undefined;
-			failureDetail = "";
-
-			const { data: created, error } = await api.POST(
-				"/workspaces/{workspaceId}/source-control/connections",
-				{
-					params: { path: { workspaceId: workspace.id } },
-					body: {
-						provider: entered.data.provider,
-						baseUrl: entered.data.baseUrl || undefined,
-						label: entered.data.label || undefined,
-						token: entered.data.token,
-					},
-				},
-			);
-
-			if (error) {
-				const mapped = sourceControlFailure(error);
-				const said = detailOf(error, mapped);
-
-				if (mapped.kind === "credentials_rejected") {
-					setError(entered, "token", said);
-				} else if (mapped.kind === "already_connected") {
-					setError(entered, "baseUrl", said);
-				} else {
-					failure = mapped;
-					failureDetail = said;
-				}
-
-				return;
-			}
-
-			if (!created) return;
-
-			loaded = { kind: "list", connections: [created, ...connections], repositories };
+			token = "";
+		},
+		onUpdated: ({ form: answered }) => settle(answered.message),
+		onError: () => {
+			failure = unknownLine;
 		},
 	});
 
@@ -134,8 +130,33 @@
 		form: connectFields,
 		enhance: connectEnhance,
 		submitting: connecting,
-		delayed: connectDelayed,
+		message: answered,
+		errors: refusedFields,
 	} = connectForm;
+
+	let composing = $state(
+		untrack(() => $answered?.kind === "failed" || Object.keys($refusedFields).length > 0 || Boolean(preview?.failure))
+	);
+
+	if ($answered?.kind === "failed") failure = $answered.line;
+
+	function settle(outcome: SourceControlOutcome<SourceControlConnection> | undefined) {
+		if (outcome?.kind === "failed") failure = outcome.line;
+		if (outcome?.kind !== "done") return;
+
+		connected = { over: loaded, connection: outcome.value };
+		composing = false;
+		showSuccess(`${connectionLabel(outcome.value)} is connected`);
+		void refresh();
+	}
+
+	const awaitingInstall = $derived(
+		!preview && data.application.kind === "registered" && !data.application.installed
+	);
+
+	$effect(() => {
+		if (awaitingInstall) return pollWhileVisible(refresh, installRecheckMs);
+	});
 </script>
 
 <svelte:head><title>Source control · {workspace.name} · Norn</title></svelte:head>
@@ -163,19 +184,9 @@
 			<Alert.Description>{failureMessage({ kind: "sealing_unavailable" })}</Alert.Description>
 		</Alert.Root>
 	{:else if view.kind === "unavailable"}
-		<Alert.Root variant="destructive">
-			<Alert.Title>Source control could not be reached</Alert.Title>
-			<Alert.Description>Check your connection and reload.</Alert.Description>
-		</Alert.Root>
+		<LoadFailure resource="source control" retry />
 	{:else}
 		<VerdictBanner {verdict} />
-
-		{#if shown}
-			<Alert.Root variant="destructive">
-				<Alert.Title>Couldn’t update source control</Alert.Title>
-				<Alert.Description>{failureDetail || failureMessage(shown)}</Alert.Description>
-			</Alert.Root>
-		{/if}
 
 		<section class="flex flex-col gap-3">
 			<div class="flex flex-wrap items-center justify-between gap-2">
@@ -193,8 +204,9 @@
 					<Alert.Title>The connected repositories could not be read</Alert.Title>
 					<Alert.Description>
 						This is not the same as having none. Until this loads, what Norn watches is unknown —
-						check your connection and reload.
+						check your connection and try again.
 					</Alert.Description>
+					<Alert.Action placement="below"><Retry /></Alert.Action>
 				</Alert.Root>
 			{:else if repositories.length === 0}
 				<Empty.Root>
@@ -313,14 +325,14 @@
 			connectHref={sourceControlConnectPath(workspace.slug)}
 		/>
 
-		<details class="rounded-lg border border-line-subtle p-4">
+		<details bind:open={composing} class="rounded-lg border border-line-subtle p-4">
 			<summary
 				class="cursor-pointer text-md font-medium tracking-snug text-ink-900 marker:text-muted-foreground"
 			>
 				Connect without the application
 			</summary>
 
-			<form method="POST" use:connectEnhance class="mt-4 flex flex-col gap-4">
+			<form method="POST" action="?/connect" use:connectEnhance class="mt-4 flex flex-col gap-4">
 				<SupportingText>
 					GitLab and Gitea have no application to install, so they are reached with a token. GitHub
 					accepts one too, until an application is set up.
@@ -332,6 +344,7 @@
 						<Form.Label>Platform</Form.Label>
 						<NativeSelect.Root
 							{...props}
+							disabled={$connecting}
 							bind:value={$connectFields.provider}
 						>
 							<NativeSelect.Option value="github">GitHub</NativeSelect.Option>
@@ -348,6 +361,7 @@
 						<Form.Label>Address</Form.Label>
 						<Input
 							{...props}
+							disabled={$connecting}
 							bind:value={$connectFields.baseUrl}
 							placeholder="Leave empty for the public platform"
 						/>
@@ -365,6 +379,7 @@
 						<Form.Label>Name</Form.Label>
 						<Input
 							{...props}
+							disabled={$connecting}
 							bind:value={$connectFields.label}
 							placeholder="Whose account this token belongs to"
 						/>
@@ -382,6 +397,7 @@
 						<Form.Label>Personal access token</Form.Label>
 						<Input
 							{...props}
+							disabled={$connecting}
 							type="password"
 							autocomplete="off"
 							bind:value={$connectFields.token}
@@ -395,9 +411,13 @@
 				<Form.FieldErrors />
 			</Form.Field>
 
+				{#if shown}
+					<Notice variant="destructive" title="Couldn’t update source control">{shown}</Notice>
+				{/if}
+
 				<div class="flex flex-wrap gap-2">
-					<Button type="submit" disabled={$connecting}>
-						{$connectDelayed ? "Checking the token…" : "Hold it"}
+					<Button type="submit" loading={$connecting}>
+						{$connecting ? "Checking the token" : "Hold it"}
 					</Button>
 				</div>
 			</form>
