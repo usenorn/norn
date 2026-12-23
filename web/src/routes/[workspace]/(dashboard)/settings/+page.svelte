@@ -1,11 +1,15 @@
 <script lang="ts">
-	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import { untrack } from "svelte";
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import Retry from "#lib/components/norn/retry.svelte";
+	import SearchSelect from "#lib/components/norn/search-select.svelte";
 	import ActionGroup from "#lib/components/norn/action-group.svelte";
 	import Heading from "#lib/components/norn/heading.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { enhance as changeEnhance } from "$app/forms";
-	import { goto, refreshAll } from "$app/navigation";
+	import { goto, invalidate } from "$app/navigation";
 	import { page } from "$app/state";
 	import { superForm } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";
@@ -29,6 +33,9 @@
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 	import { Progress } from "#lib/components/ui/progress/index.js";
 	import { withSlot } from "#lib/account/accounts.js";
+	import { unknownLine } from "#lib/api/attempt.js";
+	import { keys } from "#lib/api/keys.js";
+	import { Pending } from "#lib/api/pending.svelte.js";
 	import SaveBar from "#lib/settings/save-bar.svelte";
 	import SettingRow from "#lib/settings/setting-row.svelte";
 	import SettingsPage from "#lib/settings/settings-page.svelte";
@@ -38,16 +45,25 @@
 		logoFailureMessage,
 		logoSource,
 		removeLogo,
+		unfitLogo,
 		uploadLogo,
 		type LogoActivity,
+		type LogoOutcome,
 	} from "#lib/workspace/logo.js";
 	import { workspacePath } from "#lib/workspace/navigation.js";
-	import { workspaceSettingsSchema, workspaceSlugPattern } from "#lib/workspace/settings-schema.js";
+	import {
+		workspaceSettingsFields,
+		workspaceSettingsSchema,
+		workspaceSettingsValues,
+		workspaceSlugPattern,
+	} from "#lib/workspace/settings-schema.js";
 	import {
 		purgeDate,
 		redirectEnds,
 		saveBarOf,
+		settingsFor,
 		slugRedirectDays,
+		timezoneLabel,
 		timezones,
 		weekDays,
 		type WeekDay,
@@ -76,9 +92,13 @@
 	);
 
 	let confirmation = $state("");
-	let changing = $state(false);
+	const pending = new Pending();
 	let confirmingDelete = $state(false);
 	let logo = $state<LogoActivity>({ kind: "idle" });
+	let chosenLogo = $state<string | null>(null);
+	let saveFailure = $state<string | null>(null);
+	let deleteFailure = $state<string | null>(null);
+	let restoreFailure = $state<string | null>(null);
 	let logoInput = $state<HTMLInputElement | null>(null);
 
 	function invalidSection(fields: typeof data.form.errors) {
@@ -89,23 +109,16 @@
 		return null;
 	}
 
-	function formValues(workspace: Workspace) {
-		return {
-			name: workspace.name,
-			slug: workspace.slug,
-			timezone: workspace.timezone,
-			weekStartsOn: workspace.weekStartsOn,
-			agentInstructions: workspace.agentInstructions ?? "",
-			defaultTeamId: workspace.defaultTeamId ?? "",
-		};
-	}
-
 	// svelte-ignore state_referenced_locally
 	const form = superForm(data.form, {
 		id: formId,
 		validators: zod4Client(workspaceSettingsSchema),
 		resetForm: false,
 		invalidateAll: false,
+		applyAction: "never",
+		onSubmit: () => {
+			saveFailure = null;
+		},
 		onUpdated: async ({ form: updated }) => {
 			const invalid = invalidSection(updated.errors);
 			if (invalid && invalid !== page.url.searchParams.get("section")) {
@@ -115,44 +128,93 @@
 
 			const outcome = updated.message;
 
-			if (outcome?.kind !== "saved") return;
+			if (!outcome) return;
 
-			const renamed = outcome.workspace.name !== data.workspace.name;
+			if (outcome.kind !== "saved") {
+				if (outcome.kind === "unavailable") saveFailure = unknownLine;
+				else keep(outcome);
 
-			if (outcome.renamedFrom) {
-				await goto(withSlot(workspacePath(outcome.workspace.slug, "/settings"), data.member.slot), {
-					replace: true,
-					refreshAll: true,
-				});
-			} else {
-				await refreshAll();
+				void refresh();
+
+				return;
 			}
 
+			const renamed = outcome.workspace.name !== workspace.name;
+
+			keep(settingsFor(outcome.workspace));
 			showSuccess(renamed ? `Saved. Renamed to ${outcome.workspace.name}` : "Saved.");
+
+			if (outcome.renamedFrom) {
+				const address = `${workspacePath(outcome.workspace.slug, "/settings")}${page.url.search}`;
+
+				await goto(withSlot(address, data.member.slot), { replace: true, invalidate: shared });
+			} else {
+				void refresh();
+			}
+		},
+		onError: () => {
+			saveFailure = unknownLine;
 		},
 	});
 	const { form: formData, enhance, submitting, message, errors, tainted, isTainted, reset } = form;
 
+	const shared = $derived([keys.workspaceScope(data.workspace.id), keys.signedIn()]);
+
+	// svelte-ignore state_referenced_locally
+	let held = $state.raw<{ over: WorkspaceSettings; settings: WorkspaceSettings } | null>(
+		submitted?.settings || $message
+			? { over: data.settings, settings: submitted?.settings ?? $message! }
+			: null
+	);
+
 	const settings = $derived<WorkspaceSettings>(
-		submitted?.settings ?? $message ?? preview?.settings ?? data.settings
+		preview?.settings ?? (held?.over === data.settings ? held.settings : data.settings)
 	);
 	const workspace = $derived("workspace" in settings ? settings.workspace : data.workspace);
-	const pending = $derived(settings.kind === "pending_deletion" ? settings : null);
+	const scheduled = $derived(settings.kind === "pending_deletion" ? settings : null);
+	const refused = $derived(saveFailure ?? (settings.kind === "unavailable" ? unknownLine : null));
+
+	function keep(next: WorkspaceSettings) {
+		held = { over: data.settings, settings: next };
+	}
+
+	async function refresh() {
+		await Promise.all(shared.map((key) => invalidate(key)));
+	}
+
+	$effect(() => {
+		if (preview) return;
+
+		const loaded = workspaceSettingsValues(workspace);
+
+		untrack(() => {
+			const touched = isTainted()
+				? Object.fromEntries(
+						workspaceSettingsFields
+							.filter((field) => isTainted(field))
+							.map((field) => [field, $formData[field]])
+					)
+				: {};
+
+			formData.set({ ...loaded, ...touched }, { taint: false });
+		});
+	});
+
 	const teams = $derived(preview?.teams ?? data.teams);
 	const storage = $derived(preview?.storage ?? data.storage);
 	const storageTone = $derived(storageToneOf(storage));
 	const headroomClass = $derived(
 		`text-sm leading-normal text-pretty ${headroomToneClass[storageTone]}`
 	);
-	const zones = timezones();
+	const zones = timezones().map((value) => ({ value, label: timezoneLabel(value) }));
 	const weekStart = $derived(weekDays.find((day) => day.value === $formData.weekStartsOn)?.label);
-	const zone = $derived($formData.timezone.split("/").at(-1)?.replaceAll("_", " "));
+	const zone = $derived(timezoneLabel($formData.timezone.split("/").at(-1) ?? ""));
 
 	const role = $derived(
 		preview?.role ?? data.members.find((member) => member.accountId === data.member.id)?.role
 	);
 	const administrator = $derived(role === "admin");
-	const locked = $derived(!administrator || pending !== null || settings.kind === "forbidden");
+	const locked = $derived(!administrator || scheduled !== null || settings.kind === "forbidden");
 	const section = $derived.by(() => {
 		const selected = page.url.searchParams.get("section");
 		if (selected === "lifecycle" && !locked) return selected;
@@ -172,7 +234,7 @@
 		if (preview?.settings.kind === "saved") showSuccess(`Saved. Renamed to ${preview.settings.workspace.name}`);
 	});
 
-	const busy = $derived($submitting || changing || preview?.saving === true);
+	const busy = $derived($submitting || pending.any || preview?.saving === true);
 	const dirty = $derived(isTainted($tainted) || preview?.draft !== undefined);
 	const bar = $derived(
 		saveBarOf(dirty && !locked, $submitting || preview?.saving === true, ($errors.slug?.length ?? 0) > 0)
@@ -188,28 +250,84 @@
 	);
 	const host = $derived(page.url.host);
 	const exampleKey = $derived(teams[0]?.key);
-	const logoUrl = $derived(preview?.logoUrl ?? logoSource(workspace.logoUrl, data.member.slot));
+	const logoUrl = $derived.by(() => {
+		if (preview?.logoUrl) return preview.logoUrl;
+		if (logo.kind === "removing") return undefined;
+
+		return chosenLogo ?? logoSource(workspace.logoUrl, data.member.slot);
+	});
 	const logoBusy = $derived(logo.kind === "uploading" || logo.kind === "removing");
 	const confirmed = $derived(confirmation.trim().toLowerCase() === savedSlug);
 
-	const trackChange: SubmitFunction = () => {
-		changing = true;
+	function changing(
+		action: "delete" | "restore",
+		said: () => string,
+		failed: (line: string | null) => void
+	): SubmitFunction {
+		return ({ cancel }) => {
+			if (pending.busy(action)) return cancel();
 
-		return async ({ result, update }) => {
-			await update();
+			failed(null);
 
-			if (result.type === "success") {
-				confirmation = "";
-				confirmingDelete = false;
-				reset({ newState: formValues(data.workspace) });
-			}
+			let settle = () => {};
+			const answered = new Promise<void>((resolve) => (settle = resolve));
 
-			changing = false;
+			void pending.once(action, () => answered);
+
+			return async ({ result }) => {
+				try {
+					if (result.type === "success" && result.data && "settings" in result.data) {
+						keep(result.data.settings);
+						confirmingDelete = false;
+						confirmation = "";
+						discard();
+						showSuccess(said());
+						void refresh();
+
+						return;
+					}
+
+					const forbidden = result.type === "failure" && result.status === 403;
+
+					failed(forbidden ? "Only administrators can do this." : unknownLine);
+					void refresh();
+				} finally {
+					settle();
+				}
+			};
 		};
-	};
+	}
+
+	const deleteWorkspace = changing(
+		"delete",
+		() => `${workspace.name} is scheduled for deletion.`,
+		(line) => (deleteFailure = line)
+	);
+	const restoreWorkspace = changing(
+		"restore",
+		() => `${workspace.name} is back.`,
+		(line) => (restoreFailure = line)
+	);
 
 	function discard() {
-		reset({ newState: formValues(workspace) });
+		saveFailure = null;
+		reset({ newState: workspaceSettingsValues(workspace) });
+	}
+
+	async function changeLogo(kind: "uploading" | "removing", run: () => Promise<LogoOutcome>) {
+		logo = { kind };
+
+		const outcome = await run();
+
+		if (outcome.kind === "failed") {
+			logo = outcome;
+
+			return;
+		}
+
+		keep(settingsFor(outcome.workspace));
+		logo = { kind: "idle" };
+		void refresh();
 	}
 
 	async function replaceLogo(event: Event & { currentTarget: HTMLInputElement }) {
@@ -218,33 +336,27 @@
 
 		if (!file) return;
 
-		logo = { kind: "uploading" };
+		const failure = unfitLogo(file);
 
-		const outcome = await uploadLogo(workspace.id, file);
-
-		if (outcome.kind === "failed") {
-			logo = { kind: "failed", failure: outcome.failure };
+		if (failure) {
+			logo = { kind: "failed", failure };
 
 			return;
 		}
 
-		await refreshAll();
-		logo = { kind: "idle" };
+		const shown = URL.createObjectURL(file);
+		chosenLogo = shown;
+
+		try {
+			await changeLogo("uploading", () => uploadLogo(workspace.id, file));
+		} finally {
+			chosenLogo = null;
+			URL.revokeObjectURL(shown);
+		}
 	}
 
-	async function clearLogo() {
-		logo = { kind: "removing" };
-
-		const outcome = await removeLogo(workspace.id);
-
-		if (outcome.kind === "failed") {
-			logo = { kind: "failed", failure: outcome.failure };
-
-			return;
-		}
-
-		await refreshAll();
-		logo = { kind: "idle" };
+	function clearLogo() {
+		return changeLogo("removing", () => removeLogo(workspace.id));
 	}
 </script>
 
@@ -258,21 +370,22 @@
 		<SaveBar {bar} {formId} ondiscard={discard} />
 	{/snippet}
 
-	{#if pending}
+	{#if scheduled}
 		<Alert.Root variant="destructive">
 			<TriangleAlert aria-hidden="true" />
 			<Alert.Title>This workspace is scheduled for deletion</Alert.Title>
 			<Alert.Description>
-				Everything in {workspace.name} is removed permanently on {purgeDate(pending.purgeAfter, workspace.timezone)}.
+				Everything in {workspace.name} is removed permanently on {purgeDate(scheduled.purgeAfter, workspace.timezone)}.
 				Until then an administrator can bring it back, and nobody can change anything in it.
 			</Alert.Description>
 			{#if administrator}
 				<Alert.Action>
-					<form method="POST" action="?/restore" use:changeEnhance={trackChange}>
+					<form method="POST" action="?/restore" use:changeEnhance={restoreWorkspace}>
 						<input type="hidden" name="workspaceId" value={workspace.id} />
-						<Button type="submit" variant="secondary" size="sm" disabled={busy}>
-							{changing ? "Restoring" : "Restore this workspace"}
+						<Button type="submit" variant="secondary" size="sm" loading={pending.busy("restore")}>
+							{pending.busy("restore") ? "Restoring" : "Restore this workspace"}
 						</Button>
+						<ControlFailure line={restoreFailure} />
 					</form>
 				</Alert.Action>
 			{/if}
@@ -291,8 +404,8 @@
 		</Alert.Root>
 	{/if}
 
-	{#if settings.kind === "unavailable"}
-		<LoadFailure resource="workspace settings" />
+	{#if refused}
+		<Notice variant="destructive" title="Couldn’t save workspace settings">{refused}</Notice>
 	{/if}
 
 	{#if section}
@@ -384,6 +497,7 @@
 							<Button
 								variant="secondary"
 								size="sm"
+								loading={logo.kind === "uploading"}
 								disabled={locked || logoBusy}
 								onclick={() => logoInput?.click()}
 							>
@@ -392,6 +506,7 @@
 							<Button
 								variant="ghost"
 								size="sm"
+								loading={logo.kind === "removing"}
 								disabled={locked || logoBusy || !workspace.logoUrl}
 								onclick={clearLogo}
 							>
@@ -469,19 +584,15 @@
 					hint="Cycle boundaries, due dates and digests follow it."
 				>
 					{#snippet control(props)}
-						<Select.Root
-							type="single"
-							value={$formData.timezone}
+						<SearchSelect
+							{...props}
+							options={zones}
+							label={timezoneLabel($formData.timezone)}
+							placeholder="Search timezones"
+							empty="No timezone matches."
 							disabled={busy || locked}
-							onValueChange={(value) => ($formData.timezone = value)}
-						>
-							<Select.Trigger {...props}>{$formData.timezone}</Select.Trigger>
-							<Select.Content>
-								{#each zones as zone (zone)}
-									<Select.Item value={zone} label={zone}>{zone}</Select.Item>
-								{/each}
-							</Select.Content>
-						</Select.Root>
+							onpick={(value) => ($formData.timezone = value)}
+						/>
 					{/snippet}
 				</SettingRow>
 
@@ -576,8 +687,9 @@
 
 				{#if storage.kind === "unavailable"}
 					<SupportingText>
-						Norn could not read how much this workspace is storing. Wait a moment and try again.
+						Norn could not read how much this workspace is storing.
 					</SupportingText>
+					<div><Retry /></div>
 				{:else}
 					<div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
 						<span class="text-md text-ink-900">{storedLabel(storage)}</span>
@@ -625,14 +737,15 @@
 <AlertDialog.Root
 	open={confirmingDelete}
 	onOpenChange={(open) => {
-		if (!open && !changing) {
+		if (!open && !pending.busy("delete")) {
 			confirmingDelete = false;
 			confirmation = "";
+			deleteFailure = null;
 		}
 	}}
 >
 	<AlertDialog.Content size="sm">
-		<form method="POST" action="?/delete" use:changeEnhance={trackChange} class="flex flex-col gap-4">
+		<form method="POST" action="?/delete" use:changeEnhance={deleteWorkspace} class="flex flex-col gap-4">
 			<input type="hidden" name="workspaceId" value={workspace.id} />
 
 			<AlertDialog.Header>
@@ -662,15 +775,19 @@
 					autocapitalize="none"
 					autocomplete="off"
 					spellcheck="false"
-					disabled={changing}
+					disabled={pending.busy("delete")}
 					bind:value={confirmation}
 				/>
 			</div>
 
+			{#if deleteFailure}
+				<Notice variant="destructive" title="That did not go through">{deleteFailure}</Notice>
+			{/if}
+
 			<AlertDialog.Footer>
-				<AlertDialog.Cancel disabled={changing}>Cancel</AlertDialog.Cancel>
-				<Button type="submit" variant="destructive" disabled={changing || !confirmed}>
-					{changing ? "Deleting" : "Delete workspace"}
+				<AlertDialog.Cancel disabled={pending.busy("delete")}>Cancel</AlertDialog.Cancel>
+				<Button type="submit" variant="destructive" loading={pending.busy("delete")} disabled={!confirmed}>
+					{pending.busy("delete") ? "Deleting" : "Delete workspace"}
 				</Button>
 			</AlertDialog.Footer>
 		</form>

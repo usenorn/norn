@@ -109,3 +109,7 @@ export function timezones(): string[] {
 
 	return supported?.length ? supported : ["UTC"];
 }
+
+export function timezoneLabel(zone: string): string {
+	return zone.replaceAll("_", " ");
+}

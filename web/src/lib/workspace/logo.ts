@@ -13,7 +13,17 @@ export type LogoActivity =
 
 export type LogoOutcome = { kind: "saved"; workspace: Workspace } | { kind: "failed"; failure: LogoFailure };
 
-export const logoAccept = "image/png,image/jpeg,image/webp";
+const logoTypes = ["image/png", "image/jpeg", "image/webp"];
+const logoMaxBytes = 2 * 1024 * 1024;
+
+export const logoAccept = logoTypes.join(",");
+
+export function unfitLogo(file: Pick<File, "type" | "size">): LogoFailure | null {
+	if (!logoTypes.includes(file.type)) return "unsupported";
+	if (file.size > logoMaxBytes) return "too_large";
+
+	return null;
+}
 
 export function logoSource(logoUrl: string | undefined, slot: string | null | undefined): string | undefined {
 	return logoUrl ? withSlot(logoUrl, slot ?? null) : undefined;

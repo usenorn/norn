@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { agentInstructionsMaxLength, agentInstructionsTooLong } from "#lib/agents/instructions.js";
+import type { Workspace } from "#lib/workspace/settings.js";
 
 export const workspaceSlugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -19,3 +20,18 @@ export const workspaceSettingsSchema = z.object({
 });
 
 export type WorkspaceSettingsInput = z.infer<typeof workspaceSettingsSchema>;
+
+export const workspaceSettingsFields = Object.keys(
+	workspaceSettingsSchema.shape
+) as (keyof WorkspaceSettingsInput)[];
+
+export function workspaceSettingsValues(workspace: Workspace): WorkspaceSettingsInput {
+	return {
+		name: workspace.name,
+		slug: workspace.slug,
+		timezone: workspace.timezone,
+		weekStartsOn: workspace.weekStartsOn,
+		agentInstructions: workspace.agentInstructions ?? "",
+		defaultTeamId: workspace.defaultTeamId ?? "",
+	};
+}
