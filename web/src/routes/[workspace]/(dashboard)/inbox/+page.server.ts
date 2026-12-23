@@ -5,7 +5,6 @@ import type { PageServerLoad } from "./$types";
 export type InboxPageData = {
 	listing: InboxListing;
 	filter: InboxFilter;
-	unread: number | undefined;
 };
 
 export const load: PageServerLoad = async ({ depends, route, locals, url }): Promise<InboxPageData> => {
@@ -24,6 +23,5 @@ export const load: PageServerLoad = async ({ depends, route, locals, url }): Pro
 	return {
 		listing: listingFor(inbox.data, filter),
 		filter,
-		unread: inbox.data?.unread,
 	};
 };

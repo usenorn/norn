@@ -15,5 +15,5 @@ export const load: LayoutServerLoad = async ({ depends, locals }) => {
 		locals.api.GET("/workspaces/{workspaceId}/notifications/unread-count", { params: { path } }),
 	]);
 
-	return { waiting: waitingTotal(triage.data), unread: inbox.data?.unread ?? 0 };
+	return { counts: { waiting: waitingTotal(triage.data), unread: inbox.data?.unread ?? 0 } };
 };

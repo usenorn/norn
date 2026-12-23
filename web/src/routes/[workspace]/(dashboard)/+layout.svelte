@@ -1,6 +1,7 @@
 <script lang="ts">
 	import ThreadIcon from "#lib/components/norn/thread-icon.svelte";
 	import Chisel from "#lib/components/norn/chisel.svelte";
+	import { provideCounts } from "#lib/workspace/counts.svelte.js";
 	import { page } from "$app/state";
 	import { goto, invalidate } from "$app/navigation";
 	import { keys } from "#lib/api/keys.js";
@@ -220,7 +221,8 @@
 		return () => released.forEach((release) => release());
 	});
 
-	const nav = $derived(primaryNav(slug, data.waiting, data.unread));
+	const counts = provideCounts(() => data.counts);
+	const nav = $derived(primaryNav(slug, counts.shown.waiting, counts.shown.unread));
 	const views = $derived(viewEntries(slug, data.views ?? []));
 	const tabs = $derived(mobileNav(slug));
 
@@ -508,7 +510,7 @@
 					aria-current={current(entry.href) ? "page" : undefined}
 					class="relative flex flex-1 flex-col items-center justify-center gap-0.5 text-2xs font-medium text-muted-foreground data-[active=true]:text-ink-900 data-[active=true]:before:absolute data-[active=true]:before:-top-px data-[active=true]:before:right-4 data-[active=true]:before:left-4 data-[active=true]:before:h-0.5 data-[active=true]:before:bg-thread"
 				>
-					<ThreadIcon name={entry.thread} active={current(entry.href)} board={search.get("layout") === "board"} unread={data.unread > 0} />
+					<ThreadIcon name={entry.thread} active={current(entry.href)} board={search.get("layout") === "board"} unread={counts.shown.unread > 0} />
 					{entry.label}
 				</a>
 			{/each}

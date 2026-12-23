@@ -148,6 +148,38 @@ export function calendarDate(instant: string, timezone: string): string {
 	return parts;
 }
 
+export function clockHour(instant: string, timezone: string): number {
+	return Math.floor((wallClock(Date.parse(instant), timezone) % dayMs) / hourMs);
+}
+
+export function instantAt(date: string, hour: number, timezone: string): string {
+	const wall = Date.parse(`${date}T00:00:00Z`) + hour * hourMs;
+	const near = wall - (wallClock(wall, timezone) - wall);
+
+	return new Date(near - (wallClock(near, timezone) - wall)).toISOString();
+}
+
+const hourMs = 3_600_000;
+
+function wallClock(instant: number, timezone: string): number {
+	const parts = new Intl.DateTimeFormat("en-CA", {
+		year: "numeric",
+		month: "2-digit",
+		day: "2-digit",
+		hour: "2-digit",
+		minute: "2-digit",
+		second: "2-digit",
+		hourCycle: "h23",
+		timeZone: timezone,
+	}).formatToParts(new Date(instant));
+	const read = (type: Intl.DateTimeFormatPartTypes) =>
+		parts.find((part) => part.type === type)?.value ?? "00";
+
+	return Date.parse(
+		`${read("year")}-${read("month")}-${read("day")}T${read("hour")}:${read("minute")}:${read("second")}Z`
+	);
+}
+
 export function shiftDays(date: string, days: number): string {
 	const shifted = new Date(`${date}T00:00:00Z`).getTime() + days * dayMs;
 

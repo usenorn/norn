@@ -1,4 +1,5 @@
 <script lang="ts">
+	import LoadMore from "#lib/components/norn/load-more.svelte";
 	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import PageBar from "#lib/components/norn/page-bar.svelte";
 	import Illustration from "#lib/components/norn/illustration.svelte";
@@ -8,27 +9,31 @@
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import Notice from "#lib/components/norn/notice.svelte";
 	import * as Empty from "#lib/components/ui/empty/index.js";
-	import { invalidate } from "$app/navigation";
+	import { goto, invalidate } from "$app/navigation";
 	import { keys } from "#lib/api/keys.js";
 	import { page } from "$app/state";
 	import Bot from "@lucide/svelte/icons/bot";
 	import Cog from "@lucide/svelte/icons/cog";
 	import ListFilter from "@lucide/svelte/icons/list-filter";
-	import Inbox from "@lucide/svelte/icons/inbox";
 	import Plug from "@lucide/svelte/icons/plug";
 	import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { api } from "#lib/api/index.js";
-	import { goto } from "$app/navigation";
 	import { listCursor } from "#lib/shortcuts/list-cursor.svelte.js";
 	import ShortcutBar from "#lib/shortcuts/shortcut-bar.svelte";
 	import {
 		actorKindLabels,
+		listingOver,
 		notificationFailureMessage,
 		readNotificationFailure,
+		readThread,
 		reasonLabels,
+		snoozeChoices,
 		subjectPath,
 		summary,
+		threadKey,
+		withThread,
+		withoutThread,
 		type InboxListing,
 		type Notification,
 		type NotificationFailure,
@@ -37,8 +42,14 @@
 	import { workspacePath } from "#lib/workspace/navigation.js";
 	import { inboxPreviewStates } from "./preview";
 	import type { PageProps } from "./$types";
-	import { showSuccess } from "#lib/toast/toasts.js";
-	import { attempt, type Outcome } from "#lib/api/attempt.js";
+	import { showFailure, showSuccess } from "#lib/toast/toasts.js";
+	import { attempt, type ApiResult, type Outcome } from "#lib/api/attempt.js";
+	import type { Page } from "#lib/api/listed.js";
+	import { Further } from "#lib/api/further.svelte.js";
+	import { Tentative } from "#lib/api/tentative.svelte.js";
+	import { Turns } from "#lib/api/turns.js";
+	import { useRealtime } from "#lib/realtime/connection.svelte.js";
+	import { fewer, useCounts } from "#lib/workspace/counts.svelte.js";
 
 	let { data }: PageProps = $props();
 
@@ -46,53 +57,56 @@
 		import.meta.env.DEV ? inboxPreviewStates[page.url.searchParams.get("state") ?? ""] : undefined
 	);
 
-	let localFailure = $state<NotificationFailure | null>(null);
-	let working = $state("");
-	let loadedMore = $state.raw<{
-		source: InboxListing;
-		rows: Notification[];
-		cursor: string | undefined;
-	} | null>(null);
-	let loadingMore = $state(false);
-
+	const inboxOf = $derived({ workspaceId: data.workspace.id });
 	const slug = $derived(data.workspace.slug);
-
 	const filter = $derived(preview?.filter ?? data.filter);
-	const failure = $derived<NotificationFailure | null>(preview?.failure ?? localFailure);
-	const busy = $derived(working !== "");
-
 	const base = $derived<InboxListing>(preview?.listing ?? data.listing);
-	const listing = $derived<InboxListing>(
-		loadedMore && loadedMore.source === base
-			? mergeLoaded(base, loadedMore.rows, loadedMore.cursor)
-			: base
-	);
 
+	const counts = useCounts();
+	const realtime = useRealtime();
+	const changes = new Tentative<(notifications: Notification[]) => Notification[]>();
+	const turns = new Turns();
+
+	let clearing = $state(false);
+	let clearingFailure = $state<NotificationFailure | null>(null);
+	let threadFailures = $state<Record<string, NotificationFailure>>({});
+	let underway = 0;
+	let settled = false;
+
+	const failure = $derived<NotificationFailure | null>(preview?.failure ?? clearingFailure);
+	const further = new Further<Notification>(() => ({
+		source: base,
+		scope: filter,
+		nextCursor: base.kind === "ready" ? base.nextCursor : undefined,
+		read: readPage,
+		keyOf: threadKey,
+	}));
+	const rows = $derived(
+		changes
+			.over(base)
+			.reduce(
+				(held, change) => change(held),
+				further.after(base.kind === "ready" ? base.notifications : [])
+			)
+	);
+	const listing = $derived(listingOver(base, rows, further.nextCursor, filter));
 	const unread = $derived(
-		listing.kind === "unavailable" ? undefined : (preview?.unread ?? data.unread)
+		base.kind === "unavailable" ? undefined : (preview?.unread ?? counts.shown.unread)
 	);
-
-	const rows = $derived(listing.kind === "ready" ? listing.notifications : []);
 
 	const cursor = listCursor(() => ({
 		rows,
-		keyOf: key,
+		keyOf: threadKey,
+		hrefOf: (notification) => subjectPath(slug, notification) ?? "",
 		open: (notification) => {
 			const path = subjectPath(slug, notification);
 
-			if (path) void goto(path);
+			if (!path) return;
+
+			opened(notification);
+			void goto(path);
 		},
 	}));
-
-	function mergeLoaded(
-		base: InboxListing,
-		loaded: Notification[],
-		next: string | undefined
-	): InboxListing {
-		if (base.kind !== "ready" || loaded.length === 0) return base;
-
-		return { kind: "ready", notifications: [...base.notifications, ...loaded], nextCursor: next };
-	}
 
 	function marker(notification: Notification) {
 		if (notification.actorKind === "agent") return Bot;
@@ -102,134 +116,171 @@
 		return null;
 	}
 
-	function key(notification: Notification): string {
-		return `${notification.subjectKind}:${notification.subjectId}`;
-	}
-
 	function failureOf(outcome: Outcome<unknown>): NotificationFailure {
 		return outcome.kind === "refused"
 			? readNotificationFailure(outcome.problem)
 			: { kind: "uncertain" };
 	}
 
-	async function markRead(notification: Notification) {
-		working = key(notification);
-		localFailure = null;
+	function pathOf(notification: Notification) {
+		return {
+			...inboxOf,
+			subjectKind: notification.subjectKind,
+			subjectId: notification.subjectId,
+		};
+	}
 
-		const outcome = await attempt({
-			run: () =>
-				api.POST("/workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/read", {
-					params: {
-						path: {
-							workspaceId: data.workspace.id,
-							subjectKind: notification.subjectKind,
-							subjectId: notification.subjectId,
-						},
-					},
-				}),
-		});
+	async function perform<T>(asked: {
+		turn: string;
+		rows: (notifications: Notification[]) => Notification[];
+		unread: (count: number) => number;
+		run: () => Promise<ApiResult<T>>;
+	}): Promise<Outcome<T>> {
+		const change = changes.begin(asked.rows);
+		const count = counts.begin((held) => ({ ...held, unread: asked.unread(held.unread) }));
 
-		working = "";
+		underway += 1;
 
-		if (outcome.kind !== "done") {
-			localFailure = failureOf(outcome);
+		const outcome = await turns.take(asked.turn, () => attempt({ run: asked.run }));
 
-			return;
+		underway -= 1;
+
+		if (outcome.kind === "done") {
+			settled = true;
+			changes.settle(change, base);
+			counts.settle(count);
+			further.change(asked.rows);
+		} else {
+			changes.drop(change);
+			counts.drop(count);
 		}
 
-		showSuccess(`${notification.title} is marked read.`);
-		await reload();
+		if (underway === 0 && settled) {
+			settled = false;
+			catchUp();
+		}
+
+		return outcome;
+	}
+
+	function catchUp() {
+		const inbox = keys.inbox(data.workspace.id);
+
+		if (realtime?.connected) realtime.refetch(inbox);
+		else void invalidate(inbox);
+	}
+
+	async function onThread<T>(
+		notification: Notification,
+		asked: Omit<Parameters<typeof perform<T>>[0], "turn">
+	): Promise<boolean> {
+		const thread = threadKey(notification);
+
+		delete threadFailures[thread];
+
+		const outcome = await perform<T>({ ...asked, turn: thread });
+
+		if (outcome.kind !== "done") threadFailures[thread] = failureOf(outcome);
+
+		return outcome.kind === "done";
+	}
+
+	function read(notification: Notification, leaving: boolean) {
+		const thread = threadKey(notification);
+
+		return onThread(notification, {
+			rows: (held) =>
+				filter === "unread" && !leaving ? withoutThread(held, thread) : readThread(held, thread),
+			unread: fewer,
+			run: () =>
+				api.POST("/workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/read", {
+					params: { path: pathOf(notification) },
+				}),
+		});
+	}
+
+	function opened(notification: Notification) {
+		if (notification.unreadCount > 0) void read(notification, true);
+	}
+
+	function markRead(notification: Notification) {
+		void read(notification, false);
+		void cursor.reveal();
 	}
 
 	async function markAllRead() {
-		working = "all";
-		localFailure = null;
+		if (clearing) return;
 
-		const outcome = await attempt({
+		clearing = true;
+		clearingFailure = null;
+
+		const outcome = await perform({
+			turn: "all",
+			rows: (held) =>
+				filter === "unread" ? [] : held.map((notification) => ({ ...notification, unreadCount: 0 })),
+			unread: () => 0,
 			run: () =>
-				api.POST("/workspaces/{workspaceId}/notifications/read", {
-					params: { path: { workspaceId: data.workspace.id } },
-				}),
+				api.POST("/workspaces/{workspaceId}/notifications/read", { params: { path: inboxOf } }),
 		});
 
-		working = "";
+		clearing = false;
 
-		if (outcome.kind !== "done") {
-			localFailure = failureOf(outcome);
-
-			return;
-		}
-
-		showSuccess("Marked everything as read");
-		await reload();
+		if (outcome.kind !== "done") clearingFailure = failureOf(outcome);
 	}
 
-	async function snooze(notification: Notification, hours: number) {
-		working = key(notification);
-		localFailure = null;
-
-		const until = new Date(Date.now() + hours * 3600_000).toISOString();
-
-		const outcome = await attempt({
+	async function snooze(notification: Notification, until: string) {
+		const counted = notification.unreadCount > 0 ? 1 : 0;
+		const hidden = onThread(notification, {
+			rows: (held) => withoutThread(held, threadKey(notification)),
+			unread: (count) => fewer(count, counted),
 			run: () =>
 				api.POST("/workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/snooze", {
-					params: {
-						path: {
-							workspaceId: data.workspace.id,
-							subjectKind: notification.subjectKind,
-							subjectId: notification.subjectId,
-						},
-					},
+					params: { path: pathOf(notification) },
 					body: { until },
 				}),
 		});
 
-		working = "";
+		void cursor.reveal();
 
-		if (outcome.kind !== "done") {
-			localFailure = failureOf(outcome);
-
-			return;
+		if (await hidden) {
+			showSuccess(`Snoozed until ${onDateAndTime(until, data.workspace.timezone)}`, {
+				detail: notification.title,
+				action: "Undo",
+				onaction: () => void wake(notification),
+			});
 		}
-
-		showSuccess(`${notification.title} is hidden for now.`);
-		await reload();
 	}
 
-	async function loadMore() {
-		if (listing.kind !== "ready" || !listing.nextCursor || loadingMore) return;
-
-		loadingMore = true;
-		localFailure = null;
-
-		const outcome = await attempt({
+	async function wake(notification: Notification) {
+		const counted = notification.unreadCount > 0 ? 1 : 0;
+		const outcome = await perform({
+			turn: threadKey(notification),
+			rows: (held) => withThread(held, notification),
+			unread: (count) => count + counted,
 			run: () =>
-				api.GET("/workspaces/{workspaceId}/notifications", {
-					params: {
-						path: { workspaceId: data.workspace.id },
-						query: { filter, cursor: listing.nextCursor },
-					},
+				api.DELETE("/workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/snooze", {
+					params: { path: pathOf(notification) },
 				}),
 		});
 
-		loadingMore = false;
-
 		if (outcome.kind !== "done") {
-			localFailure = { kind: "unavailable" };
-
-			return;
+			showFailure(`${notification.title} is still snoozed`, {
+				detail: notificationFailureMessage(failureOf(outcome)),
+			});
 		}
-
-		loadedMore = {
-			source: base,
-			rows: [...(loadedMore?.source === base ? loadedMore.rows : []), ...outcome.value.notifications],
-			cursor: outcome.value.nextCursor,
-		};
 	}
 
-	async function reload() {
-		loadedMore = null;
-		await invalidate(keys.inbox(data.workspace.id));
+	async function readPage(after: string): Promise<Page<Notification> | null> {
+		const outcome = await attempt({
+			run: () =>
+				api.GET("/workspaces/{workspaceId}/notifications", {
+					params: { path: inboxOf, query: { filter, cursor: after } },
+				}),
+		});
+
+		return outcome.kind === "done"
+			? { rows: outcome.value.notifications, nextCursor: outcome.value.nextCursor }
+			: null;
 	}
 </script>
 
@@ -258,7 +309,8 @@
 					<Button
 						variant="secondary"
 						size="sm"
-						disabled={busy || !unread}
+						loading={clearing}
+						disabled={!unread}
 						onclick={markAllRead}
 					>
 						Mark all read
@@ -273,7 +325,7 @@
 
 			{#if failure}
 				<div class="px-4 pt-3">
-					<Notice variant="destructive" title="Couldn’t update your inbox">
+					<Notice variant="destructive" title="Couldn’t mark everything read">
 						{notificationFailureMessage(failure)}
 					</Notice>
 				</div>
@@ -317,14 +369,20 @@
 				</Empty.Root>
 			{:else}
 				<ul>
-					{#each listing.notifications as notification (key(notification))}
+					{#each listing.notifications as notification (threadKey(notification))}
 						{@const Marker = marker(notification)}
 						{@const path = subjectPath(slug, notification)}
 						{@const snoozed = notification.snoozedUntil}
+						{@const refused = threadFailures[threadKey(notification)]}
 						<li class="cursor-row rounded-md px-2 py-1 motion-row hover:bg-surface-hover" {...cursor.props(notification)}>
 							<div class="flex items-center gap-2 py-1 sm:pr-2">
-								<a
+								<svelte:element
+									this={path ? "a" : "div"}
 									href={path ?? undefined}
+									data-row-anchor
+									tabindex={path ? undefined : -1}
+									role={path ? undefined : "group"}
+									onclick={path ? () => opened(notification) : undefined}
 									class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5 py-1.5 pl-1 max-sm:grid max-sm:grid-cols-[6px_minmax(0,1fr)] max-sm:[&_time]:col-start-2 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
 								>
 									<span
@@ -367,9 +425,9 @@
 											{onDateAndTime(notification.lastEventAt, data.workspace.timezone)}
 										{/if}
 									</time>
-								</a>
+								</svelte:element>
 								<DropdownMenu.Root>
-									<DropdownMenu.Trigger disabled={busy}>
+									<DropdownMenu.Trigger>
 										{#snippet child({ props })}
 											<Button {...props} variant="ghost" size="icon-sm" aria-label="Actions for {notification.title}">
 												<Chisel name="more" />
@@ -383,32 +441,29 @@
 										<DropdownMenu.Separator />
 										<DropdownMenu.Group>
 											<DropdownMenu.GroupHeading>Snooze</DropdownMenu.GroupHeading>
-											<DropdownMenu.Item onSelect={() => snooze(notification, 1)}>
-												For an hour
-											</DropdownMenu.Item>
-											<DropdownMenu.Item onSelect={() => snooze(notification, 8)}>
-												Until later today
-											</DropdownMenu.Item>
-											<DropdownMenu.Item onSelect={() => snooze(notification, 24)}>
-												Until tomorrow
-											</DropdownMenu.Item>
-											<DropdownMenu.Item onSelect={() => snooze(notification, 168)}>
-												Until next week
-											</DropdownMenu.Item>
+											{#each snoozeChoices(new Date().toISOString(), data.workspace.timezone) as choice (choice.label)}
+												<DropdownMenu.Item onSelect={() => snooze(notification, choice.until)}>
+													<span class="flex-1">{choice.label}</span>
+													<Metadata format="number">
+														{onDateAndTime(choice.until, data.workspace.timezone)}
+													</Metadata>
+												</DropdownMenu.Item>
+											{/each}
 										</DropdownMenu.Group>
 									</DropdownMenu.Content>
 								</DropdownMenu.Root>
 							</div>
+							{#if refused}
+								<p role="alert" class="pb-1.5 pl-5.5 text-sm text-destructive">
+									{notificationFailureMessage(refused)}
+								</p>
+							{/if}
 						</li>
 					{/each}
 				</ul>
 
 				{#if listing.nextCursor}
-					<div class="flex justify-center px-4 py-3">
-						<Button variant="secondary" size="sm" disabled={loadingMore} onclick={loadMore}>
-							{loadingMore ? "Loading…" : "Load more"}
-						</Button>
-					</div>
+					<LoadMore loading={further.loading} failed={further.failed} onmore={() => further.more()} />
 				{/if}
 			{/if}
 		</div>
