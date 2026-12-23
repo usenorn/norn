@@ -16170,9 +16170,13 @@ components:
 
     ImportSource:
       type: object
-      required: [kind]
+      required: [kind, maxFileBytes]
       properties:
         kind: { type: string }
+        maxFileBytes:
+          type: integer
+          format: int64
+          description: The largest file this instance takes for an import
 
     ImportRun:
       type: object

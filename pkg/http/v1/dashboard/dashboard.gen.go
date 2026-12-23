@@ -8499,6 +8499,9 @@ type ImportSigningUnavailableProblemCode string
 // ImportSource defines model for ImportSource.
 type ImportSource struct {
 	Kind string `json:"kind"`
+
+	// MaxFileBytes The largest file this instance takes for an import
+	MaxFileBytes int64 `json:"maxFileBytes"`
 }
 
 // ImportSourceRefusedProblem defines model for ImportSourceRefusedProblem.

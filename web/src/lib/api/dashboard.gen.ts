@@ -10340,6 +10340,11 @@ export interface components {
         ImportDecision: "map" | "create" | "unattributed" | "skip";
         ImportSource: {
             kind: string;
+            /**
+             * Format: int64
+             * @description The largest file this instance takes for an import
+             */
+            maxFileBytes: number;
         };
         /** @description Staged and processed are counters and nothing here says how many there will be. A source is asked for its backlog a page at a time and never for its size. */
         ImportRun: {
