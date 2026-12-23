@@ -1,13 +1,16 @@
 <script lang="ts">
 	import SectionDisclosure from "#lib/components/norn/section-disclosure.svelte";
-	import CodeBlock from "#lib/components/norn/code-block.svelte";
+	import CommandSnippet from "#lib/components/norn/command-snippet.svelte";
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import Pill from "#lib/components/norn/pill.svelte";
 	import LoadingStack from "#lib/components/norn/loading-stack.svelte";
 	import SectionPanel from "#lib/components/norn/section-panel.svelte";
 	import Heading from "#lib/components/norn/heading.svelte";
-	import Metadata from "#lib/components/norn/metadata.svelte";
 	import Notice from "#lib/components/norn/notice.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
+	import { invalidate } from "$app/navigation";
 	import { page } from "$app/state";
 	import Network from "@lucide/svelte/icons/network";
 	import * as Select from "#lib/components/ui/select/index.js";
@@ -16,19 +19,26 @@
 	import { Label } from "#lib/components/ui/label/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import SettingsPage from "#lib/settings/settings-page.svelte";
+	import AdminGroupForm from "#lib/directory/admin-group-form.svelte";
+	import RunChanges from "#lib/directory/run-changes.svelte";
+	import type { ApiResult } from "#lib/api/attempt.js";
+	import { keys } from "#lib/api/keys.js";
+	import { pollWhileVisible } from "#lib/api/polling.js";
+	import { SettingEdits } from "#lib/api/setting-edits.svelte.js";
+	import { showSuccess } from "#lib/toast/toasts.js";
 	import { api } from "#lib/api/index.js";
 	import {
 		absentPolicies,
-		changeLabel,
-		detailPairs,
+		directoryFailure,
 		failureMessage,
 		operationLabel,
 		unknownPolicies,
 		type DirectoryAbsentPolicy,
-		type DirectoryChange,
-		type DirectoryFailure,
+		type DirectoryConnection,
+		type DirectorySettings,
 		type DirectoryUnknownPolicy,
 		type DirectoryView,
+		withConnection,
 	} from "#lib/directory/directory.js";
 	import { onDateAndTime } from "#lib/time.js";
 	import { directoryPreviewStates } from "./preview";
@@ -42,154 +52,120 @@
 			: undefined
 	);
 
-	let loaded = $state<DirectoryView | null>(null);
-	let localFailure = $state<DirectoryFailure | null>(null);
-	let working = $state(false);
-	let expanded = $state<string | null>(null);
-	let changes = $state<Record<string, DirectoryChange[]>>({});
+	const awaitedSyncMs = 15_000;
 
+	let issued = $state<string | null>(null);
+	let connecting = $state(false);
+	let connectFailure = $state<string | null>(null);
+	let confirmation = $state<"rotate" | "disconnect">("rotate");
+	let confirming = $state(false);
+	let expanded = $state<string | null>(null);
+
+	const refresh = () => invalidate(keys.page(page.route.id));
+	const edits = new SettingEdits<DirectoryView>(refresh);
 	const workspace = $derived(page.data.workspace);
-	const view = $derived<DirectoryView>(loaded ?? preview?.view ?? data.view);
-	const busy = $derived(preview?.busy ?? working);
-	const failure = $derived(preview?.failure ?? localFailure);
+	const loaded = $derived<DirectoryView>(preview?.view ?? data.view);
+	const view = $derived(edits.over(loaded));
+	const token = $derived(issued ?? (view.kind === "issued" ? view.token : null));
+	const awaiting = $derived(view.kind === "connected" && !view.connection.lastSyncAt);
 	const live = $derived(view.kind === "connected" || view.kind === "issued" ? view : null);
 	const origin = $derived(page.url.origin);
 
-	function classify(status: number): DirectoryFailure {
-		if (status === 503) return { kind: "unlicensed" };
-		if (status === 403) return { kind: "forbidden" };
+	$effect(() => {
+		if (awaiting && !preview) return pollWhileVisible(refresh, awaitedSyncMs);
+	});
 
-		return { kind: "unavailable" };
+	const refusedLine = (problem: unknown) =>
+		failureMessage(directoryFailure((problem as { status?: number })?.status ?? 0));
+
+	function connectedTo(settings: DirectorySettings) {
+		return (held: DirectoryView): DirectoryView =>
+			settings.connection
+				? {
+						kind: "connected",
+						connection: settings.connection,
+						scimBaseUrl: settings.scimBaseUrl,
+						runs: held.kind === "connected" || held.kind === "issued" ? held.runs : [],
+					}
+				: held;
+	}
+
+	function keepToken(run: () => Promise<ApiResult<DirectorySettings>>) {
+		return edits.perform({
+			control: "credential",
+			loaded: () => loaded,
+			run,
+			confirmed: (settings) => {
+				issued = settings.token ?? null;
+
+				return connectedTo(settings);
+			},
+			refused: refusedLine,
+		});
 	}
 
 	async function connect() {
-		working = true;
-		localFailure = null;
-
-		const { data: settings, error, response } = await api.POST(
-			"/workspaces/{workspaceId}/directory",
-			{ params: { path: { workspaceId: workspace.id } } }
-		);
-
-		working = false;
-
-		if (error || !settings?.connection) {
-			localFailure = classify(response.status);
-
-			return;
-		}
-
-		loaded = {
-			kind: "issued",
-			connection: settings.connection,
-			scimBaseUrl: settings.scimBaseUrl,
-			runs: live?.runs ?? [],
-			token: settings.token ?? "",
-		};
-	}
-
-	async function rotate() {
-		working = true;
-		localFailure = null;
-
-		const { data: settings, error, response } = await api.POST(
-			"/workspaces/{workspaceId}/directory/token",
-			{ params: { path: { workspaceId: workspace.id } } }
-		);
-
-		working = false;
-
-		if (error || !settings?.connection) {
-			localFailure = classify(response.status);
-
-			return;
-		}
-
-		loaded = {
-			kind: "issued",
-			connection: settings.connection,
-			scimBaseUrl: settings.scimBaseUrl,
-			runs: live?.runs ?? [],
-			token: settings.token ?? "",
-		};
-	}
-
-	async function configure(change: Partial<{
-		enabled: boolean;
-		onUnknown: DirectoryUnknownPolicy;
-		onAbsent: DirectoryAbsentPolicy;
-		adminGroup: string;
-	}>) {
-		if (!live) return;
-
-		working = true;
-		localFailure = null;
-
-		const { data: settings, error, response } = await api.PATCH(
-			"/workspaces/{workspaceId}/directory",
-			{
+		connecting = true;
+		connectFailure = await keepToken(() =>
+			api.POST("/workspaces/{workspaceId}/directory", {
 				params: { path: { workspaceId: workspace.id } },
-				body: {
-					enabled: change.enabled ?? live.connection.enabled,
-					onUnknown: change.onUnknown ?? live.connection.onUnknown,
-					onAbsent: change.onAbsent ?? live.connection.onAbsent,
-					adminGroup: change.adminGroup ?? live.connection.adminGroup,
-				},
-			}
+			})
 		);
-
-		working = false;
-
-		if (error || !settings?.connection) {
-			localFailure = classify(response.status);
-
-			return;
-		}
-
-		loaded = {
-			kind: "connected",
-			connection: settings.connection,
-			scimBaseUrl: settings.scimBaseUrl,
-			runs: live.runs,
-		};
+		connecting = false;
 	}
 
-	async function disconnect() {
-		working = true;
-		localFailure = null;
+	function rotate() {
+		return keepToken(() =>
+			api.POST("/workspaces/{workspaceId}/directory/token", {
+				params: { path: { workspaceId: workspace.id } },
+			})
+		);
+	}
 
-		const { error, response } = await api.DELETE("/workspaces/{workspaceId}/directory", {
-			params: { path: { workspaceId: workspace.id } },
+	function disconnect() {
+		return edits.perform({
+			control: "disconnect",
+			loaded: () => loaded,
+			run: () =>
+				api.DELETE("/workspaces/{workspaceId}/directory", {
+					params: { path: { workspaceId: workspace.id } },
+				}),
+			confirmed: () => {
+				issued = null;
+
+				return (): DirectoryView => ({ kind: "disconnected" });
+			},
+			refused: refusedLine,
 		});
-
-		working = false;
-
-		if (error) {
-			localFailure = classify(response.status);
-
-			return;
-		}
-
-		loaded = { kind: "disconnected" };
 	}
 
-	async function inspect(runId: string) {
-		if (expanded === runId) {
-			expanded = null;
+	type Handling = Pick<DirectoryConnection, "onUnknown" | "onAbsent" | "adminGroup">;
 
-			return;
-		}
+	function configure(control: keyof Handling, change: Partial<Handling>) {
+		return edits.perform({
+			control,
+			loaded: () => loaded,
+			change: withConnection((held) => ({ ...held, ...change })),
+			run: (held) => {
+				if (held.kind !== "connected" && held.kind !== "issued") {
+					return Promise.resolve({ error: { status: 409 } });
+				}
 
-		expanded = runId;
+				const { enabled, onUnknown, onAbsent, adminGroup } = held.connection;
 
-		if (changes[runId]) return;
+				return api.PATCH("/workspaces/{workspaceId}/directory", {
+					params: { path: { workspaceId: workspace.id } },
+					body: { enabled, onUnknown, onAbsent, adminGroup, ...change },
+				});
+			},
+			confirmed: connectedTo,
+			refused: refusedLine,
+		});
+	}
 
-		const { data: found } = await api.GET(
-			"/workspaces/{workspaceId}/directory/runs/{runId}/changes",
-			{ params: { path: { workspaceId: workspace.id, runId } } }
-		);
-
-		changes = { ...changes, [runId]: found ?? [] };
+	function ask(next: typeof confirmation) {
+		confirmation = next;
+		confirming = true;
 	}
 </script>
 
@@ -201,9 +177,9 @@
 	Icon={Network}
 	meta={view.kind.replaceAll("_", " ")}
 >
-			{#if failure}
+			{#if preview?.failure}
 				<Notice variant="destructive" title="Couldn’t update directory settings">
-					{failureMessage(failure)}
+					{failureMessage(preview.failure)}
 				</Notice>
 			{/if}
 
@@ -234,9 +210,7 @@
 					Ask an administrator of {workspace.name}.
 				</Notice>
 			{:else if view.kind === "unavailable"}
-				<Notice variant="destructive" title="Could not load the directory settings">
-					Check your connection and reload.
-				</Notice>
+				<LoadFailure resource="the directory settings" retry />
 			{:else if view.kind === "disconnected"}
 				<SectionPanel tone="inset">
 					<div class="flex flex-col gap-1">
@@ -250,13 +224,12 @@
 						</SupportingText>
 					</div>
 					<div>
-						<Button onclick={connect} disabled={busy}>
-							{busy ? "Connecting…" : "Connect a directory"}
-						</Button>
+						<Button onclick={connect} loading={connecting || preview?.busy}>Connect a directory</Button>
+						<ControlFailure line={connectFailure} />
 					</div>
 				</SectionPanel>
 			{:else if live}
-				{#if view.kind === "issued"}
+				{#if token}
 					<SectionPanel tone="success">
 						<div class="flex flex-col gap-1">
 							<Heading>
@@ -266,7 +239,10 @@
 								This is the only time it is shown. If you lose it, replace it below.
 							</SupportingText>
 						</div>
-						<CodeBlock value={view.token} />
+						<CommandSnippet command={token} label="Copy credential" />
+						<div>
+							<Button onclick={() => (issued = null)}>I have copied it</Button>
+						</div>
 					</SectionPanel>
 				{/if}
 
@@ -283,7 +259,9 @@
 						{/if}
 					</SupportingText>
 
-					{#if live.runs.length === 0}
+					{#if live.runs === null}
+						<LoadFailure resource="what the directory changed" retry />
+					{:else if live.runs.length === 0}
 						<div
 							class="flex flex-col items-center gap-2 rounded-lg border border-line-default bg-paper-0 px-6 py-10 text-center"
 						>
@@ -299,7 +277,7 @@
 									<Button
 										variant="row"
 										size="entry"
-										onclick={() => inspect(run.id)}
+										onclick={() => (expanded = expanded === run.id ? null : run.id)}
 										aria-expanded={expanded === run.id}
 									>
 										<span class="text-sm text-ink-900">{operationLabel(run.operation)}</span>
@@ -315,25 +293,7 @@
 									</Button>
 
 									{#if expanded === run.id}
-										<div class="border-t border-line-subtle px-4 py-3">
-											{#if (changes[run.id] ?? []).length === 0}
-												<SupportingText size="caption">
-													This run changed nothing in the workspace.
-												</SupportingText>
-											{:else}
-												<ul class="flex flex-col gap-2">
-													{#each changes[run.id] as change (change.id)}
-														<li class="flex flex-wrap items-baseline gap-x-2 text-sm">
-															<span class="text-ink-900">{changeLabel(change.kind)}</span>
-															<Metadata>{change.subject}</Metadata>
-															{#each detailPairs(change) as [key, value] (key)}
-																<Metadata>{key}: {value}</Metadata>
-															{/each}
-														</li>
-													{/each}
-												</ul>
-											{/if}
-										</div>
+										<RunChanges workspaceId={workspace.id} runId={run.id} />
 									{/if}
 								</li>
 							{/each}
@@ -348,10 +308,10 @@
 						<Input id="scim-url" readonly value={`${origin}${live.scimBaseUrl}`} />
 					</div>
 					<div class="flex flex-wrap gap-2">
-						<Button variant="secondary" size="sm" onclick={rotate} disabled={busy}>
+						<Button variant="secondary" size="sm" onclick={() => ask("rotate")}>
 							Replace the credential
 						</Button>
-						<Button variant="ghost" size="sm" onclick={disconnect} disabled={busy}>
+						<Button variant="ghost" size="sm" onclick={() => ask("disconnect")}>
 							Disconnect
 						</Button>
 					</div>
@@ -364,8 +324,7 @@
 						<Select.Root
 							type="single"
 							value={live.connection.onUnknown}
-							onValueChange={(value) => configure({ onUnknown: value as DirectoryUnknownPolicy })}
-							disabled={busy}
+							onValueChange={(value) => configure("onUnknown", { onUnknown: value as DirectoryUnknownPolicy })}
 						>
 							<Select.Trigger id="on-unknown">
 								{unknownPolicies.find((p) => p.value === live.connection.onUnknown)?.label}
@@ -379,6 +338,7 @@
 						<SupportingText size="caption">
 							{unknownPolicies.find((p) => p.value === live.connection.onUnknown)?.note}
 						</SupportingText>
+						<ControlFailure line={edits.failure("onUnknown")} />
 					</div>
 
 					<div class="flex flex-col gap-1.5">
@@ -386,8 +346,7 @@
 						<Select.Root
 							type="single"
 							value={live.connection.onAbsent}
-							onValueChange={(value) => configure({ onAbsent: value as DirectoryAbsentPolicy })}
-							disabled={busy}
+							onValueChange={(value) => configure("onAbsent", { onAbsent: value as DirectoryAbsentPolicy })}
 						>
 							<Select.Trigger id="on-absent">
 								{absentPolicies.find((p) => p.value === live.connection.onAbsent)?.label}
@@ -401,23 +360,29 @@
 						<SupportingText size="caption">
 							{absentPolicies.find((p) => p.value === live.connection.onAbsent)?.note}
 						</SupportingText>
+						<ControlFailure line={edits.failure("onAbsent")} />
 					</div>
 
-					<div class="flex flex-col gap-1.5">
-						<Label for="admin-group">Group whose members administer this workspace</Label>
-						<Input
-							id="admin-group"
-							value={live.connection.adminGroup}
-							placeholder="norn-admins"
-							disabled={busy}
-							onchange={(event) => configure({ adminGroup: event.currentTarget.value })}
-						/>
-						<SupportingText size="caption">
-							Everybody else the directory sends is an ordinary member. Leave this empty and the
-							directory grants nobody administration. Sync will never remove the last
-							administrator.
-						</SupportingText>
-					</div>
+					<AdminGroupForm
+						adminGroup={live.connection.adminGroup}
+						onsave={async (adminGroup) => {
+							const line = await configure("adminGroup", { adminGroup });
+
+							if (!line) showSuccess("Administrator group saved.");
+
+							return line;
+						}}
+					/>
 				</SectionDisclosure>
 			{/if}
 </SettingsPage>
+
+<ConfirmDialog
+	bind:open={confirming}
+	title={confirmation === "rotate" ? "Replace the credential?" : "Disconnect the directory?"}
+	description={confirmation === "rotate"
+		? "Your provider cannot make changes here until you paste the new credential into it. The one it has now stops working at once."
+		: "Your provider stops creating, updating and removing people here. Everybody who is here now stays as they are."}
+	action={confirmation === "rotate" ? "Replace credential" : "Disconnect"}
+	onconfirm={() => (confirmation === "rotate" ? rotate() : disconnect())}
+/>

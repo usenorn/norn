@@ -11,21 +11,20 @@ export const load: PageServerLoad = async ({ depends, route, locals }): Promise<
 
 	const { workspace } = await locals.scope.reach();
 
-	const availability = await locals.api.GET("/workspaces/{workspaceId}/directory/availability", {
-		params: { path: { workspaceId: workspace.id } },
-	});
+	const path = { workspaceId: workspace.id };
+	const [availability, settings, runs] = await Promise.all([
+		locals.api.GET("/workspaces/{workspaceId}/directory/availability", { params: { path } }),
+		locals.api.GET("/workspaces/{workspaceId}/directory", { params: { path } }),
+		locals.api.GET("/workspaces/{workspaceId}/directory/runs", {
+			params: { path, query: { limit: 25 } },
+		}),
+	]);
 
 	if (availability.error) {
 		return { view: { kind: availability.response.status === 403 ? "forbidden" : "unavailable" } };
 	}
 
-	if (!availability.data?.available) {
-		return { view: { kind: "unlicensed" } };
-	}
-
-	const settings = await locals.api.GET("/workspaces/{workspaceId}/directory", {
-		params: { path: { workspaceId: workspace.id } },
-	});
+	if (!availability.data?.available) return { view: { kind: "unlicensed" } };
 
 	if (settings.error) {
 		return { view: { kind: settings.response.status === 403 ? "forbidden" : "unavailable" } };
@@ -35,16 +34,12 @@ export const load: PageServerLoad = async ({ depends, route, locals }): Promise<
 		return { view: { kind: "disconnected" } };
 	}
 
-	const runs = await locals.api.GET("/workspaces/{workspaceId}/directory/runs", {
-		params: { path: { workspaceId: workspace.id }, query: { limit: 25 } },
-	});
-
 	return {
 		view: {
 			kind: "connected",
 			connection: settings.data.connection,
 			scimBaseUrl: settings.data.scimBaseUrl,
-			runs: runs.data?.runs ?? [],
+			runs: runs.data?.runs ?? null,
 		},
 	};
 };
