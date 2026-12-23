@@ -9,7 +9,7 @@ export type IssueCreation = { key: string; issue: Issue; settled: boolean };
 
 export type CreationOutcome =
 	| { key: string; kind: "created"; issue: DescribedIssue }
-	| { key: string; kind: "refused"; failure: string; input?: NewIssuePrefill };
+	| { key: string; kind: "refused"; failure: string; input?: NewIssuePrefill; kept?: boolean };
 
 export type DraftContext = {
 	workspaceId: string;

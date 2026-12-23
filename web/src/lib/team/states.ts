@@ -115,3 +115,11 @@ export function reordered(states: WorkflowState[], id: string, delta: number): s
 
 	return ids;
 }
+
+export function statesByTeam(states: WorkflowState[]): Record<string, WorkflowState[]> {
+	const held: Record<string, WorkflowState[]> = {};
+
+	for (const state of states) (held[state.teamId] ??= []).push(state);
+
+	return held;
+}

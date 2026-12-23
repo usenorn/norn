@@ -36,8 +36,8 @@
 	import ShortcutBar from "#lib/shortcuts/shortcut-bar.svelte";
 	import { bindShortcuts, useShortcuts } from "#lib/shortcuts/registry.svelte.js";
 	import { listCursor } from "#lib/shortcuts/list-cursor.svelte.js";
-	import { showFailure, showSuccess, showToast } from "#lib/toast/toasts.js";
-	import { announceCreated } from "./created-toast";
+	import { showFailure, showSuccess } from "#lib/toast/toasts.js";
+	import { announceCreated, answerRefusal } from "./created-toast";
 	import { attempt, outcomeLine, unknownLine, type Outcome } from "#lib/api/attempt.js";
 	import { statusIndexOf } from "#lib/issues/set-status.js";
 	import BulkResult from "#lib/issues/bulk-result.svelte";
@@ -428,7 +428,7 @@
 
 	function catchUp() {
 		if (realtime?.connected) realtime.refetch(keys.issues(data.workspace.id));
-		else void invalidate(keys.page(page.route.id));
+		else void invalidate(keys.issues(data.workspace.id));
 	}
 
 	async function patch(issue: Issue, body: IssueChange): Promise<Outcome<unknown>> {
@@ -1009,9 +1009,7 @@
 		creations = settledWith(creations, outcome);
 
 		if (outcome.kind === "refused") {
-			showToast(outcome.failure);
-
-			if (outcome.input) raising.raise(outcome.input);
+			answerRefusal(outcome, (input) => raising.raise(input));
 
 			return;
 		}
@@ -1080,7 +1078,11 @@
 			teamId: team?.id ?? "",
 			...(chosenProject ? { projectId: chosenProject.id } : {}),
 		},
-		onraising: (key, draft) => (creations = withDraft(creations, key, draft)),
+		onraising: (key, draft) => {
+			creations = withDraft(creations, key, draft);
+
+			return true;
+		},
 		onsettled: settle,
 	}));
 

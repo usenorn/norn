@@ -1,6 +1,7 @@
 <script lang="ts">
 	import ThreadIcon from "#lib/components/norn/thread-icon.svelte";
 	import Chisel from "#lib/components/norn/chisel.svelte";
+	import { statesByTeam } from "#lib/team/states.js";
 	import { provideCounts } from "#lib/workspace/counts.svelte.js";
 	import { page } from "$app/state";
 	import { goto, invalidate } from "$app/navigation";
@@ -16,8 +17,7 @@
 	import { provideNewIssue } from "#lib/issues/new-issue.svelte.js";
 	import { provideCommandTargets } from "#lib/command/scope.svelte.js";
 	import { applyDensity, readDensity } from "#lib/layout/density.js";
-	import { showToast } from "#lib/toast/toasts.js";
-	import { announceCreated } from "#lib/issues/created-toast.js";
+	import { announceCreated, answerRefusal } from "#lib/issues/created-toast.js";
 	import type { CreationOutcome } from "#lib/issues/creating.js";
 	import { calendarDate } from "#lib/time.js";
 	import ShortcutHelp from "#lib/shortcuts/shortcut-help.svelte";
@@ -133,15 +133,12 @@
 	const shortcuts = provideShortcuts();
 	const searchKeys = keycap(shortcutOf("search"), isApplePlatform());
 
-	$effect(() => {
-		drainEarlyKeys((event) => shortcuts.handle(event));
-	});
-
 	let helping = $state(false);
 
 	bindRoam(provideRoam());
 
 	const raising = provideNewIssue();
+	const states = $derived(statesByTeam(data.states));
 
 	let newIssueDialog = $state<Promise<typeof import("#lib/issues/new-issue-dialog.svelte")>>();
 
@@ -197,9 +194,7 @@
 
 	async function settled(outcome: CreationOutcome, where: string, workspaceId: string) {
 		if (outcome.kind === "refused") {
-			showToast(outcome.failure);
-
-			if (outcome.input && !raising.open) raising.raise(outcome.input);
+			answerRefusal(outcome, (input) => raising.raise(input));
 
 			return;
 		}
@@ -210,7 +205,10 @@
 			page.url.origin
 		);
 
-		await invalidate(keys.issues(workspaceId));
+		await Promise.all([
+			invalidate(keys.issues(workspaceId)),
+			...(outcome.issue.triageState === "waiting" ? [invalidate(keys.triage(workspaceId))] : []),
+		]);
 	}
 
 	$effect(() => {
@@ -242,6 +240,9 @@
 	const today = $derived(calendarDate(data.now, data.workspace.timezone));
 	const cycleFor = $derived((teamId: string) => data.cycles.find((entry) => entry.teamId === teamId));
 
+	$effect(() => {
+		drainEarlyKeys((event) => shortcuts.handle(event));
+	});
 </script>
 
 <div class="thread-frame relative flex h-dvh bg-background" style="--sidebar-width: {panels.width('sidebar')}px">
@@ -529,7 +530,7 @@
 			workspaceId={data.workspace.id}
 			workspace={data.workspace.slug}
 			{teams}
-			states={{}}
+			{states}
 			members={data.members}
 			labels={data.labels}
 			projects={data.projects}

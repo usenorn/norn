@@ -25,4 +25,11 @@ export const newIssueSchema = z.object({
 
 export type NewIssueInput = z.infer<typeof newIssueSchema>;
 
-export type NewIssuePrefill = Partial<NewIssueInput> & { description?: Document };
+export type NewIssueRefusal = { message: string; fields: string[]; retryKey?: string };
+
+export type NewIssuePrefill = Partial<NewIssueInput> & {
+	description?: Document;
+	templateId?: string;
+	draftId?: string;
+	refusal?: NewIssueRefusal;
+};

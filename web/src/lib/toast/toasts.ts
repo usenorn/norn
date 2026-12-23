@@ -51,6 +51,15 @@ function release(id: number | string) {
 	if (passing === id) passing = undefined;
 }
 
+export function showPending(message: string): () => void {
+	const id = showToast(message, { tone: "pending", duration: Number.POSITIVE_INFINITY });
+
+	return () => {
+		toast.dismiss(id);
+		release(id);
+	};
+}
+
 export function showSuccess(message: string, options: Omit<Raised, "tone"> = {}) {
 	return showToast(message, { ...options, tone: "success" });
 }

@@ -57,15 +57,15 @@ export async function keepDraft(
 	}
 }
 
-export async function readDrafts(workspaceId: string): Promise<IssueDraft[]> {
+export async function readDrafts(workspaceId: string): Promise<IssueDraft[] | null> {
 	try {
 		const { data, error } = await api.GET("/workspaces/{workspaceId}/issue-drafts", {
 			params: { path: { workspaceId } },
 		});
 
-		return error || !data ? [] : data.drafts;
+		return error || !data ? null : data.drafts;
 	} catch {
-		return [];
+		return null;
 	}
 }
 

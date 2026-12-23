@@ -70,11 +70,12 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { api } from "#lib/api/index.js";
 	import { useShortcuts } from "#lib/shortcuts/registry.svelte.js";
-	import { showFailure, showSuccess, showToast } from "#lib/toast/toasts.js";
+	import { showFailure, showSuccess } from "#lib/toast/toasts.js";
 	import { keys } from "#lib/api/keys.js";
 	import { useRealtime } from "#lib/realtime/connection.svelte.js";
 	import { calendarDate, cycleWindow, dueValue, onDate, onDateAndTime, overdue } from "#lib/time.js";
-	import { finished } from "#lib/team/states.js";
+	import { finished, statesByTeam } from "#lib/team/states.js";
+	import { answerRefusal } from "#lib/issues/created-toast.js";
 	import Markdown from "#lib/issues/markdown.svelte";
 	import {
 		issueFailureMessage,
@@ -1574,13 +1575,11 @@
 		workspaceId: string
 	) {
 		if (outcome.kind === "refused") {
-			showToast(outcome.failure);
-
-			if (outcome.input && !addingChild) {
-				childPrefill = outcome.input;
+			answerRefusal(outcome, (input) => {
+				childPrefill = input;
 				filingUnder = parent;
 				addingChild = true;
-			}
+			});
 
 			return;
 		}
@@ -3720,7 +3719,7 @@
 		workspaceId={data.workspace.id}
 		workspace={data.workspace.slug}
 		teams={data.teams ?? []}
-		states={{ [issue.teamId]: ready.states }}
+		states={statesByTeam(data.states)}
 		members={ready.members.map((member) => ({
 			accountId: member.accountId,
 			displayName: member.displayName,

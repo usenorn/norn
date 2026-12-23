@@ -1,5 +1,6 @@
 (() => {
-	const keys = new Set(["j", "k", "x", " ", "arrowup", "arrowdown"]);
+	const onLists = new Set(["j", "k", "x", " ", "arrowup", "arrowdown"]);
+	const anywhere = new Set(["c"]);
 	const limit = 8;
 	const freshness = 2000;
 	const expiry = 3000;
@@ -9,7 +10,9 @@
 	const { signal } = controller;
 
 	window.addEventListener("keydown", (event) => {
-		if (queued.length >= limit || !keys.has(event.key.toLowerCase())) return;
+		const pressed = event.key.toLowerCase();
+
+		if (queued.length >= limit || !(onLists.has(pressed) || anywhere.has(pressed))) return;
 		if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
 		if (event.repeat || event.isComposing) return;
 
@@ -19,7 +22,8 @@
 			if (target.isContentEditable || target.closest('input,textarea,select,[role="textbox"]')) return;
 		}
 
-		if (!document.querySelector("[data-issue]") || document.querySelector("dialog[open]")) return;
+		if (onLists.has(pressed) && !document.querySelector("[data-issue]")) return;
+		if (document.querySelector("dialog[open]")) return;
 
 		for (const dialog of document.querySelectorAll('[role="dialog"]')) {
 			if (dialog.hasAttribute("hidden") || dialog.getAttribute("aria-hidden") === "true") continue;

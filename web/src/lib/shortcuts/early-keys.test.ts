@@ -38,7 +38,7 @@ beforeEach(async () => {
 	vi.useFakeTimers();
 	listed();
 	vi.resetModules();
-	await import("./capture-list-keys.js");
+	await import("./capture-early-keys.js");
 });
 
 afterEach(() => {

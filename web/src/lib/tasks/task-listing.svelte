@@ -12,7 +12,7 @@
 	import { listCursor } from "#lib/shortcuts/list-cursor.svelte.js";
 	import { bindShortcuts } from "#lib/shortcuts/registry.svelte.js";
 	import { nthState, sendStatus, statusIndexOf, statusMessage } from "#lib/issues/set-status.js";
-	import { showFailure, showSuccess, showToast } from "#lib/toast/toasts.js";
+	import { showFailure, showSuccess } from "#lib/toast/toasts.js";
 	import Retry from "#lib/components/norn/retry.svelte";
 	import TaskRow from "#lib/components/norn/task-row.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -49,7 +49,7 @@
 		surfaceOrderings,
 		writeDisplay,
 	} from "#lib/issues/display.js";
-	import { announceCreated } from "#lib/issues/created-toast.js";
+	import { announceCreated, answerRefusal } from "#lib/issues/created-toast.js";
 	import { settledWith, unsettled, withDraft, type IssueCreation } from "#lib/issues/creating.js";
 	import { pickableFacets, type FacetKind } from "#lib/issues/facets.js";
 	import { registerNewIssue, useNewIssue } from "#lib/issues/new-issue.svelte.js";
@@ -120,15 +120,17 @@
 	registerNewIssue(() => ({
 		seed: { assigneeId: data.assigneeId },
 		onraising: (key, draft) => {
-			if (draft.assigneeAccountId === data.assigneeId) creations = withDraft(creations, key, draft);
+			if (draft.assigneeAccountId !== data.assigneeId) return false;
+
+			creations = withDraft(creations, key, draft);
+
+			return true;
 		},
 		onsettled: (outcome) => {
 			creations = settledWith(creations, outcome);
 
 			if (outcome.kind === "refused") {
-				showToast(outcome.failure);
-
-				if (outcome.input) raising.raise(outcome.input);
+				answerRefusal(outcome, (input) => raising.raise(input));
 
 				return;
 			}

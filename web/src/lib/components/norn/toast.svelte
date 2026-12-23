@@ -7,6 +7,7 @@
 			tone: {
 				default: "bg-primary text-primary-foreground",
 				success: "bg-primary text-primary-foreground",
+				pending: "bg-primary text-primary-foreground",
 				failure: "bg-destructive text-destructive-foreground",
 			},
 		},
@@ -18,6 +19,7 @@
 
 <script lang="ts">
 	import { cn } from "#lib/utils.js";
+	import { Spinner } from "#lib/components/ui/spinner/index.js";
 	import Stitch from "./stitch.svelte";
 
 	let {
@@ -49,6 +51,8 @@
 >
 	{#if tone === "success"}
 		<Stitch size={18} />
+	{:else if tone === "pending"}
+		<Spinner size={16} aria-hidden="true" />
 	{/if}
 	<div class="min-w-0 flex-1">
 		{#if href}
