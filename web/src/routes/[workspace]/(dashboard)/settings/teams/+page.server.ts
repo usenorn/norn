@@ -19,7 +19,8 @@ type CreateTeamOutcome = { kind: "created"; team: Team } | TeamCreationFailure;
 export const load: PageServerLoad = async ({ depends, route, locals }) => {
 	depends(keys.page(route.id));
 
-	const teams = await locals.scope.teams();
+	const [{ workspace }, teams] = await Promise.all([locals.scope.reach(), locals.scope.teams()]);
+	depends(keys.teams(workspace.id));
 
 	return {
 		listing: listingFor(teams),

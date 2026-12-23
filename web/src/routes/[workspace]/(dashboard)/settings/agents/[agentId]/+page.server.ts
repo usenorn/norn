@@ -38,6 +38,7 @@ export const load: PageServerLoad = async ({
 		locals.scope.reach(),
 		locals.scope.projects(),
 	]);
+	depends(keys.projects(workspace.id));
 	depends(keys.agent(workspace.id, params.agentId));
 	depends(keys.agentCapabilities(workspace.id, params.agentId));
 	depends(keys.agentLibrary(workspace.id));

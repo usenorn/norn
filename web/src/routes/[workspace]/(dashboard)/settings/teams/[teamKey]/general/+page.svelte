@@ -95,7 +95,7 @@
 
 			if (changed) {
 				submitted = settingsFor(changed);
-				await invalidate(keys.workspaceScope(data.workspace.id));
+				await invalidate(keys.teams(data.workspace.id));
 
 				return;
 			}

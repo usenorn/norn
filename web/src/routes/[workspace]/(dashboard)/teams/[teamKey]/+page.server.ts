@@ -19,6 +19,7 @@ export const load: PageServerLoad = async ({ depends, route, locals, params, url
 		locals.scope.reach(),
 		locals.scope.teams(),
 	]);
+	depends(keys.teams(workspace.id));
 
 	depends(keys.workspaceScope(workspace.id));
 

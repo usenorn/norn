@@ -25,6 +25,7 @@ export const load: PageServerLoad = async ({ depends, route, locals }) => {
 		locals.scope.reach(),
 		locals.scope.teams(),
 	]);
+	depends(keys.teams(workspace.id));
 	const path = { workspaceId: workspace.id };
 
 	const [labels, groups, tallies] = await Promise.all([

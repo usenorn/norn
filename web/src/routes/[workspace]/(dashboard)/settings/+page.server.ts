@@ -1,3 +1,4 @@
+import { keys } from "#lib/api/keys.js";
 import { fail } from "@sveltejs/kit";
 import { message, setError, superValidate, type Infer } from "sveltekit-superforms";
 import { zod4 } from "sveltekit-superforms/adapters";
@@ -21,11 +22,12 @@ type WorkspaceSettingsForm = Infer<typeof workspaceSettingsSchema>;
 const formId = "workspace-settings-form";
 const defaultTeamMessage = "That team cannot be the default.";
 
-export const load: PageServerLoad = async ({ locals, url }) => {
+export const load: PageServerLoad = async ({ depends, locals, url }) => {
 	const [{ workspace }, teams] = await Promise.all([
 		locals.scope.reach(),
 		locals.scope.teams(),
 	]);
+	depends(keys.teams(workspace.id));
 
 	const storage = await locals.api.GET("/workspaces/{workspaceId}/storage", {
 		params: { path: { workspaceId: workspace.id } },

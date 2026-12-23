@@ -8,7 +8,6 @@ import type { Label } from "#lib/labels/labels.js";
 import type { Membership } from "#lib/workspace/members.js";
 import type { Project } from "#lib/projects/projects.js";
 import type { SavedView } from "#lib/views/views.js";
-import { waitingTotal } from "#lib/triage/triage.js";
 import { expansionCookie, readExpanded } from "#lib/workspace/sidebar.js";
 import type { Team } from "#lib/team/teams.js";
 import type { WorkflowState } from "#lib/team/states.js";
@@ -29,8 +28,6 @@ export type WorkspaceScope = {
 	members: Membership[];
 	labels: Label[];
 	states: WorkflowState[];
-	waiting: number;
-	unread: number;
 	narrowed: boolean;
 	expanded: string[];
 	panels: PanelSizes;
@@ -48,18 +45,15 @@ export const load: LayoutServerLoad = async ({ cookies, depends, locals }): Prom
 	});
 
 	depends(keys.workspaceScope(workspace.id));
+	depends(keys.teams(workspace.id));
 	depends(keys.projects(workspace.id));
 	depends(keys.cycles(workspace.id));
 	depends(keys.views(workspace.id));
-	depends(keys.triage(workspace.id));
-	depends(keys.inbox(workspace.id));
 	depends(keys.members(workspace.id));
 	depends(keys.labels(workspace.id));
 	depends(keys.states(workspace.id));
 
-	const path = { workspaceId: workspace.id };
-
-	const [teams, narrowed, cycles, projects, views, members, labels, states, triage, inbox] =
+	const [teams, narrowed, cycles, projects, views, members, labels, states] =
 		await Promise.all([
 			scope.teams(),
 			scope.narrowed(),
@@ -69,8 +63,6 @@ export const load: LayoutServerLoad = async ({ cookies, depends, locals }): Prom
 			scope.members(),
 			scope.labels(),
 			scope.states(),
-			locals.api.GET("/workspaces/{workspaceId}/triage", { params: { path, query: { limit: 1 } } }),
-			locals.api.GET("/workspaces/{workspaceId}/notifications/unread-count", { params: { path } }),
 		]);
 
 	return {
@@ -87,8 +79,6 @@ export const load: LayoutServerLoad = async ({ cookies, depends, locals }): Prom
 		members,
 		labels,
 		states,
-		waiting: waitingTotal(triage.data),
-		unread: inbox.data?.unread ?? 0,
 		expanded: readExpanded(
 			cookies.get(expansionCookie(member.id, workspace.id)),
 			(teams ?? []).filter((team) => team.status === "active").map((team) => team.key)

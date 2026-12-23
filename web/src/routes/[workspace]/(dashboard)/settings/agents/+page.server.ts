@@ -27,6 +27,9 @@ export const load: PageServerLoad = async ({ depends, route, locals }) => {
 		locals.scope.projects(),
 		locals.scope.members(),
 	]);
+	depends(keys.members(workspace.id));
+	depends(keys.projects(workspace.id));
+	depends(keys.teams(workspace.id));
 	depends(keys.agents(workspace.id));
 	const form = await superValidate<RegisterForm, AgentOutcome>(zod4(registerAgentSchema), {
 		id: formId,

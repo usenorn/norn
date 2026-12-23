@@ -236,7 +236,7 @@ export function invalidatedBy(event: RealtimeEvent, workspaceId: string): string
 	switch (event.kind) {
 		case "issue.created":
 		case "issue.deleted":
-			return [keys.issues(workspaceId), keys.triage(workspaceId), keys.workspaceScope(workspaceId)];
+			return [keys.issues(workspaceId), keys.triage(workspaceId)];
 		case "issue.updated":
 			return [keys.issue(event.issueId), keys.issues(workspaceId)];
 		case "comment.posted":
@@ -244,9 +244,9 @@ export function invalidatedBy(event: RealtimeEvent, workspaceId: string): string
 		case "comment.deleted":
 			return [keys.issue(event.issueId)];
 		case "notification.arrived":
-			return [keys.inbox(workspaceId), keys.workspaceScope(workspaceId)];
+			return [keys.inbox(workspaceId)];
 		case "membership.changed":
-			return [keys.members(workspaceId), keys.workspaceScope(workspaceId)];
+			return [keys.members(workspaceId), keys.teams(workspaceId), keys.workspaceScope(workspaceId)];
 		case "execution.updated":
 			return [keys.issue(event.issueId), keys.issues(workspaceId), keys.reviews(workspaceId)];
 		case "execution.plan":

@@ -18,6 +18,9 @@ export const load: PageServerLoad = async ({
 		locals.scope.views(),
 		locals.scope.states(),
 	]);
+	depends(keys.states(workspace.id));
+	depends(keys.teams(workspace.id));
+	depends(keys.views(workspace.id));
 	const { now } = locals.scope;
 
 	depends(keys.issues(workspace.id));
