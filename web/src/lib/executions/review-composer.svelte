@@ -2,6 +2,7 @@
 	import ActionGroup from "#lib/components/norn/action-group.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import { untrack } from "svelte";
+	import { Pending } from "#lib/api/pending.svelte.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 	import { reviewBodyMaxLength } from "./review";
@@ -14,7 +15,6 @@
 		placeholder,
 		primary,
 		secondary,
-		working,
 		onsubmit,
 		oncancel,
 	}: {
@@ -23,13 +23,16 @@
 		placeholder: string;
 		primary: Choice;
 		secondary?: Choice;
-		working: boolean;
-		onsubmit: (body: string, publish: boolean) => Promise<boolean>;
+		onsubmit: (body: string, publish: boolean) => Promise<string | null>;
 		oncancel: () => void;
 	} = $props();
 
 	let body = $state(untrack(() => initial));
+	let failure = $state<string | null>(null);
+	let sending = $state("");
 	let field = $state<HTMLTextAreaElement | null>(null);
+
+	const pending = new Pending();
 
 	$effect(() => {
 		field?.focus();
@@ -40,11 +43,15 @@
 
 		if (said === "") return;
 
-		if (await onsubmit(said, choice.publish)) body = "";
+		await pending.once("send", async () => {
+			sending = choice.label;
+			failure = null;
+			failure = await onsubmit(said, choice.publish);
+		});
 	}
 
 	function keyed(event: KeyboardEvent) {
-		if (event.key === "Escape") {
+		if (event.key === "Escape" && !pending.any) {
 			event.preventDefault();
 			oncancel();
 		}
@@ -62,26 +69,35 @@
 		bind:value={body}
 		rows={3}
 		maxlength={reviewBodyMaxLength}
-		disabled={working}
+		readonly={pending.any}
 		aria-label={label}
 		{placeholder}
 		onkeydown={keyed}
 	/>
 	<ActionGroup>
-		<Button size="sm" disabled={working || body.trim() === ""} onclick={() => send(primary)}>
+		<Button
+			size="sm"
+			loading={pending.any && sending === primary.label}
+			disabled={pending.any || body.trim() === ""}
+			onclick={() => send(primary)}
+		>
 			{primary.label}
 		</Button>
 		{#if secondary}
 			<Button
 				variant="secondary"
 				size="sm"
-				disabled={working || body.trim() === ""}
+				loading={pending.any && sending === secondary.label}
+				disabled={pending.any || body.trim() === ""}
 				onclick={() => send(secondary)}
 			>
 				{secondary.label}
 			</Button>
 		{/if}
-		<Button variant="ghost" size="sm" disabled={working} onclick={oncancel}>Cancel</Button>
+		<Button variant="ghost" size="sm" disabled={pending.any} onclick={oncancel}>Cancel</Button>
 		<Metadata size="micro">Markdown works. Ctrl or ⌘ with Enter sends it.</Metadata>
 	</ActionGroup>
+	{#if failure}
+		<p role="alert" class="text-xs text-destructive">{failure}</p>
+	{/if}
 </div>

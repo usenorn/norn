@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Chisel from "#lib/components/norn/chisel.svelte";
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
@@ -12,7 +13,6 @@
 		thread,
 		timezone,
 		open,
-		working,
 		showHunk = false,
 		onreply,
 		onedit,
@@ -22,21 +22,33 @@
 		thread: ReviewThread;
 		timezone: string;
 		open: boolean;
-		working: boolean;
 		showHunk?: boolean;
-		onreply: (parentId: string, body: string, publish: boolean) => Promise<boolean>;
-		onedit: (commentId: string, body: string) => Promise<boolean>;
-		ondelete: (commentId: string) => void;
-		onresolve: (commentId: string, resolved: boolean) => void;
+		onreply: (parentId: string, body: string, publish: boolean) => Promise<string | null>;
+		onedit: (commentId: string, body: string) => Promise<string | null>;
+		ondelete: (commentId: string) => Promise<string | null>;
+		onresolve: (commentId: string, resolved: boolean) => Promise<string | null>;
 	} = $props();
 
 	let replying = $state(false);
 	let editing = $state<string | null>(null);
 	let expanded = $state(false);
+	let failure = $state<string | null>(null);
+	let deleting = $state.raw<ReviewComment | null>(null);
+	let confirming = $state(false);
 
 	const resolved = $derived(Boolean(thread.root.resolvedAt));
 	const folded = $derived(resolved && !expanded);
 	const comments = $derived([thread.root, ...thread.replies]);
+
+	async function toggleResolved() {
+		failure = null;
+		failure = await onresolve(thread.root.id, !resolved);
+	}
+
+	function askToDelete(held: ReviewComment) {
+		deleting = held;
+		confirming = true;
+	}
 </script>
 
 {#snippet comment(held: ReviewComment)}
@@ -65,13 +77,12 @@
 				initial={held.body}
 				placeholder="Say what should change."
 				primary={{ label: "Save", publish: false }}
-				{working}
 				onsubmit={async (body) => {
-					const saved = await onedit(held.id, body);
+					const refused = await onedit(held.id, body);
 
-					if (saved) editing = null;
+					if (refused === null) editing = null;
 
-					return saved;
+					return refused;
 				}}
 				oncancel={() => (editing = null)}
 			/>
@@ -80,10 +91,10 @@
 
 			{#if open && held.mine}
 				<div class="flex flex-wrap gap-1">
-					<Button variant="ghost" size="xs" disabled={working} onclick={() => (editing = held.id)}>
+					<Button variant="ghost" size="xs" onclick={() => (editing = held.id)}>
 						Edit
 					</Button>
-					<Button variant="ghost" size="xs" disabled={working} onclick={() => ondelete(held.id)}>
+					<Button variant="ghost" size="xs" onclick={() => askToDelete(held)}>
 						Delete
 					</Button>
 				</div>
@@ -117,6 +128,10 @@
 		</div>
 	{/if}
 
+	{#if failure}
+		<p role="alert" class="px-3 py-1.5 text-xs text-destructive">{failure}</p>
+	{/if}
+
 	{#if showHunk && thread.root.hunk}
 		<pre
 			class="border-b border-line-subtle bg-card px-3 py-2 font-mono text-2xs leading-relaxed wrap-anywhere whitespace-pre-wrap text-muted-foreground">{thread.root.hunk}</pre>
@@ -137,27 +152,25 @@
 						placeholder="Reply…"
 						primary={{ label: "Add to review", publish: false }}
 						secondary={{ label: "Reply now", publish: true }}
-						{working}
-						onsubmit={async (body, publish) => {
-							const sent = await onreply(thread.root.id, body, publish);
+								onsubmit={async (body, publish) => {
+							const refused = await onreply(thread.root.id, body, publish);
 
-							if (sent) replying = false;
+							if (refused === null) replying = false;
 
-							return sent;
+							return refused;
 						}}
 						oncancel={() => (replying = false)}
 					/>
 				{:else}
 					<div class="flex flex-wrap gap-1">
-						<Button variant="ghost" size="xs" disabled={working} onclick={() => (replying = true)}>
+						<Button variant="ghost" size="xs" onclick={() => (replying = true)}>
 							Reply
 						</Button>
 						{#if !thread.root.pending}
 							<Button
 								variant="ghost"
 								size="xs"
-								disabled={working}
-								onclick={() => onresolve(thread.root.id, !resolved)}
+								onclick={toggleResolved}
 							>
 								{resolved ? "Open it again" : "Resolve"}
 							</Button>
@@ -168,3 +181,15 @@
 		{/if}
 	{/if}
 </div>
+
+<ConfirmDialog
+	bind:open={confirming}
+	title={deleting?.id === thread.root.id && thread.replies.length > 0
+		? "Delete this thread?"
+		: "Delete this comment?"}
+	description={deleting?.id === thread.root.id && thread.replies.length > 0
+		? "The comment and every reply to it are removed for everybody."
+		: "It is removed for everybody and cannot be brought back."}
+	action="Delete"
+	onconfirm={async () => (deleting ? ondelete(deleting.id) : null)}
+/>

@@ -14,6 +14,7 @@ export type ReviewRevision = components["schemas"]["ReviewRevision"];
 export type ReviewRepository = components["schemas"]["ReviewRepository"];
 
 export type RepositoryDiff =
+	| { kind: "loading" }
 	| { kind: "absent" }
 	| { kind: "failed" }
 	| { kind: "ready"; files: DiffFile[]; truncated: boolean };
@@ -62,6 +63,12 @@ export function moreFilesLabel(remaining: number): string {
 
 export type ReviewThread = { root: ReviewComment; replies: ReviewComment[] };
 
+export function askedRevision(asked: string | null): number | undefined {
+	const revision = Number(asked);
+
+	return Number.isInteger(revision) && revision >= 1 ? revision : undefined;
+}
+
 export function threadsOf(comments: ReviewComment[]): ReviewThread[] {
 	const threads = new Map<string, ReviewThread>();
 
@@ -103,6 +110,8 @@ export function draftCount(comments: ReviewComment[]): number {
 
 export function repositoryNote(repository: ReviewedRepository): string | undefined {
 	switch (repository.diff.kind) {
+		case "loading":
+			return "Reading the changes…";
 		case "absent":
 			return "The diff was not kept, so it cannot be read here. The branch still has every commit.";
 		case "failed":
@@ -341,3 +350,14 @@ export const reviewBodyMaxLength = 4000;
 
 export const questionsOpenLine =
 	"Answer every open question on this run before approving or sending it back.";
+
+export function submittedLine(verdict: ReviewVerdict, reference: string): string {
+	switch (verdict) {
+		case "approve":
+			return `Approved ${reference}. It is publishing now`;
+		case "request_changes":
+			return `Sent ${reference} back with your comments`;
+		default:
+			return `Posted your review of ${reference}`;
+	}
+}

@@ -6,6 +6,7 @@
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
 	import { Label } from "#lib/components/ui/label/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
+	import { Pending } from "#lib/api/pending.svelte.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import ReviewComposer from "./review-composer.svelte";
 	import ReviewThread from "./review-thread.svelte";
@@ -36,7 +37,6 @@
 		layout,
 		viewed,
 		open,
-		working,
 		timezone,
 		onviewed,
 		oncomment,
@@ -52,19 +52,20 @@
 		layout: ReviewLayout;
 		viewed: boolean;
 		open: boolean;
-		working: boolean;
 		timezone: string;
 		onviewed: (viewed: boolean) => void;
-		oncomment: (anchor: DiffAnchor, hunk: string, body: string, publish: boolean) => Promise<boolean>;
-		onreply: (parentId: string, body: string, publish: boolean) => Promise<boolean>;
-		onedit: (commentId: string, body: string) => Promise<boolean>;
-		ondelete: (commentId: string) => void;
-		onresolve: (commentId: string, resolved: boolean) => void;
+		oncomment: (anchor: DiffAnchor, hunk: string, body: string, publish: boolean) => Promise<string | null>;
+		onreply: (parentId: string, body: string, publish: boolean) => Promise<string | null>;
+		onedit: (commentId: string, body: string) => Promise<string | null>;
+		ondelete: (commentId: string) => Promise<string | null>;
+		onresolve: (commentId: string, resolved: boolean) => Promise<string | null>;
 	} = $props();
 
 	let collapsed = $state<boolean | null>(null);
 	let composing = $state<DiffAnchor | null>(null);
 	let asked = $state(false);
+
+	const retrying = new Pending();
 
 	const load = $derived(asked && origin && file.deferred ? fileDiff({ ...origin, path: file.path }) : undefined);
 	const body = $derived(
@@ -83,6 +84,9 @@
 	const status = $derived(fileStatusLabel(file));
 	const rows = $derived(layout === "split" && shown ? splitRows(shown.hunks) : []);
 
+	async function retry() {
+		await retrying.once("load", async () => load?.refresh());
+	}
 
 	function threadsOn(line: DiffLine | undefined): Thread[] {
 		if (!line) return [];
@@ -138,7 +142,6 @@
 			size="annotation"
 			class="absolute top-0 left-0.5"
 			aria-label={`Comment on ${anchorOf(line).side === "old" ? "old" : "new"} line ${numberOf(line)}`}
-			disabled={working}
 			onclick={() => (composing = anchorOf(line))}
 		>
 			<MessageSquarePlus class="size-3" aria-hidden="true" />
@@ -152,13 +155,12 @@
 		placeholder="Say what should change, and why."
 		primary={{ label: "Add to review", publish: false }}
 		secondary={{ label: "Comment now", publish: true }}
-		{working}
 		onsubmit={async (body, publish) => {
-			const sent = await oncomment(anchorOf(line), hunkExcerpt(hunkOf(line), line), body, publish);
+			const refused = await oncomment(anchorOf(line), hunkExcerpt(hunkOf(line), line), body, publish);
 
-			if (sent) composing = null;
+			if (refused === null) composing = null;
 
-			return sent;
+			return refused;
 		}}
 		oncancel={() => (composing = null)}
 	/>
@@ -174,7 +176,6 @@
 							{thread}
 							{timezone}
 							{open}
-							{working}
 							{onreply}
 							{onedit}
 							{ondelete}
@@ -247,7 +248,6 @@
 							{thread}
 							{timezone}
 							{open}
-							{working}
 							showHunk
 							{onreply}
 							{onedit}
@@ -276,7 +276,7 @@
 						{/if}
 					{:else}
 						<span>The changes could not be loaded.</span>
-						<Button variant="outline" size="xs" onclick={() => load?.refresh()}>Try again</Button>
+						<Button variant="outline" size="xs" loading={retrying.any} onclick={retry}>Try again</Button>
 					{/if}
 				</div>
 			{:else if shown.hunks.length === 0}
