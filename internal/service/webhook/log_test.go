@@ -282,6 +282,10 @@ func TestATestDeliveryIsSentAsTheTestEventAndNothingElse(t *testing.T) {
 		)
 	}
 
+	if delivery.CreatedAt.IsZero() {
+		t.Error("the queued delivery does not say when it was queued")
+	}
+
 	if delivery.WebhookID != hook.ID || delivery.WorkspaceID != hook.WorkspaceID {
 		t.Errorf("the test delivery names webhook %s in workspace %s, want %s in %s",
 			delivery.WebhookID, delivery.WorkspaceID, hook.ID, hook.WorkspaceID)

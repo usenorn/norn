@@ -11812,14 +11812,17 @@ type WebhookDelivery struct {
 	CreatedAt time.Time `json:"createdAt"`
 
 	// Event Every subscribable event, plus the test event a delivery may carry.
-	Event         WebhookDeliveryEventType `json:"event"`
-	Id            openapi_types.UUID       `json:"id"`
-	NextAttemptAt *time.Time               `json:"nextAttemptAt,omitempty"`
-	ReplayOf      *openapi_types.UUID      `json:"replayOf,omitempty"`
-	SettledAt     *time.Time               `json:"settledAt,omitempty"`
-	State         WebhookDeliveryState     `json:"state"`
-	SubjectId     *openapi_types.UUID      `json:"subjectId,omitempty"`
-	SubjectKind   *string                  `json:"subjectKind,omitempty"`
+	Event WebhookDeliveryEventType `json:"event"`
+	Id    openapi_types.UUID       `json:"id"`
+
+	// LastAttempt The latest attempt, without its response excerpt; read the delivery for that
+	LastAttempt   *WebhookAttempt      `json:"lastAttempt,omitempty"`
+	NextAttemptAt *time.Time           `json:"nextAttemptAt,omitempty"`
+	ReplayOf      *openapi_types.UUID  `json:"replayOf,omitempty"`
+	SettledAt     *time.Time           `json:"settledAt,omitempty"`
+	State         WebhookDeliveryState `json:"state"`
+	SubjectId     *openapi_types.UUID  `json:"subjectId,omitempty"`
+	SubjectKind   *string              `json:"subjectKind,omitempty"`
 }
 
 // WebhookDeliveryDetail defines model for WebhookDeliveryDetail.

@@ -272,6 +272,11 @@ func webhookDeliveryDTO(delivery entity.WebhookDelivery) api.WebhookDelivery {
 		dto.NextAttemptAt = &nextAttempt
 	}
 
+	if delivery.LastAttempt != nil {
+		lastAttempt := webhookAttemptDTO(*delivery.LastAttempt)
+		dto.LastAttempt = &lastAttempt
+	}
+
 	return dto
 }
 

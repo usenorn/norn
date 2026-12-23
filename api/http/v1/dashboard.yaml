@@ -16078,6 +16078,10 @@ components:
         nextAttemptAt: { type: string, format: date-time }
         settledAt: { type: string, format: date-time }
         createdAt: { type: string, format: date-time }
+        lastAttempt:
+          description: The latest attempt, without its response excerpt; read the delivery for that
+          allOf:
+            - $ref: '#/components/schemas/WebhookAttempt'
 
     WebhookAttempt:
       type: object

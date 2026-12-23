@@ -10293,6 +10293,8 @@ export interface components {
             settledAt?: string;
             /** Format: date-time */
             createdAt: string;
+            /** @description The latest attempt, without its response excerpt; read the delivery for that */
+            lastAttempt?: components["schemas"]["WebhookAttempt"];
         };
         WebhookAttempt: {
             /** Format: int32 */
