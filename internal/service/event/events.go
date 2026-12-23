@@ -18,14 +18,18 @@ type eventsService struct {
 	stream     repository.EventStream
 	authorizer service.Authorizer
 
-	mu   sync.Mutex
-	hubs map[uuid.UUID]*hub
+	readerID uuid.UUID
+
+	mu      sync.Mutex
+	hubs    map[uuid.UUID]*hub
+	reading bool
 }
 
 func New(stream repository.EventStream, authorizer service.Authorizer) service.Events {
 	return &eventsService{
 		stream:     stream,
 		authorizer: authorizer,
+		readerID:   uuid.New(),
 		hubs:       map[uuid.UUID]*hub{},
 	}
 }
@@ -63,6 +67,7 @@ func (s *eventsService) Subscribe(
 
 	target := &subscriber{
 		accountID:    decision.Actor.AccountID,
+		seen:         entity.EventPosition(cursor),
 		subscription: input.Subscription,
 		events:       make(chan entity.Event, entity.EventSubscriberBuffer),
 		refresh:      make(chan struct{}, 1),
@@ -72,7 +77,7 @@ func (s *eventsService) Subscribe(
 	scope := decision.Scope
 	target.scope.Store(&scope)
 
-	owner := s.join(ctx, input.WorkspaceID, cursor, target)
+	s.join(context.WithoutCancel(ctx), input.WorkspaceID, cursor, target)
 
 	go s.rescope(context.WithoutCancel(ctx), input.WorkspaceID, target)
 
@@ -80,11 +85,7 @@ func (s *eventsService) Subscribe(
 		Events: target.events,
 		Missed: missed,
 		Lapsed: lapsed,
-		Close: func() {
-			if owner.remove(target) == 0 {
-				s.retire(input.WorkspaceID, owner)
-			}
-		},
+		Close:  func() { s.leave(input.WorkspaceID, target) },
 	}, nil
 }
 
@@ -169,32 +170,121 @@ func (s *eventsService) join(
 	workspaceID uuid.UUID,
 	cursor string,
 	target *subscriber,
-) *hub {
+) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if existing, running := s.hubs[workspaceID]; running {
-		existing.add(target)
+	if existing, watched := s.hubs[workspaceID]; watched {
+		existing.subscribers[target] = struct{}{}
 
-		return existing
-	}
+		if entity.EventPosition(existing.cursor).Follows(target.seen) {
+			existing.cursor = cursor
 
-	created := newHub(workspaceID, s.stream)
-	created.add(target)
-	created.start(ctx, cursor)
-	s.hubs[workspaceID] = created
+			go s.wake(ctx)
+		}
 
-	return created
-}
-
-func (s *eventsService) retire(workspaceID uuid.UUID, owner *hub) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if s.hubs[workspaceID] != owner {
 		return
 	}
 
-	delete(s.hubs, workspaceID)
-	owner.stop()
+	s.hubs[workspaceID] = &hub{
+		cursor:      cursor,
+		subscribers: map[*subscriber]struct{}{target: {}},
+	}
+
+	if !s.reading {
+		s.reading = true
+
+		go s.read(ctx)
+
+		return
+	}
+
+	go s.wake(ctx)
+}
+
+func (s *eventsService) leave(workspaceID uuid.UUID, target *subscriber) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	target.close()
+
+	watched, present := s.hubs[workspaceID]
+	if !present {
+		return
+	}
+
+	delete(watched.subscribers, target)
+
+	if len(watched.subscribers) == 0 {
+		delete(s.hubs, workspaceID)
+	}
+}
+
+func (s *eventsService) wake(ctx context.Context) {
+	if err := s.stream.Wake(ctx, s.readerID); err != nil {
+		logging.From(ctx).ErrorContext(
+			ctx,
+			"waking the event reader for a new workspace failed, so its changes start late",
+			"error", err.Error(),
+		)
+	}
+}
+
+func (s *eventsService) cursors() map[uuid.UUID]string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if len(s.hubs) == 0 {
+		s.reading = false
+
+		return nil
+	}
+
+	held := make(map[uuid.UUID]string, len(s.hubs))
+
+	for workspaceID, watched := range s.hubs {
+		held[workspaceID] = watched.cursor
+	}
+
+	return held
+}
+
+func (s *eventsService) read(ctx context.Context) {
+	for {
+		cursors := s.cursors()
+		if cursors == nil {
+			return
+		}
+
+		events, err := s.stream.Read(ctx, s.readerID, cursors)
+		if err != nil {
+			logging.From(ctx).ErrorContext(
+				ctx,
+				"reading the workspace event streams failed",
+				"workspaces", len(cursors),
+				"error", err.Error(),
+			)
+
+			time.Sleep(entity.EventRetryDelay)
+
+			continue
+		}
+
+		s.fan(events, cursors)
+	}
+}
+
+func (s *eventsService) fan(events []entity.Event, asked map[uuid.UUID]string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for _, event := range events {
+		watched, present := s.hubs[event.WorkspaceID]
+		if !present || watched.cursor != asked[event.WorkspaceID] {
+			continue
+		}
+
+		watched.fan(event)
+		asked[event.WorkspaceID] = event.ID
+	}
 }

@@ -72,19 +72,18 @@ func (mr *MockEventStreamMockRecorder) Publish(ctx, event any) *gomock.Call {
 }
 
 // Read mocks base method.
-func (m *MockEventStream) Read(ctx context.Context, workspaceID uuid.UUID, cursor string) ([]entity.Event, string, error) {
+func (m *MockEventStream) Read(ctx context.Context, readerID uuid.UUID, cursors map[uuid.UUID]string) ([]entity.Event, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Read", ctx, workspaceID, cursor)
+	ret := m.ctrl.Call(m, "Read", ctx, readerID, cursors)
 	ret0, _ := ret[0].([]entity.Event)
-	ret1, _ := ret[1].(string)
-	ret2, _ := ret[2].(error)
-	return ret0, ret1, ret2
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // Read indicates an expected call of Read.
-func (mr *MockEventStreamMockRecorder) Read(ctx, workspaceID, cursor any) *gomock.Call {
+func (mr *MockEventStreamMockRecorder) Read(ctx, readerID, cursors any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Read", reflect.TypeOf((*MockEventStream)(nil).Read), ctx, workspaceID, cursor)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Read", reflect.TypeOf((*MockEventStream)(nil).Read), ctx, readerID, cursors)
 }
 
 // Since mocks base method.
@@ -100,4 +99,18 @@ func (m *MockEventStream) Since(ctx context.Context, workspaceID uuid.UUID, curs
 func (mr *MockEventStreamMockRecorder) Since(ctx, workspaceID, cursor any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Since", reflect.TypeOf((*MockEventStream)(nil).Since), ctx, workspaceID, cursor)
+}
+
+// Wake mocks base method.
+func (m *MockEventStream) Wake(ctx context.Context, readerID uuid.UUID) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Wake", ctx, readerID)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// Wake indicates an expected call of Wake.
+func (mr *MockEventStreamMockRecorder) Wake(ctx, readerID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Wake", reflect.TypeOf((*MockEventStream)(nil).Wake), ctx, readerID)
 }

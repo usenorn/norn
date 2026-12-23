@@ -3,10 +3,12 @@ package eventstream
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/redis/go-redis/v9"
 
 	"github.com/usenorn/norn/internal/config"
+	"github.com/usenorn/norn/internal/entity"
 	"github.com/usenorn/norn/internal/pkg/valkey"
 )
 
@@ -20,9 +22,8 @@ func NewReadClient(cfg config.Valkey) (*ReadClient, func(), error) {
 		Username:     cfg.Username,
 		Password:     cfg.Password,
 		DB:           cfg.DB,
-		PoolSize:     cfg.PoolSize,
 		DialTimeout:  cfg.DialTimeout,
-		ReadTimeout:  -1,
+		ReadTimeout:  entity.EventBlockSeconds*time.Second + cfg.ReadTimeout,
 		WriteTimeout: cfg.WriteTimeout,
 	})
 
