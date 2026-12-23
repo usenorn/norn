@@ -3,6 +3,7 @@ package account
 import (
 	"context"
 	"errors"
+	"maps"
 
 	"github.com/google/uuid"
 
@@ -96,6 +97,10 @@ func (s *accountsService) attachReach(
 	session entity.Session,
 	policies map[uuid.UUID]entity.WorkspaceAuthPolicy,
 ) error {
+	if err := s.readPolicies(ctx, entry.Workspaces, policies); err != nil {
+		return err
+	}
+
 	actor := entity.UserActor(session)
 
 	for index, reach := range entry.Workspaces {
@@ -103,19 +108,7 @@ func (s *accountsService) attachReach(
 			continue
 		}
 
-		policy, cached := policies[reach.Workspace.ID]
-
-		if !cached {
-			fetched, err := s.authPolicies.Get(ctx, reach.Workspace.ID)
-			if err != nil {
-				return err
-			}
-
-			policies[reach.Workspace.ID] = fetched
-			policy = fetched
-		}
-
-		if policy.Enforcement.PermitsActor(actor, reach.Workspace.ID) {
+		if policies[reach.Workspace.ID].Enforcement.PermitsActor(actor, reach.Workspace.ID) {
 			entry.Workspaces[index].Slot = session.Slot
 			entry.Workspaces[index].Reachable = true
 
@@ -126,6 +119,33 @@ func (s *accountsService) attachReach(
 			entry.Workspaces[index].Slot = session.Slot
 		}
 	}
+
+	return nil
+}
+
+func (s *accountsService) readPolicies(
+	ctx context.Context,
+	workspaces []service.SignedInWorkspace,
+	policies map[uuid.UUID]entity.WorkspaceAuthPolicy,
+) error {
+	unread := make([]uuid.UUID, 0, len(workspaces))
+
+	for _, held := range workspaces {
+		if _, read := policies[held.Workspace.ID]; !read {
+			unread = append(unread, held.Workspace.ID)
+		}
+	}
+
+	if len(unread) == 0 {
+		return nil
+	}
+
+	fetched, err := s.authPolicies.ListByWorkspaceIDs(ctx, unread)
+	if err != nil {
+		return err
+	}
+
+	maps.Copy(policies, fetched)
 
 	return nil
 }

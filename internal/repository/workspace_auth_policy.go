@@ -12,6 +12,7 @@ import (
 
 type WorkspaceAuthPolicy interface {
 	Get(ctx context.Context, workspaceID uuid.UUID) (entity.WorkspaceAuthPolicy, error)
+	ListByWorkspaceIDs(ctx context.Context, workspaceIDs []uuid.UUID) (map[uuid.UUID]entity.WorkspaceAuthPolicy, error)
 	Upsert(ctx context.Context, policy entity.WorkspaceAuthPolicy) (entity.WorkspaceAuthPolicy, error)
 	ListEnforcementsByAccountID(ctx context.Context, accountID uuid.UUID) ([]entity.AuthEnforcement, error)
 }
