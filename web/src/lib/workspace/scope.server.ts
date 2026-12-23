@@ -1,3 +1,4 @@
+import { signInFor } from "#lib/auth/return-to.js";
 import { error, redirect, type RequestEvent } from "@sveltejs/kit";
 import { reachOfSlug, withSlot, type SignedInAccount } from "#lib/account/accounts.js";
 import { apiForEvent } from "#lib/api/server.js";
@@ -80,7 +81,7 @@ async function reachOf(event: RequestEvent): Promise<WorkspaceReach> {
 
 	const [accounts, slot] = await Promise.all([event.locals.signedIn, event.locals.acting]);
 
-	if (!slot) redirect(307, "/sign-in");
+	if (!slot) redirect(307, signInFor(event.url));
 
 	const reach = reachOfSlug(accounts, slug, slot);
 
