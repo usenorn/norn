@@ -129,3 +129,39 @@ func TestEachSoughtGroupIsReadFromTheIndexThatOrdersIt(t *testing.T) {
 		}
 	}
 }
+
+func TestTypingAReferenceFindsTheIssueThatCarriesIt(t *testing.T) {
+	client := postgrestest.Scratch(t, "norn_issue_plans")
+	repository := &issueRepository{db: client}
+	scope := entity.TeamScope{WorkspaceID: populatedWorkspace(t, client), AllTeams: true, IncludePrivate: true}
+	ctx := context.Background()
+
+	if _, err := client.ExecContext(
+		ctx,
+		"UPDATE workspace_issues SET reference_key = 'NW' WHERE workspace_id = $1 AND reference_key = 'T3'",
+		scope.WorkspaceID,
+	); err != nil {
+		t.Fatalf("name the team: %v", err)
+	}
+
+	for typed, want := range map[string]int{"NW-1005": 1, "nw 1005": 1, "#1005": 20, "NW-9": 0, "Issue": 50} {
+		statement, args := repository.pageStatement(scope, entity.IssuePage{
+			Limit:    50,
+			Statuses: []entity.IssueStatus{entity.IssueStatusActive},
+			Text:     entity.ParseSearchQuery(typed),
+			Sort:     []entity.IssueSort{{Field: entity.IssueSortFieldUpdatedAt, Descending: true}},
+		})
+
+		var found int
+
+		if err := client.QueryRowContext(
+			ctx, "SELECT count(*) FROM ("+statement+") AS page", args...,
+		).Scan(&found); err != nil {
+			t.Fatalf("list %q: %v", typed, err)
+		}
+
+		if found != want {
+			t.Errorf("typing %q lists %d issues, want %d", typed, found, want)
+		}
+	}
+}

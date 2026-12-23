@@ -97,19 +97,27 @@ func (b *builder) where(scope entity.TeamScope, page entity.IssuePage, filter *e
 	return clause + " AND " + b.node(*filter)
 }
 
-const matchesText = `
-  AND ((%s <> '' AND i.search_document @@ websearch_to_tsquery('english', %[1]s))
-       OR (%s <> '' AND i.search_document @@ to_tsquery('simple', %[3]s || ':*')))`
+const matchesWords = `(%[1]s <> '' AND i.search_document @@ websearch_to_tsquery('english', %[1]s))
+       OR (%[2]s <> '' AND i.search_document @@ to_tsquery('simple', %[2]s || ':*'))`
 
 func (b *builder) text(query entity.SearchQuery) string {
 	if query.Empty() {
 		return ""
 	}
 
-	stemmed := b.bind(query.Stemmed)
-	prefix := b.bind(query.Prefix)
+	matches := fmt.Sprintf(matchesWords, b.bind(query.Stemmed), b.bind(query.Prefix))
 
-	return fmt.Sprintf(matchesText, stemmed, stemmed, prefix, prefix)
+	switch {
+	case query.Reference != nil:
+		matches += fmt.Sprintf(
+			" OR (i.reference_key = %s AND i.number = %s)",
+			b.bind(query.Reference.Key), b.bind(query.Reference.Number),
+		)
+	case query.Number > 0:
+		matches += fmt.Sprintf(" OR i.number = %s", b.bind(query.Number))
+	}
+
+	return "\n  AND (" + matches + ")"
 }
 
 func (b *builder) node(filter entity.IssueFilter) string {
