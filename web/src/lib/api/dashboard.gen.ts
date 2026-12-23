@@ -4216,6 +4216,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/notifications/unread-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Count the inbox entries you have not read */
+        get: operations["countUnreadWorkspaceNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/notifications/read": {
         parameters: {
             query?: never;
@@ -11108,6 +11125,10 @@ export interface components {
             account: components["schemas"]["Account"];
             /** @description The session this call issued. Name it to act as the account the link created. */
             slot: string;
+        };
+        NotificationUnreadCount: {
+            /** Format: int32 */
+            unread: number;
         };
         NotificationPage: {
             notifications: components["schemas"]["Notification"][];
@@ -20454,6 +20475,31 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Forbidden"];
             422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    countUnreadWorkspaceNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The number of unread entries in your inbox */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationUnreadCount"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Forbidden"];
             500: components["responses"]["Problem"];
         };
     };

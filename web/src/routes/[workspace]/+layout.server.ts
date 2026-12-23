@@ -70,9 +70,7 @@ export const load: LayoutServerLoad = async ({ cookies, depends, locals }): Prom
 			scope.labels(),
 			scope.states(),
 			locals.api.GET("/workspaces/{workspaceId}/triage", { params: { path, query: { limit: 1 } } }),
-			locals.api.GET("/workspaces/{workspaceId}/notifications", {
-				params: { path, query: { limit: 1 } },
-			}),
+			locals.api.GET("/workspaces/{workspaceId}/notifications/unread-count", { params: { path } }),
 		]);
 
 	return {

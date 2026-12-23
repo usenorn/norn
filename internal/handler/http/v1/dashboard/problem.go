@@ -2978,6 +2978,10 @@ func (r problemResponse) VisitListWorkspaceNotificationsResponse(w http.Response
 	return r.write(w)
 }
 
+func (r problemResponse) VisitCountUnreadWorkspaceNotificationsResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
+
 func (r problemResponse) VisitReadAllWorkspaceNotificationsResponse(w http.ResponseWriter) error {
 	return r.write(w)
 }

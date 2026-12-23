@@ -10,6 +10,22 @@ import (
 	api "github.com/usenorn/norn/pkg/http/v1/dashboard"
 )
 
+func (h *handler) CountUnreadWorkspaceNotifications(
+	ctx context.Context,
+	request api.CountUnreadWorkspaceNotificationsRequestObject,
+) (api.CountUnreadWorkspaceNotificationsResponseObject, error) {
+	unread, err := h.notifications.Unread(ctx, request.WorkspaceId)
+	if err != nil {
+		if problem, ok := problemFor(err); ok {
+			return problem, nil
+		}
+
+		return nil, err
+	}
+
+	return api.CountUnreadWorkspaceNotifications200JSONResponse{Unread: int32(unread)}, nil
+}
+
 func (h *handler) ListWorkspaceNotifications(
 	ctx context.Context,
 	request api.ListWorkspaceNotificationsRequestObject,

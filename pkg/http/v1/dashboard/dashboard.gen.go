@@ -9735,6 +9735,11 @@ type NotificationSettings struct {
 // NotificationSubjectKind defines model for NotificationSubjectKind.
 type NotificationSubjectKind string
 
+// NotificationUnreadCount defines model for NotificationUnreadCount.
+type NotificationUnreadCount struct {
+	Unread int32 `json:"unread"`
+}
+
 // OidcAuthorization defines model for OidcAuthorization.
 type OidcAuthorization struct {
 	AuthorizationUrl string `json:"authorizationUrl"`
@@ -15849,6 +15854,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /workspaces/{workspaceId}/notifications/read (the `ReadAllWorkspaceNotifications` operationId).
 	ReadAllWorkspaceNotifications(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CountUnreadWorkspaceNotifications Count the inbox entries you have not read
+	//
+	// Corresponds with GET /workspaces/{workspaceId}/notifications/unread-count (the `CountUnreadWorkspaceNotifications` operationId).
+	CountUnreadWorkspaceNotifications(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ReadWorkspaceNotification Mark one thread as read
 	//
@@ -23425,6 +23435,21 @@ func (c *Client) ListWorkspaceNotifications(ctx context.Context, workspaceId Wor
 // Corresponds with POST /workspaces/{workspaceId}/notifications/read (the `ReadAllWorkspaceNotifications` operationId).
 func (c *Client) ReadAllWorkspaceNotifications(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewReadAllWorkspaceNotificationsRequest(c.Server, workspaceId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CountUnreadWorkspaceNotifications Count the inbox entries you have not read
+//
+// Corresponds with GET /workspaces/{workspaceId}/notifications/unread-count (the `CountUnreadWorkspaceNotifications` operationId).
+func (c *Client) CountUnreadWorkspaceNotifications(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCountUnreadWorkspaceNotificationsRequest(c.Server, workspaceId)
 	if err != nil {
 		return nil, err
 	}
@@ -39889,6 +39914,40 @@ func NewReadAllWorkspaceNotificationsRequest(server string, workspaceId Workspac
 	return req, nil
 }
 
+// NewCountUnreadWorkspaceNotificationsRequest constructs an http.Request for the CountUnreadWorkspaceNotifications method
+func NewCountUnreadWorkspaceNotificationsRequest(server string, workspaceId WorkspaceId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "workspaceId", workspaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/workspaces/%s/notifications/unread-count", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewReadWorkspaceNotificationRequest constructs an http.Request for the ReadWorkspaceNotification method
 func NewReadWorkspaceNotificationRequest(server string, workspaceId WorkspaceId, subjectKind NotificationSubjectKind, subjectId NotificationSubjectId) (*http.Request, error) {
 	var err error
@@ -49320,6 +49379,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /workspaces/{workspaceId}/notifications/read (the `ReadAllWorkspaceNotifications` operationId).
 	ReadAllWorkspaceNotificationsWithResponse(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*ReadAllWorkspaceNotificationsResponse, error)
+
+	// CountUnreadWorkspaceNotificationsWithResponse Count the inbox entries you have not read
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /workspaces/{workspaceId}/notifications/unread-count (the `CountUnreadWorkspaceNotifications` operationId).
+	CountUnreadWorkspaceNotificationsWithResponse(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*CountUnreadWorkspaceNotificationsResponse, error)
 
 	// ReadWorkspaceNotificationWithResponse Mark one thread as read
 	//
@@ -71189,6 +71255,68 @@ func (r ReadAllWorkspaceNotificationsResponse) ContentType() string {
 	return ""
 }
 
+type CountUnreadWorkspaceNotificationsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *NotificationUnreadCount
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CountUnreadWorkspaceNotificationsResponse) GetJSON200() *NotificationUnreadCount {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r CountUnreadWorkspaceNotificationsResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CountUnreadWorkspaceNotificationsResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r CountUnreadWorkspaceNotificationsResponse) GetApplicationproblemJSON500() *Problem {
+	return r.ApplicationproblemJSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r CountUnreadWorkspaceNotificationsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CountUnreadWorkspaceNotificationsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CountUnreadWorkspaceNotificationsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CountUnreadWorkspaceNotificationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ReadWorkspaceNotificationResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -86524,6 +86652,19 @@ func (c *ClientWithResponses) ReadAllWorkspaceNotificationsWithResponse(ctx cont
 		return nil, err
 	}
 	return ParseReadAllWorkspaceNotificationsResponse(rsp)
+}
+
+// CountUnreadWorkspaceNotificationsWithResponse Count the inbox entries you have not read
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /workspaces/{workspaceId}/notifications/unread-count (the `CountUnreadWorkspaceNotifications` operationId).
+func (c *ClientWithResponses) CountUnreadWorkspaceNotificationsWithResponse(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*CountUnreadWorkspaceNotificationsResponse, error) {
+	rsp, err := c.CountUnreadWorkspaceNotifications(ctx, workspaceId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCountUnreadWorkspaceNotificationsResponse(rsp)
 }
 
 // ReadWorkspaceNotificationWithResponse Mark one thread as read
@@ -105498,6 +105639,53 @@ func ParseReadAllWorkspaceNotificationsResponse(rsp *http.Response) (*ReadAllWor
 	return response, nil
 }
 
+// ParseCountUnreadWorkspaceNotificationsResponse parses an HTTP response from a CountUnreadWorkspaceNotificationsWithResponse call
+func ParseCountUnreadWorkspaceNotificationsResponse(rsp *http.Response) (*CountUnreadWorkspaceNotificationsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CountUnreadWorkspaceNotificationsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest NotificationUnreadCount
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseReadWorkspaceNotificationResponse parses an HTTP response from a ReadWorkspaceNotificationWithResponse call
 func ParseReadWorkspaceNotificationResponse(rsp *http.Response) (*ReadWorkspaceNotificationResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -114423,6 +114611,9 @@ type ServerInterface interface {
 	// ReadAllWorkspaceNotifications Mark everything currently in your inbox as read
 	// (POST /workspaces/{workspaceId}/notifications/read)
 	ReadAllWorkspaceNotifications(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId)
+	// CountUnreadWorkspaceNotifications Count the inbox entries you have not read
+	// (GET /workspaces/{workspaceId}/notifications/unread-count)
+	CountUnreadWorkspaceNotifications(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId)
 	// ReadWorkspaceNotification Mark one thread as read
 	// (POST /workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/read)
 	ReadWorkspaceNotification(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, subjectKind NotificationSubjectKind, subjectId NotificationSubjectId)
@@ -116550,6 +116741,12 @@ func (_ Unimplemented) ListWorkspaceNotifications(w http.ResponseWriter, r *http
 // ReadAllWorkspaceNotifications Mark everything currently in your inbox as read
 // (POST /workspaces/{workspaceId}/notifications/read)
 func (_ Unimplemented) ReadAllWorkspaceNotifications(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CountUnreadWorkspaceNotifications Count the inbox entries you have not read
+// (GET /workspaces/{workspaceId}/notifications/unread-count)
+func (_ Unimplemented) CountUnreadWorkspaceNotifications(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -127177,6 +127374,32 @@ func (siw *ServerInterfaceWrapper) ReadAllWorkspaceNotifications(w http.Response
 	handler.ServeHTTP(w, r)
 }
 
+// CountUnreadWorkspaceNotifications operation middleware
+func (siw *ServerInterfaceWrapper) CountUnreadWorkspaceNotifications(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CountUnreadWorkspaceNotifications(w, r, workspaceId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ReadWorkspaceNotification operation middleware
 func (siw *ServerInterfaceWrapper) ReadWorkspaceNotification(w http.ResponseWriter, r *http.Request) {
 
@@ -133079,6 +133302,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/workspaces/{workspaceId}/notifications", wrapper.ListWorkspaceNotifications)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/workspaces/{workspaceId}/notifications/unread-count", wrapper.CountUnreadWorkspaceNotifications)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/workspaces/{workspaceId}/notifications/read", wrapper.ReadAllWorkspaceNotifications)
@@ -159572,6 +159798,74 @@ func (response ReadAllWorkspaceNotifications500ApplicationProblemPlusJSONRespons
 	return err
 }
 
+type CountUnreadWorkspaceNotificationsRequestObject struct {
+	WorkspaceId WorkspaceId `json:"workspaceId"`
+}
+
+type CountUnreadWorkspaceNotificationsResponseObject interface {
+	VisitCountUnreadWorkspaceNotificationsResponse(w http.ResponseWriter) error
+}
+
+type CountUnreadWorkspaceNotifications200JSONResponse NotificationUnreadCount
+
+func (response CountUnreadWorkspaceNotifications200JSONResponse) VisitCountUnreadWorkspaceNotificationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CountUnreadWorkspaceNotifications401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CountUnreadWorkspaceNotifications401ApplicationProblemPlusJSONResponse) VisitCountUnreadWorkspaceNotificationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CountUnreadWorkspaceNotifications403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response CountUnreadWorkspaceNotifications403ApplicationProblemPlusJSONResponse) VisitCountUnreadWorkspaceNotificationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CountUnreadWorkspaceNotifications500ApplicationProblemPlusJSONResponse Problem
+
+func (response CountUnreadWorkspaceNotifications500ApplicationProblemPlusJSONResponse) VisitCountUnreadWorkspaceNotificationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ReadWorkspaceNotificationRequestObject struct {
 	WorkspaceId WorkspaceId             `json:"workspaceId"`
 	SubjectKind NotificationSubjectKind `json:"subjectKind"`
@@ -173224,6 +173518,9 @@ type StrictServerInterface interface {
 	// ReadAllWorkspaceNotifications Mark everything currently in your inbox as read
 	// (POST /workspaces/{workspaceId}/notifications/read)
 	ReadAllWorkspaceNotifications(ctx context.Context, request ReadAllWorkspaceNotificationsRequestObject) (ReadAllWorkspaceNotificationsResponseObject, error)
+	// CountUnreadWorkspaceNotifications Count the inbox entries you have not read
+	// (GET /workspaces/{workspaceId}/notifications/unread-count)
+	CountUnreadWorkspaceNotifications(ctx context.Context, request CountUnreadWorkspaceNotificationsRequestObject) (CountUnreadWorkspaceNotificationsResponseObject, error)
 	// ReadWorkspaceNotification Mark one thread as read
 	// (POST /workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/read)
 	ReadWorkspaceNotification(ctx context.Context, request ReadWorkspaceNotificationRequestObject) (ReadWorkspaceNotificationResponseObject, error)
@@ -181986,6 +182283,32 @@ func (sh *strictHandler) ReadAllWorkspaceNotifications(w http.ResponseWriter, r 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ReadAllWorkspaceNotificationsResponseObject); ok {
 		if err := validResponse.VisitReadAllWorkspaceNotificationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CountUnreadWorkspaceNotifications operation middleware
+func (sh *strictHandler) CountUnreadWorkspaceNotifications(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId) {
+	var request CountUnreadWorkspaceNotificationsRequestObject
+
+	request.WorkspaceId = workspaceId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CountUnreadWorkspaceNotifications(ctx, request.(CountUnreadWorkspaceNotificationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CountUnreadWorkspaceNotifications")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CountUnreadWorkspaceNotificationsResponseObject); ok {
+		if err := validResponse.VisitCountUnreadWorkspaceNotificationsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
