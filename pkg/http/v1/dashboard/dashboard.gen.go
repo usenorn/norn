@@ -10024,6 +10024,12 @@ type PublicRoadmap struct {
 	Title       string              `json:"title"`
 }
 
+// PublicRoadmapEntry defines model for PublicRoadmapEntry.
+type PublicRoadmapEntry struct {
+	Item         PublicRoadmapItem `json:"item"`
+	RoadmapTitle string            `json:"roadmapTitle"`
+}
+
 // PublicRoadmapItem defines model for PublicRoadmapItem.
 type PublicRoadmapItem struct {
 	Description *string              `json:"description,omitempty"`
@@ -52926,7 +52932,7 @@ type GetPublicRoadmapEntryResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *PublicRoadmapItem
+	JSON200 *PublicRoadmapEntry
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *Problem
 	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
@@ -52936,7 +52942,7 @@ type GetPublicRoadmapEntryResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r GetPublicRoadmapEntryResponse) GetJSON200() *PublicRoadmapItem {
+func (r GetPublicRoadmapEntryResponse) GetJSON200() *PublicRoadmapEntry {
 	return r.JSON200
 }
 
@@ -73749,7 +73755,7 @@ type GetWorkspaceRoadmapPreviewEntryResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *PublicRoadmapItem
+	JSON200 *PublicRoadmapEntry
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Problem
 	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
@@ -73763,7 +73769,7 @@ type GetWorkspaceRoadmapPreviewEntryResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r GetWorkspaceRoadmapPreviewEntryResponse) GetJSON200() *PublicRoadmapItem {
+func (r GetWorkspaceRoadmapPreviewEntryResponse) GetJSON200() *PublicRoadmapEntry {
 	return r.JSON200
 }
 
@@ -91118,7 +91124,7 @@ func ParseGetPublicRoadmapEntryResponse(rsp *http.Response) (*GetPublicRoadmapEn
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest PublicRoadmapItem
+		var dest PublicRoadmapEntry
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -107855,7 +107861,7 @@ func ParseGetWorkspaceRoadmapPreviewEntryResponse(rsp *http.Response) (*GetWorks
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest PublicRoadmapItem
+		var dest PublicRoadmapEntry
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -136673,7 +136679,7 @@ type GetPublicRoadmapEntry200ResponseHeaders struct {
 }
 
 type GetPublicRoadmapEntry200JSONResponse struct {
-	Body    PublicRoadmapItem
+	Body    PublicRoadmapEntry
 	Headers GetPublicRoadmapEntry200ResponseHeaders
 }
 
@@ -163274,7 +163280,7 @@ type GetWorkspaceRoadmapPreviewEntry200ResponseHeaders struct {
 }
 
 type GetWorkspaceRoadmapPreviewEntry200JSONResponse struct {
-	Body    PublicRoadmapItem
+	Body    PublicRoadmapEntry
 	Headers GetWorkspaceRoadmapPreviewEntry200ResponseHeaders
 }
 

@@ -301,18 +301,18 @@ func (s *roadmapsService) PreviewEntry(
 	ctx context.Context,
 	workspaceID uuid.UUID,
 	publicID string,
-) (entity.PublicRoadmapItem, error) {
+) (entity.PublicRoadmapEntry, error) {
 	preview, err := s.Preview(ctx, workspaceID)
 	if err != nil {
-		return entity.PublicRoadmapItem{}, err
+		return entity.PublicRoadmapEntry{}, err
 	}
 
-	item, ok := preview.Roadmap.Item(publicID)
+	entry, ok := preview.Roadmap.Entry(publicID)
 	if !ok {
-		return entity.PublicRoadmapItem{}, entity.ErrRoadmapEntryNotFound
+		return entity.PublicRoadmapEntry{}, entity.ErrRoadmapEntryNotFound
 	}
 
-	return item, nil
+	return entry, nil
 }
 
 func (s *roadmapsService) edit(

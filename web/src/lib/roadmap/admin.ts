@@ -3,7 +3,7 @@ import { documentExcerpt } from "#lib/editor/document.js";
 import type { Project } from "#lib/projects/projects.js";
 import { onCalendarDay } from "#lib/time.js";
 import { workspacePath } from "#lib/workspace/navigation.js";
-import { statusLabels, type PublicRoadmapItem } from "./public-roadmap";
+import { statusLabels, type PublicRoadmapEntry, type PublicRoadmapItem } from "./public-roadmap";
 import type { RoadmapEntryInput } from "./roadmap-entry-schema";
 import { roadmapDescriptionMaxLength, type RoadmapSettingsInput } from "./roadmap-settings-schema";
 
@@ -519,15 +519,12 @@ export function readRoadmapPreview(
 	return { kind: "ready", preview: preview.data, entries };
 }
 
-export function readRoadmapPreviewEntry(
-	preview: PreviewAnswer<RoadmapPreview>,
-	item: PreviewAnswer<PublicRoadmapItem>
-): RoadmapPreviewEntryView {
-	if (preview.response.status === forbidden || item.response.status === forbidden) return { kind: "forbidden" };
-	if (item.response.status === notFound) return { kind: "not_found" };
-	if (!preview.response.ok || !item.response.ok || !preview.data || !item.data) return { kind: "unavailable" };
+export function readRoadmapPreviewEntry(answer: PreviewAnswer<PublicRoadmapEntry>): RoadmapPreviewEntryView {
+	if (answer.response.status === forbidden) return { kind: "forbidden" };
+	if (answer.response.status === notFound) return { kind: "not_found" };
+	if (!answer.response.ok || !answer.data) return { kind: "unavailable" };
 
-	return { kind: "ready", roadmapTitle: preview.data.roadmap.title, item: item.data };
+	return { kind: "ready", ...answer.data };
 }
 
 export function failureMessage(failure: RoadmapFailure): string {

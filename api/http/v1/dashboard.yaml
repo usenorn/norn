@@ -6399,7 +6399,7 @@ paths:
               schema: { type: string }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/PublicRoadmapItem' }
+              schema: { $ref: '#/components/schemas/PublicRoadmapEntry' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/Problem' }
@@ -6442,7 +6442,7 @@ paths:
               schema: { type: string }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/PublicRoadmapItem' }
+              schema: { $ref: '#/components/schemas/PublicRoadmapEntry' }
         '404': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
 
@@ -13350,6 +13350,13 @@ components:
         issues:
           type: array
           items: { $ref: '#/components/schemas/PublicRoadmapItem' }
+
+    PublicRoadmapEntry:
+      type: object
+      required: [roadmapTitle, item]
+      properties:
+        roadmapTitle: { type: string }
+        item: { $ref: '#/components/schemas/PublicRoadmapItem' }
 
     PublicRoadmapItem:
       type: object

@@ -295,7 +295,18 @@ type PublicRoadmapItem struct {
 	Issues      []PublicRoadmapItem
 }
 
-func (r PublicRoadmap) Item(publicID string) (PublicRoadmapItem, bool) {
+type PublicRoadmapEntry struct {
+	RoadmapTitle string
+	Item         PublicRoadmapItem
+}
+
+func (r PublicRoadmap) Entry(publicID string) (PublicRoadmapEntry, bool) {
+	item, ok := r.item(publicID)
+
+	return PublicRoadmapEntry{RoadmapTitle: r.Title, Item: item}, ok
+}
+
+func (r PublicRoadmap) item(publicID string) (PublicRoadmapItem, bool) {
 	for _, project := range r.Projects {
 		if project.PublicID == publicID {
 			return project, true

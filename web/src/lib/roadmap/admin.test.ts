@@ -478,7 +478,7 @@ describe("reading the draft preview", () => {
 	});
 
 	it("titles an entry with the draft roadmap's public title", () => {
-		expect(readRoadmapPreviewEntry(answer(draft, 200), answer(item, 200))).toEqual({
+		expect(readRoadmapPreviewEntry(answer({ roadmapTitle: "Northwind roadmap", item }, 200))).toEqual({
 			kind: "ready",
 			roadmapTitle: "Northwind roadmap",
 			item,
@@ -486,9 +486,9 @@ describe("reading the draft preview", () => {
 	});
 
 	it("reads an entry the draft does not show as not found, not as a failure", () => {
-		expect(readRoadmapPreviewEntry(answer(draft, 200), answer(undefined, 404)).kind).toBe("not_found");
-		expect(readRoadmapPreviewEntry(answer(undefined, 403), answer(undefined, 403)).kind).toBe("forbidden");
-		expect(readRoadmapPreviewEntry(answer(undefined, 500), answer(item, 200)).kind).toBe("unavailable");
+		expect(readRoadmapPreviewEntry(answer(undefined, 404)).kind).toBe("not_found");
+		expect(readRoadmapPreviewEntry(answer(undefined, 403)).kind).toBe("forbidden");
+		expect(readRoadmapPreviewEntry(answer(undefined, 500)).kind).toBe("unavailable");
 	});
 });
 

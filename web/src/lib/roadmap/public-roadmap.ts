@@ -2,6 +2,7 @@ import type { components } from "#lib/api/dashboard.gen.js";
 import { onCalendarDay } from "#lib/time.js";
 
 export type PublicRoadmap = components["schemas"]["PublicRoadmap"];
+export type PublicRoadmapEntry = components["schemas"]["PublicRoadmapEntry"];
 export type PublicRoadmapItem = components["schemas"]["PublicRoadmapItem"];
 export type RoadmapPublicStatus = components["schemas"]["RoadmapPublicStatus"];
 export type RoadmapTimeline = components["schemas"]["RoadmapTimeline"];
@@ -24,8 +25,8 @@ type Answer<T> = { data?: T; response: Response };
 
 const notFound = 404;
 
-function failure(answers: Answer<unknown>[], reference: string) {
-	return answers.some(({ response }) => response.status === notFound)
+function failure({ response }: Answer<unknown>, reference: string) {
+	return response.status === notFound
 		? ({ kind: "unavailable" } as const)
 		: ({ kind: "failed", reference } as const);
 }
@@ -33,7 +34,7 @@ function failure(answers: Answer<unknown>[], reference: string) {
 export function readPublicRoadmap(answer: Answer<PublicRoadmap>, reference: string): PublicRoadmapView {
 	const roadmap = answer.data;
 
-	if (!answer.response.ok || !roadmap) return failure([answer], reference);
+	if (!answer.response.ok || !roadmap) return failure(answer, reference);
 
 	if (roadmap.projects.length === 0 && roadmap.issues.length === 0) return { kind: "empty", roadmap };
 
@@ -41,18 +42,12 @@ export function readPublicRoadmap(answer: Answer<PublicRoadmap>, reference: stri
 }
 
 export function readPublicRoadmapEntry(
-	roadmapAnswer: Answer<PublicRoadmap>,
-	itemAnswer: Answer<PublicRoadmapItem>,
+	answer: Answer<PublicRoadmapEntry>,
 	reference: string
 ): PublicRoadmapEntryView {
-	const roadmap = roadmapAnswer.data;
-	const item = itemAnswer.data;
+	if (!answer.response.ok || !answer.data) return failure(answer, reference);
 
-	if (!roadmapAnswer.response.ok || !itemAnswer.response.ok || !roadmap || !item) {
-		return failure([roadmapAnswer, itemAnswer], reference);
-	}
-
-	return { kind: "ready", roadmapTitle: roadmap.title, item };
+	return { kind: "ready", ...answer.data };
 }
 
 export const statusLabels: Record<RoadmapPublicStatus, string> = {

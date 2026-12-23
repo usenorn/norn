@@ -940,8 +940,8 @@ func TestAPreviewEntryIsFoundOnlyByItsPublicID(t *testing.T) {
 		project.ID: {Present: true, WorkspaceID: h.workspaceID, Active: true},
 	})
 
-	if item, err := h.service.PreviewEntry(context.Background(), h.workspaceID, project.PublicID); err != nil || item.Title != "Faster sync" {
-		t.Fatalf("PreviewEntry(public id) = %+v, %v", item, err)
+	if entry, err := h.service.PreviewEntry(context.Background(), h.workspaceID, project.PublicID); err != nil || entry.Item.Title != "Faster sync" {
+		t.Fatalf("PreviewEntry(public id) = %+v, %v", entry, err)
 	}
 
 	for _, guess := range []string{project.ID.String(), project.SourceProjectID.String(), ""} {
@@ -1037,8 +1037,8 @@ func TestGuessedPublicIdentifiersResolveToNothing(t *testing.T) {
 		}
 	}
 
-	if item, err := public.Entry(context.Background(), "acme.roadmap.example.com", publicID); err != nil || item.Title != "Public" {
-		t.Fatalf("Entry(public id) = %+v, %v", item, err)
+	if entry, err := public.Entry(context.Background(), "acme.roadmap.example.com", publicID); err != nil || entry.Item.Title != "Public" {
+		t.Fatalf("Entry(public id) = %+v, %v", entry, err)
 	}
 
 	if _, err := public.Get(context.Background(), "acme.other.example.com"); !errors.Is(err, entity.ErrRoadmapNotFound) {

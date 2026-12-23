@@ -253,11 +253,11 @@ func TestAPublicItemIsFoundOnlyByItsPublicID(t *testing.T) {
 
 	public := entity.NewPublicRoadmap(roadmapOf(project, issue))
 
-	if _, ok := public.Item("issue"); !ok {
-		t.Fatal("Item(issue) not found")
+	if entry, ok := public.Entry("issue"); !ok || entry.RoadmapTitle != public.Title {
+		t.Fatalf("Entry(issue) = %+v, %v; want it under the roadmap's title", entry, ok)
 	}
 
-	if _, ok := public.Item(issue.SourceIssueID.String()); ok {
+	if _, ok := public.Entry(issue.SourceIssueID.String()); ok {
 		t.Fatal("an internal id resolved to a public item")
 	}
 }

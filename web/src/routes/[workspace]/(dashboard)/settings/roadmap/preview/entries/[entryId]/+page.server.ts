@@ -12,14 +12,9 @@ export const load: PageServerLoad = async ({ depends, locals, params, route, url
 		return { view: { kind: "loading" } };
 	}
 
-	const path = { workspaceId: workspace.id };
+	const answer = await locals.api.GET("/workspaces/{workspaceId}/roadmap/preview/entries/{entryId}", {
+		params: { path: { workspaceId: workspace.id, entryId: params.entryId } },
+	});
 
-	const [preview, item] = await Promise.all([
-		locals.api.GET("/workspaces/{workspaceId}/roadmap/preview", { params: { path } }),
-		locals.api.GET("/workspaces/{workspaceId}/roadmap/preview/entries/{entryId}", {
-			params: { path: { ...path, entryId: params.entryId } },
-		}),
-	]);
-
-	return { view: readRoadmapPreviewEntry(preview, item) };
+	return { view: readRoadmapPreviewEntry(answer) };
 };

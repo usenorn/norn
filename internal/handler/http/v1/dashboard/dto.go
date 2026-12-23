@@ -3383,6 +3383,10 @@ func roadmapDTO(view service.RoadmapDraftView) api.Roadmap {
 	return dto
 }
 
+func publicRoadmapEntryDTO(entry entity.PublicRoadmapEntry) api.PublicRoadmapEntry {
+	return api.PublicRoadmapEntry{RoadmapTitle: entry.RoadmapTitle, Item: publicRoadmapItemDTO(entry.Item)}
+}
+
 func publicRoadmapItemDTO(item entity.PublicRoadmapItem) api.PublicRoadmapItem {
 	dto := api.PublicRoadmapItem{
 		Id:    item.PublicID,

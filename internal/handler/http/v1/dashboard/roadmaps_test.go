@@ -117,8 +117,8 @@ func TestAnUnknownPublicEntryAnswersNotFound(t *testing.T) {
 
 	public.EXPECT().
 		Entry(gomock.Any(), gomock.Any(), "a6f1b2c4-0000-4000-8000-000000000000").
-		DoAndReturn(func(context.Context, string, string) (entity.PublicRoadmapItem, error) {
-			return entity.PublicRoadmapItem{}, entity.ErrRoadmapEntryNotFound
+		DoAndReturn(func(context.Context, string, string) (entity.PublicRoadmapEntry, error) {
+			return entity.PublicRoadmapEntry{}, entity.ErrRoadmapEntryNotFound
 		})
 
 	recorder := httptest.NewRecorder()
@@ -182,7 +182,8 @@ func TestTheDraftPreviewIsTheSameAllowlistedUncachedShapeAsThePublicRoadmap(t *t
 		},
 		Blockers: []entity.RoadmapBlocker{{Code: entity.RoadmapBlockerEntryUnreachable, EntryID: blocked}},
 	}, nil)
-	roadmaps.EXPECT().PreviewEntry(gomock.Any(), workspaceID, item.PublicID).Return(item, nil)
+	roadmaps.EXPECT().PreviewEntry(gomock.Any(), workspaceID, item.PublicID).Return(
+		entity.PublicRoadmapEntry{RoadmapTitle: "Acme roadmap", Item: item}, nil)
 
 	recorder, body := serve(t, routes, "/workspaces/"+workspaceID.String()+"/roadmap/preview")
 
@@ -205,7 +206,13 @@ func TestTheDraftPreviewIsTheSameAllowlistedUncachedShapeAsThePublicRoadmap(t *t
 		t.Fatalf("entry Cache-Control = %q, want no-store", got)
 	}
 
-	if keys := unlistedKeys(entry); len(keys) != 0 || entry["title"] != "Faster sync" {
+	previewed, _ := entry["item"].(map[string]any)
+
+	if len(entry) != 2 || entry["roadmapTitle"] != "Acme roadmap" {
+		t.Fatalf("previewed entry = %v, want only the item and the roadmap's title", entry)
+	}
+
+	if keys := unlistedKeys(entry["item"]); len(keys) != 0 || previewed["title"] != "Faster sync" {
 		t.Fatalf("previewed entry = %v, unlisted %v", entry, keys)
 	}
 }

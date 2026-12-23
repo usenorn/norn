@@ -8619,6 +8619,10 @@ export interface components {
             projects: components["schemas"]["PublicRoadmapItem"][];
             issues: components["schemas"]["PublicRoadmapItem"][];
         };
+        PublicRoadmapEntry: {
+            roadmapTitle: string;
+            item: components["schemas"]["PublicRoadmapItem"];
+        };
         PublicRoadmapItem: {
             id: string;
             kind: components["schemas"]["RoadmapEntryKind"];
@@ -20461,7 +20465,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PublicRoadmapItem"];
+                    "application/json": components["schemas"]["PublicRoadmapEntry"];
                 };
             };
             401: components["responses"]["Problem"];
@@ -20511,7 +20515,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PublicRoadmapItem"];
+                    "application/json": components["schemas"]["PublicRoadmapEntry"];
                 };
             };
             404: components["responses"]["Problem"];

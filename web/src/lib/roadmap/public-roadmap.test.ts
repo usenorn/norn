@@ -43,30 +43,18 @@ describe("readPublicRoadmap", () => {
 });
 
 describe("readPublicRoadmapEntry", () => {
-	const item: PublicRoadmapItem = roadmap.projects[0];
+	const entry = { roadmapTitle: roadmap.title, item: roadmap.projects[0] };
 
-	it("is unavailable when either the roadmap or the entry is gone", () => {
-		expect(readPublicRoadmapEntry(answer(200, roadmap), answer(404), reference)).toEqual({
-			kind: "unavailable",
-		});
-		expect(readPublicRoadmapEntry(answer(404), answer(404), reference)).toEqual({
-			kind: "unavailable",
-		});
+	it("is unavailable when the entry or its roadmap is gone", () => {
+		expect(readPublicRoadmapEntry(answer(404), reference)).toEqual({ kind: "unavailable" });
 	});
 
 	it("reports a failure when nothing says the entry is gone", () => {
-		expect(readPublicRoadmapEntry(answer(200, roadmap), answer(503), reference)).toEqual({
-			kind: "failed",
-			reference,
-		});
+		expect(readPublicRoadmapEntry(answer(503), reference)).toEqual({ kind: "failed", reference });
 	});
 
-	it("is ready with both the roadmap and the entry", () => {
-		expect(readPublicRoadmapEntry(answer(200, roadmap), answer(200, item), reference)).toEqual({
-			kind: "ready",
-			roadmapTitle: roadmap.title,
-			item,
-		});
+	it("is ready with the entry and the title of its roadmap", () => {
+		expect(readPublicRoadmapEntry(answer(200, entry), reference)).toEqual({ kind: "ready", ...entry });
 	});
 });
 
