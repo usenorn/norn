@@ -9,6 +9,7 @@
 	import AccountIdentity from "#lib/account/account-identity.svelte";
 	import { withSlot, type SignedInAccount } from "#lib/account/accounts.js";
 	import { logoSource } from "#lib/workspace/logo.js";
+	import { showPending } from "#lib/toast/toasts.js";
 	import { workspacePath } from "#lib/workspace/navigation.js";
 
 	type WorkspaceContext = { slug: string; name: string; logoUrl?: string };
@@ -39,6 +40,13 @@
 
 	const instance = $props.id();
 	const signOutAllForm = `sign-out-all-${instance}`;
+
+	let settle: (() => void) | undefined;
+
+	function announce() {
+		settle?.();
+		settle = showPending("Signing out");
+	}
 
 	function signOutForm(accountId: string): string {
 		return `sign-out-${accountId}-${instance}`;
@@ -228,6 +236,15 @@
 		method="POST"
 		action={withSlot("/sign-out", signedIn.defaultSlot)}
 		class="hidden"
+		onsubmit={announce}
 	></form>
 {/each}
-<form id={signOutAllForm} method="POST" action="/sign-out?scope=all" class="hidden"></form>
+<form
+	id={signOutAllForm}
+	method="POST"
+	action="/sign-out?scope=all"
+	class="hidden"
+	onsubmit={announce}
+></form>
+
+<svelte:window onpageshow={(event) => event.persisted && settle?.()} />
