@@ -23,7 +23,7 @@ type projectsService struct {
 	activity    repository.Activity
 	accounts    repository.Account
 	memberships repository.Membership
-	notify      repository.NotificationEvent
+	notify      service.NotificationEmitter
 	authorizer  service.Authorizer
 	emitter     service.WebhookEmitter
 	transactor  repository.Transactor
@@ -38,7 +38,7 @@ func New(
 	activity repository.Activity,
 	accounts repository.Account,
 	memberships repository.Membership,
-	notify repository.NotificationEvent,
+	notify service.NotificationEmitter,
 	authorizer service.Authorizer,
 	emitter service.WebhookEmitter,
 	transactor repository.Transactor,

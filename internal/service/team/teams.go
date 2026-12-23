@@ -21,7 +21,7 @@ type teamsService struct {
 	authPolicies repository.WorkspaceAuthPolicy
 	states       repository.WorkflowState
 	rules        repository.SCMTransitionRule
-	notify       repository.NotificationEvent
+	notify       service.NotificationEmitter
 	authorizer   service.Authorizer
 	transactor   repository.Transactor
 	audit        service.Audit
@@ -38,7 +38,7 @@ func New(
 	authPolicies repository.WorkspaceAuthPolicy,
 	states repository.WorkflowState,
 	rules repository.SCMTransitionRule,
-	notify repository.NotificationEvent,
+	notify service.NotificationEmitter,
 	authorizer service.Authorizer,
 	transactor repository.Transactor,
 	audit service.Audit,

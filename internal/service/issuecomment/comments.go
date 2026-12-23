@@ -20,7 +20,7 @@ type issueCommentsService struct {
 	issues      repository.Issue
 	teams       repository.Team
 	activity    repository.Activity
-	notify      repository.NotificationEvent
+	notify      service.NotificationEmitter
 	events      service.Events
 	emitter     service.WebhookEmitter
 	evidence    service.MemoryEvidenceChecks
@@ -36,7 +36,7 @@ func New(
 	issues repository.Issue,
 	teams repository.Team,
 	activity repository.Activity,
-	notify repository.NotificationEvent,
+	notify service.NotificationEmitter,
 	events service.Events,
 	emitter service.WebhookEmitter,
 	evidence service.MemoryEvidenceChecks,

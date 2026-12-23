@@ -31,7 +31,7 @@ type issuesService struct {
 	projects     repository.Project
 	teams        repository.Team
 	triage       repository.Triage
-	notify       repository.NotificationEvent
+	notify       service.NotificationEmitter
 	events       service.Events
 	emitter      service.WebhookEmitter
 	evidence     service.MemoryEvidenceChecks
@@ -58,7 +58,7 @@ func New(
 	projects repository.Project,
 	teams repository.Team,
 	triage repository.Triage,
-	notify repository.NotificationEvent,
+	notify service.NotificationEmitter,
 	events service.Events,
 	emitter service.WebhookEmitter,
 	evidence service.MemoryEvidenceChecks,

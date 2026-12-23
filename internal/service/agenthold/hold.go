@@ -8,6 +8,7 @@ import (
 	"github.com/usenorn/norn/internal/entity"
 	"github.com/usenorn/norn/internal/pkg/identity"
 	"github.com/usenorn/norn/internal/repository"
+	"github.com/usenorn/norn/internal/service"
 )
 
 type Gate struct {
@@ -18,7 +19,7 @@ type Gate struct {
 	states      repository.WorkflowState
 	delegations repository.IssueDelegation
 	questions   repository.IssueQuestion
-	notify      repository.NotificationEvent
+	notify      service.NotificationEmitter
 }
 
 func New(
@@ -29,7 +30,7 @@ func New(
 	states repository.WorkflowState,
 	delegations repository.IssueDelegation,
 	questions repository.IssueQuestion,
-	notify repository.NotificationEvent,
+	notify service.NotificationEmitter,
 ) *Gate {
 	return &Gate{
 		settings:    settings,

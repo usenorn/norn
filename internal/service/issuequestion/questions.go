@@ -21,7 +21,7 @@ type questionsService struct {
 	issues      repository.Issue
 	delegations repository.IssueDelegation
 	activity    repository.Activity
-	notify      repository.NotificationEvent
+	notify      service.NotificationEmitter
 	executions  service.Executions
 	events      service.Events
 	jobs        repository.JobProducer
@@ -34,7 +34,7 @@ func New(
 	issues repository.Issue,
 	delegations repository.IssueDelegation,
 	activity repository.Activity,
-	notify repository.NotificationEvent,
+	notify service.NotificationEmitter,
 	executions service.Executions,
 	events service.Events,
 	jobs repository.JobProducer,

@@ -25,7 +25,7 @@ type executionsService struct {
 	agents     repository.Agent
 	questions  repository.IssueQuestion
 	delegates  repository.IssueDelegation
-	notify     repository.NotificationEvent
+	notify     service.NotificationEmitter
 	previews   repository.Preview
 	services   repository.ExecutionService
 	runners    repository.Runner
@@ -53,7 +53,7 @@ func New(
 	agents repository.Agent,
 	questions repository.IssueQuestion,
 	delegates repository.IssueDelegation,
-	notify repository.NotificationEvent,
+	notify service.NotificationEmitter,
 	previews repository.Preview,
 	services repository.ExecutionService,
 	runners repository.Runner,

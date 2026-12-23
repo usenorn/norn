@@ -24,7 +24,7 @@ type memoriesService struct {
 	docs         repository.Doc
 	docRevisions repository.DocRevision
 	search       repository.Knowledge
-	notify       repository.NotificationEvent
+	notify       service.NotificationEmitter
 	memberships  repository.Membership
 	knowledge    service.KnowledgeAuthorizer
 	authorizer   service.Authorizer
@@ -43,7 +43,7 @@ func New(
 	docs repository.Doc,
 	docRevisions repository.DocRevision,
 	search repository.Knowledge,
-	notify repository.NotificationEvent,
+	notify service.NotificationEmitter,
 	memberships repository.Membership,
 	knowledge service.KnowledgeAuthorizer,
 	authorizer service.Authorizer,
