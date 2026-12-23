@@ -6,20 +6,12 @@ import type {
 	McpConnectOutcome,
 } from "#lib/agents/agent-capabilities.js";
 import type { AgentAuthorityFailure, AgentRecord } from "#lib/agents/agent-record.js";
+import type { AgentDetailTab } from "#lib/agents/agent-tabs.js";
 import type { APIScope } from "#lib/agents/agents.js";
 import type { HostedConversation } from "#lib/agents/hosted.js";
 import type { TelegramOutcome, TelegramPanel } from "#lib/agents/telegram.js";
 import type { Project } from "#lib/projects/projects.js";
 import type { MembershipRole } from "#lib/workspace/members.js";
-
-export type AgentDetailTab =
-	| "overview"
-	| "execution"
-	| "capabilities"
-	| "telegram"
-	| "scope"
-	| "instructions"
-	| "activity";
 
 export type AgentRecordPreview = {
 	record?: AgentRecord;
