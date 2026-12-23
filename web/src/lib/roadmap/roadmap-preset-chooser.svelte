@@ -2,13 +2,15 @@
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as RadioGroup from "#lib/components/ui/radio-group/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
+	import Notice from "#lib/components/norn/notice.svelte";
 	import SettingsSectionHeader from "#lib/settings/settings-section-header.svelte";
 	import {
 		chosenPresets,
+		changeFailureLine,
 		presetCopy,
 		type ChosenPreset,
-		type RoadmapActivity,
 		type RoadmapEntry,
+		type RoadmapFailure,
 		type RoadmapPreset,
 	} from "./admin";
 
@@ -16,20 +18,21 @@
 		preset,
 		intended,
 		conflicts,
-		activity,
+		choosing,
+		failure,
 		onchoose,
 		onremove,
 	}: {
 		preset: RoadmapPreset;
 		intended: ChosenPreset | undefined;
 		conflicts: RoadmapEntry[];
-		activity: RoadmapActivity;
+		choosing: ChosenPreset | undefined;
+		failure: RoadmapFailure | null;
 		onchoose: (preset: ChosenPreset) => void;
 		onremove: (entry: RoadmapEntry) => void;
 	} = $props();
 
-	const busy = $derived(activity.kind !== "idle");
-	const selected = $derived(activity.kind === "choosing_preset" ? activity.preset : (intended ?? ""));
+	const selected = $derived(choosing ?? intended ?? "");
 
 	function isChosen(value: string): value is ChosenPreset {
 		return chosenPresets.some((chosen) => chosen === value);
@@ -53,9 +56,8 @@
 	<RadioGroup.Root
 		value={selected}
 		onValueChange={(value) => {
-			if (isChosen(value) && value !== intended) onchoose(value);
+			if (isChosen(value) && value !== selected) onchoose(value);
 		}}
-		disabled={busy}
 		aria-label="What to share"
 		class="grid gap-2 sm:grid-cols-3"
 	>
@@ -66,6 +68,15 @@
 			</RadioGroup.Item>
 		{/each}
 	</RadioGroup.Root>
+
+	{#if failure}
+		<Notice
+			variant={failure.kind === "stale" ? "warning" : "destructive"}
+			title={failure.kind === "stale" ? "The roadmap changed" : "Couldn’t update the roadmap"}
+		>
+			{changeFailureLine(failure)}
+		</Notice>
+	{/if}
 
 	{#if intended && conflicts.length > 0}
 		<Alert.Root variant="muted">
@@ -79,7 +90,7 @@
 					{#each conflicts as entry (entry.id)}
 						<li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
 							<span class="min-w-0 break-words text-ink-900">{entry.publicTitle || entry.source?.label}</span>
-							<Button size="xs" variant="ghost" disabled={busy} onclick={() => onremove(entry)}>Remove</Button>
+							<Button size="xs" variant="ghost" onclick={() => onremove(entry)}>Remove</Button>
 						</li>
 					{/each}
 				</ul>

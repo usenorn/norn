@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Notice from "#lib/components/norn/notice.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
@@ -6,16 +7,40 @@
 
 	let {
 		open,
-		unpublishing,
+		unpublishing: shown = false,
 		onconfirm,
 		oncancel,
-	}: { open: boolean; unpublishing: boolean; onconfirm: () => void; oncancel: () => void } = $props();
+	}: { open: boolean; unpublishing?: boolean; onconfirm: () => Promise<string | null>; oncancel: () => void } = $props();
+
+	let asking = $state(false);
+	let failure = $state<string | null>(null);
+
+	const unpublishing = $derived(shown || asking);
+
+	async function confirm() {
+		if (asking) return;
+
+		asking = true;
+		failure = null;
+
+		try {
+			failure = await (onconfirm());
+			if (failure === null) oncancel();
+		} finally {
+			asking = false;
+		}
+	}
+
+	function leave() {
+		failure = null;
+		oncancel();
+	}
 </script>
 
 <AlertDialog.Root
 	{open}
 	onOpenChange={(next) => {
-		if (!next && !unpublishing) oncancel();
+		if (!next && !unpublishing) leave();
 	}}
 >
 	<AlertDialog.Content size="sm">
@@ -32,15 +57,15 @@
 			Copies people already made of the public page, such as screenshots or saved pages, cannot be taken back.
 		</SupportingText>
 
+		{#if failure}
+			<Notice variant="destructive" title="That did not go through">{failure}</Notice>
+		{/if}
+
 		<AlertDialog.Footer>
-			{#if unpublishing}
-				<Button variant="outline" disabled>Cancel</Button>
-			{:else}
-				<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
-			{/if}
-			<AlertDialog.Action variant="destructive" disabled={unpublishing} onclick={onconfirm}>
+			<AlertDialog.Cancel disabled={unpublishing}>Cancel</AlertDialog.Cancel>
+			<Button variant="destructive" loading={unpublishing} onclick={confirm}>
 				{unpublishing ? "Unpublishing" : "Unpublish"}
-			</AlertDialog.Action>
+			</Button>
 		</AlertDialog.Footer>
 	</AlertDialog.Content>
 </AlertDialog.Root>

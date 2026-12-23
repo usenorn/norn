@@ -4,19 +4,21 @@
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import RowGroup from "#lib/components/norn/row-group.svelte";
 	import RoadmapEntryRow from "./roadmap-entry-row.svelte";
-	import { entryLayout, type RoadmapActivity, type RoadmapEntry, type RoadmapVisibility } from "./admin";
+	import { entryLayout, type RoadmapEntry, type RoadmapVisibility } from "./admin";
 
 	let {
 		entries,
 		visibility,
-		activity,
+		refreshing,
+		failures,
 		onedit,
 		onrefresh,
 		onremove,
 	}: {
 		entries: RoadmapEntry[];
 		visibility: RoadmapVisibility;
-		activity: RoadmapActivity;
+		refreshing: (entry: RoadmapEntry) => boolean;
+		failures: Record<string, string>;
 		onedit: (entry: RoadmapEntry) => void;
 		onrefresh: (entry: RoadmapEntry) => void;
 		onremove: (entry: RoadmapEntry) => void;
@@ -26,7 +28,7 @@
 </script>
 
 {#snippet row(entry: RoadmapEntry)}
-	<RoadmapEntryRow {entry} {visibility} {activity} {onedit} {onrefresh} {onremove} />
+	<RoadmapEntryRow {entry} {visibility} refreshing={refreshing(entry)} failure={failures[entry.id]} {onedit} {onrefresh} {onremove} />
 {/snippet}
 
 {#if entries.length === 0}

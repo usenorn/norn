@@ -26,7 +26,7 @@ export type RoadmapSettingsView =
 	| { kind: "loading" }
 	| { kind: "forbidden" }
 	| { kind: "unavailable" }
-	| { kind: "ready"; roadmap: Roadmap; projects: Project[] };
+	| { kind: "ready"; roadmap: Roadmap; projects: Project[] | null };
 
 export type RoadmapPreviewView =
 	| { kind: "loading" }
@@ -550,6 +550,20 @@ export function failureMessage(failure: RoadmapFailure): string {
 	}
 }
 
+export function changeFailureLine(failure: RoadmapFailure): string {
+	return failure.kind === "stale"
+		? "Someone else changed the roadmap at the same moment. It now shows their version; try again if you still want the change."
+		: failureMessage(failure);
+}
+
+export type SettledRoadmap = { over: Roadmap; roadmap: Roadmap };
+
+export function latestRoadmap(read: Roadmap, settled: SettledRoadmap | null): Roadmap {
+	if (!settled) return read;
+
+	return settled.over === read || settled.roadmap.version > read.version ? settled.roadmap : read;
+}
+
 export type RoadmapAnswer = { kind: "done"; roadmap: Roadmap } | { kind: "refused"; failure: RoadmapFailure };
 
 export async function answerOf(
@@ -585,7 +599,9 @@ export function roadmapFieldMessage(error: FieldError): string {
 	return fieldMessages[`${error.field}:${error.code}`] ?? "Check this value.";
 }
 
-export type RoadmapSettingsOutcome = { kind: "saved" } | { kind: "failed"; failure: RoadmapFailure };
+export type RoadmapSettingsOutcome =
+	| { kind: "saved"; roadmap: Roadmap }
+	| { kind: "failed"; failure: RoadmapFailure };
 
 export type RoadmapSettingsField = Exclude<keyof RoadmapSettingsInput, "expectedVersion">;
 

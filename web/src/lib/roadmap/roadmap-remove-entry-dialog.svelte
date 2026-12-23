@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Notice from "#lib/components/norn/notice.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
@@ -8,14 +9,14 @@
 	let {
 		entry,
 		entries,
-		removing,
+		removing: shown = false,
 		onconfirm,
 		oncancel,
 	}: {
 		entry: RoadmapEntry | undefined;
 		entries: RoadmapEntry[];
-		removing: boolean;
-		onconfirm: (entry: RoadmapEntry) => void;
+		removing?: boolean;
+		onconfirm: (entry: RoadmapEntry) => Promise<string | null>;
 		oncancel: () => void;
 	} = $props();
 
@@ -25,12 +26,36 @@
 			: 0
 	);
 	const named = $derived(entry?.publicTitle || entry?.source?.label || "this entry");
+
+	let asking = $state(false);
+	let failure = $state<string | null>(null);
+
+	const removing = $derived(shown || asking);
+
+	async function confirm() {
+		if (asking) return;
+
+		asking = true;
+		failure = null;
+
+		try {
+			failure = await (entry ? onconfirm(entry) : Promise.resolve(null));
+			if (failure === null) oncancel();
+		} finally {
+			asking = false;
+		}
+	}
+
+	function leave() {
+		failure = null;
+		oncancel();
+	}
 </script>
 
 <AlertDialog.Root
 	open={entry !== undefined}
 	onOpenChange={(next) => {
-		if (!next && !removing) oncancel();
+		if (!next && !removing) leave();
 	}}
 >
 	<AlertDialog.Content size="sm">
@@ -53,21 +78,15 @@
 			</SupportingText>
 		{/if}
 
+		{#if failure}
+			<Notice variant="destructive" title="That did not go through">{failure}</Notice>
+		{/if}
+
 		<AlertDialog.Footer>
-			{#if removing}
-				<Button variant="outline" disabled>Cancel</Button>
-			{:else}
-				<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
-			{/if}
-			<AlertDialog.Action
-				variant="destructive"
-				disabled={removing}
-				onclick={() => {
-					if (entry) onconfirm(entry);
-				}}
-			>
+			<AlertDialog.Cancel disabled={removing}>Cancel</AlertDialog.Cancel>
+			<Button variant="destructive" loading={removing} onclick={confirm}>
 				{removing ? "Removing" : "Remove"}
-			</AlertDialog.Action>
+			</Button>
 		</AlertDialog.Footer>
 	</AlertDialog.Content>
 </AlertDialog.Root>

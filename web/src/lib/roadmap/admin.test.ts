@@ -18,6 +18,7 @@ import {
 	publicationOf,
 	publishFailureDialog,
 	readRoadmapPreview,
+	latestRoadmap,
 	readRoadmapPreviewEntry,
 	reviewSections,
 	reviewToPublish,
@@ -507,5 +508,25 @@ describe("copying an issue description into the public copy", () => {
 		const text = issueSourceText(issue);
 
 		expect(text.kind === "ready" && text.description.length).toBe(roadmapDescriptionMaxLength);
+	});
+});
+
+describe("which roadmap is the latest", () => {
+	const read = { ...roadmap(), version: 4 };
+	const answered = { ...roadmap(), version: 5 };
+
+	it("is the answer to a change made over what was read, even at the same version", () => {
+		expect(latestRoadmap(read, { over: read, roadmap: answered })).toBe(answered);
+		expect(latestRoadmap(read, { over: read, roadmap: { ...answered, version: 4 } }).version).toBe(4);
+	});
+
+	it("stays the answer when a slower read from before it arrives", () => {
+		expect(latestRoadmap({ ...read }, { over: read, roadmap: answered })).toBe(answered);
+	});
+
+	it("is a later read once it caught up", () => {
+		const reread = { ...answered };
+
+		expect(latestRoadmap(reread, { over: read, roadmap: answered })).toBe(reread);
 	});
 });

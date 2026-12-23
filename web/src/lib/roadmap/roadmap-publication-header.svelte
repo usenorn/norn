@@ -15,13 +15,11 @@
 	import {
 		publicationLabels,
 		roadmapPreviewPath,
-		type RoadmapActivity,
 		type RoadmapPublicationState,
 	} from "./admin";
 
 	let {
 		publication,
-		activity,
 		selfHosted,
 		members,
 		timezone,
@@ -30,7 +28,6 @@
 		onunpublish,
 	}: {
 		publication: RoadmapPublicationState;
-		activity: RoadmapActivity;
 		selfHosted: boolean;
 		members: Membership[];
 		timezone: string;
@@ -45,7 +42,6 @@
 		unpublished_changes: "warning",
 	};
 
-	const busy = $derived(activity.kind !== "idle");
 	const live = $derived(publication.kind === "unpublished" ? undefined : publication);
 	const url = $derived(publication.url);
 	const publisher = $derived(
@@ -107,11 +103,11 @@
 	</div>
 
 	<ActionGroup>
-		<Button size="sm" onclick={onreview} disabled={busy}>
+		<Button size="sm" onclick={onreview}>
 			<Send aria-hidden="true" />
 			Review and publish
 		</Button>
-		<Button size="sm" variant="secondary" href={roadmapPreviewPath(workspace)} disabled={busy}>
+		<Button size="sm" variant="secondary" href={roadmapPreviewPath(workspace)}>
 			<Eye aria-hidden="true" />
 			Preview draft
 		</Button>
@@ -119,20 +115,19 @@
 			<Button
 				size="sm"
 				variant="secondary"
-				disabled={busy}
 				onclick={() => copyText(url, "Public link copied")}
 			>
 				<Copy aria-hidden="true" />
 				Copy public link
 			</Button>
-			<Button size="sm" variant="ghost" href={url} target="_blank" rel="noopener noreferrer" disabled={busy}>
+			<Button size="sm" variant="ghost" href={url} target="_blank" rel="noopener noreferrer">
 				<ExternalLink aria-hidden="true" />
 				Open
 			</Button>
 		{/if}
 		{#if live}
-			<Button size="sm" variant="ghost" class="sm:ml-auto" onclick={onunpublish} disabled={busy}>
-				{activity.kind === "unpublishing" ? "Unpublishing" : "Unpublish"}
+			<Button size="sm" variant="ghost" class="sm:ml-auto" onclick={onunpublish}>
+				Unpublish
 			</Button>
 		{/if}
 	</ActionGroup>
