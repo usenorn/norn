@@ -54,7 +54,7 @@ func TestARegistryEntryBecomesTheServersItCanBeRunAs(t *testing.T) {
 		t.Fatalf("toolingclient.New: %v", err)
 	}
 
-	entries, err := mcpregistry.New(client).Search(context.Background(), "sentry")
+	entries, err := mcpregistry.NewHoldingInMemory(client).Search(context.Background(), "sentry")
 	if err != nil {
 		t.Fatalf("Search: %v", err)
 	}
@@ -89,5 +89,52 @@ func TestARegistryEntryBecomesTheServersItCanBeRunAs(t *testing.T) {
 	if oci.Command != "docker" ||
 		!slices.Equal(oci.Args, []string{"run", "-i", "--rm", "-e", "SENTRY_TOKEN", "ghcr.io/getsentry/sentry-mcp:1.4.0"}) {
 		t.Errorf("oci = %s %v; docker only passes a variable it is told to", oci.Command, oci.Args)
+	}
+}
+
+func TestTheSameSearchAsksTheRegistryOnce(t *testing.T) {
+	asked := map[string]int{}
+
+	registry := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked[r.URL.Query().Get("search")]++
+		_, _ = w.Write([]byte(listing))
+	}))
+	t.Cleanup(registry.Close)
+
+	client, err := toolingclient.New(config.AgentTooling{
+		GitHubEndpoint:      registry.URL,
+		GitHubRawEndpoint:   registry.URL,
+		RegistryEndpoint:    registry.URL,
+		RequestTimeout:      5 * time.Second,
+		DialTimeout:         time.Second,
+		MaxResponseSize:     8 << 20,
+		AllowedDestinations: []string{"127.0.0.1/32"},
+	})
+	if err != nil {
+		t.Fatalf("toolingclient.New: %v", err)
+	}
+
+	searches := mcpregistry.NewHoldingInMemory(client)
+
+	first, err := searches.Search(context.Background(), "sentry")
+	if err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+
+	again, err := searches.Search(context.Background(), " sentry ")
+	if err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+
+	if _, err := searches.Search(context.Background(), "github"); err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+
+	if asked["sentry"] != 1 || asked["github"] != 1 {
+		t.Errorf("the registry was asked %v times, want once per distinct search", asked)
+	}
+
+	if len(first) == 0 || len(again) != len(first) || again[0].Name != first[0].Name {
+		t.Errorf("a repeated search answered %+v, want what the first one did: %+v", again, first)
 	}
 }

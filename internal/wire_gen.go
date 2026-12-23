@@ -616,7 +616,7 @@ func InitApp(cfgFile string) (*App, func(), error) {
 	aiProviders := aiprovider2.New(aiProvider, aiModel, serviceAuthorizer, serviceAudit, knowledgeIndexes, instance)
 	agentMCPOAuthState := agentmcpoauthstate.New(valkeyClient, agentTooling)
 	skillSource := skillsource.New(toolingclientClient)
-	mcpRegistry := mcpregistry.New(toolingclientClient)
+	mcpRegistry := mcpregistry.New(toolingclientClient, valkeyClient)
 	agentCapabilities := agentcapability.New(repositoryAgent, agentSkill, agentMCPServer, agentMCPConnection, agentMCPOAuthState, skillSource, mcpRegistry, mcpAuthorizer, repositoryBlob, serviceAuthorizer, serviceAudit, client, instance)
 	retrievals := retrieval.New(repositoryKnowledge, repositoryMemory, memoryRevision, repositoryIssue, knowledgeEmbeddings, knowledgeAuthorizer, serviceAuthorizer, configKnowledge)
 	tools, err := mcpserver.NewTools(issues, issueRelations, issueQuestions, agents, issueComments, projects, cycles, teams, workspaces, workflowStates, labels, searches, serviceSourceControl, docs, docLinks, memories, retrievals, app)
