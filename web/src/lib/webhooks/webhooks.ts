@@ -1,6 +1,8 @@
 import type { components, operations } from "#lib/api/dashboard.gen.js";
 import { workspacePath } from "#lib/workspace/navigation.js";
 
+export const deliveriesPage = 25;
+
 export type Webhook = components["schemas"]["Webhook"];
 export type MintedWebhook = components["schemas"]["MintedWebhook"];
 export type WebhookEventType = components["schemas"]["WebhookEventType"];
@@ -17,11 +19,21 @@ type CreateResponses = operations["createWorkspaceWebhook"]["responses"];
 export type WebhookProblem =
 	CreateResponses[403 | 422 | 500 | 503]["content"]["application/problem+json"];
 
+export type IssuedWebhook = Pick<MintedWebhook, "webhook" | "secret">;
+
+export type CreateWebhookOutcome =
+	| ({ kind: "created" } & IssuedWebhook)
+	| { kind: "failed"; failure: WebhookFailure };
+
+export type SaveWebhookOutcome =
+	| { kind: "saved" }
+	| { kind: "failed"; failure: WebhookFailure };
+
 export type WebhooksView =
 	| { kind: "loading" }
 	| { kind: "empty" }
 	| { kind: "list"; webhooks: Webhook[] }
-	| { kind: "created"; webhooks: Webhook[]; webhook: Webhook; secret: string }
+	| ({ kind: "created"; webhooks: Webhook[] } & IssuedWebhook)
 	| { kind: "signing_unavailable" }
 	| { kind: "forbidden" }
 	| { kind: "unavailable" };
@@ -31,10 +43,9 @@ export type WebhookDetailView =
 	| {
 			kind: "detail";
 			webhook: Webhook;
-			deliveries: WebhookDelivery[];
+			deliveries: WebhookDelivery[] | null;
 			nextCursor?: string;
 			secret?: string;
-			lastAttempt?: WebhookAttempt;
 	  }
 	| { kind: "not_found" }
 	| { kind: "forbidden" }
@@ -63,6 +74,48 @@ export function webhookFailure(problem: WebhookProblem): WebhookFailure {
 	if (problem.status === 409) return { kind: "not_replayable" };
 
 	return { kind: "unavailable" };
+}
+
+export function chosenEvents(events: string[]): WebhookEventType[] {
+	return eventCatalog.filter((event) => events.includes(event));
+}
+
+export function withEnabled(enabled: boolean) {
+	return (view: WebhookDetailView): WebhookDetailView =>
+		view.kind === "detail" ? { ...view, webhook: { ...view.webhook, enabled } } : view;
+}
+
+export function withWebhook(webhook: Webhook) {
+	return (view: WebhookDetailView): WebhookDetailView =>
+		view.kind === "detail" ? { ...view, webhook } : view;
+}
+
+export function withQueued(queued: WebhookDelivery) {
+	return (view: WebhookDetailView): WebhookDetailView =>
+		view.kind === "detail" && !view.deliveries?.some((delivery) => delivery.id === queued.id)
+			? { ...view, deliveries: [queued, ...(view.deliveries ?? [])] }
+			: view;
+}
+
+const settlingSoonMs = 3_000;
+const settlingLaterMs = 30_000;
+
+export function settlingEvery(deliveries: WebhookDelivery[]): number | null {
+	const pending = deliveries.filter((delivery) => delivery.state === "pending");
+
+	if (pending.length === 0) return null;
+
+	return pending.some((delivery) => delivery.attempt === 0) ? settlingSoonMs : settlingLaterMs;
+}
+
+export function attemptDuration({ elapsedMs }: WebhookAttempt): string {
+	return elapsedMs < 1000 ? `${elapsedMs} ms` : `${(elapsedMs / 1000).toFixed(1)} s`;
+}
+
+export function attemptLine(attempt: WebhookAttempt): string {
+	const code = attempt.statusCode ? ` · ${attempt.statusCode}` : "";
+
+	return `${outcomeLabel(attempt.outcome)}${code}${attempt.error ? ` · ${attempt.error}` : ""}`;
 }
 
 export function failureMessage(failure: WebhookFailure): string {

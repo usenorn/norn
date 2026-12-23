@@ -1,6 +1,8 @@
 <script lang="ts">
 	import FormActions from "#lib/components/norn/form-actions.svelte";
-	import CodeBlock from "#lib/components/norn/code-block.svelte";
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import OneTimeSecret from "#lib/components/norn/one-time-secret.svelte";
 	import LoadingStack from "#lib/components/norn/loading-stack.svelte";
 	import RowGroup from "#lib/components/norn/row-group.svelte";
 	import SectionPanel from "#lib/components/norn/section-panel.svelte";
@@ -12,10 +14,11 @@
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import Notice from "#lib/components/norn/notice.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
+	import { goto, invalidate } from "$app/navigation";
 	import { page } from "$app/state";
-	import { defaults, setError, superForm } from "sveltekit-superforms";
-	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
-	import Webhook from "@lucide/svelte/icons/webhook";
+	import { superForm } from "sveltekit-superforms";
+	import { zod4Client } from "sveltekit-superforms/adapters";
+	import WebhookIcon from "@lucide/svelte/icons/webhook";
 	import * as Empty from "#lib/components/ui/empty/index.js";
 	import * as Form from "#lib/components/ui/form/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -23,22 +26,21 @@
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import SettingsPage from "#lib/settings/settings-page.svelte";
-	import { api } from "#lib/api/index.js";
+	import { keys } from "#lib/api/keys.js";
 	import { onDateAndTime } from "#lib/time.js";
 	import { createWebhookSchema } from "#lib/webhooks/webhook-schema.js";
 	import {
 		disableReasonLabel,
-		eventCatalog,
 		failureMessage,
-		webhookFailure,
 		webhookPath,
+		type CreateWebhookOutcome,
+		type IssuedWebhook,
+		type Webhook,
 		type WebhookFailure,
 		type WebhooksView,
 	} from "#lib/webhooks/webhooks.js";
 	import { webhooksPreviewStates } from "./preview";
 	import type { PageProps } from "./$types";
-
-	const formId = "create-webhook-form";
 
 	let { data }: PageProps = $props();
 
@@ -48,81 +50,58 @@
 			: undefined
 	);
 
-	let loaded = $state.raw<WebhooksView | null>(null);
-	let localFailure = $state.raw<WebhookFailure | null>(null);
-	let copied = $state(false);
+	let issued = $state.raw<IssuedWebhook | null>(null);
+	let failure = $state.raw<WebhookFailure | null>(null);
+	let added = $state.raw<{ over: WebhooksView; webhook: Webhook } | null>(null);
 
 	const workspace = $derived(page.data.workspace);
-	const view = $derived<WebhooksView>(loaded ?? preview?.view ?? data.view);
-	const failure = $derived(preview?.failure ?? localFailure);
-	const current = $derived(view.kind === "list" || view.kind === "created" ? view.webhooks : []);
-	const adding = $derived(page.url.searchParams.get("section") === "new");
-	const created = $derived(view.kind === "created" ? view : null);
-	const composable = $derived(
-		view.kind === "empty" || view.kind === "list" || view.kind === "created"
+	const loaded = $derived<WebhooksView>(preview?.view ?? data.view);
+	const current = $derived.by(() => {
+		const listed = loaded.kind === "list" || loaded.kind === "created" ? loaded.webhooks : [];
+
+		return added?.over === loaded ? [added.webhook, ...listed] : listed;
+	});
+	const shownFailure = $derived(preview?.failure ?? failure);
+	const adding = $derived(
+		page.url.searchParams.get("section") === "new" || preview?.failure !== undefined
 	);
+	const composable = $derived(
+		loaded.kind === "empty" || loaded.kind === "list" || loaded.kind === "created"
+	);
+	const created = $derived(issued ?? (loaded.kind === "created" ? loaded : null));
 
-	const form = superForm(defaults(zod4(createWebhookSchema)), {
-		id: formId,
-		SPA: true,
+	// svelte-ignore state_referenced_locally
+	const form = superForm(data.form, {
 		validators: zod4Client(createWebhookSchema),
-		resetForm: false,
-		onUpdate: async ({ form: entered }) => {
-			if (!entered.valid) return;
-
-			localFailure = null;
-			copied = false;
-
-			try {
-				const { data: minted, error } = await api.POST("/workspaces/{workspaceId}/webhooks", {
-					params: { path: { workspaceId: workspace.id } },
-					body: {
-						name: entered.data.name,
-						url: entered.data.url,
-						events: eventCatalog.filter((event) => entered.data.events.includes(event)),
-					},
-				});
-
-				if (error) {
-					const mapped = webhookFailure(error);
-
-					if (mapped.kind === "destination_refused") {
-						setError(entered, "url", "This instance will not post to that address.");
-					}
-
-					localFailure = mapped;
-
-					return;
-				}
-
-				if (!minted) {
-					localFailure = { kind: "unavailable" };
-
-					return;
-				}
-
-				loaded = {
-					kind: "created",
-					webhooks: [minted.webhook, ...current],
-					webhook: minted.webhook,
-					secret: minted.secret,
-				};
-
-				formData.set({ name: "", url: "", events: [] });
-			} catch {
-				localFailure = { kind: "unavailable" };
-			}
+		resetForm: true,
+		invalidateAll: false,
+		applyAction: "never",
+		onSubmit: () => {
+			failure = null;
+		},
+		onUpdated: ({ form: posted }) => {
+			settle(posted.message);
+			if (posted.message?.kind === "created") void show(posted.message.webhook);
+		},
+		onError: () => {
+			failure = { kind: "unavailable" };
 		},
 	});
-	const { form: formData, enhance, submitting } = form;
+	const { form: formData, enhance, submitting, message } = form;
+
+	settle($message);
 
 	const busy = $derived(preview?.busy || $submitting);
 
-	async function copySecret() {
-		if (!created) return;
+	function settle(outcome: CreateWebhookOutcome | undefined) {
+		if (outcome?.kind === "created") issued = { webhook: outcome.webhook, secret: outcome.secret };
+		if (outcome?.kind === "failed") failure = outcome.failure;
+	}
 
-		await navigator.clipboard.writeText(created.secret);
-		copied = true;
+	async function show(webhook: Webhook) {
+		added = { over: loaded, webhook };
+		await goto(settingsDetailHref(page.url), { reset: true, replace: true });
+		await invalidate(keys.page(page.route.id));
 	}
 </script>
 
@@ -131,20 +110,14 @@
 <SettingsPage
 	title="Webhooks"
 	description="Event subscriptions and delivery"
-	meta={view.kind === "loading" ? "loading" : String(current.length)}
+	meta={loaded.kind === "loading" ? "loading" : String(current.length)}
 >
 	{#snippet actions()}
 		{#if composable && !adding}
 			<Button href={settingsDetailHref(page.url, "new")}><Chisel name="add" />Add webhook</Button>
 		{/if}
 	{/snippet}
-	{#if failure}
-		<Notice variant="destructive" title="Couldn’t create the webhook">
-			{failureMessage(failure)}
-		</Notice>
-	{/if}
-
-	{#if view.kind === "signing_unavailable"}
+	{#if loaded.kind === "signing_unavailable"}
 		<SectionPanel tone="inset">
 			<div class="flex flex-col gap-1">
 				<Heading>
@@ -162,15 +135,13 @@
 				not kept waiting.
 			</SupportingText>
 		</SectionPanel>
-	{:else if view.kind === "forbidden"}
+	{:else if loaded.kind === "forbidden"}
 		<Notice variant="muted" title="You may not manage webhooks here">
 			Ask an administrator of {workspace.name}.
 		</Notice>
-	{:else if view.kind === "unavailable"}
-		<Notice variant="destructive" title="Could not load the webhooks">
-			Check your connection and reload.
-		</Notice>
-	{:else if view.kind === "loading"}
+	{:else if loaded.kind === "unavailable"}
+		<LoadFailure resource="the webhooks" retry />
+	{:else if loaded.kind === "loading"}
 		<LoadingStack label="Loading webhooks">
 			<Skeleton class="h-20 w-full" />
 			<Skeleton class="h-32 w-full" />
@@ -178,30 +149,20 @@
 	{/if}
 
 	{#if created}
-		<SectionPanel tone="success">
-			<div class="flex flex-col gap-1">
-				<Heading>
-					Copy the signing secret for {created.webhook.name} now
-				</Heading>
-				<SupportingText>
-					This is the only time it is shown. Your endpoint uses it to verify that a request
-					really came from Norn. If you lose it, replace it from the subscription.
-				</SupportingText>
-			</div>
-			<CodeBlock value={created.secret} />
-			<div class="flex flex-wrap gap-2">
-				<Button variant="secondary" size="sm" onclick={copySecret}>
-					{copied ? "Copied" : "Copy secret"}
-				</Button>
-				<Button
-					variant="ghost"
-					size="sm"
-					href={webhookPath(workspace.slug, created.webhook.id)}
-				>
+		<OneTimeSecret
+			title="Copy the signing secret for {created.webhook.name} now"
+			value={created.secret}
+			label="Copy secret"
+			ondone={() => (issued = null)}
+		>
+			This is the only time it is shown. Your endpoint uses it to verify that a request really
+			came from Norn. If you lose it, replace it from the subscription.
+			{#snippet actions()}
+				<Button variant="ghost" href={webhookPath(workspace.slug, created.webhook.id)}>
 					Open the subscription
 				</Button>
-			</div>
-		</SectionPanel>
+			{/snippet}
+		</OneTimeSecret>
 	{/if}
 
 	{#if composable && !adding}
@@ -215,7 +176,7 @@
 
 			{#if current.length === 0}
 				<Empty.Root>
-					<Empty.Media variant="icon"><Webhook aria-hidden="true" /></Empty.Media>
+					<Empty.Media variant="icon"><WebhookIcon aria-hidden="true" /></Empty.Media>
 					<Empty.Header>
 						<Empty.Title>No subscriptions yet</Empty.Title>
 						<Empty.Description>
@@ -237,7 +198,7 @@
 								{#snippet detail()}
 									{#if webhook.failureStreak > 0}
 										<span class="text-xs whitespace-normal text-destructive">
-											{webhook.failureStreak} delivery{webhook.failureStreak === 1 ? "" : "s"} in a row failed
+											{webhook.failureStreak} {webhook.failureStreak === 1 ? "delivery" : "deliveries"} in a row failed
 										</span>
 									{/if}
 									{#if !webhook.enabled && webhook.disabledReason}
@@ -260,7 +221,7 @@
 		</section>
 	{:else if composable}
 		<DirectoryBack label="Webhooks" href={settingsDetailHref(page.url)} />
-		<form method="POST" id={formId} use:enhance class="flex flex-col gap-5">
+		<form method="POST" action="?/create" use:enhance class="flex flex-col gap-5">
 			<div class="flex flex-col gap-1">
 				<Heading>Add a subscription</Heading>
 				<SupportingText>
@@ -305,9 +266,13 @@
 
 			<Form.Fieldset {form} name="events">
 				<Form.Legend>Events</Form.Legend>
-				<EventPicker bind:events={$formData.events} disabled={busy} />
+				<EventPicker name="events" bind:events={$formData.events} disabled={busy} />
 				<Form.FieldErrors />
 			</Form.Fieldset>
+
+			<ControlFailure
+				line={shownFailure && `The subscription was not added. ${failureMessage(shownFailure)}`}
+			/>
 
 			<FormActions>
 				<Form.Button loading={$submitting} disabled={busy}>

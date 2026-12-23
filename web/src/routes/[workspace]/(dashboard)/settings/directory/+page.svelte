@@ -1,6 +1,6 @@
 <script lang="ts">
 	import SectionDisclosure from "#lib/components/norn/section-disclosure.svelte";
-	import CommandSnippet from "#lib/components/norn/command-snippet.svelte";
+	import OneTimeSecret from "#lib/components/norn/one-time-secret.svelte";
 	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
 	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import LoadFailure from "#lib/components/norn/load-failure.svelte";
@@ -230,20 +230,14 @@
 				</SectionPanel>
 			{:else if live}
 				{#if token}
-					<SectionPanel tone="success">
-						<div class="flex flex-col gap-1">
-							<Heading>
-								Copy this credential now
-							</Heading>
-							<SupportingText>
-								This is the only time it is shown. If you lose it, replace it below.
-							</SupportingText>
-						</div>
-						<CommandSnippet command={token} label="Copy credential" />
-						<div>
-							<Button onclick={() => (issued = null)}>I have copied it</Button>
-						</div>
-					</SectionPanel>
+					<OneTimeSecret
+						title="Copy this credential now"
+						value={token}
+						label="Copy credential"
+						ondone={() => (issued = null)}
+					>
+						This is the only time it is shown. If you lose it, replace it below.
+					</OneTimeSecret>
 				{/if}
 
 				<section class="flex flex-col gap-3">
