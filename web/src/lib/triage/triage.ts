@@ -1,6 +1,6 @@
 import { retryLine, unknownLine } from "#lib/api/attempt.js";
 import type { components } from "#lib/api/dashboard.gen.js";
-import type { DescribedIssue } from "#lib/issues/issues.js";
+import type { DescribedIssue, IssueCandidate } from "#lib/issues/issues.js";
 import type { Team } from "#lib/team/teams.js";
 
 export type TriageQueue = components["schemas"]["TriageQueue"];
@@ -34,7 +34,31 @@ export type TriageFailure =
 
 export type TriageDeclineReason = components["schemas"]["TriageDeclineReason"];
 
-export type TriageFlow = "accept" | "decline" | "merge";
+export type TriageFlow = "accept" | "decline" | "merge" | "send";
+
+export type TriageDraft = {
+	issueId: string;
+	flow: TriageFlow;
+	reason: TriageDeclineReason | null;
+	note: string;
+	duplicateOf: IssueCandidate | null;
+	teamId: string;
+	losingLabels: boolean;
+	failure: TriageFailure | null;
+};
+
+export function draftFor(issueId: string, flow: TriageFlow): TriageDraft {
+	return {
+		issueId,
+		flow,
+		reason: null,
+		note: "",
+		duplicateOf: null,
+		teamId: "",
+		losingLabels: false,
+		failure: null,
+	};
+}
 
 export type TriageSourceSlot =
 	| { kind: "live"; value: "all" | TriageSource; label: string }
