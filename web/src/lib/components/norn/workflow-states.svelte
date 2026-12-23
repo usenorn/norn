@@ -3,7 +3,8 @@
 	import Chisel from "#lib/components/norn/chisel.svelte";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import Heading from "#lib/components/norn/heading.svelte";
-	import Notice from "#lib/components/norn/notice.svelte";
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { goto, invalidate } from "$app/navigation";
 	import { keys } from "#lib/api/keys.js";
@@ -18,17 +19,20 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { api } from "#lib/api/index.js";
+	import { SettingEdits } from "#lib/api/setting-edits.svelte.js";
 	import {
 		categoryHints,
 		categoryLabels,
-		conflictFailure,
+		inOrder,
+		promoted,
+		readStateFailure,
 		removalBlocker,
 		reordered,
 		stateCategories,
 		stateFailureMessage,
 		statesOf,
+		withStates,
 		type StateCategory,
-		type StateFailure,
 		type StateList,
 		type WorkflowState,
 	} from "#lib/team/states.js";
@@ -46,15 +50,14 @@
 	}: { workspaceId: string; team: Team; list: StateList; locked?: boolean } = $props();
 
 
-	let submitted = $state<WorkflowState[] | null>(null);
-	let failure = $state<StateFailure | null>(null);
+	const edits = new SettingEdits<StateList>(refresh);
+
 	let editingId = $state("");
-	let working = $state("");
-	let removing = $state(false);
 	let reassignTo = $state("");
 	let composing = $state(false);
+	let moved = $state("");
 
-	const states = $derived(submitted ?? statesOf(list));
+	const states = $derived(statesOf(edits.over(list)));
 	const removalId = $derived(page.url.searchParams.get("remove") ?? "");
 	const removalState = $derived(states.find((state) => state.id === removalId) ?? null);
 	const blocker = $derived(removalState ? removalBlocker(states, removalState) : null);
@@ -71,169 +74,115 @@
 		onUpdate: async ({ form: pendingForm }) => {
 			if (!pendingForm.valid) return;
 
-			failure = null;
 			const body = { name: pendingForm.data.name, category: pendingForm.data.category };
+			const path = { workspaceId, teamId: team.id };
+			const target = editing;
 
-			try {
-				const result = editing
-					? await api.PATCH("/workspaces/{workspaceId}/teams/{teamId}/states/{stateId}", {
-							params: { path: { workspaceId, teamId: team.id, stateId: editing.id } },
-							body,
-						})
-					: await api.POST("/workspaces/{workspaceId}/teams/{teamId}/states", {
-							params: { path: { workspaceId, teamId: team.id } },
-							body,
-						});
+			const line = await edits.perform({
+				control: "save",
+				loaded: () => list,
+				run: () =>
+					target
+						? api.PATCH("/workspaces/{workspaceId}/teams/{teamId}/states/{stateId}", {
+								params: { path: { ...path, stateId: target.id } },
+								body,
+							})
+						: api.POST("/workspaces/{workspaceId}/teams/{teamId}/states", {
+								params: { path },
+								body,
+							}),
+				confirmed: (saved) => (value) =>
+					withStates(value, (states) =>
+						target
+							? states.map((state) => (state.id === saved.id ? saved : state))
+							: [...states.filter((state) => state.id !== saved.id), saved]
+					),
+				refused: (problem) => stateFailureMessage(readStateFailure(problem, target ?? states[0])),
+			});
 
-				if (result.data) {
-					showSuccess(editing
-						? `${result.data.name} was saved.`
-						: `${result.data.name} was added.`);
-					stopEditing();
-					await refresh();
+			if (line === null) {
+				showSuccess(target ? `${body.name} was saved.` : `${body.name} was added.`);
+				stopEditing();
 
-					return;
-				}
-
-				const problem = result.error;
-
-				if (problem && "code" in problem && typeof problem.code === "string") {
-					const conflict = conflictFailure(problem.code, editing ?? states[0]);
-
-					if (conflict?.kind === "name_taken") {
-						setError(pendingForm, "name", stateFailureMessage(conflict));
-
-						return;
-					}
-
-					if (conflict) {
-						failure = conflict;
-
-						return;
-					}
-				}
-
-				if (problem?.status === 403) {
-					failure = { kind: "forbidden" };
-
-					return;
-				}
-
-				failure = { kind: "unavailable" };
-			} catch {
-				failure = { kind: "unavailable" };
+				return;
 			}
+
+			setError(pendingForm, line === stateFailureMessage({ kind: "name_taken" }) ? "name" : "", line);
 		},
 	});
-	const { form: formData, enhance, submitting } = form;
+	const { form: formData, enhance, errors, submitting, reset } = form;
 
-	const busy = $derived(locked || $submitting || working !== "" || removing);
-	const opensLocked = $derived(locked || working !== "" || removing);
+	const removing = $derived(edits.saving("remove"));
 
 	async function refresh() {
-		const { data } = await api.GET("/workspaces/{workspaceId}/teams/{teamId}/states", {
-			params: { path: { workspaceId, teamId: team.id } },
-		});
-
-		if (data) submitted = data;
-
-		await invalidate(keys.page(page.route.id));
+		await Promise.all([
+			invalidate(keys.page(page.route.id)),
+			invalidate(keys.states(workspaceId)),
+		]);
 	}
 
 	function startEditing(state: WorkflowState) {
 		editingId = state.id;
-		failure = null;
-		formData.set({ name: state.name, category: state.category }, { taint: false });
+		reset({ data: { name: state.name, category: state.category } });
 		composing = true;
 	}
 
 	function startAdding() {
 		editingId = "";
-		failure = null;
-		formData.set({ name: "", category: "not_started" }, { taint: false });
+		reset({ data: { name: "", category: "not_started" } });
 		composing = true;
 	}
 
 	function stopEditing() {
 		composing = false;
-		editingId = "";
-		formData.set({ name: "", category: "not_started" }, { taint: false });
 	}
 
 	async function move(state: WorkflowState, delta: number) {
 		const stateIds = reordered(states, state.id, delta);
 		if (stateIds.every((id, index) => id === states[index].id)) return;
 
-		working = state.id;
-		failure = null;
+		const line = await edits.perform({
+			control: state.id,
+			loaded: () => list,
+			change: (value) => withStates(value, (states) => inOrder(states, stateIds)),
+			run: (value) =>
+				api.PUT("/workspaces/{workspaceId}/teams/{teamId}/states/order", {
+					params: { path: { workspaceId, teamId: team.id } },
+					body: { stateIds: statesOf(value).map((held) => held.id) },
+				}),
+			confirmed: (answer) => (value) => withStates(value, () => answer),
+			refused: (problem) => stateFailureMessage(readStateFailure(problem)),
+		});
 
-		try {
-			const { data, error } = await api.PUT(
-				"/workspaces/{workspaceId}/teams/{teamId}/states/order",
-				{ params: { path: { workspaceId, teamId: team.id } }, body: { stateIds } }
-			);
-
-			if (data) {
-				submitted = data;
-				showSuccess(`${state.name} moved to position ${stateIds.indexOf(state.id) + 1} of ${stateIds.length}.`);
-				await invalidate(keys.page(page.route.id));
-
-				return;
-			}
-
-			failure = error?.status === 403 ? { kind: "forbidden" } : { kind: "unavailable" };
-		} catch {
-			failure = { kind: "unavailable" };
-		} finally {
-			working = "";
+		if (line === null) {
+			moved = `${state.name} moved to position ${stateIds.indexOf(state.id) + 1} of ${stateIds.length}.`;
 		}
 	}
 
-	async function promote(state: WorkflowState, role: "default" | "completion") {
-		working = state.id;
-		failure = null;
+	async function promote(state: WorkflowState, role: "isDefault" | "isCompletion") {
+		const params = { path: { workspaceId, teamId: team.id, stateId: state.id } };
 
-		try {
-			const path = { workspaceId, teamId: team.id, stateId: state.id };
-			const { data, error } =
-				role === "default"
-					? await api.POST(
-							"/workspaces/{workspaceId}/teams/{teamId}/states/{stateId}/default",
-							{ params: { path } }
-						)
-					: await api.POST(
-							"/workspaces/{workspaceId}/teams/{teamId}/states/{stateId}/completion",
-							{ params: { path } }
-						);
+		const line = await edits.perform({
+			control: state.id,
+			loaded: () => list,
+			change: (value) => withStates(value, (states) => promoted(states, state.id, role)),
+			run: () =>
+				role === "isDefault"
+					? api.POST("/workspaces/{workspaceId}/teams/{teamId}/states/{stateId}/default", { params })
+					: api.POST("/workspaces/{workspaceId}/teams/{teamId}/states/{stateId}/completion", {
+							params,
+						}),
+			confirmed: (answer) => (value) => withStates(value, () => answer),
+			refused: (problem) => stateFailureMessage(readStateFailure(problem, state)),
+		});
 
-			if (data) {
-				submitted = data;
-				showSuccess(
-					role === "default"
-						? `New issues now start in ${state.name}.`
-						: `${state.name} now counts as finished.`
-				);
-				await invalidate(keys.page(page.route.id));
+		if (line !== null) return;
 
-				return;
-			}
-
-			if (error && "code" in error && typeof error.code === "string") {
-				const conflict = conflictFailure(error.code, state);
-
-				if (conflict) {
-					failure = conflict;
-
-					return;
-				}
-			}
-
-			failure = error?.status === 403 ? { kind: "forbidden" } : { kind: "unavailable" };
-		} catch {
-			failure = { kind: "unavailable" };
-		} finally {
-			working = "";
-		}
+		showSuccess(
+			role === "isDefault"
+				? `New issues now start in ${state.name}.`
+				: `${state.name} now counts as finished.`
+		);
 	}
 
 	function removeHref(state: WorkflowState): string {
@@ -252,47 +201,30 @@
 	}
 
 	async function confirmRemoval() {
-		if (!removalState || !reassignTo) return;
+		const removed = removalState;
+		const target = states.find((state) => state.id === reassignTo);
 
-		removing = true;
-		failure = null;
+		if (!removed || !target || removing) return;
 
-		try {
-			const { error } = await api.DELETE(
-				"/workspaces/{workspaceId}/teams/{teamId}/states/{stateId}",
-				{
+		const line = await edits.perform({
+			control: "remove",
+			loaded: () => list,
+			run: () =>
+				api.DELETE("/workspaces/{workspaceId}/teams/{teamId}/states/{stateId}", {
 					params: {
-						path: { workspaceId, teamId: team.id, stateId: removalState.id },
-						query: { replacementStateId: reassignTo },
+						path: { workspaceId, teamId: team.id, stateId: removed.id },
+						query: { replacementStateId: target.id },
 					},
-				}
-			);
+				}),
+			confirmed: () => (value) =>
+				withStates(value, (states) => states.filter((state) => state.id !== removed.id)),
+			refused: (problem) => stateFailureMessage(readStateFailure(problem, removed)),
+		});
 
-			if (error) {
-				if ("code" in error && typeof error.code === "string") {
-					const conflict = conflictFailure(error.code, removalState);
+		if (line !== null) return;
 
-					if (conflict) {
-						failure = conflict;
-
-						return;
-					}
-				}
-
-				failure = error.status === 403 ? { kind: "forbidden" } : { kind: "unavailable" };
-
-				return;
-			}
-
-			const target = states.find((state) => state.id === reassignTo);
-			showSuccess(`${removalState.name} was removed. Its issues moved to ${target?.name ?? "another state"}.`);
-			await closeRemoval();
-			await refresh();
-		} catch {
-			failure = { kind: "unavailable" };
-		} finally {
-			removing = false;
-		}
+		showSuccess(`${removed.name} was removed. Its issues moved to ${target.name}.`);
+		await closeRemoval();
 	}
 </script>
 
@@ -305,18 +237,12 @@
 		</SupportingText>
 	</div>
 
-	{#if failure && !composing}
-		<Notice variant="destructive" title="Couldn’t update workflow states">
-			{stateFailureMessage(failure)}
-		</Notice>
-	{/if}
+	<p class="sr-only" aria-live="polite">{moved}</p>
 
 	{#if list.kind === "loading"}
 		<Skeleton class="h-40" aria-busy="true" />
 	{:else if list.kind === "unavailable"}
-		<SupportingText>
-			We could not load this team's states.
-		</SupportingText>
+		<LoadFailure resource="this team’s states" retry />
 	{:else}
 		<ol class="flex flex-col rounded-lg border border-line-default">
 			{#each states as state, index (state.id)}
@@ -349,16 +275,16 @@
 							name={state.name}
 							{index}
 							total={states.length}
-							disabled={busy}
+							disabled={locked}
 							onmove={(delta) => move(state, delta)}
 						>
 							{#snippet edit()}
-								<DropdownMenu.Item disabled={opensLocked} onSelect={() => startEditing(state)}>Edit</DropdownMenu.Item>
+								<DropdownMenu.Item onSelect={() => startEditing(state)}>Edit</DropdownMenu.Item>
 								{#if !state.isDefault}
-									<DropdownMenu.Item onSelect={() => promote(state, "default")}>Start new issues here</DropdownMenu.Item>
+									<DropdownMenu.Item onSelect={() => promote(state, "isDefault")}>Start new issues here</DropdownMenu.Item>
 								{/if}
 								{#if !state.isCompletion && state.category === "complete"}
-									<DropdownMenu.Item onSelect={() => promote(state, "completion")}>Count this as finished</DropdownMenu.Item>
+									<DropdownMenu.Item onSelect={() => promote(state, "isCompletion")}>Count this as finished</DropdownMenu.Item>
 								{/if}
 							{/snippet}
 							{#snippet remove()}
@@ -375,6 +301,12 @@
 							{/snippet}
 						</OrderMenu>
 					</div>
+
+					{#if edits.failure(state.id)}
+						<div class="px-3 pb-2">
+							<ControlFailure line={edits.failure(state.id)} />
+						</div>
+					{/if}
 
 					{#if removalId === state.id}
 						<div class="flex flex-col gap-3 border-t border-line-subtle bg-paper-1 px-3 py-3">
@@ -419,15 +351,17 @@
 									<Button
 										variant="destructive"
 										size="sm"
-										disabled={removing || !reassignTo}
+										disabled={!reassignTo}
+										loading={removing}
 										onclick={confirmRemoval}
 									>
-										{removing ? "Removing" : "Remove and move issues"}
+										Remove and move issues
 									</Button>
 									<Button variant="secondary" size="sm" disabled={removing} onclick={closeRemoval}>
 										Keep it
 									</Button>
 								</div>
+								<ControlFailure line={edits.failure("remove")} />
 							{/if}
 						</div>
 					{/if}
@@ -436,7 +370,7 @@
 		</ol>
 
 		<div>
-			<Button variant="secondary" disabled={opensLocked} onclick={startAdding}>
+			<Button variant="secondary" disabled={locked} onclick={startAdding}>
 				<Chisel name="add" />
 				Add a state
 			</Button>
@@ -459,12 +393,6 @@
 					: `A new step for issues in ${team.name}. It is added after the last state.`}
 			</Dialog.Description>
 		</Dialog.Header>
-
-		{#if failure}
-			<Notice variant="destructive" title="Couldn’t update workflow states">
-				{stateFailureMessage(failure)}
-			</Notice>
-		{/if}
 
 		<form id={formId} method="POST" use:enhance class="flex flex-col gap-4">
 			<Form.Field {form} name="name">
@@ -510,10 +438,12 @@
 			</Form.Field>
 		</form>
 
+		<ControlFailure line={$errors._errors?.join(" ")} />
+
 		<Dialog.Footer>
 			<Button variant="secondary" disabled={$submitting} onclick={stopEditing}>Cancel</Button>
-			<Button type="submit" form={formId} disabled={$submitting}>
-				{$submitting ? "Saving" : editing ? "Save state" : "Add state"}
+			<Button type="submit" form={formId} loading={$submitting}>
+				{editing ? "Save state" : "Add state"}
 			</Button>
 		</Dialog.Footer>
 	</Dialog.Content>

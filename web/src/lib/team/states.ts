@@ -84,6 +84,39 @@ export function conflictFailure(code: string, state: WorkflowState): StateFailur
 	}
 }
 
+export function readStateFailure(problem: unknown, state?: WorkflowState): StateFailure {
+	if (typeof problem !== "object" || problem === null) return { kind: "unavailable" };
+
+	if ("code" in problem && typeof problem.code === "string" && state) {
+		const conflict = conflictFailure(problem.code, state);
+
+		if (conflict) return conflict;
+	}
+
+	if ("status" in problem && problem.status === 403) return { kind: "forbidden" };
+
+	return { kind: "unavailable" };
+}
+
+export function withStates(
+	list: StateList,
+	change: (states: WorkflowState[]) => WorkflowState[]
+): StateList {
+	return list.kind === "ready" ? { kind: "ready", states: change(list.states) } : list;
+}
+
+export function inOrder(states: WorkflowState[], ids: string[]): WorkflowState[] {
+	return states.toSorted((first, second) => ids.indexOf(first.id) - ids.indexOf(second.id));
+}
+
+export function promoted(
+	states: WorkflowState[],
+	id: string,
+	role: "isDefault" | "isCompletion"
+): WorkflowState[] {
+	return states.map((state) => ({ ...state, [role]: state.id === id }));
+}
+
 export function byCategory(states: WorkflowState[], category: StateCategory): WorkflowState[] {
 	return states.filter((state) => state.category === category);
 }

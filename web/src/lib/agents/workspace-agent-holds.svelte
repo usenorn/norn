@@ -1,10 +1,11 @@
 <script lang="ts">
 	import Heading from "#lib/components/norn/heading.svelte";
-	import Notice from "#lib/components/norn/notice.svelte";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { invalidate } from "$app/navigation";
 	import { page } from "$app/state";
 	import { api } from "#lib/api/index.js";
+	import { SettingEdits } from "#lib/api/setting-edits.svelte.js";
 	import { keys } from "#lib/api/keys.js";
 	import HoldRule from "./hold-rule.svelte";
 	import { approvalsPath, type AgentHold, type WorkspaceAgentSettings } from "./agents";
@@ -19,36 +20,24 @@
 		locked?: boolean;
 	} = $props();
 
-	let saved = $state<WorkspaceAgentSettings | null>(null);
-	let failed = $state(false);
-	let working = $state(false);
+	const edits = new SettingEdits<WorkspaceAgentSettings>(() => invalidate(keys.page(page.route.id)));
+	const none: WorkspaceAgentSettings = { holdDocWrites: "never" };
 
-	const current = $derived<WorkspaceAgentSettings>(saved ?? settings ?? { holdDocWrites: "never" });
-	const disabled = $derived(locked || working);
+	const current = $derived(edits.over(settings ?? none));
 
-	async function save(holdDocWrites: AgentHold) {
-		working = true;
-		failed = false;
-
-		try {
-			const { data, error } = await api.PUT("/workspaces/{workspaceId}/agent-settings", {
-				params: { path: { workspaceId: workspace.id } },
-				body: { holdDocWrites },
-			});
-
-			if (error || !data) {
-				failed = true;
-
-				return;
-			}
-
-			saved = data;
-			await invalidate(keys.page(page.route.id));
-		} catch {
-			failed = true;
-		} finally {
-			working = false;
-		}
+	function save(holdDocWrites: AgentHold) {
+		void edits.perform({
+			control: "holdDocWrites",
+			loaded: () => settings ?? none,
+			change: (value) => ({ ...value, holdDocWrites }),
+			run: (body) =>
+				api.PUT("/workspaces/{workspaceId}/agent-settings", {
+					params: { path: { workspaceId: workspace.id } },
+					body,
+				}),
+			confirmed: (answer) => () => answer,
+			refused: () => `Only an administrator of ${workspace.name} can change this.`,
+		});
 	}
 </script>
 
@@ -63,16 +52,8 @@
 		</SupportingText>
 	</div>
 
-	{#if failed}
-		<Notice variant="destructive" title="Couldn’t update agent access">
-			Try again in a moment.
-		</Notice>
-	{/if}
-
 	{#if settings === null}
-		<SupportingText>
-			We could not read this workspace's agent settings.
-		</SupportingText>
+		<LoadFailure resource="this workspace’s agent settings" retry />
 	{:else}
 		<div class="flex flex-col gap-3 rounded-lg border border-line-default p-4">
 			<HoldRule
@@ -80,7 +61,8 @@
 				detail="A new doc, or an edit to one, waits until somebody has read it."
 				options={["never", "always"]}
 				value={current.holdDocWrites}
-				{disabled}
+				disabled={locked}
+				failure={edits.failure("holdDocWrites")}
 				onchange={save}
 			/>
 		</div>

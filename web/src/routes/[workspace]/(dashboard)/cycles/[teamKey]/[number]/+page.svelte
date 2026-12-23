@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import { untrack } from "svelte";
 	import { referenceColumns } from "#lib/components/norn/work-row.js";
 	import ScopeBar from "#lib/projects/scope-bar.svelte";
@@ -1077,9 +1078,7 @@
 										{/each}
 									</Select.Content>
 								</Select.Root>
-								{#if ownerFailure}
-									<p role="alert" class="text-xs text-destructive">{ownerFailure}</p>
-								{/if}
+								<ControlFailure line={ownerFailure} />
 							{/if}
 						</div>
 					</section>

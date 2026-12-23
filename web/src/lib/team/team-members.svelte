@@ -13,6 +13,7 @@
 	import { api } from "#lib/api/index.js";
 	import { attempt, type ApiResult } from "#lib/api/attempt.js";
 	import { keys } from "#lib/api/keys.js";
+	import { withSlot } from "#lib/account/accounts.js";
 	import { Tentative } from "#lib/api/tentative.svelte.js";
 	import { Turns } from "#lib/api/turns.js";
 	import { showSuccess } from "#lib/toast/toasts.js";
@@ -197,7 +198,7 @@
 		>
 			{#snippet nobody(query)}
 				Nobody in {workspace.name} matches “{query}”.
-				<Button href="/invite-teammates?workspace={workspace.slug}" variant="link" size="inline">
+				<Button href={withSlot(`/invite-teammates?workspace=${workspace.slug}`, page.data.member?.slot ?? null)} variant="link" size="inline">
 					Invite them to {workspace.name}
 				</Button>
 				first.

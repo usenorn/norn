@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import Heading from "#lib/components/norn/heading.svelte";
 	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import { indexBody } from "#lib/components/norn/index-body.js";
@@ -558,9 +559,7 @@
 									Give up
 								</Button>
 							</ActionGroup>
-							{#if publicationFailure}
-								<p role="alert" class="text-xs text-destructive">{publicationFailure}</p>
-							{/if}
+							<ControlFailure line={publicationFailure} />
 						{:else}
 							<SupportingText size="caption">{waitingOnLine(right)}</SupportingText>
 						{/if}

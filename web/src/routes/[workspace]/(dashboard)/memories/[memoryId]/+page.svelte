@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import { indexBody } from "#lib/components/norn/index-body.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
@@ -408,9 +409,7 @@
 							</Button>
 						{/if}
 					</div>
-					{#if keepFailure}
-						<p role="alert" class="text-xs text-destructive">{keepFailure}</p>
-					{/if}
+					<ControlFailure line={keepFailure} />
 				</MemorySection>
 			{/if}
 

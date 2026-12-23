@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import Chisel from "#lib/components/norn/chisel.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
@@ -164,9 +165,7 @@
 		</SupportingText>
 	{/if}
 
-	{#if failure}
-		<p role="alert" class="text-xs text-destructive">{failure}</p>
-	{/if}
+	<ControlFailure line={failure} />
 
 	{#if editable && links.kind === "ready"}
 		<div class="flex flex-wrap items-center gap-1.5 pt-0.5">

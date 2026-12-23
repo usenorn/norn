@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import Copy from "@lucide/svelte/icons/copy";
@@ -158,9 +159,7 @@
 				Cancel
 			</Button>
 		</div>
-		{#if failure}
-			<p role="alert" class="text-xs text-destructive">{failure}</p>
-		{/if}
+		<ControlFailure line={failure} />
 	{:else}
 		<div>
 			<Button variant="ghost" size="sm" onclick={() => (minting = true)}>

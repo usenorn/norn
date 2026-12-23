@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import * as Select from "#lib/components/ui/select/index.js";
 	import { holdOptionHints, holdOptionLabels, type AgentHold } from "./agents";
 
@@ -8,6 +9,7 @@
 		options,
 		value,
 		disabled,
+		failure = null,
 		onchange,
 	}: {
 		title: string;
@@ -15,6 +17,7 @@
 		options: AgentHold[];
 		value: AgentHold;
 		disabled: boolean;
+		failure?: string | null;
 		onchange: (hold: AgentHold) => void;
 	} = $props();
 </script>
@@ -44,4 +47,5 @@
 	{#if value !== "never"}
 		<span class="text-xs leading-normal text-muted-foreground text-pretty">{holdOptionHints[value]}</span>
 	{/if}
+	<ControlFailure line={failure} />
 </div>

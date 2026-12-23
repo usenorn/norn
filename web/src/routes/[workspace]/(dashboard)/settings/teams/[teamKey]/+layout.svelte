@@ -6,6 +6,7 @@
 	import Notice from "#lib/components/norn/notice.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { page } from "$app/state";
+	import { keys } from "#lib/api/keys.js";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { provideTeamSettings } from "#lib/team/team-settings-context.js";
@@ -62,7 +63,7 @@
 {/snippet}
 
 <div class="relative flex min-h-0 flex-1 flex-col">
-	<SettingsBody reserveActions={entry?.section === "notifications"}>
+	<SettingsBody reserveActions={entry?.section === "notifications" || entry?.section === "general"}>
 		{#snippet header()}
 			<div class="flex-none border-b border-line-default">
 				<nav
@@ -107,7 +108,7 @@
 				</div>
 			</div>
 		{:else if !team}
-			<LoadFailure resource="this team" />
+			<LoadFailure resource="this team" retry source={keys.teams(data.workspace.id)} />
 		{:else}
 			{#if archived}
 				<Alert.Root variant="destructive">
@@ -127,7 +128,9 @@
 				</Notice>
 			{/if}
 
-			{@render children()}
+			{#key team.id}
+				{@render children()}
+			{/key}
 		{/if}
 	</SettingsBody>
 </div>

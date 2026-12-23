@@ -3,18 +3,22 @@
 	import Chisel from "#lib/components/norn/chisel.svelte";
 	import ActionGroup from "#lib/components/norn/action-group.svelte";
 	import Heading from "#lib/components/norn/heading.svelte";
-	import Notice from "#lib/components/norn/notice.svelte";
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { invalidate } from "$app/navigation";
 	import { page } from "$app/state";
 	import Copy from "@lucide/svelte/icons/copy";
 	import { api } from "#lib/api/index.js";
 	import { keys } from "#lib/api/keys.js";
+	import { SettingEdits } from "#lib/api/setting-edits.svelte.js";
+	import { copyText } from "#lib/clipboard.js";
+	import { showSuccess } from "#lib/toast/toasts.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import {
 		intakeFailureMessage,
 		readIntakeFailure,
-		type IntakeFailure,
 		type IntakeSetting,
 	} from "#lib/triage/intake.js";
 	import type { Team } from "#lib/team/teams.js";
@@ -31,117 +35,58 @@
 		locked?: boolean;
 	} = $props();
 
-	// SvelteKit keeps this component across a move from one team's settings to another's, so
-	// what was saved for the team just left would otherwise be shown, copied and rotated under
-	// the name of the team now on screen. Everything local is tied to the team it belongs to.
-	type Local = { at: string; setting?: IntakeSetting; failure?: IntakeFailure; copied?: boolean };
+	const edits = new SettingEdits<IntakeSetting>(() => invalidate(keys.page(page.route.id)));
 
-	let local = $state<Local | null>(null);
-	let working = $state(false);
+	let replacing = $state(false);
+	let stopping = $state(false);
 
-	const at = $derived(`${workspace.id}:${team.id}`);
-	const mine = $derived<Local>(local?.at === at ? local : { at });
-	const current = $derived<IntakeSetting>(mine.setting ?? setting);
-	const failure = $derived(mine.failure ?? null);
-	const copied = $derived(mine.copied ?? false);
+	const current = $derived(edits.over(setting));
 	const address = $derived(current.kind === "on" ? current.address : null);
-	const disabled = $derived(locked || working);
 	const path = $derived({ workspaceId: workspace.id, teamId: team.id });
 
-	function hold(held: Omit<Local, "at">, held_at: string) {
-		// A reply that arrives after the move belongs to the team it was asked about, not the
-		// one now on screen.
-		if (held_at !== at) return;
+	const refused = (problem: unknown) => intakeFailureMessage(readIntakeFailure(problem));
 
-		local = { at: held_at, ...held };
+	function enable() {
+		void edits.perform({
+			control: "start",
+			loaded: () => setting,
+			run: () =>
+				api.POST("/workspaces/{workspaceId}/teams/{teamId}/intake-address", { params: { path } }),
+			confirmed: (answer) => () => ({ kind: "on", address: answer }),
+			refused,
+		});
 	}
 
-	async function enable() {
-		const asked = at;
+	async function rotate(): Promise<string | null> {
+		const line = await edits.perform({
+			control: "rotate",
+			loaded: () => setting,
+			run: () =>
+				api.POST("/workspaces/{workspaceId}/teams/{teamId}/intake-address/rotation", {
+					params: { path },
+				}),
+			confirmed: (answer) => () => ({ kind: "on", address: answer }),
+			refused,
+		});
 
-		working = true;
-		hold({}, asked);
+		if (line === null) showSuccess(`${team.name} has a new address`);
 
-		try {
-			const { data, error } = await api.POST(
-				"/workspaces/{workspaceId}/teams/{teamId}/intake-address",
-				{ params: { path } }
-			);
-
-			if (error || !data) {
-				hold({ failure: readIntakeFailure(error) }, asked);
-
-				return;
-			}
-
-			hold({ setting: { kind: "on", address: data } }, asked);
-			await invalidate(keys.page(page.route.id));
-		} catch {
-			hold({ failure: { kind: "unavailable" } }, asked);
-		} finally {
-			working = false;
-		}
+		return line;
 	}
 
-	async function rotate() {
-		const asked = at;
+	async function stop(): Promise<string | null> {
+		const line = await edits.perform({
+			control: "stop",
+			loaded: () => setting,
+			run: () =>
+				api.DELETE("/workspaces/{workspaceId}/teams/{teamId}/intake-address", { params: { path } }),
+			confirmed: () => () => ({ kind: "off" }),
+			refused,
+		});
 
-		working = true;
-		hold({}, asked);
+		if (line === null) showSuccess(`${team.name} no longer takes issues by email`);
 
-		try {
-			const { data, error } = await api.POST(
-				"/workspaces/{workspaceId}/teams/{teamId}/intake-address/rotation",
-				{ params: { path } }
-			);
-
-			if (error || !data) {
-				hold({ failure: readIntakeFailure(error) }, asked);
-
-				return;
-			}
-
-			hold({ setting: { kind: "on", address: data } }, asked);
-			await invalidate(keys.page(page.route.id));
-		} catch {
-			hold({ failure: { kind: "unavailable" } }, asked);
-		} finally {
-			working = false;
-		}
-	}
-
-	async function stop() {
-		const asked = at;
-
-		working = true;
-		hold({}, asked);
-
-		try {
-			const { error } = await api.DELETE(
-				"/workspaces/{workspaceId}/teams/{teamId}/intake-address",
-				{ params: { path } }
-			);
-
-			if (error) {
-				hold({ failure: readIntakeFailure(error) }, asked);
-
-				return;
-			}
-
-			hold({ setting: { kind: "off" } }, asked);
-			await invalidate(keys.page(page.route.id));
-		} catch {
-			hold({ failure: { kind: "unavailable" } }, asked);
-		} finally {
-			working = false;
-		}
-	}
-
-	async function copy() {
-		if (!address) return;
-
-		await navigator.clipboard.writeText(address.email);
-		hold({ setting: mine.setting, copied: true }, at);
+		return line;
 	}
 </script>
 
@@ -154,18 +99,10 @@
 		</SupportingText>
 	</div>
 
-	{#if failure}
-		<Notice variant="destructive" title="Couldn’t update email intake">
-			{intakeFailureMessage(failure)}
-		</Notice>
-	{/if}
-
 	{#if current.kind === "loading"}
 		<Skeleton class="h-24" aria-busy="true" />
 	{:else if current.kind === "unavailable"}
-		<SupportingText>
-			We could not read this team's address.
-		</SupportingText>
+		<LoadFailure resource="this team’s address" retry />
 	{:else if current.kind === "unconfigured"}
 		<SupportingText>
 			This instance takes no mail yet. An administrator sets the domain incoming mail arrives on.
@@ -175,9 +112,10 @@
 			<SupportingText size="body">
 				Nobody can write to {team.name} yet.
 			</SupportingText>
-			<Button variant="secondary" size="sm" {disabled} onclick={enable}>
-				{working ? "Turning on" : "Take issues by email"}
+			<Button variant="secondary" size="sm" disabled={locked} loading={edits.saving("start")} onclick={enable}>
+				Take issues by email
 			</Button>
+			<ControlFailure line={edits.failure("start")} />
 		</div>
 	{:else}
 		<div class="flex flex-col gap-3 rounded-lg border border-line-default p-4">
@@ -187,14 +125,14 @@
 				{address.email}
 			</code>
 			<ActionGroup>
-				<Button variant="secondary" size="sm" onclick={copy}>
+				<Button variant="secondary" size="sm" onclick={() => copyText(address.email, "Address copied")}>
 					<Copy aria-hidden="true" />
-					{copied ? "Copied" : "Copy"}
+					Copy
 				</Button>
 				<span class="flex-1"></span>
-				<Button variant="ghost" size="sm" {disabled} onclick={rotate}>
+				<Button variant="ghost" size="sm" disabled={locked} onclick={() => (replacing = true)}>
 					<Chisel name="retry" />
-					{working ? "Working" : "New address"}
+					New address
 				</Button>
 			</ActionGroup>
 			<SupportingText>
@@ -202,9 +140,25 @@
 			</SupportingText>
 		</div>
 		<div class="flex flex-wrap gap-2">
-			<Button variant="ghost" size="sm" {disabled} onclick={stop}>
-				{working ? "Working" : "Stop taking email"}
+			<Button variant="ghost" size="sm" disabled={locked} onclick={() => (stopping = true)}>
+				Stop taking email
 			</Button>
 		</div>
 	{/if}
 </section>
+
+<ConfirmDialog
+	bind:open={replacing}
+	title="Replace this address?"
+	description="The current address stops working at once, and mail sent to it is no longer filed. Anyone who uses it needs the new one."
+	action="Replace the address"
+	onconfirm={rotate}
+/>
+
+<ConfirmDialog
+	bind:open={stopping}
+	title="Stop taking issues by email?"
+	description="The address stops working at once, and mail sent to it is no longer filed. Issues it already filed stay."
+	action="Stop taking email"
+	onconfirm={stop}
+/>

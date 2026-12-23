@@ -5,6 +5,7 @@ import type { Team } from "#lib/team/teams.js";
 
 export type TriageQueue = components["schemas"]["TriageQueue"];
 export type TriageSettings = components["schemas"]["TriageSettings"];
+export type TriageRoutes = Omit<TriageSettings, "teamId">;
 export type TriageSource = components["schemas"]["TriageSource"];
 export type TriageState = components["schemas"]["TriageState"];
 

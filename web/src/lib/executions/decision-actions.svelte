@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import ActionGroup from "#lib/components/norn/action-group.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import { Pending } from "#lib/api/pending.svelte.js";
@@ -97,9 +98,7 @@
 		{/if}
 	</ActionGroup>
 
-	{#if failure}
-		<p role="alert" class="text-xs text-destructive">{failure}</p>
-	{/if}
+	<ControlFailure line={failure} />
 
 	{#if blocked && !asking}
 		<p id={blockedId} class="text-2xs text-muted-foreground">{blocked}</p>

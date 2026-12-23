@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import { defaults, setError, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
 	import ActionGroup from "#lib/components/norn/action-group.svelte";
@@ -112,7 +113,7 @@
 	{/if}
 
 	{#if $errors._errors}
-		<p role="alert" class="text-xs text-destructive">{$errors._errors.join(" ")}</p>
+		<ControlFailure line={$errors._errors.join(" ")} />
 	{/if}
 
 	<ActionGroup>

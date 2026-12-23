@@ -1,6 +1,9 @@
 <script lang="ts">
+	import { afterNavigate, beforeNavigate, type BeforeNavigate } from "$app/navigation";
 	import CircleAlert from "@lucide/svelte/icons/circle-alert";
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
+	import { resumeNavigation } from "#lib/resume-navigation.js";
 	import { saveBarLabel, type SaveBar } from "#lib/workspace/settings.js";
 
 	let {
@@ -15,7 +18,45 @@
 
 	const saving = $derived(bar.kind === "saving");
 	const conflict = $derived(bar.kind === "conflict");
+
+	let destination = $state.raw<BeforeNavigate | null>(null);
+	let resuming = false;
+
+	beforeNavigate((navigation) => {
+		if (resuming || !(bar.kind === "unsaved" || conflict)) return;
+		if (navigation.to?.url.pathname === navigation.from?.url.pathname) return;
+
+		navigation.cancel();
+		if (navigation.type !== "leave") destination = navigation;
+	});
+
+	afterNavigate(() => {
+		resuming = false;
+	});
+
+	async function abandon(): Promise<null> {
+		const heading = destination;
+
+		destination = null;
+		resuming = true;
+		if (heading) resumeNavigation(heading);
+
+		return null;
+	}
 </script>
+
+<ConfirmDialog
+	bind:open={
+		() => destination !== null,
+		(open) => {
+			if (!open) destination = null;
+		}
+	}
+	title="Leave without saving?"
+	description="Your changes to these settings are not saved. Leaving now throws them away."
+	action="Leave without saving"
+	onconfirm={abandon}
+/>
 
 {#if bar.kind !== "hidden"}
 	<div

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import ChevronDown from "@lucide/svelte/icons/chevron-down";
@@ -94,9 +95,7 @@
 			<SupportingText size="micro">{locked}</SupportingText>
 		{/if}
 
-		{#if failure}
-			<p role="alert" class="text-xs text-destructive">{failure}</p>
-		{/if}
+		<ControlFailure line={failure} />
 
 		<div class="flex flex-wrap items-center justify-between gap-2">
 			<Metadata size="micro">

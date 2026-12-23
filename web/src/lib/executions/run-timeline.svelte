@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { moreFailedLine } from "#lib/api/listed.js";
@@ -58,7 +59,7 @@
 				{failed ? "Try again" : "Read on"}
 			</Button>
 			{#if failed}
-				<p role="alert" class="text-xs text-destructive">{moreFailedLine}</p>
+				<ControlFailure line={moreFailedLine} />
 			{/if}
 		</div>
 	{/if}

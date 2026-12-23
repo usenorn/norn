@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import ActionGroup from "#lib/components/norn/action-group.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
@@ -93,9 +94,7 @@
 		{/if}
 	</ActionGroup>
 
-	{#if failure}
-		<p role="alert" class="text-xs text-destructive">{failure}</p>
-	{/if}
+	<ControlFailure line={failure} />
 
 	{#if shouldShowRetention(execution)}
 		<SupportingText size="micro">

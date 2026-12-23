@@ -5,6 +5,7 @@
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import SaveBar from "#lib/settings/save-bar.svelte";
 	import { saveBarOf } from "#lib/workspace/settings.js";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import Notice from "#lib/components/norn/notice.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { invalidate } from "$app/navigation";
@@ -12,6 +13,9 @@
 	import { keys } from "#lib/api/keys.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { api } from "#lib/api/index.js";
+	import { attempt, outcomeLine, retryLine, type ApiResult } from "#lib/api/attempt.js";
+	import { Pending } from "#lib/api/pending.svelte.js";
+	import { showFailure, showSuccess } from "#lib/toast/toasts.js";
 	import PreferenceGrid from "./preference-grid.svelte";
 	import type { NotificationPreferences, TeamNotificationSetting } from "./notifications";
 	import type { Team } from "#lib/team/teams.js";
@@ -28,9 +32,10 @@
 		locked?: boolean;
 	} = $props();
 
+	const pending = new Pending();
+
 	let draft = $state.raw<NotificationPreferences | null>(null);
-	let working = $state(false);
-	let failed = $state(false);
+	let failure = $state<string | null>(null);
 
 	const ready = $derived(setting.kind === "ready" ? setting.settings : null);
 	const preferences = $derived(draft ?? ready?.preferences ?? null);
@@ -38,47 +43,60 @@
 	const dirty = $derived(
 		draft !== null && JSON.stringify(draft) !== JSON.stringify(ready?.preferences)
 	);
-	const busy = $derived(locked || working);
+	const path = $derived({ workspaceId: workspace.id, teamId: team.id });
 
-	async function save() {
-		if (!draft) return;
+	async function send(control: string, run: () => Promise<ApiResult<unknown>>): Promise<boolean> {
+		return (
+			(await pending.once(control, async () => {
+				failure = null;
 
-		await send(() =>
+				const outcome = await attempt({ run });
+
+				if (outcome.kind !== "done") {
+					failure = outcomeLine(outcome, retryLine);
+
+					return false;
+				}
+
+				await invalidate(keys.page(page.route.id));
+				draft = null;
+
+				return true;
+			})) ?? false
+		);
+	}
+
+	function store(preferences: NotificationPreferences): Promise<boolean> {
+		return send("save", () =>
 			api.PUT("/workspaces/{workspaceId}/teams/{teamId}/notification-settings", {
-				params: { path: { workspaceId: workspace.id, teamId: team.id } },
-				body: draft as NotificationPreferences,
+				params: { path },
+				body: preferences,
 			})
 		);
+	}
+
+	async function save() {
+		if (draft && (await store(draft))) showSuccess(`Saved your ${team.name} notifications`);
 	}
 
 	async function clear() {
-		await send(() =>
+		const dropped = ready?.preferences;
+		const cleared = await send("clear", () =>
 			api.DELETE("/workspaces/{workspaceId}/teams/{teamId}/notification-settings", {
-				params: { path: { workspaceId: workspace.id, teamId: team.id } },
+				params: { path },
 			})
 		);
+
+		if (!cleared || !dropped) return;
+
+		showSuccess(`${team.name} follows your workspace settings`, {
+			action: "Undo",
+			onaction: () => void restore(dropped),
+		});
 	}
 
-	async function send(call: () => Promise<{ error?: unknown }>) {
-		working = true;
-		failed = false;
-
-		try {
-			const { error } = await call();
-
-			if (error) {
-				failed = true;
-
-				return;
-			}
-
-			draft = null;
-			await invalidate(keys.page(page.route.id));
-		} catch {
-			failed = true;
-		} finally {
-			working = false;
-		}
+	async function restore(dropped: NotificationPreferences) {
+		if (!(await store(dropped))) showFailure(failure ?? retryLine);
 	}
 </script>
 
@@ -95,35 +113,33 @@
 		</SupportingText>
 	</div>
 
-	{#if failed}
+	{#if failure}
 		<Notice variant="destructive" title="Couldn’t save team notifications">
-			Try again in a moment.
+			{failure}
 		</Notice>
 	{/if}
 
 	{#if setting.kind === "loading"}
 		<Skeleton class="h-40" aria-busy="true" />
 	{:else if setting.kind === "unavailable"}
-		<SupportingText>
-			We could not load these settings. Nothing changed &mdash; wait a moment and try again.
-		</SupportingText>
+		<LoadFailure resource="these settings" retry />
 	{:else if preferences}
 		<PreferenceGrid
 			{preferences}
-			disabled={busy}
+			disabled={locked || pending.any}
 			idPrefix="team-{team.key}"
 			onchange={(next) => (draft = next)}
 		/>
 
 		{#if overridden}
 			<div>
-				<Button size="sm" variant="ghost" disabled={busy} onclick={clear}>
+				<Button size="sm" variant="ghost" disabled={locked || pending.any} loading={pending.busy("clear")} onclick={clear}>
 					Use my workspace settings
 				</Button>
 			</div>
 		{/if}
 		{#if !locked}
-			<SaveBar bar={saveBarOf(dirty, dirty && working, false)} onsave={save} ondiscard={() => (draft = null)} />
+			<SaveBar bar={saveBarOf(dirty, pending.busy("save"), false)} onsave={save} ondiscard={() => (draft = null)} />
 		{/if}
 	{/if}
 </SectionPanel>

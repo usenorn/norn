@@ -1,6 +1,9 @@
 <script lang="ts">
+	import { untrack } from "svelte";
 	import SectionPanel from "#lib/components/norn/section-panel.svelte";
 	import Heading from "#lib/components/norn/heading.svelte";
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import Notice from "#lib/components/norn/notice.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { invalidate } from "$app/navigation";
@@ -15,14 +18,21 @@
 	import ColorChoice from "#lib/components/norn/color-choice.svelte";
 	import TeamKey from "#lib/components/norn/team-key.svelte";
 	import { api } from "#lib/api/index.js";
+	import { attempt, outcomeLine, retryLine, unknownLine } from "#lib/api/attempt.js";
+	import { Pending } from "#lib/api/pending.svelte.js";
+	import SaveBar from "#lib/settings/save-bar.svelte";
+	import { showSuccess } from "#lib/toast/toasts.js";
+	import { saveBarOf } from "#lib/workspace/settings.js";
 	import { keys } from "#lib/api/keys.js";
 	import { colorLabels } from "#lib/labels/labels.js";
 	import { useTeamSettings } from "#lib/team/team-settings-context.js";
-	import { settingsFor, teamOf, type TeamSettings } from "#lib/team/team-settings.js";
+	import { teamOf, type TeamSettings } from "#lib/team/team-settings.js";
 	import {
 		teamColors,
 		teamEstimations,
+		teamSettingsFields,
 		teamSettingsSchema,
+		teamSettingsValues,
 	} from "#lib/team/team-settings-schema.js";
 	import {
 		estimationLabels,
@@ -49,73 +59,116 @@
 			: undefined
 	);
 
-	let submitted = $state<TeamSettings | null>(null);
+	const pending = new Pending();
+
+	let failure = $state<string | null>(null);
 	let archiving = $state(false);
+	let restoreFailure = $state<string | null>(null);
+
+	const team = $derived((preview && teamOf(preview.settings)) ?? scope.team);
 
 	// svelte-ignore state_referenced_locally
 	const form = superForm(data.form, {
 		id: settingsFormId,
 		validators: zod4Client(teamSettingsSchema),
 		resetForm: false,
-		onUpdated: ({ form: result }) => {
-			if (result.message) submitted = null;
+		invalidateAll: false,
+		onSubmit: () => {
+			failure = null;
+		},
+		onUpdated: async ({ form: result }) => {
+			if (!result.message) return;
+
+			if (result.message.kind === "saved") showSuccess(`Saved ${result.message.team.name}`);
+			else failure = refusalLine(result.message.kind);
+
+			if (result.message.kind !== "unavailable") await refresh();
+		},
+		onError: () => {
+			failure = unknownLine;
 		},
 	});
-	const { form: formData, enhance, submitting, message } = form;
+	const { form: formData, enhance, submitting, message, tainted, isTainted, reset } = form;
 
 	const settings = $derived<TeamSettings>(
-		submitted ??
-			$message ??
-			preview?.settings ?? { kind: scope.archived ? "archived" : "ready", team: scope.team }
+		preview?.settings ?? { kind: scope.archived ? "archived" : "ready", team }
 	);
-	const team = $derived(teamOf(settings) ?? scope.team);
 	const archived = $derived(settings.kind === "archived");
 	const readOnly = $derived(scope.readOnly || settings.kind === "read_only");
-	const busy = $derived(preview?.busy || $submitting || archiving);
-	const locked = $derived(busy || archived || readOnly);
+	const saving = $derived(preview?.busy === true || $submitting);
+	const locked = $derived(saving || pending.any || archived || readOnly);
+	const refused = $derived(
+		failure ?? ($message && $message.kind !== "saved" ? refusalLine($message.kind) : null)
+	);
+	const bar = $derived(saveBarOf(isTainted($tainted) && !archived && !readOnly, saving, false));
 
 	$effect(() => {
-		const { name, description, icon, iconColor, estimation, visibility } = team;
-		formData.update(
-			(current) => ({ ...current, name, description, icon, iconColor, estimation, visibility }),
-			{ taint: false }
-		);
+		const loaded = teamSettingsValues(team);
+
+		untrack(() => {
+			const touched = isTainted()
+				? Object.fromEntries(
+						teamSettingsFields.filter((field) => isTainted(field)).map((field) => [field, $formData[field]])
+					)
+				: {};
+
+			formData.set({ ...loaded, ...touched }, { taint: false });
+		});
 	});
 
-	async function setArchived(archive: boolean) {
-		archiving = true;
-
-		try {
-			const { data: changed, error } = await api.POST(
-				archive
-					? "/workspaces/{workspaceId}/teams/{teamId}/archive"
-					: "/workspaces/{workspaceId}/teams/{teamId}/unarchive",
-				{ params: { path: { workspaceId: data.workspace.id, teamId: team.id } } }
-			);
-
-			if (changed) {
-				submitted = settingsFor(changed);
-				await invalidate(keys.teams(data.workspace.id));
-
-				return;
-			}
-
-			if (error) submitted = { kind: "unavailable" };
-		} catch {
-			submitted = { kind: "unavailable" };
-		} finally {
-			archiving = false;
+	function refusalLine(kind: TeamSettings["kind"]): string {
+		switch (kind) {
+			case "read_only":
+				return "Only workspace administrators can change a team’s settings.";
+			case "archived":
+				return "This team was archived. Restore it before changing its settings.";
+			default:
+				return retryLine;
 		}
+	}
+
+	function refresh() {
+		return invalidate(keys.teams(data.workspace.id));
+	}
+
+	function discard() {
+		failure = null;
+		reset({ newState: teamSettingsValues(team) });
+	}
+
+	async function setArchived(archive: boolean): Promise<string | null> {
+		const params = { path: { workspaceId: data.workspace.id, teamId: team.id } };
+		const outcome = await attempt({
+			run: () =>
+				archive
+					? api.POST("/workspaces/{workspaceId}/teams/{teamId}/archive", { params })
+					: api.POST("/workspaces/{workspaceId}/teams/{teamId}/unarchive", { params }),
+		});
+
+		if (outcome.kind !== "refused") await refresh();
+		if (outcome.kind !== "done") {
+			return outcomeLine(
+				outcome,
+				outcome.kind === "refused" && outcome.status === 403 ? refusalLine("read_only") : retryLine
+			);
+		}
+
+		showSuccess(archive ? `Archived ${team.name}` : `Restored ${team.name}`);
+
+		return null;
+	}
+
+	function restore() {
+		return pending.once("restore", async () => {
+			restoreFailure = null;
+			restoreFailure = await setArchived(false);
+		});
 	}
 </script>
 
-{#if settings.kind === "saved"}
-	<Notice variant="success" title="Team saved">
-		Everyone sees the change immediately.
-	</Notice>
-{:else if settings.kind === "unavailable"}
+{#if refused}
 	<Notice variant="destructive" title="Couldn’t save team settings">
-		Try again in a moment.
+		{refused}
 	</Notice>
 {/if}
 
@@ -263,11 +316,9 @@
 		</Form.Field>
 	</form>
 
-	<div>
-		<Button type="submit" form={settingsFormId} disabled={locked}>
-			{$submitting ? "Saving" : "Save changes"}
-		</Button>
-	</div>
+	<noscript>
+		<Button type="submit" form={settingsFormId} disabled={archived || readOnly}>Save changes</Button>
+	</noscript>
 </section>
 
 {#if archived}
@@ -280,9 +331,10 @@
 		</div>
 
 		<div>
-			<Button variant="secondary" disabled={busy || readOnly} onclick={() => setArchived(false)}>
-				{archiving ? "Restoring" : "Restore this team"}
+			<Button variant="secondary" disabled={readOnly} loading={pending.busy("restore")} onclick={restore}>
+				Restore this team
 			</Button>
+			<ControlFailure line={restoreFailure} />
 		</div>
 	</SectionPanel>
 {:else}
@@ -297,9 +349,19 @@
 		</div>
 
 		<div>
-			<Button variant="destructive" disabled={busy || readOnly} onclick={() => setArchived(true)}>
-				{archiving ? "Archiving" : "Archive team"}
+			<Button variant="destructive" disabled={readOnly} onclick={() => (archiving = true)}>
+				Archive team
 			</Button>
 		</div>
 	</SectionPanel>
 {/if}
+
+<SaveBar {bar} formId={settingsFormId} ondiscard={discard} />
+
+<ConfirmDialog
+	bind:open={archiving}
+	title="Archive {team.name}?"
+	description="Nobody can change its issues, members or settings until an administrator brings it back. Everything stays readable."
+	action="Archive team"
+	onconfirm={() => setArchived(true)}
+/>

@@ -1,9 +1,10 @@
 <script lang="ts">
 	import Notice from "#lib/components/norn/notice.svelte";
-	import { afterNavigate, beforeNavigate, goto, invalidate, type BeforeNavigate } from "$app/navigation";
+	import { afterNavigate, beforeNavigate, invalidate, type BeforeNavigate } from "$app/navigation";
 	import { defaults, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
 	import { api } from "#lib/api/index.js";
+	import { resumeNavigation } from "#lib/resume-navigation.js";
 	import { attempt } from "#lib/api/attempt.js";
 	import { keys } from "#lib/api/keys.js";
 	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
@@ -207,9 +208,7 @@
 		resuming = true;
 		if (written) await invalidate(keys.doc(doc.id));
 
-		if (heading.type === "popstate") history.go(heading.delta);
-		else if (heading.willUnload) location.assign(heading.to.url);
-		else void goto(heading.to.url);
+		resumeNavigation(heading);
 	}
 
 	async function abandon(): Promise<null> {

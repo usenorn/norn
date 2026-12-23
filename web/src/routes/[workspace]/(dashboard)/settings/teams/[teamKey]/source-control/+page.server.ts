@@ -4,8 +4,6 @@ import { teamOf } from "#lib/team/team-settings.js";
 import type { PageServerLoad } from "./$types";
 import { teamSettingsOf } from "#lib/team/team-settings.server.js";
 
-const branchTemplate = "{handle}/{reference}-{title}";
-
 export const load: PageServerLoad = async ({ depends, route, locals, params }) => {
 	depends(keys.page(route.id));
 
@@ -17,8 +15,8 @@ export const load: PageServerLoad = async ({ depends, route, locals, params }) =
 
 	if (!team) {
 		return {
-			rules: [],
-			sourceControlSettings: { teamId: "", branchTemplate },
+			rules: null,
+			sourceControlSettings: null,
 			states: statesFor(undefined),
 		};
 	}
@@ -36,8 +34,8 @@ export const load: PageServerLoad = async ({ depends, route, locals, params }) =
 	]);
 
 	return {
-		rules: rules.data ?? [],
-		sourceControlSettings: scmSettings.data ?? { teamId: team.id, branchTemplate },
+		rules: rules.data ?? null,
+		sourceControlSettings: scmSettings.data ?? null,
 		states: statesFor(states.data),
 	};
 };

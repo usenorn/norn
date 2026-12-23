@@ -8,7 +8,10 @@
 	import Notice from "#lib/components/norn/notice.svelte";
 	import RowGroup from "#lib/components/norn/row-group.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
+	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
+	import { retryLine, unknownLine } from "#lib/api/attempt.js";
+	import { keys } from "#lib/api/keys.js";
 	import { superForm } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";
 	import CircleAlert from "@lucide/svelte/icons/circle-alert";
@@ -54,11 +57,32 @@
 	const form = superForm(data.form, {
 		validators: zod4Client(createTeamSchema),
 		resetForm: false,
+		invalidateAll: false,
+		onSubmit: () => {
+			lost = false;
+		},
+		onUpdated: async ({ form: result }) => {
+			if (result.message?.kind !== "created") return;
+
+			created = result.message.team;
+			reset();
+			keyEdited = false;
+			await goto(workspacePath(slug, "/settings/teams"), {
+				replace: true,
+				invalidate: [keys.teams(data.workspace.id)],
+			});
+		},
+		onError: () => {
+			lost = true;
+		},
 	});
-	const { form: formData, enhance, submitting, message } = form;
+	const { form: formData, enhance, submitting, message, reset } = form;
+
+	let created = $state.raw<Team | null>(null);
+	let lost = $state(false);
 
 	const loaded = $derived<TeamListing>(preview?.listing ?? data.listing);
-	const outcome = $derived($message ?? null);
+	const outcome = $derived(created ? { kind: "created" as const, team: created } : ($message ?? null));
 
 	const listing = $derived<TeamListing>(
 		outcome?.kind === "created" && "teams" in loaded
@@ -146,8 +170,14 @@
 				</Alert.Root>
 			{/if}
 
-			{#if listing.kind === "unavailable" || failure?.kind === "unavailable"}
-				<LoadFailure resource="teams" retry />
+			{#if listing.kind === "unavailable"}
+				<LoadFailure resource="teams" retry source={keys.teams(data.workspace.id)} />
+			{/if}
+
+			{#if lost || failure?.kind === "unavailable"}
+				<Notice variant="destructive" title="Couldn’t create the team">
+					{lost ? unknownLine : retryLine}
+				</Notice>
 			{/if}
 
 			{#if failure?.kind === "forbidden"}
@@ -271,8 +301,8 @@
 					</form>
 
 					<div class="flex flex-wrap gap-2">
-						<Button type="submit" form={formId} disabled={busy}>
-							{busy ? "Creating team" : "Create team"}
+						<Button type="submit" form={formId} loading={busy}>
+							Create team
 						</Button>
 						{#if listing.kind !== "empty"}
 							<Button variant="ghost" href={workspacePath(slug, "/settings/teams")} disabled={busy}>

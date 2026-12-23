@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import ActionGroup from "#lib/components/norn/action-group.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import { untrack } from "svelte";
@@ -97,7 +98,5 @@
 		<Button variant="ghost" size="sm" disabled={pending.any} onclick={oncancel}>Cancel</Button>
 		<Metadata size="micro">Markdown works. Ctrl or ⌘ with Enter sends it.</Metadata>
 	</ActionGroup>
-	{#if failure}
-		<p role="alert" class="text-xs text-destructive">{failure}</p>
-	{/if}
+	<ControlFailure line={failure} />
 </div>

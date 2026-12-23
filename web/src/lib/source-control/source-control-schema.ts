@@ -127,3 +127,16 @@ export type SetTransitionRuleInput = z.infer<typeof setTransitionRuleSchema>;
 export type ReplaceTokenInput = z.infer<typeof replaceTokenSchema>;
 export type LinkCodeInput = z.infer<typeof linkCodeSchema>;
 export type MirrorIssueInput = z.infer<typeof mirrorIssueSchema>;
+
+export const branchTemplateLimit = 200;
+
+export const branchTemplateSchema = z.object({
+	branchTemplate: z
+		.string()
+		.trim()
+		.max(branchTemplateLimit, `Keep the template under ${branchTemplateLimit} characters.`)
+		.refine(
+			(template) => template === "" || template.includes("{reference}"),
+			"A template has to contain {reference}, or the branch names no issue."
+		),
+});

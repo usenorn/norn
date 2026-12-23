@@ -1,13 +1,14 @@
 <script lang="ts">
 	import Heading from "#lib/components/norn/heading.svelte";
-	import Notice from "#lib/components/norn/notice.svelte";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { invalidate } from "$app/navigation";
 	import { page } from "$app/state";
 	import { keys } from "#lib/api/keys.js";
 	import { api } from "#lib/api/index.js";
+	import { SettingEdits } from "#lib/api/setting-edits.svelte.js";
 	import HoldRule from "#lib/agents/hold-rule.svelte";
-	import { approvalsPath, holdLabels, type AgentSettings } from "#lib/agents/agents.js";
+	import { approvalsPath, holdLabels, type AgentHold, type AgentSettings } from "#lib/agents/agents.js";
 	import type { Team } from "#lib/team/teams.js";
 
 	let {
@@ -22,48 +23,30 @@
 		locked?: boolean;
 	} = $props();
 
-	let saved = $state<AgentSettings | null>(null);
-	let failed = $state(false);
-	let working = $state(false);
+	const edits = new SettingEdits<AgentSettings>(() => invalidate(keys.page(page.route.id)));
+	const none: AgentSettings = {
+		holdComments: "never",
+		holdStateChanges: "never",
+		holdIssueEdits: "never",
+		holdIssueCreation: "never",
+	};
 
-	const current = $derived<AgentSettings>(
-		saved ??
-			settings ?? {
-				holdComments: "never",
-				holdStateChanges: "never",
-				holdIssueEdits: "never",
-				holdIssueCreation: "never",
-			}
-	);
-	const disabled = $derived(locked || working);
+	const current = $derived(edits.over(settings ?? none));
 	const holding = $derived(holdLabels.some((rule) => current[rule.key] !== "never"));
 
-	async function save(next: Partial<AgentSettings>) {
-		working = true;
-		failed = false;
-
-		try {
-			const { data, error } = await api.PUT(
-				"/workspaces/{workspaceId}/teams/{teamId}/agent-settings",
-				{
+	function save(key: keyof AgentSettings, hold: AgentHold) {
+		void edits.perform({
+			control: key,
+			loaded: () => settings ?? none,
+			change: (value) => ({ ...value, [key]: hold }),
+			run: (body) =>
+				api.PUT("/workspaces/{workspaceId}/teams/{teamId}/agent-settings", {
 					params: { path: { workspaceId: workspace.id, teamId: team.id } },
-					body: { ...current, ...next },
-				}
-			);
-
-			if (error || !data) {
-				failed = true;
-
-				return;
-			}
-
-			saved = data;
-			await invalidate(keys.page(page.route.id));
-		} catch {
-			failed = true;
-		} finally {
-			working = false;
-		}
+					body,
+				}),
+			confirmed: (answer) => () => answer,
+			refused: () => "You cannot change what agents may do in this team.",
+		});
 	}
 </script>
 
@@ -76,16 +59,8 @@
 		</SupportingText>
 	</div>
 
-	{#if failed}
-		<Notice variant="destructive" title="Couldn’t update team access">
-			Try again in a moment.
-		</Notice>
-	{/if}
-
 	{#if settings === null}
-		<SupportingText>
-			We could not read this team's agent settings.
-		</SupportingText>
+		<LoadFailure resource="this team’s agent settings" retry />
 	{:else}
 		<div class="flex flex-col divide-y divide-line-subtle [&>div]:py-3">
 			{#each holdLabels as rule (rule.key)}
@@ -94,8 +69,9 @@
 					detail={rule.detail}
 					options={rule.options}
 					value={current[rule.key]}
-					{disabled}
-					onchange={(hold) => save({ [rule.key]: hold })}
+					disabled={locked}
+					failure={edits.failure(rule.key)}
+					onchange={(hold) => save(rule.key, hold)}
 				/>
 			{/each}
 		</div>
