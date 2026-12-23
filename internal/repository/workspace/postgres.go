@@ -164,6 +164,63 @@ func (r *workspaceRepository) GetByID(ctx context.Context, id uuid.UUID) (entity
 	return toEntity(model)
 }
 
+type accessRow struct {
+	dbpostgres.Workspace `boil:"workspaces,bind"`
+
+	Role        null.String `boil:"member_role"`
+	Deactivated bool        `boil:"member_deactivated"`
+	Enforcement null.String `boil:"auth_enforcement"`
+}
+
+func (r *workspaceRepository) GetAccess(
+	ctx context.Context,
+	id, accountID uuid.UUID,
+) (entity.WorkspaceAccess, error) {
+	var row accessRow
+
+	err := dbpostgres.NewQuery(
+		qm.Select(
+			"workspaces.*",
+			"member.role AS member_role",
+			"member.deactivated_at IS NOT NULL AS member_deactivated",
+			"policy.enforcement AS auth_enforcement",
+		),
+		qm.From("workspaces"),
+		qm.LeftOuterJoin(
+			"workspace_memberships member ON member.workspace_id = workspaces.id AND member.account_id = ?",
+			accountID.String(),
+		),
+		qm.LeftOuterJoin("workspace_auth_policies policy ON policy.workspace_id = workspaces.id"),
+		qm.Where("workspaces.id = ?", id.String()),
+	).Bind(ctx, r.db.Querier(ctx), &row)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return entity.WorkspaceAccess{}, entity.ErrWorkspaceNotFound
+		}
+
+		return entity.WorkspaceAccess{}, fmt.Errorf("find workspace access: %w", err)
+	}
+
+	workspace, err := toEntity(&row.Workspace)
+	if err != nil {
+		return entity.WorkspaceAccess{}, err
+	}
+
+	access := entity.WorkspaceAccess{
+		Workspace:   workspace,
+		Member:      row.Role.Valid,
+		Role:        entity.MembershipRole(row.Role.String),
+		Deactivated: row.Deactivated,
+		Enforcement: entity.DefaultWorkspaceAuthPolicy(id).Enforcement,
+	}
+
+	if row.Enforcement.Valid {
+		access.Enforcement = entity.AuthEnforcement(row.Enforcement.String)
+	}
+
+	return access, nil
+}
+
 func (r *workspaceRepository) GetBySlug(ctx context.Context, slug string) (entity.Workspace, error) {
 	model, err := dbpostgres.Workspaces(
 		dbpostgres.WorkspaceWhere.Slug.EQ(slug),

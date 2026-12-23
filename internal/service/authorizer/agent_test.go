@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	"go.uber.org/mock/gomock"
@@ -13,17 +12,15 @@ import (
 	"github.com/usenorn/norn/internal/pkg/identity"
 	accountrepo "github.com/usenorn/norn/internal/repository/account"
 	agentthrottlerepo "github.com/usenorn/norn/internal/repository/agentthrottle"
-	membershiprepo "github.com/usenorn/norn/internal/repository/membership"
 	teamrepo "github.com/usenorn/norn/internal/repository/team"
 	workspacerepo "github.com/usenorn/norn/internal/repository/workspace"
-	authpolicyrepo "github.com/usenorn/norn/internal/repository/workspaceauthpolicy"
 )
 
 type agentHarness struct {
-	authorizer  *casbinAuthorizer
-	memberships *membershiprepo.MockMembership
-	teams       *teamrepo.MockTeam
-	throttle    *agentthrottlerepo.MockAgentThrottle
+	authorizer *casbinAuthorizer
+	workspaces *workspacerepo.MockWorkspace
+	teams      *teamrepo.MockTeam
+	throttle   *agentthrottlerepo.MockAgentThrottle
 
 	agentAccount uuid.UUID
 	owner        uuid.UUID
@@ -37,7 +34,7 @@ func newAgentHarness(t *testing.T, enforcer policyEnforcer) *agentHarness {
 	ctrl := gomock.NewController(t)
 
 	h := &agentHarness{
-		memberships:  membershiprepo.NewMockMembership(ctrl),
+		workspaces:   workspacerepo.NewMockWorkspace(ctrl),
 		teams:        teamrepo.NewMockTeam(ctrl),
 		throttle:     agentthrottlerepo.NewMockAgentThrottle(ctrl),
 		agentAccount: uuid.New(),
@@ -46,26 +43,7 @@ func newAgentHarness(t *testing.T, enforcer policyEnforcer) *agentHarness {
 		workspaceID:  uuid.New(),
 	}
 
-	authPolicies := authpolicyrepo.NewMockWorkspaceAuthPolicy(ctrl)
-	workspaces := workspacerepo.NewMockWorkspace(ctrl)
 	accounts := accountrepo.NewMockAccount(ctrl)
-
-	authPolicies.EXPECT().
-		Get(gomock.Any(), gomock.Any()).
-		DoAndReturn(func(_ any, workspaceID uuid.UUID) (entity.WorkspaceAuthPolicy, error) {
-			return entity.WorkspaceAuthPolicy{
-				WorkspaceID: workspaceID,
-				Enforcement: entity.AuthEnforcementAny,
-			}, nil
-		}).
-		AnyTimes()
-
-	workspaces.EXPECT().
-		GetByID(gomock.Any(), gomock.Any()).
-		DoAndReturn(func(_ any, workspaceID uuid.UUID) (entity.Workspace, error) {
-			return entity.Workspace{ID: workspaceID, Status: entity.WorkspaceStatusActive}, nil
-		}).
-		AnyTimes()
 
 	accounts.EXPECT().
 		GetByID(gomock.Any(), gomock.Any()).
@@ -79,9 +57,7 @@ func newAgentHarness(t *testing.T, enforcer policyEnforcer) *agentHarness {
 
 	h.authorizer = &casbinAuthorizer{
 		enforcer:      enforcer,
-		memberships:   h.memberships,
-		authPolicies:  authPolicies,
-		workspaces:    workspaces,
+		workspaces:    h.workspaces,
 		teams:         h.teams,
 		accounts:      accounts,
 		agentThrottle: h.throttle,
@@ -112,12 +88,12 @@ func TestAnAgentIsAuthorisedAgainstItsOwnersMembership(t *testing.T) {
 
 	var asked uuid.UUID
 
-	h.memberships.EXPECT().
-		Get(gomock.Any(), gomock.Any(), gomock.Any()).
-		DoAndReturn(func(_ any, _ uuid.UUID, accountID uuid.UUID) (entity.Membership, error) {
+	h.workspaces.EXPECT().
+		GetAccess(gomock.Any(), gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ any, _ uuid.UUID, accountID uuid.UUID) (entity.WorkspaceAccess, error) {
 			asked = accountID
 
-			return entity.Membership{Role: entity.MembershipRoleAdmin}, nil
+			return memberAccess(h.workspaceID, entity.MembershipRoleAdmin), nil
 		})
 
 	if _, err := h.decide(entity.AccessRequest{
@@ -140,9 +116,9 @@ func TestAnAgentIsAuthorisedAgainstItsOwnersMembership(t *testing.T) {
 func TestAnAgentLosesTheWorkspaceWhenItsOwnerDoes(t *testing.T) {
 	h := newAgentHarness(t, &stubEnforcer{allow: true})
 
-	h.memberships.EXPECT().
-		Get(gomock.Any(), gomock.Any(), h.owner).
-		Return(entity.Membership{}, entity.ErrMembershipNotFound)
+	h.workspaces.EXPECT().
+		GetAccess(gomock.Any(), gomock.Any(), h.owner).
+		Return(entity.WorkspaceAccess{Enforcement: entity.AuthEnforcementAny}, nil)
 
 	_, err := h.decide(entity.AccessRequest{
 		Resource:    entity.ResourceIssue,
@@ -161,9 +137,9 @@ func TestAnAgentSeesOnlyTheTeamsItsOwnerCanSee(t *testing.T) {
 
 	ownersTeam := uuid.New()
 
-	h.memberships.EXPECT().
-		Get(gomock.Any(), gomock.Any(), h.owner).
-		Return(entity.Membership{Role: entity.MembershipRoleMember}, nil)
+	h.workspaces.EXPECT().
+		GetAccess(gomock.Any(), gomock.Any(), h.owner).
+		Return(memberAccess(h.workspaceID, entity.MembershipRoleMember), nil)
 
 	var scopedTo uuid.UUID
 
@@ -236,9 +212,9 @@ func TestReadingIsNeverCountedAgainstAnAgentsAllowance(t *testing.T) {
 	throttle := agentthrottlerepo.NewMockAgentThrottle(gomock.NewController(t))
 	h.authorizer.agentThrottle = throttle
 
-	h.memberships.EXPECT().
-		Get(gomock.Any(), gomock.Any(), h.owner).
-		Return(entity.Membership{Role: entity.MembershipRoleMember}, nil)
+	h.workspaces.EXPECT().
+		GetAccess(gomock.Any(), gomock.Any(), h.owner).
+		Return(memberAccess(h.workspaceID, entity.MembershipRoleMember), nil)
 
 	if _, err := h.decide(entity.AccessRequest{
 		Resource:    entity.ResourceIssue,
@@ -257,9 +233,9 @@ func TestAPersonIsNeverPacedLikeAnAgent(t *testing.T) {
 
 	person := uuid.New()
 
-	h.memberships.EXPECT().
-		Get(gomock.Any(), gomock.Any(), person).
-		Return(entity.Membership{Role: entity.MembershipRoleAdmin}, nil)
+	h.workspaces.EXPECT().
+		GetAccess(gomock.Any(), gomock.Any(), person).
+		Return(memberAccess(h.workspaceID, entity.MembershipRoleAdmin), nil)
 
 	ctx := actingAs(person, entity.SessionAuthMethodPassword)
 
@@ -275,15 +251,12 @@ func TestAPersonIsNeverPacedLikeAnAgent(t *testing.T) {
 func TestADeactivatedMemberIsRefusedTheWorkspace(t *testing.T) {
 	h := newAgentHarness(t, &stubEnforcer{allow: true})
 
-	stoppedAt := time.Now().UTC()
+	stopped := memberAccess(h.workspaceID, entity.MembershipRoleAdmin)
+	stopped.Deactivated = true
 
-	h.memberships.EXPECT().
-		Get(gomock.Any(), gomock.Any(), h.owner).
-		Return(entity.Membership{
-			Role:          entity.MembershipRoleAdmin,
-			Source:        entity.MembershipSourceDirectory,
-			DeactivatedAt: &stoppedAt,
-		}, nil)
+	h.workspaces.EXPECT().
+		GetAccess(gomock.Any(), gomock.Any(), h.owner).
+		Return(stopped, nil)
 
 	_, err := h.decide(entity.AccessRequest{
 		Resource:    entity.ResourceIssue,

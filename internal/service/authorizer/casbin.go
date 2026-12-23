@@ -80,8 +80,6 @@ type policyEnforcer interface {
 
 type casbinAuthorizer struct {
 	enforcer      policyEnforcer
-	memberships   repository.Membership
-	authPolicies  repository.WorkspaceAuthPolicy
 	workspaces    repository.Workspace
 	teams         repository.Team
 	accounts      repository.Account
@@ -91,8 +89,6 @@ type casbinAuthorizer struct {
 
 func New(
 	enforcer *authz.Enforcer,
-	memberships repository.Membership,
-	authPolicies repository.WorkspaceAuthPolicy,
 	workspaces repository.Workspace,
 	teams repository.Team,
 	accounts repository.Account,
@@ -101,8 +97,6 @@ func New(
 ) service.Authorizer {
 	return &casbinAuthorizer{
 		enforcer:      enforcer,
-		memberships:   memberships,
-		authPolicies:  authPolicies,
 		workspaces:    workspaces,
 		teams:         teams,
 		accounts:      accounts,
@@ -253,32 +247,31 @@ func (a *casbinAuthorizer) decideInWorkspace(
 
 	decision := entity.Decision{Actor: actor}
 
-	if !request.Joining {
-		membership, err := a.memberships.Get(ctx, request.WorkspaceID, actor.Authority())
-		if err != nil {
-			if errors.Is(err, entity.ErrMembershipNotFound) {
-				return entity.Decision{}, a.deny(ctx, actor, request, entity.DenyReasonNotAMember)
-			}
+	access, err := a.workspaces.GetAccess(ctx, request.WorkspaceID, actor.Authority())
+	missing := errors.Is(err, entity.ErrWorkspaceNotFound)
 
-			return entity.Decision{}, err
+	if err != nil && !missing {
+		return entity.Decision{}, err
+	}
+
+	if !request.Joining {
+		if !access.Member {
+			return entity.Decision{}, a.deny(ctx, actor, request, entity.DenyReasonNotAMember)
 		}
 
-		if membership.Deactivated() {
+		if access.Deactivated {
 			return entity.Decision{}, a.deny(ctx, actor, request, entity.DenyReasonMembershipDeactivated)
 		}
 
-		decision.Role = membership.Role
+		decision.Role = access.Role
 	}
 
-	if request.Resource.GatedByAuthMethod() {
-		policy, err := a.authPolicies.Get(ctx, request.WorkspaceID)
-		if err != nil {
-			return entity.Decision{}, err
-		}
+	if missing {
+		return entity.Decision{}, err
+	}
 
-		if !policy.Enforcement.PermitsActor(actor, request.WorkspaceID) {
-			return entity.Decision{}, a.deny(ctx, actor, request, entity.DenyReasonAuthMethodNotPermitted)
-		}
+	if request.Resource.GatedByAuthMethod() && !access.Enforcement.PermitsActor(actor, request.WorkspaceID) {
+		return entity.Decision{}, a.deny(ctx, actor, request, entity.DenyReasonAuthMethodNotPermitted)
 	}
 
 	if !request.Joining {
@@ -300,10 +293,7 @@ func (a *casbinAuthorizer) decideInWorkspace(
 		}
 	}
 
-	workspace, err := a.workspaces.GetByID(ctx, request.WorkspaceID)
-	if err != nil {
-		return entity.Decision{}, err
-	}
+	workspace := access.Workspace
 
 	if workspace.Deleted() && request.Action.RequiresLiveWorkspace() {
 		denied := a.deny(ctx, actor, request, entity.DenyReasonWorkspaceDeleted)

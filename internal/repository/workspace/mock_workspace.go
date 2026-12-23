@@ -59,6 +59,21 @@ func (mr *MockWorkspaceMockRecorder) Create(ctx, workspace any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Create", reflect.TypeOf((*MockWorkspace)(nil).Create), ctx, workspace)
 }
 
+// GetAccess mocks base method.
+func (m *MockWorkspace) GetAccess(ctx context.Context, id, accountID uuid.UUID) (entity.WorkspaceAccess, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetAccess", ctx, id, accountID)
+	ret0, _ := ret[0].(entity.WorkspaceAccess)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetAccess indicates an expected call of GetAccess.
+func (mr *MockWorkspaceMockRecorder) GetAccess(ctx, id, accountID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAccess", reflect.TypeOf((*MockWorkspace)(nil).GetAccess), ctx, id, accountID)
+}
+
 // GetByID mocks base method.
 func (m *MockWorkspace) GetByID(ctx context.Context, id uuid.UUID) (entity.Workspace, error) {
 	m.ctrl.T.Helper()
