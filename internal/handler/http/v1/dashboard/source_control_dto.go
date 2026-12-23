@@ -330,10 +330,11 @@ func sourceControlDeliveryDTOs(deliveries []entity.SCMDelivery) []api.SourceCont
 
 func scmIdentityDTO(identity entity.SCMIdentity) api.SCMIdentity {
 	return api.SCMIdentity{
-		Id:        identity.ID,
-		AccountId: identity.AccountID,
-		Provider:  api.SourceControlProvider(identity.Provider),
-		Login:     identity.Login,
+		Id:          identity.ID,
+		AccountId:   identity.AccountID,
+		AccountName: pointer(identity.AccountName),
+		Provider:    api.SourceControlProvider(identity.Provider),
+		Login:       identity.Login,
 	}
 }
 

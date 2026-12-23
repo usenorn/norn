@@ -20,6 +20,7 @@ type SCMIdentity struct {
 	ID          uuid.UUID
 	WorkspaceID uuid.UUID
 	AccountID   uuid.UUID
+	AccountName string
 	Provider    SCMProvider
 	Login       string
 	CreatedAt   time.Time

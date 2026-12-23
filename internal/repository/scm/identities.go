@@ -20,10 +20,12 @@ func NewSCMIdentity(db *postgres.Client) repository.SCMIdentity {
 }
 
 const listIdentitiesQuery = `
-SELECT id, workspace_id, account_id, provider, login, created_at
-FROM workspace_scm_identities
-WHERE workspace_id = $1
-ORDER BY provider, lower(login)`
+SELECT i.id, i.workspace_id, i.account_id, coalesce(nullif(a.display_name, ''), a.email, ''),
+       i.provider, i.login, i.created_at
+FROM workspace_scm_identities i
+JOIN accounts a ON a.id = i.account_id
+WHERE i.workspace_id = $1
+ORDER BY i.provider, lower(i.login)`
 
 func (r *identityRepository) List(
 	ctx context.Context,
@@ -45,6 +47,7 @@ func (r *identityRepository) List(
 			&identity.ID,
 			&identity.WorkspaceID,
 			&identity.AccountID,
+			&identity.AccountName,
 			&identity.Provider,
 			&identity.Login,
 			&identity.CreatedAt,
@@ -63,9 +66,15 @@ func (r *identityRepository) List(
 }
 
 const insertIdentityQuery = `
-INSERT INTO workspace_scm_identities (id, workspace_id, account_id, provider, login)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id, workspace_id, account_id, provider, login, created_at`
+WITH created AS (
+    INSERT INTO workspace_scm_identities (id, workspace_id, account_id, provider, login)
+    VALUES ($1, $2, $3, $4, $5)
+    RETURNING id, workspace_id, account_id, provider, login, created_at
+)
+SELECT c.id, c.workspace_id, c.account_id, coalesce(nullif(a.display_name, ''), a.email, ''),
+       c.provider, c.login, c.created_at
+FROM created c
+JOIN accounts a ON a.id = c.account_id`
 
 func (r *identityRepository) Create(
 	ctx context.Context,
@@ -89,6 +98,7 @@ func (r *identityRepository) Create(
 		&created.ID,
 		&created.WorkspaceID,
 		&created.AccountID,
+		&created.AccountName,
 		&created.Provider,
 		&created.Login,
 		&created.CreatedAt,
