@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/usenorn/norn/internal/config"
+	"github.com/usenorn/norn/internal/observability/metrics"
 	"github.com/usenorn/norn/internal/observability/querystats"
 )
 
@@ -55,4 +56,14 @@ func New(cfg config.Postgres) (*Client, func(), error) {
 	}
 
 	return client, cleanup, nil
+}
+
+func (c *Client) Usage() metrics.PoolUsage {
+	stat := c.pool.Stat()
+
+	return metrics.PoolUsage{
+		Acquired: stat.AcquiredConns(),
+		Idle:     stat.IdleConns(),
+		Max:      stat.MaxConns(),
+	}
 }

@@ -25,6 +25,7 @@ import (
 	"github.com/usenorn/norn/internal/handler/job"
 	mcpserveredge "github.com/usenorn/norn/internal/handler/mcpserver"
 	"github.com/usenorn/norn/internal/observability/logging"
+	"github.com/usenorn/norn/internal/observability/metrics"
 	"github.com/usenorn/norn/internal/pkg/authz"
 	"github.com/usenorn/norn/internal/pkg/crypter"
 	"github.com/usenorn/norn/internal/pkg/forge"
@@ -226,6 +227,7 @@ import (
 var baseSet = wire.NewSet(
 	config.Set,
 	logging.Set,
+	metrics.Set,
 
 	postgres.Set,
 	valkey.Set,
@@ -246,6 +248,7 @@ var baseSet = wire.NewSet(
 	samlproviderpkg.Set,
 
 	wire.Bind(new(repository.Transactor), new(*postgres.Client)),
+	wire.Bind(new(metrics.Pool), new(*postgres.Client)),
 
 	accountrepo.Set,
 	emailchangerepo.Set,

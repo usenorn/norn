@@ -15,6 +15,7 @@ type Config struct {
 	Licence       Licence       `mapstructure:"licence"`
 	Audit         Audit         `mapstructure:"audit"`
 	HTTP          HTTP          `mapstructure:"http"`
+	Observability Observability `mapstructure:"observability"`
 	Postgres      Postgres      `mapstructure:"postgres"`
 	Valkey        Valkey        `mapstructure:"valkey"`
 	Asynq         Asynq         `mapstructure:"asynq"`
@@ -203,6 +204,11 @@ type Instance struct {
 	SignupsOpen  bool `mapstructure:"signups_open"`
 	PasswordAuth bool `mapstructure:"password_auth"`
 	SelfHosted   bool `mapstructure:"self_hosted"`
+}
+
+type Observability struct {
+	Addr  string `mapstructure:"addr"`
+	Pprof bool   `mapstructure:"pprof"`
 }
 
 type HTTP struct {

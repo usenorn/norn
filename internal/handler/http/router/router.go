@@ -22,6 +22,7 @@ import (
 	"github.com/usenorn/norn/internal/handler/http/telegram"
 	"github.com/usenorn/norn/internal/handler/mcpserver"
 	"github.com/usenorn/norn/internal/observability/logging"
+	"github.com/usenorn/norn/internal/observability/metrics"
 	"github.com/usenorn/norn/internal/repository"
 	"github.com/usenorn/norn/internal/service"
 	api "github.com/usenorn/norn/pkg/http/v1/dashboard"
@@ -35,6 +36,7 @@ func New(
 	attachmentCfg config.Attachments,
 	appCfg config.App,
 	mcpCfg config.MCP,
+	registry *metrics.Registry,
 	sessions service.Sessions,
 	tokens service.APITokens,
 	runners service.Runners,
@@ -61,6 +63,7 @@ func New(
 		middleware.CorrelationID,
 		middleware.AccessLog,
 		middleware.ServerTiming(cfg),
+		middleware.Metrics(registry),
 		middleware.SecurityHeaders,
 		middleware.Cookies,
 		middleware.ClientCapture(cfg),

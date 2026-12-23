@@ -18,6 +18,7 @@ var Set = wire.NewSet(
 	NewLicence,
 	NewAudit,
 	NewHTTP,
+	NewObservability,
 	NewPostgres,
 	NewValkey,
 	NewAsynq,
