@@ -406,6 +406,10 @@ func (s *sessionsService) Validate(ctx context.Context, token string) (entity.Se
 		return entity.Session{}, err
 	}
 
+	return s.keepAlive(ctx, session)
+}
+
+func (s *sessionsService) keepAlive(ctx context.Context, session entity.Session) (entity.Session, error) {
 	now := time.Now().UTC()
 
 	if !session.NeedsRefresh(now, s.cfg.RefreshInterval) {

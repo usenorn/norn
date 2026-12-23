@@ -21,8 +21,6 @@ func (s *sessionsService) Resolve(
 ) (service.ResolvedSessions, error) {
 	var resolved service.ResolvedSessions
 
-	tokens := make(map[string]string, len(input.Presented))
-
 	for _, candidate := range input.Presented {
 		session, err := s.Inspect(ctx, candidate.Token)
 		if err != nil {
@@ -41,7 +39,6 @@ func (s *sessionsService) Resolve(
 			continue
 		}
 
-		tokens[session.Slot] = candidate.Token
 		resolved.Held = append(resolved.Held, session)
 	}
 
@@ -58,7 +55,7 @@ func (s *sessionsService) Resolve(
 		return resolved, nil
 	}
 
-	refreshed, err := s.Validate(ctx, tokens[acting.Slot])
+	refreshed, err := s.keepAlive(ctx, acting)
 	if err != nil {
 		if discardable(err) {
 			return resolved, nil
