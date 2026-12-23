@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { at, fixture } from "./fixture";
+import { undo } from "./queues";
 
 const origin = `http://localhost:${process.env.NORN_PREVIEW_PORT ?? 4173}`;
 const headers = { origin, referer: `${origin}/` };
@@ -84,7 +85,7 @@ test("an unlinked issue leaves at once and undo brings it back", async ({ page }
 	await unlink.click();
 	await expect(unlink).toHaveCount(0);
 
-	await page.getByRole("button", { name: "Undo" }).click();
+	await undo(page);
 	await expect(unlink).toHaveCount(1);
 
 	await page.reload();

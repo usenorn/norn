@@ -1,6 +1,6 @@
-import type { DocFailure, DocHistory } from "#lib/docs/docs.js";
+import type { DocChosen, DocFailure, DocHistory } from "#lib/docs/docs.js";
 
-export type DocHistoryPreview = { history: DocHistory; failure?: DocFailure; restoring?: boolean };
+export type DocHistoryPreview = { history: DocHistory; chosen?: DocChosen; failure?: DocFailure; restoring?: boolean };
 
 export const docHistoryPreviewStates: Record<string, DocHistoryPreview> = import.meta.env.DEV
 	? {
@@ -79,51 +79,51 @@ export const docHistoryPreviewStates: Record<string, DocHistoryPreview> = import
 									createdAt: "2026-09-01T09:00:00Z",
 								},
 							],
-							chosen:
-								state === "revision_unavailable"
-									? { kind: "unavailable" }
-									: {
-											revision: {
-												id: "00000000-0000-4000-8000-000000000b02",
-												docId: "00000000-0000-4000-8000-000000000a01",
-												version: 2,
-												action: "edited",
-												title: "On-call runbook",
-												audience: { visibility: "workspace" },
-												source: "person",
-												accountName: "Rae Okafor",
-												createdAt: "2026-10-12T09:00:00Z",
-												markdown: "Acknowledge within five minutes, then open the incident channel.\n",
-												content: {
-													type: "doc",
-													content: [
-														{
-															type: "paragraph",
-															content: [
-																{
-																	type: "text",
-																	text: "Acknowledge within five minutes, then open the incident channel.",
-																},
-															],
-														},
-													],
-												},
-											},
-											before: {
-												id: "00000000-0000-4000-8000-000000000b01",
-												docId: "00000000-0000-4000-8000-000000000a01",
-												version: 1,
-												action: "created",
-												title: "On-call runbook",
-												audience: { visibility: "workspace" },
-												source: "person",
-												accountName: "Rae Okafor",
-												createdAt: "2026-09-01T09:00:00Z",
-												markdown: "Restart the worker when paged.\n",
-												content: { type: "doc", content: [] },
+						},
+						chosen:
+							state === "revision_unavailable"
+								? { kind: "unavailable" }
+								: {
+										revision: {
+											id: "00000000-0000-4000-8000-000000000b02",
+											docId: "00000000-0000-4000-8000-000000000a01",
+											version: 2,
+											action: "edited",
+											title: "On-call runbook",
+											audience: { visibility: "workspace" },
+											source: "person",
+											accountName: "Rae Okafor",
+											createdAt: "2026-10-12T09:00:00Z",
+											markdown: "Acknowledge within five minutes, then open the incident channel.\n",
+											content: {
+												type: "doc",
+												content: [
+													{
+														type: "paragraph",
+														content: [
+															{
+																type: "text",
+																text: "Acknowledge within five minutes, then open the incident channel.",
+															},
+														],
+													},
+												],
 											},
 										},
-						},
+										before: {
+											id: "00000000-0000-4000-8000-000000000b01",
+											docId: "00000000-0000-4000-8000-000000000a01",
+											version: 1,
+											action: "created",
+											title: "On-call runbook",
+											audience: { visibility: "workspace" },
+											source: "person",
+											accountName: "Rae Okafor",
+											createdAt: "2026-09-01T09:00:00Z",
+											markdown: "Restart the worker when paged.\n",
+											content: { type: "doc", content: [] },
+										},
+									},
 						...(state === "restoring" ? { restoring: true } : {}),
 						...(state === "stale" ? { failure: { kind: "stale" } } : {}),
 					} satisfies DocHistoryPreview,

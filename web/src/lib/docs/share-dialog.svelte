@@ -13,6 +13,7 @@
 	import { showSuccess } from "#lib/toast/toasts.js";
 	import AudienceFields from "./audience-fields.svelte";
 	import DocReaders from "./doc-readers.svelte";
+	import { docReaders } from "./readers.remote";
 	import { shareAudienceSchema, shareFormId } from "./doc-schema";
 	import {
 		audienceLine,
@@ -27,14 +28,14 @@
 	let {
 		open = $bindable(false),
 		doc,
-		readers,
+		shownReaders,
 		projects,
 		workspaceId,
 		workspaceName,
 	}: {
 		open?: boolean;
 		doc: Doc;
-		readers: Readers;
+		shownReaders?: Readers;
 		projects: Project[];
 		workspaceId: string;
 		workspaceName: string;
@@ -47,6 +48,7 @@
 		SPA: true,
 		validators: zod4Client(shareAudienceSchema),
 		resetForm: false,
+		invalidateAll: false,
 		onSubmit: () => {
 			failure = "";
 		},
@@ -99,6 +101,19 @@
 			failure = docFailureMessage(read);
 		},
 	});
+
+	const asked = $derived(
+		open && !shownReaders
+			? docReaders({
+					workspaceId,
+					audience: { visibility: doc.audience.visibility, projectId: doc.audience.projectId },
+					author: { accountId: doc.authorAccountId, name: doc.authorName },
+				})
+			: null
+	);
+	const readers = $derived<Readers | null>(
+		shownReaders ?? (asked?.error ? { kind: "unavailable" } : (asked?.current ?? null))
+	);
 
 	const { form: formData, enhance, submitting } = form;
 

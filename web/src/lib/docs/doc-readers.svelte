@@ -1,14 +1,17 @@
 <script lang="ts">
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import PersonAvatar from "#lib/components/norn/person-avatar.svelte";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import type { DocReaders } from "./docs";
 
-	let { readers, line }: { readers: DocReaders; line: string } = $props();
+	let { readers, line }: { readers: DocReaders | null; line: string } = $props();
 </script>
 
 <div class="flex min-w-0 flex-col gap-2">
 	<p class="text-sm text-ink-900">{line}</p>
-	{#if readers.kind === "author"}
+	{#if !readers}
+		<Skeleton class="h-6 w-48" aria-label="Loading who can read it" />
+	{:else if readers.kind === "author"}
 		<div class="flex items-center gap-2">
 			<PersonAvatar accountId={readers.accountId ?? "author"} name={readers.name} size="sm" />
 			<span class="truncate text-sm text-ink-600">{readers.name}</span>

@@ -202,7 +202,6 @@ export type DocDetail =
 			doc: Doc;
 			latest?: DocRevisionSummary;
 			agents: Agent[];
-			readers: DocReaders;
 			links: DocLinks;
 	  };
 
@@ -230,7 +229,6 @@ export type DocHistory =
 			revisions: DocRevisionSummary[];
 			nextCursor?: string;
 			agents: Agent[];
-			chosen?: DocChosen;
 	  };
 
 export type DocFailure =

@@ -14,7 +14,7 @@
 	import { superForm } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";
 	import { api } from "#lib/api/index.js";
-	import { attempt, unknownLine, type ApiResult } from "#lib/api/attempt.js";
+	import { attempt, unknownLine } from "#lib/api/attempt.js";
 	import { keys } from "#lib/api/keys.js";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
@@ -65,7 +65,6 @@
 	let archiving = $state(false);
 	let moving = $state(false);
 	let moveOpen = $state(false);
-	let linking = $state(false);
 
 	afterNavigate(() => {
 		sharing = false;
@@ -78,6 +77,7 @@
 		id: archiveFormId,
 		validators: zod4Client(archiveDocSchema),
 		resetForm: false,
+		invalidateAll: false,
 	});
 
 	const {
@@ -86,7 +86,6 @@
 		message: archiveMessage,
 		submitting: archiveSubmitting,
 	} = archive;
-
 
 	const homes = $derived.by((): PickerOption[] => {
 		if (!doc) return [];
@@ -133,49 +132,6 @@
 		}
 
 		showFailure(outcome.kind === "unknown" ? unknownLine : docFailureMessage(readDocFailure(outcome.problem)));
-	}
-
-	async function relink(run: () => Promise<ApiResult<unknown>>) {
-		if (!doc || linking) return;
-
-		linking = true;
-
-		const outcome = await attempt({ run });
-
-		linking = false;
-
-		if (outcome.kind === "done") {
-			await invalidate(keys.doc(doc.id));
-
-			return;
-		}
-
-		showFailure(outcome.kind === "unknown" ? unknownLine : docFailureMessage(readDocFailure(outcome.problem)));
-	}
-
-	function link(target: { issueId: string } | { projectId: string }) {
-		if (!doc) return;
-
-		const docId = doc.id;
-
-		void relink(() =>
-			api.POST("/workspaces/{workspaceId}/docs/{docId}/links", {
-				params: { path: { workspaceId: data.workspace.id, docId } },
-				body: target,
-			})
-		);
-	}
-
-	function unlink(linkId: string) {
-		if (!doc) return;
-
-		const docId = doc.id;
-
-		void relink(() =>
-			api.DELETE("/workspaces/{workspaceId}/docs/{docId}/links/{linkId}", {
-				params: { path: { workspaceId: data.workspace.id, docId, linkId } },
-			})
-		);
 	}
 </script>
 
@@ -334,9 +290,7 @@
 					projects={data.reachable}
 					workspace={slug}
 					{editable}
-					working={linking}
-					onlink={link}
-					onunlink={unlink}
+					docId={doc.id}
 				/>
 			</section>
 		{/if}
@@ -347,7 +301,7 @@
 	<ShareDialog
 		bind:open={sharing}
 		{doc}
-		readers={ready.readers}
+		shownReaders={preview?.readers}
 		projects={data.reachable}
 		workspaceId={data.workspace.id}
 		workspaceName={data.workspace.name}

@@ -37,7 +37,7 @@ export async function listDocs(api: Client<paths>, workspaceId: string): Promise
 			params: { path: { workspaceId }, query: { limit: docTreePageSize, cursor } },
 		});
 
-		if (error || !data) return null;
+		if (error || !data) return docs.length > 0 ? { docs, partial: true } : null;
 
 		docs.push(...data.docs);
 		cursor = data.nextCursor;

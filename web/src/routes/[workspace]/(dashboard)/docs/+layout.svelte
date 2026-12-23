@@ -1,14 +1,25 @@
 <script lang="ts">
 	import PageBar from "#lib/components/norn/page-bar.svelte";
 	import Chisel from "#lib/components/norn/chisel.svelte";
+	import { afterNavigate, invalidate } from "$app/navigation";
 	import { page } from "$app/state";
+	import { keys } from "#lib/api/keys.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import DocsTreePanel from "#lib/docs/docs-tree-panel.svelte";
 	import { newDocPath } from "#lib/docs/docs.js";
+	import { provideRetitledDocs } from "#lib/docs/retitled-docs.svelte.js";
 	import { docsPreviewStates } from "./preview";
 	import type { LayoutProps } from "./$types";
 
 	let { data, children }: LayoutProps = $props();
+
+	const retitled = provideRetitledDocs();
+
+	afterNavigate(({ to }) => {
+		if (!retitled.any || to?.route.id?.endsWith("/edit")) return;
+
+		void retitled.settle(() => invalidate(keys.docs(data.workspace.id)));
+	});
 
 	const tree = $derived(
 		(import.meta.env.DEV && page.route.id?.endsWith("/docs")

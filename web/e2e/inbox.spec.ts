@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { at, fixture } from "./fixture";
-import { filedByAnother, hold, refuse, type Filed } from "./queues";
+import { filedByAnother, hold, refuse, type Filed, undo } from "./queues";
 
 const stamp = Date.now().toString().slice(-6);
 const titles = ["Alpha", "Bravo", "Charlie", "Delta", "Echo"].map((word) => `${word} arrival ${stamp}`);
@@ -79,7 +79,7 @@ test("a snoozed thread leaves at once and undo brings it back", async ({ page })
 	await act(page, titles[1], /^Until tomorrow/);
 	await expect(row(page, titles[1])).toBeHidden();
 
-	await page.getByRole("button", { name: "Undo" }).click();
+	await undo(page);
 	await expect(row(page, titles[1])).toBeVisible();
 
 	await page.waitForLoadState("networkidle").catch(() => undefined);

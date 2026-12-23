@@ -7,16 +7,15 @@
 	import Notice from "#lib/components/norn/notice.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
-	import { page } from "$app/state";
+	import { navigating, page } from "$app/state";
 	import { superForm } from "sveltekit-superforms";
-	import { zod4Client } from "sveltekit-superforms/adapters";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import RevisionByline from "#lib/docs/revision-byline.svelte";
 	import RevisionDiff from "#lib/docs/revision-diff.svelte";
 	import DocsHeader from "#lib/docs/docs-header.svelte";
 	import { revisionDiff } from "#lib/docs/diff.js";
-	import { restoreDocSchema, restoreFormId } from "#lib/docs/doc-schema.js";
+	import { restoreFormId } from "#lib/docs/doc-schema.js";
 	import {
 		ancestry,
 		docFailureMessage,
@@ -45,7 +44,12 @@
 	const doc = $derived(ready?.doc ?? null);
 	const known = $derived(data.tree.kind === "ready" ? data.tree.docs : []);
 	const trail = $derived(doc ? [...ancestry(known, doc.id), doc] : []);
-	const chosen = $derived(ready?.chosen && "revision" in ready.chosen ? ready.chosen : null);
+	const opened = $derived(preview ? preview.chosen : data.chosen);
+	const chosen = $derived(opened && "revision" in opened ? opened : null);
+	const heading = $derived(
+		navigating.to?.url.pathname === page.url.pathname ? navigating.to.url.searchParams.get("revision") : null
+	);
+	const marked = $derived(heading ?? chosen?.revision.id);
 	const snapshot = $derived(page.url.searchParams.get("view") === "snapshot");
 	const diff = $derived(chosen ? revisionDiff(chosen.before?.markdown ?? "", chosen.revision.markdown) : null);
 	const restorable = $derived(
@@ -56,11 +60,11 @@
 	// svelte-ignore state_referenced_locally
 	const restore = superForm(data.restoreForm, {
 		id: restoreFormId,
-		validators: zod4Client(restoreDocSchema),
 		resetForm: false,
+		invalidateAll: false,
 	});
 
-	const { form: restoreData, enhance, message, submitting } = restore;
+	const { enhance, message, submitting } = restore;
 
 	const failure = $derived(preview?.failure ?? $message);
 	const restoring = $derived(preview?.restoring ?? $submitting);
@@ -70,6 +74,10 @@
 
 		if (cursor) params.set("cursor", cursor);
 		params.set("revision", revisionId);
+
+		const before = ready?.revisions[ready.revisions.findIndex((revision) => revision.id === revisionId) + 1];
+
+		if (before) params.set("before", before.id);
 		if (view) params.set("view", view);
 
 		return `${docHistoryPath(slug, doc?.id ?? "")}?${params}`;
@@ -121,7 +129,7 @@
 					<Eyebrow class="text-ink-600">Versions</Eyebrow>
 					<ul class="grid grid-flow-col auto-cols-[74%] gap-1 overflow-x-auto @min-[40rem]/history:flex @min-[40rem]/history:flex-col @min-[40rem]/history:overflow-visible" aria-label="Versions">
 						{#each ready.revisions as revision (revision.id)}
-							{@const current = revision.id === chosen?.revision.id}
+							{@const current = revision.id === marked}
 							<li>
 								<a
 									href={viewPath(revision.id, snapshot ? "snapshot" : undefined)}
@@ -155,8 +163,8 @@
 					</div>
 				</div>
 
-				<section class="flex min-w-0 flex-col gap-3 motion-reveal" aria-label="Chosen version">
-					{#if ready.chosen && !chosen}
+				<section class="flex min-w-0 flex-col gap-3 motion-reveal" aria-label="Chosen version" aria-busy={heading !== null || undefined}>
+					{#if opened && !chosen}
 						<Notice variant="destructive" title="We could not open this version">
 							Pick it again in a moment.
 						</Notice>
@@ -213,8 +221,8 @@
 						{#if restorable}
 							<form method="POST" use:enhance>
 								<input type="hidden" name="workspaceId" value={data.workspace.id} />
-								<input type="hidden" name="revisionId" value={$restoreData.revisionId} />
-								<input type="hidden" name="expectedVersion" value={$restoreData.expectedVersion} />
+								<input type="hidden" name="revisionId" value={chosen.revision.id} />
+								<input type="hidden" name="expectedVersion" value={doc.version} />
 								<Button type="submit" size="sm" disabled={restoring}>
 									<RotateCcw aria-hidden="true" />
 									{restoring ? "Putting it back" : "Put this version back"}

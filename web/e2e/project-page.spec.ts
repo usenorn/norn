@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { at, fixture } from "./fixture";
-import { hold, refuse, writeAs } from "./queues";
+import { hold, refuse, undo, writeAs } from "./queues";
 
 type Held = { id: string; slug: string; name: string };
 
@@ -55,7 +55,7 @@ test("a project's state changes at once and can be put back", async ({ page }) =
 
 	release();
 
-	await notices(page).getByRole("button", { name: "Undo" }).click();
+	await undo(page);
 	await expect(state).toHaveText("Planned");
 	await page.reload();
 	await expect(state).toHaveText("Planned");

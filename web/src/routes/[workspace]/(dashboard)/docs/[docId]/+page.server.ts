@@ -4,7 +4,7 @@ import { zod4 } from "sveltekit-superforms/adapters";
 import { keys } from "#lib/api/keys.js";
 import { archiveDocSchema, archiveFormId } from "#lib/docs/doc-schema.js";
 import { docPath, docsPath, readDocFailure, type DocDetail, type DocFailure } from "#lib/docs/docs.js";
-import { readAgents, readDoc, readDocLinks, readReaders } from "#lib/docs/docs.server.js";
+import { readAgents, readDoc, readDocLinks } from "#lib/docs/docs.server.js";
 import { docPreviewStates } from "./preview";
 import type { Actions, PageServerLoad } from "./$types";
 
@@ -24,7 +24,13 @@ export const load: PageServerLoad = async ({ depends, route, locals, params, url
 		return { detail: { kind: "loading" } as DocDetail, archiveForm: emptyForm };
 	}
 
-	const read = await readDoc(locals.api, workspace.id, params.docId);
+	const [read, revisions, links] = await Promise.all([
+		readDoc(locals.api, workspace.id, params.docId),
+		locals.api.GET("/workspaces/{workspaceId}/docs/{docId}/revisions", {
+			params: { path: { workspaceId: workspace.id, docId: params.docId }, query: { limit: 1 } },
+		}),
+		readDocLinks(locals.api, workspace.id, params.docId),
+	]);
 
 	if (read.kind !== "ready") return { detail: read as DocDetail, archiveForm: emptyForm };
 
@@ -35,21 +41,10 @@ export const load: PageServerLoad = async ({ depends, route, locals, params, url
 		{ id: archiveFormId, errors: false }
 	);
 
-	const [revisions, readers, links] = await Promise.all([
-		locals.api.GET("/workspaces/{workspaceId}/docs/{docId}/revisions", {
-			params: { path: { workspaceId: workspace.id, docId: doc.id }, query: { limit: 1 } },
-		}),
-		readReaders(locals.api, workspace.id, doc.audience, {
-			accountId: doc.authorAccountId,
-			name: doc.authorName,
-		}),
-		readDocLinks(locals.api, workspace.id, doc.id),
-	]);
-
 	const latest = revisions.data?.revisions[0];
 	const agents = latest?.source === "agent" ? await readAgents(locals.api, workspace.id) : [];
 
-	const detail: DocDetail = { kind: "ready", doc, latest, agents, readers, links };
+	const detail: DocDetail = { kind: "ready", doc, latest, agents, links };
 
 	return { detail, archiveForm };
 };

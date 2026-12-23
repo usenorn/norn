@@ -1,6 +1,6 @@
-import type { DocDetail } from "#lib/docs/docs.js";
+import type { DocDetail, DocReaders } from "#lib/docs/docs.js";
 
-export type DocPreview = { detail: DocDetail };
+export type DocPreview = { detail: DocDetail; readers?: DocReaders };
 
 export const docPreviewStates: Record<string, DocPreview> = import.meta.env.DEV
 	? {
@@ -64,14 +64,14 @@ export const docPreviewStates: Record<string, DocPreview> = import.meta.env.DEV
 						createdAt: "2026-10-20T09:00:00Z",
 					},
 					agents: [],
-					readers: {
-						kind: "people",
-						people: [
-							{ accountId: "00000000-0000-4000-8000-000000000201", name: "Rae Okafor" },
-							{ accountId: "00000000-0000-4000-8000-000000000202", name: "Tomas Lind" },
-						],
-						more: true,
-					},
+				},
+				readers: {
+					kind: "people",
+					people: [
+						{ accountId: "00000000-0000-4000-8000-000000000201", name: "Rae Okafor" },
+						{ accountId: "00000000-0000-4000-8000-000000000202", name: "Tomas Lind" },
+					],
+					more: true,
 				},
 			},
 			read_only: {
@@ -94,8 +94,8 @@ export const docPreviewStates: Record<string, DocPreview> = import.meta.env.DEV
 						viewer: { canEdit: false, canShare: false },
 					},
 					agents: [],
-					readers: { kind: "unavailable" },
 				},
+				readers: { kind: "unavailable" },
 			},
 			links_unavailable: {
 				detail: {
@@ -117,8 +117,8 @@ export const docPreviewStates: Record<string, DocPreview> = import.meta.env.DEV
 						viewer: { canEdit: true, canShare: true },
 					},
 					agents: [],
-					readers: { kind: "unavailable" },
 				},
+				readers: { kind: "unavailable" },
 			},
 			agent_edited: {
 				detail: {
@@ -166,11 +166,11 @@ export const docPreviewStates: Record<string, DocPreview> = import.meta.env.DEV
 							createdAt: "2026-08-01T09:00:00Z",
 						},
 					],
-					readers: {
-						kind: "people",
-						people: [{ accountId: "00000000-0000-4000-8000-000000000201", name: "Rae Okafor" }],
-						more: false,
-					},
+				},
+				readers: {
+					kind: "people",
+					people: [{ accountId: "00000000-0000-4000-8000-000000000201", name: "Rae Okafor" }],
+					more: false,
 				},
 			},
 			personal: {
@@ -193,8 +193,8 @@ export const docPreviewStates: Record<string, DocPreview> = import.meta.env.DEV
 						viewer: { canEdit: true, canShare: true },
 					},
 					agents: [],
-					readers: { kind: "author", accountId: "00000000-0000-4000-8000-000000000201", name: "Rae Okafor" },
 				},
+				readers: { kind: "author", accountId: "00000000-0000-4000-8000-000000000201", name: "Rae Okafor" },
 			},
 			archived: {
 				detail: {
@@ -217,8 +217,8 @@ export const docPreviewStates: Record<string, DocPreview> = import.meta.env.DEV
 						viewer: { canEdit: true, canShare: true },
 					},
 					agents: [],
-					readers: { kind: "unavailable" },
 				},
+				readers: { kind: "unavailable" },
 			},
 		}
 	: {};

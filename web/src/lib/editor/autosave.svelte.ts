@@ -14,7 +14,7 @@ export const saveDelay = 1200;
 export class Autosave {
 	#state = $state.raw<SaveState>({ kind: "idle" });
 	#timer: ReturnType<typeof setTimeout> | null = null;
-	#running = false;
+	#current: Promise<SaveOutcome> | null = null;
 	#again = false;
 	#save: () => Promise<SaveOutcome>;
 
@@ -27,7 +27,7 @@ export class Autosave {
 	}
 
 	get settled(): boolean {
-		return !this.#running && this.#timer === null;
+		return this.#current === null && this.#timer === null;
 	}
 
 	schedule() {
@@ -39,7 +39,7 @@ export class Autosave {
 		}, saveDelay);
 	}
 
-	async flush(): Promise<SaveOutcome | null> {
+	flush(): Promise<SaveOutcome> {
 		this.#clear();
 
 		return this.#run();
@@ -61,35 +61,33 @@ export class Autosave {
 		this.#timer = null;
 	}
 
-	async #run(): Promise<SaveOutcome | null> {
-		if (this.#running) {
+	#run(): Promise<SaveOutcome> {
+		if (this.#current) {
 			this.#again = true;
 
-			return null;
+			return this.#current;
 		}
 
-		this.#running = true;
-		this.#state = { kind: "saving" };
+		this.#current = this.#cycle().finally(() => (this.#current = null));
 
+		return this.#current;
+	}
+
+	async #cycle(): Promise<SaveOutcome> {
 		let outcome: SaveOutcome;
 
-		try {
-			outcome = await this.#save();
-		} catch {
-			outcome = "unknown";
-		} finally {
-			this.#running = false;
-		}
-
-		this.#state = { kind: outcome === "saved" ? "saved" : outcome };
-
-		if (outcome === "saved" && this.#again) {
+		do {
 			this.#again = false;
+			this.#state = { kind: "saving" };
 
-			return this.#run();
-		}
+			try {
+				outcome = await this.#save();
+			} catch {
+				outcome = "unknown";
+			}
 
-		this.#again = false;
+			this.#state = { kind: outcome };
+		} while (outcome === "saved" && this.#again);
 
 		return outcome;
 	}

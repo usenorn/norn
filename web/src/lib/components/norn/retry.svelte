@@ -7,7 +7,8 @@
 	let {
 		label = "Try again",
 		variant = "secondary",
-	}: { label?: string; variant?: "secondary" | "outline" } = $props();
+		source,
+	}: { label?: string; variant?: "secondary" | "outline"; source?: string } = $props();
 
 	let asking = $state(false);
 
@@ -15,7 +16,7 @@
 		asking = true;
 
 		try {
-			await invalidate(keys.page(page.route.id));
+			await invalidate(source ?? keys.page(page.route.id));
 		} finally {
 			asking = false;
 		}

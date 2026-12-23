@@ -99,3 +99,16 @@ export async function hold(
 
 	return release;
 }
+
+export async function undo(page: Page) {
+	const button = page.getByRole("region", { name: /Notifications/ }).getByRole("button", { name: "Undo" });
+
+	await expect(button).toBeVisible();
+
+	const saved = page.waitForResponse(
+		(answer) => answer.request().method() !== "GET" && new URL(answer.url()).pathname.startsWith("/v1/")
+	);
+
+	await button.click();
+	await saved;
+}

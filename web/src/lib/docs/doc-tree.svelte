@@ -4,6 +4,7 @@
 	import SidebarBranch from "#lib/components/norn/sidebar-branch.svelte";
 	import SidebarItem from "#lib/components/norn/sidebar-item.svelte";
 	import SidebarSection from "#lib/components/norn/sidebar-section.svelte";
+	import { useRetitledDocs } from "./retitled-docs.svelte.js";
 	import { ancestry, docPath, type DocNode, type DocSection, type DocSummary } from "./docs";
 
 	let {
@@ -22,6 +23,7 @@
 		scope: string;
 	} = $props();
 
+	const retitled = useRetitledDocs();
 	const toggled = new SvelteSet<string>();
 	const opened = $derived(new Set(currentId ? ancestry(docs, currentId).map((doc) => doc.id) : []));
 
@@ -43,7 +45,7 @@
 					<SidebarBranch
 						id="doc-tree-{scope}-{node.doc.id}"
 						href={docPath(workspace, node.doc.id)}
-						label={node.doc.title}
+						label={retitled.titleOf(node.doc)}
 						icon={FileText}
 						active={node.doc.id === currentId}
 						expanded={expanded(node.doc.id)}
@@ -57,7 +59,7 @@
 				{:else}
 					<SidebarItem
 						href={docPath(workspace, node.doc.id)}
-						label={node.doc.title}
+						label={retitled.titleOf(node.doc)}
 						icon={FileText}
 						active={node.doc.id === currentId}
 						{size}

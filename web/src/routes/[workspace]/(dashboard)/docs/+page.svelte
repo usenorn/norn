@@ -44,7 +44,7 @@
 					<Empty.Description>Choose a workspace, project or private doc from the sidebar.</Empty.Description>
 				</Empty.Header>
 			</Empty.Root>
-		{:else if tree.kind === "empty"}
+		{:else if tree.kind !== "loading"}
 			<DocsTreePanel workspace={data.workspace.slug} {tree} />
 		{/if}
 	</div>
