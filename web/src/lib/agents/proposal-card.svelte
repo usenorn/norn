@@ -1,11 +1,13 @@
 <script lang="ts">
 	import Chisel from "#lib/components/norn/chisel.svelte";
 	import ActionGroup from "#lib/components/norn/action-group.svelte";
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import Tag from "#lib/components/norn/tag.svelte";
+	import { Pending } from "#lib/api/pending.svelte.js";
 	import { onDateAndTime } from "#lib/time.js";
 	import { workspacePath } from "#lib/workspace/navigation.js";
 	import AgentReasoning from "./agent-reasoning.svelte";
@@ -26,26 +28,25 @@
 		proposal,
 		slug,
 		timezone,
-		busy,
+		busy = false,
 		cursor = false,
-		deciding,
 		ondecide,
 	}: {
 		proposal: AgentProposal;
 		slug: string;
 		timezone: string;
-		busy: boolean;
+		busy?: boolean;
 		cursor?: boolean;
-		deciding: string | null;
-		ondecide: (
-			proposalId: string,
-			verdict: "approve" | "reject",
-			accept?: ChangePart[]
-		) => void;
+		ondecide: (verdict: "approve" | "reject", accept?: ChangePart[]) => Promise<string | null>;
 	} = $props();
 
 	const id = $props.id();
-	const settled = $derived(deciding === proposal.id);
+	const pending = new Pending();
+	const waiting = $derived(busy || pending.any);
+
+	let failure = $state<string | null>(null);
+	let rejecting = $state(false);
+
 	const questions = $derived(proposal.questions ?? []);
 	const parts = $derived(proposal.parts ?? []);
 	const held = $derived(proposal.held);
@@ -56,6 +57,13 @@
 
 	function keep(part: ChangePart, on: boolean) {
 		refused = on ? refused.filter((held) => held !== part) : [...refused, part];
+	}
+
+	async function approve() {
+		await pending.once("approve", async () => {
+			failure = null;
+			failure = await ondecide("approve", parts.length > 0 ? accepted : undefined);
+		});
 	}
 
 	const cleared = $derived(proposal.cleared ?? []);
@@ -95,7 +103,6 @@
 				return "";
 		}
 	}
-
 </script>
 
 <li
@@ -178,7 +185,7 @@
 							<Checkbox
 								id="{id}-{part}"
 								checked={!refused.includes(part)}
-								disabled={busy}
+								disabled={waiting}
 								onCheckedChange={(on) => keep(part, on === true)}
 							/>
 							<Label for="{id}-{part}" class="font-normal">{changePartLabels[part]}</Label>
@@ -206,27 +213,33 @@
 	{/if}
 
 	<div class="flex flex-wrap items-center justify-end gap-2 border-t border-line-default pt-3">
+		{#if failure}
+			<p role="alert" class="min-w-0 flex-1 basis-full text-xs text-destructive sm:basis-0">
+				{failure}
+			</p>
+		{/if}
 		<Button
 			size="sm"
-			disabled={busy || (parts.length > 0 && accepted.length === 0)}
-			onclick={() =>
-				ondecide(proposal.id, "approve", parts.length > 0 ? accepted : undefined)}
+			loading={pending.busy("approve")}
+			disabled={waiting || (parts.length > 0 && accepted.length === 0)}
+			onclick={approve}
 		>
-			{#if settled}
-				Applying…
-			{:else if refused.length > 0}
+			{#if refused.length > 0}
 				Approve {accepted.length} of {parts.length}
 			{:else}
 				Approve
 			{/if}
 		</Button>
-		<Button
-			variant="secondary"
-			size="sm"
-			disabled={busy}
-			onclick={() => ondecide(proposal.id, "reject")}
-		>
+		<Button variant="secondary" size="sm" disabled={waiting} onclick={() => (rejecting = true)}>
 			Reject
 		</Button>
 	</div>
 </li>
+
+<ConfirmDialog
+	bind:open={rejecting}
+	title="Reject what {proposal.agentName} asked for?"
+	description="Nothing is applied, and the agent has to ask again if it is still needed."
+	action="Reject"
+	onconfirm={() => ondecide("reject")}
+/>

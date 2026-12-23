@@ -1,10 +1,12 @@
 <script lang="ts">
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import CircleHelp from "@lucide/svelte/icons/circle-help";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 	import Tag from "#lib/components/norn/tag.svelte";
+	import { Pending } from "#lib/api/pending.svelte.js";
 	import { onDateAndTime } from "#lib/time.js";
 	import { standingLine, statusLine, type IssueQuestion } from "./questions";
 
@@ -13,8 +15,6 @@
 		timezone,
 		canAnswer,
 		refusal,
-		working = false,
-		busy = () => false,
 		onanswer,
 		ondismiss,
 	}: {
@@ -22,14 +22,18 @@
 		timezone: string;
 		canAnswer: boolean;
 		refusal?: string;
-		working?: boolean;
-		busy?: (question: IssueQuestion) => boolean;
-		onanswer: (question: IssueQuestion, answer: string) => Promise<boolean>;
-		ondismiss: (question: IssueQuestion) => void;
+		onanswer: (question: IssueQuestion, answer: string) => Promise<string | null>;
+		ondismiss: (question: IssueQuestion) => Promise<string | null>;
 	} = $props();
 
 	let answering = $state("");
 	let draft = $state("");
+	let sent = $state.raw<Record<string, string>>({});
+	let failures = $state.raw<Record<string, string | null>>({});
+	let dismissing = $state.raw<IssueQuestion | null>(null);
+	let confirming = $state(false);
+
+	const pending = new Pending();
 
 	function open(question: IssueQuestion) {
 		answering = question.id;
@@ -37,16 +41,32 @@
 	}
 
 	async function send(question: IssueQuestion, answer: string) {
-		if (!(await onanswer(question, answer)) || answering !== question.id) return;
+		const line = await pending.once(question.id, async () => {
+			sent = { ...sent, [question.id]: answer };
+			failures = { ...failures, [question.id]: null };
+
+			return onanswer(question, answer);
+		});
+
+		if (line === undefined) return;
+
+		failures = { ...failures, [question.id]: line };
+
+		if (line !== null || answering !== question.id) return;
 
 		answering = "";
 		draft = "";
+	}
+
+	function askToDismiss(question: IssueQuestion) {
+		dismissing = question;
+		confirming = true;
 	}
 </script>
 
 <ul class="flex min-w-0 flex-col divide-y divide-line-subtle">
 	{#each questions as question (question.id)}
-		{@const waiting = working || busy(question)}
+		{@const waiting = pending.busy(question.id)}
 		{@const open_ = question.state === "asked" && !question.expired}
 		<li class="flex min-w-0 flex-col gap-1.5 py-2">
 			<div class="flex min-w-0 items-start gap-2">
@@ -90,6 +110,12 @@
 						<SupportingText size="caption">{refusal}</SupportingText>
 					{/if}
 
+					{#if failures[question.id]}
+						<p role="alert" class="text-xs text-destructive">
+							Couldn’t save your answer. {failures[question.id]}
+						</p>
+					{/if}
+
 					{#if canAnswer && open_}
 						{#if question.options && question.options.length > 0}
 							<div class="flex flex-wrap gap-1.5">
@@ -97,6 +123,7 @@
 									<Button
 										variant="secondary"
 										size="sm"
+										loading={waiting && sent[question.id] === option}
 										disabled={waiting}
 										onclick={() => send(question, option)}
 									>
@@ -146,7 +173,7 @@
 									size="sm"
 									class="w-max"
 									disabled={waiting}
-									onclick={() => ondismiss(question)}
+									onclick={() => askToDismiss(question)}
 								>
 									Dismiss
 								</Button>
@@ -158,3 +185,13 @@
 		</li>
 	{/each}
 </ul>
+
+<ConfirmDialog
+	bind:open={confirming}
+	title="Dismiss this question?"
+	description={dismissing?.blocking
+		? "Nobody will be able to answer it, and the run waiting on it stops."
+		: "Nobody will be able to answer it, and the agent keeps working on its default."}
+	action="Dismiss question"
+	onconfirm={async () => (dismissing ? ondismiss(dismissing) : null)}
+/>

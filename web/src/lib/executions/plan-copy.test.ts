@@ -148,10 +148,9 @@ describe("copying from the plan panel", () => {
 			right: { canDecide: false },
 			timezone: "UTC",
 			links,
-			working: false,
-			onapprove: () => {},
-			onrevise: async () => true,
-			onretry: () => {},
+			onapprove: async () => null,
+			onrevise: async () => null,
+			onretry: async () => {},
 		});
 
 		const shown = () => target.querySelector('[role="tabpanel"]:not([hidden])') as HTMLElement;
@@ -196,10 +195,11 @@ describe("copying from the plan panel", () => {
 			right: { canDecide: false },
 			timezone: "UTC",
 			links,
-			working: false,
-			onapprove: () => {},
-			onrevise: async () => true,
-			onretry: () => (retried += 1),
+			onapprove: async () => null,
+			onrevise: async () => null,
+			onretry: async () => {
+				retried += 1;
+			},
 		});
 
 		expect(target.textContent).toContain("The plan could not be loaded.");

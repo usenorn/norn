@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
+	import { moreFailedLine } from "#lib/api/listed.js";
 	import { atClock, onDateAndTime } from "#lib/time.js";
 	import { actorLine, eventLabel, eventLine, type ExecutionEvent } from "./executions";
 
@@ -8,13 +9,15 @@
 		timeline,
 		timezone,
 		more,
-		working,
+		loading,
+		failed,
 		onmore,
 	}: {
 		timeline: ExecutionEvent[];
 		timezone: string;
 		more: boolean;
-		working: boolean;
+		loading: boolean;
+		failed: boolean;
 		onmore: () => void;
 	} = $props();
 </script>
@@ -50,10 +53,13 @@
 	{/if}
 
 	{#if more}
-		<div class="pt-1">
-			<Button variant="ghost" size="sm" disabled={working} onclick={onmore}>
-				{working ? "Reading on…" : "Read on"}
+		<div class="flex flex-wrap items-center gap-2 pt-1">
+			<Button variant="ghost" size="sm" {loading} onclick={onmore}>
+				{failed ? "Try again" : "Read on"}
 			</Button>
+			{#if failed}
+				<p role="alert" class="text-xs text-destructive">{moreFailedLine}</p>
+			{/if}
 		</div>
 	{/if}
 </section>

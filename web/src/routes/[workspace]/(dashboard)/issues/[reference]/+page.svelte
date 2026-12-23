@@ -343,7 +343,6 @@
 	const aborts = new Map<string, () => void>();
 	const sources = new Map<string, File>();
 	let pendingStateId = $state("");
-	let questionFailure = $state<"answer" | "dismiss" | null>(null);
 	const pending = new Pending();
 	const surrounding = new Overlay<IssueSurroundings>();
 	let confirming = $state.raw<{
@@ -883,12 +882,10 @@
 		if (failure?.kind === "children_open") pendingStateId = stateId;
 	}
 
-	async function answerQuestion(question: IssueQuestion, answer: string): Promise<boolean> {
-		if (!issue) return false;
+	async function answerQuestion(question: IssueQuestion, answer: string): Promise<string | null> {
+		if (!issue) return null;
 
 		const { id } = issue;
-
-		questionFailure = null;
 
 		const outcome = await change(
 			`question:${question.id}`,
@@ -906,23 +903,20 @@
 			})
 		);
 
-		if (outcome?.kind === "done") {
+		if (!outcome) return null;
+		if (outcome.kind === "done") {
 			catchUp();
 
-			return true;
+			return null;
 		}
 
-		if (outcome) questionFailure = "answer";
-
-		return false;
+		return outcomeLine(outcome, retryLine);
 	}
 
-	async function dismissQuestion(question: IssueQuestion): Promise<boolean> {
-		if (!issue) return false;
+	async function dismissQuestion(question: IssueQuestion): Promise<string | null> {
+		if (!issue) return null;
 
 		const { id } = issue;
-
-		questionFailure = null;
 
 		const outcome = await change(
 			`question:${question.id}`,
@@ -939,15 +933,14 @@
 			})
 		);
 
-		if (outcome?.kind === "done") {
+		if (!outcome) return null;
+		if (outcome.kind === "done") {
 			catchUp();
 
-			return true;
+			return null;
 		}
 
-		if (outcome) questionFailure = "dismiss";
-
-		return false;
+		return outcomeLine(outcome, retryLine);
 	}
 
 	async function setPriority(priority: IssuePriority) {
@@ -3124,24 +3117,11 @@
 									<Eyebrow rule class="text-ink-600">Questions</Eyebrow>
 								</h2>
 							</div>
-							{#if questionFailure}
-								<Notice
-									variant="destructive"
-									title={questionFailure === "answer"
-										? "Couldn’t save your answer"
-										: "Couldn’t dismiss the question"}
-								>
-									{questionFailure === "answer"
-										? "What you wrote is still here. Try again in a moment."
-										: retryLine}
-								</Notice>
-							{/if}
 							<QuestionList
 								{questions}
 								timezone={data.workspace.timezone}
 								canAnswer={right.canDecide}
 								refusal={waitingOnLine(right)}
-								busy={(question) => pending.busy(`question:${question.id}`)}
 								onanswer={answerQuestion}
 								ondismiss={dismissQuestion}
 							/>

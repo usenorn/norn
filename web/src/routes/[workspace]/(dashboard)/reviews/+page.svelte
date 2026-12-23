@@ -7,11 +7,11 @@
 	import PageBar from "#lib/components/norn/page-bar.svelte";
 	import { page } from "$app/state";
 	import { invalidate } from "$app/navigation";
-	import CircleAlert from "@lucide/svelte/icons/circle-alert";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import { api } from "#lib/api/index.js";
-	import { attempt } from "#lib/api/attempt.js";
+	import { attempt, outcomeLine, type ApiResult } from "#lib/api/attempt.js";
+	import { Tentative } from "#lib/api/tentative.svelte.js";
+	import { showSuccess } from "#lib/toast/toasts.js";
 	import { keys } from "#lib/api/keys.js";
 	import ReviewQuestionRow from "#lib/executions/review-question.svelte";
 	import ReviewRunRow from "#lib/executions/review-run.svelte";
@@ -36,50 +36,73 @@
 	);
 
 	const workspace = $derived(data.workspace);
-	const queue = $derived<ReviewQueue>(preview?.queue ?? data.queue);
+	const base = $derived<ReviewQueue>(preview?.queue ?? data.queue);
+	const settled = new Tentative<string>();
+	const queue = $derived.by((): ReviewQueue => {
+		if (base.kind !== "ready") return base;
 
-	let working = $state(false);
-	let failure = $state<string | null>(null);
+		const gone = settled.over(base);
+
+		return {
+			kind: "ready",
+			waiting: {
+				...base.waiting,
+				questions: base.waiting.questions.filter((item) => !gone.includes(item.question.id)),
+			},
+		};
+	});
 
 	function issueHref(reference: string): string {
 		return workspacePath(workspace.slug, `/issues/${reference}`);
 	}
 
-	async function settle(question: IssueQuestion, verb: "answer" | "dismiss", answer?: string): Promise<boolean> {
-		working = true;
-		failure = null;
-
-		const path = { workspaceId: workspace.id, issueId: question.issueId, questionId: question.id };
-		const outcome = await attempt({
-			run: () =>
-				verb === "answer"
-					? api.POST("/workspaces/{workspaceId}/issues/{issueId}/questions/{questionId}/answer", {
-							params: { path },
-							body: { answer: answer ?? "" },
-						})
-					: api.POST("/workspaces/{workspaceId}/issues/{issueId}/questions/{questionId}/dismiss", {
-							params: { path },
-						}),
-		});
-
-		working = false;
+	async function settle(
+		question: IssueQuestion,
+		run: () => Promise<ApiResult<unknown>>,
+		said: string
+	): Promise<string | null> {
+		const outcome = await attempt({ run });
 
 		if (outcome.kind !== "done") {
-			failure =
-				outcome.kind === "refused"
-					? runFailureMessage(readRunFailure(outcome.problem))
-					: "Refresh the review queue to check the latest decision.";
-
-			return false;
+			return outcomeLine(
+				outcome,
+				outcome.kind === "refused" ? runFailureMessage(readRunFailure(outcome.problem)) : ""
+			);
 		}
 
-		await invalidate(keys.reviews(workspace.id));
+		settled.settle(settled.begin(question.id), base);
+		showSuccess(said, { href: issueHref(question.issueReference) });
+		void invalidate(keys.reviews(workspace.id));
 
-		return true;
+		return null;
 	}
 
-	const answer = (question: IssueQuestion, given: string) => settle(question, "answer", given);
-	const dismiss = (question: IssueQuestion) => void settle(question, "dismiss");
+	function answer(question: IssueQuestion, given: string): Promise<string | null> {
+		return settle(
+			question,
+			() =>
+				api.POST("/workspaces/{workspaceId}/issues/{issueId}/questions/{questionId}/answer", {
+					params: { path: pathOf(question) },
+					body: { answer: given },
+				}),
+			`Answered the question on ${question.issueReference}`
+		);
+	}
+
+	function dismiss(question: IssueQuestion): Promise<string | null> {
+		return settle(
+			question,
+			() =>
+				api.POST("/workspaces/{workspaceId}/issues/{issueId}/questions/{questionId}/dismiss", {
+					params: { path: pathOf(question) },
+				}),
+			`Dismissed the question on ${question.issueReference}`
+		);
+	}
+
+	function pathOf(question: IssueQuestion) {
+		return { workspaceId: workspace.id, issueId: question.issueId, questionId: question.id };
+	}
 </script>
 
 <svelte:head>
@@ -116,14 +139,6 @@
 				{@const planning = planningQuestions(queue.waiting)}
 				{@const implementing = implementationQuestions(queue.waiting)}
 
-				{#if failure}
-					<Alert.Root variant="destructive" aria-live="polite">
-						<CircleAlert aria-hidden="true" class="size-4" />
-						<Alert.Title>Couldn’t update the review</Alert.Title>
-						<Alert.Description>{failure}</Alert.Description>
-					</Alert.Root>
-				{/if}
-
 				{#if planning.length > 0 || queue.waiting.plans.length > 0}
 					<section class="flex min-w-0 flex-col gap-3 border-b border-line-default pb-5 last:border-0" aria-label="Planning">
 						<Eyebrow rule>Planning</Eyebrow>
@@ -133,7 +148,6 @@
 									{item}
 									issueHref={issueHref(item.question.issueReference)}
 									timezone={workspace.timezone}
-									{working}
 									onanswer={answer}
 									ondismiss={dismiss}
 								/>
@@ -158,7 +172,6 @@
 									{item}
 									issueHref={issueHref(item.question.issueReference)}
 									timezone={workspace.timezone}
-									{working}
 									onanswer={answer}
 									ondismiss={dismiss}
 								/>

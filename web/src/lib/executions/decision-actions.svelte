@@ -1,11 +1,11 @@
 <script lang="ts">
 	import ActionGroup from "#lib/components/norn/action-group.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
+	import { Pending } from "#lib/api/pending.svelte.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 
 	let {
-		working,
 		blocked,
 		approveLabel,
 		confirmPrompt,
@@ -19,7 +19,6 @@
 		onapprove,
 		onrequest,
 	}: {
-		working: boolean;
 		blocked?: string;
 		approveLabel: string;
 		confirmPrompt: string;
@@ -30,8 +29,8 @@
 		sendLabel: string;
 		sendHint: string;
 		feedbackMaxLength: number;
-		onapprove: () => void;
-		onrequest: (feedback: string) => Promise<boolean>;
+		onapprove: () => Promise<string | null>;
+		onrequest: (feedback: string) => Promise<string | null>;
 	} = $props();
 
 	const blockedId = $props.id();
@@ -39,18 +38,33 @@
 	let confirming = $state(false);
 	let asking = $state(false);
 	let feedback = $state("");
+	let failure = $state<string | null>(null);
+
+	const pending = new Pending();
+	const working = $derived(pending.any);
+
+	async function approve() {
+		await pending.once("approve", async () => {
+			failure = null;
+			failure = await onapprove();
+			if (failure === null) confirming = false;
+		});
+	}
 
 	async function send() {
 		const said = feedback.trim();
 
 		if (said === "") return;
 
-		const sent = await onrequest(said);
+		await pending.once("request", async () => {
+			failure = null;
+			failure = await onrequest(said);
 
-		if (!sent) return;
+			if (failure !== null) return;
 
-		asking = false;
-		feedback = "";
+			asking = false;
+			feedback = "";
+		});
 	}
 </script>
 
@@ -60,11 +74,8 @@
 			<Metadata>{confirmPrompt}</Metadata>
 			<Button
 				size="sm"
-				disabled={working}
-				onclick={() => {
-					confirming = false;
-					onapprove();
-				}}
+				loading={pending.busy("approve")}
+				onclick={approve}
 			>
 				{confirmLabel}
 			</Button>
@@ -86,6 +97,10 @@
 		{/if}
 	</ActionGroup>
 
+	{#if failure}
+		<p role="alert" class="text-xs text-destructive">{failure}</p>
+	{/if}
+
 	{#if blocked && !asking}
 		<p id={blockedId} class="text-2xs text-muted-foreground">{blocked}</p>
 	{/if}
@@ -101,7 +116,7 @@
 				placeholder={feedbackPlaceholder}
 			/>
 			<ActionGroup>
-				<Button size="sm" disabled={working || feedback.trim() === ""} onclick={send}>
+				<Button size="sm" loading={pending.busy("request")} disabled={feedback.trim() === ""} onclick={send}>
 					{sendLabel}
 				</Button>
 				<Button

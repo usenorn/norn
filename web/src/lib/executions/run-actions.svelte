@@ -2,6 +2,7 @@
 	import ActionGroup from "#lib/components/norn/action-group.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
+	import { Pending } from "#lib/api/pending.svelte.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { onDateAndTime } from "#lib/time.js";
 	import {
@@ -17,7 +18,6 @@
 
 	let {
 		execution,
-		working,
 		now,
 		timezone,
 		oncancel,
@@ -25,15 +25,25 @@
 		onretain,
 	}: {
 		execution: Execution;
-		working: boolean;
 		now: string;
 		timezone: string;
-		oncancel: () => void;
-		onrestart: () => void;
-		onretain: () => void;
+		oncancel: () => Promise<string | null>;
+		onrestart: () => Promise<string | null>;
+		onretain: () => Promise<string | null>;
 	} = $props();
 
+	const pending = new Pending();
+
 	let confirming = $state(false);
+	let failure = $state<string | null>(null);
+
+	async function ask(key: "stop" | "restart" | "retain", run: () => Promise<string | null>) {
+		await pending.once(key, async () => {
+			failure = null;
+			failure = await run();
+			if (key === "stop" && failure === null) confirming = false;
+		});
+	}
 
 	const clock = $derived(retentionClock(execution, now));
 
@@ -47,11 +57,16 @@
 <div class="flex min-w-0 flex-col gap-1.5">
 	<ActionGroup>
 		{#if canRestart(execution)}
-			<Button size="sm" disabled={working} onclick={onrestart}>Run it again</Button>
+			<Button size="sm" loading={pending.busy("restart")} onclick={() => ask("restart", onrestart)}>Run it again</Button>
 		{/if}
 
 		{#if canRetain(execution)}
-			<Button variant="secondary" size="sm" disabled={working} onclick={onretain}>
+			<Button
+				variant="secondary"
+				size="sm"
+				loading={pending.busy("retain")}
+				onclick={() => ask("retain", onretain)}
+			>
 				Keep it an hour longer
 			</Button>
 		{/if}
@@ -62,24 +77,25 @@
 				<Button
 					variant="destructive"
 					size="sm"
-					disabled={working}
-					onclick={() => {
-						confirming = false;
-						oncancel();
-					}}
+					loading={pending.busy("stop")}
+					onclick={() => ask("stop", oncancel)}
 				>
 					{stopping.confirm}
 				</Button>
-				<Button variant="ghost" size="sm" disabled={working} onclick={() => (confirming = false)}>
+				<Button variant="ghost" size="sm" disabled={pending.busy("stop")} onclick={() => (confirming = false)}>
 					{stopping.keep}
 				</Button>
 			{:else}
-				<Button variant="secondary" size="sm" disabled={working} onclick={() => (confirming = true)}>
+				<Button variant="secondary" size="sm" onclick={() => (confirming = true)}>
 					{stopping.action}
 				</Button>
 			{/if}
 		{/if}
 	</ActionGroup>
+
+	{#if failure}
+		<p role="alert" class="text-xs text-destructive">{failure}</p>
+	{/if}
 
 	{#if shouldShowRetention(execution)}
 		<SupportingText size="micro">

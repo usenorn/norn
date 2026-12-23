@@ -6,16 +6,24 @@
 	import Notice from "#lib/components/norn/notice.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { page } from "$app/state";
-	import { Button } from "#lib/components/ui/button/index.js";
 	import { api } from "#lib/api/index.js";
+	import { attempt } from "#lib/api/attempt.js";
+	import { Tentative } from "#lib/api/tentative.svelte.js";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import { showFailure, showSuccess } from "#lib/toast/toasts.js";
 	import { goto, invalidate } from "$app/navigation";
 	import { listCursor } from "#lib/shortcuts/list-cursor.svelte.js";
 	import ShortcutBar from "#lib/shortcuts/shortcut-bar.svelte";
 	import { workspacePath } from "#lib/workspace/navigation.js";
 	import { keys } from "#lib/api/keys.js";
-	import { agentsPath, type ProposalQueue } from "#lib/agents/agents.js";
+	import {
+		agentsPath,
+		decisionFailureLine,
+		type AgentProposal,
+		type ChangePart,
+		type ProposalQueue,
+	} from "#lib/agents/agents.js";
 	import ProposalCard from "#lib/agents/proposal-card.svelte";
-	import type { ChangePart } from "#lib/agents/agents.js";
 	import { approvalsPreviewStates } from "./preview";
 	import type { PageProps } from "./$types";
 
@@ -25,13 +33,16 @@
 		import.meta.env.DEV ? approvalsPreviewStates[page.url.searchParams.get("state") ?? ""] : undefined
 	);
 
-	let deciding = $state<string | null>(null);
-	let failed = $state<string | null>(null);
-
 	const workspace = $derived(data.workspace);
-	const queue = $derived<ProposalQueue>(preview?.queue ?? data.queue);
-	const waiting = $derived(queue.kind === "ready" ? queue.proposals : []);
-	const busy = $derived(preview?.busy || deciding !== null);
+	const base = $derived<ProposalQueue>(preview?.queue ?? data.queue);
+	const settled = new Tentative<string>();
+	const waiting = $derived.by(() => {
+		if (base.kind !== "ready") return [];
+
+		const gone = settled.over(base);
+
+		return base.proposals.filter((proposal) => !gone.includes(proposal.id));
+	});
 
 	const cursor = listCursor(() => ({
 		rows: waiting,
@@ -43,42 +54,50 @@
 	}));
 
 	async function decide(
-		proposalId: string,
+		proposal: AgentProposal,
 		verdict: "approve" | "reject",
 		accept?: ChangePart[]
-	) {
-		deciding = proposalId;
-		failed = null;
-
-		try {
-			const { data: decided, error } =
+	): Promise<string | null> {
+		const path = { workspaceId: workspace.id, proposalId: proposal.id };
+		const outcome = await attempt({
+			run: () =>
 				verdict === "approve"
-					? await api.POST("/workspaces/{workspaceId}/agent-proposals/{proposalId}/approve", {
-							params: { path: { workspaceId: workspace.id, proposalId } },
+					? api.POST("/workspaces/{workspaceId}/agent-proposals/{proposalId}/approve", {
+							params: { path },
 							body: { accept },
 						})
-					: await api.POST("/workspaces/{workspaceId}/agent-proposals/{proposalId}/reject", {
-							params: { path: { workspaceId: workspace.id, proposalId } },
-						});
+					: api.POST("/workspaces/{workspaceId}/agent-proposals/{proposalId}/reject", {
+							params: { path },
+						}),
+		});
 
-			if (error) {
-				failed = "That could not be decided. Reload and try again.";
+		if (outcome.kind !== "done") return decisionFailureLine(outcome);
 
-				return;
-			}
+		settled.settle(settled.begin(proposal.id), base);
+		void invalidate(keys.page(page.route.id));
 
-			if (decided?.status === "failed") {
-				failed =
-					decided.failure ||
-					"The issue has moved on since the agent asked, so the change no longer applies.";
-			}
+		const { agentName, issueReference } = proposal;
+		const href = issueReference
+			? workspacePath(workspace.slug, `/issues/${issueReference}`)
+			: undefined;
 
-			await invalidate(keys.page(page.route.id));
-		} catch {
-			failed = "We could not reach the server. Try again in a moment.";
-		} finally {
-			deciding = null;
+		if (outcome.value.status === "failed") {
+			showFailure(`${agentName}’s change could not be applied`, {
+				detail:
+					outcome.value.failure ||
+					"The issue has moved on since the agent asked, so the change no longer applies.",
+				href,
+			});
+		} else {
+			showSuccess(
+				verdict === "approve"
+					? `Approved what ${agentName} asked for`
+					: `Rejected what ${agentName} asked for`,
+				{ href }
+			);
 		}
+
+		return null;
 	}
 </script>
 
@@ -105,21 +124,13 @@
 				change as the agent, so the record still says which one did it.
 			</SupportingText>
 
-			{#if failed}
-				<Notice variant="destructive" title="Couldn’t record your decision">
-					{failed}
-				</Notice>
-			{/if}
-
-			{#if queue.kind === "forbidden"}
+			{#if base.kind === "forbidden"}
 				<Notice variant="muted" title="You may not approve agent actions here">
 					Ask an administrator of {workspace.name}.
 				</Notice>
-			{:else if queue.kind === "unavailable"}
-				<Notice variant="destructive" title="Could not load what is waiting">
-					Check your connection and reload.
-				</Notice>
-			{:else if queue.kind === "loading"}
+			{:else if base.kind === "unavailable"}
+				<LoadFailure resource="what is waiting" retry />
+			{:else if base.kind === "loading"}
 				<SupportingText>Loading…</SupportingText>
 			{:else if waiting.length === 0}
 				<div class="flex flex-col items-center gap-3 py-10 text-center">
@@ -133,10 +144,9 @@
 							{proposal}
 							slug={workspace.slug}
 							timezone={workspace.timezone}
-							{busy}
+							busy={preview?.busy}
 							cursor={cursor.holds(proposal)}
-							{deciding}
-							ondecide={decide}
+							ondecide={(verdict, accept) => decide(proposal, verdict, accept)}
 						/>
 					{/each}
 				</ul>

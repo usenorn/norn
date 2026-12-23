@@ -18,6 +18,7 @@ export type ExecutionRepositoryChange = components["schemas"]["ExecutionReposito
 export type ExecutionValidation = components["schemas"]["ExecutionValidation"];
 export type ExecutionPreviewDetail = components["schemas"]["ExecutionPreviewDetail"];
 export type PreviewShareLink = components["schemas"]["PreviewShareLink"];
+export type PreviewShareLinkMinted = components["schemas"]["PreviewShareLinkMinted"];
 export type ExecutionSummary = components["schemas"]["ExecutionSummary"];
 export type ExecutionChangeSummary = components["schemas"]["ExecutionChangeSummary"];
 export type IssueChangeSet = components["schemas"]["IssueChangeSet"];

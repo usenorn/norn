@@ -3,6 +3,7 @@
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import * as Tabs from "#lib/components/ui/tabs/index.js";
+	import { Pending } from "#lib/api/pending.svelte.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import Markdown from "#lib/issues/markdown.svelte";
@@ -32,7 +33,6 @@
 		right,
 		timezone,
 		links,
-		working,
 		onapprove,
 		onrevise,
 		onretry,
@@ -45,12 +45,12 @@
 		right: DecisionRight;
 		timezone: string;
 		links: ReviewLinks;
-		working: boolean;
-		onapprove: (revision: number) => void;
-		onrevise: (revision: number, feedback: string) => Promise<boolean>;
-		onretry: () => void;
+		onapprove: (revision: number) => Promise<string | null>;
+		onrevise: (revision: number, feedback: string) => Promise<string | null>;
+		onretry: () => Promise<void>;
 	} = $props();
 
+	const retrying = new Pending();
 	const latest = $derived(latestPlan(plans));
 
 	let chosen = $state<string | null>(null);
@@ -142,7 +142,6 @@
 			<SupportingText size="micro">{decision.reason}</SupportingText>
 		{:else if decision.kind !== "closed"}
 			<DecisionActions
-				{working}
 				blocked={decision.kind === "blocked" ? decision.reason : undefined}
 				approveLabel="Approve this plan"
 				confirmPrompt={`Build ${revisionLabel(plan).toLowerCase()} as written?`}
@@ -166,7 +165,14 @@
 	{#if plansReach === "unavailable"}
 		<div class="flex flex-wrap items-center gap-2 text-xs leading-normal text-muted-foreground">
 			<span>The plan could not be loaded.</span>
-			<Button variant="outline" size="xs" onclick={onretry}>Try again</Button>
+			<Button
+				variant="outline"
+				size="xs"
+				loading={retrying.busy("plan")}
+				onclick={() => retrying.once("plan", onretry)}
+			>
+				Try again
+			</Button>
 		</div>
 	{:else if !shown}
 		<p class="max-w-prose text-xs leading-normal text-muted-foreground">{noPlanLine(execution)}</p>
