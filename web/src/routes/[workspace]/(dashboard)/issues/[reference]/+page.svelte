@@ -62,6 +62,7 @@
 		readDelegationFailure,
 		type DelegationFailure,
 		type DelegationPanel,
+		type IssueDelegation,
 	} from "#lib/agents/delegation.js";
 	import { totalIssues } from "#lib/issues/board.js";
 	import { cyclingTeams } from "#lib/cycles/cycles.js";
@@ -70,7 +71,7 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { api } from "#lib/api/index.js";
 	import { useShortcuts } from "#lib/shortcuts/registry.svelte.js";
-	import { showFailure, showSuccess } from "#lib/toast/toasts.js";
+	import { showFailure, showPending, showSuccess } from "#lib/toast/toasts.js";
 	import { keys } from "#lib/api/keys.js";
 	import { useRealtime } from "#lib/realtime/connection.svelte.js";
 	import { calendarDate, cycleWindow, dueValue, onDate, onDateAndTime, overdue } from "#lib/time.js";
@@ -103,6 +104,13 @@
 	import EditConflict from "#lib/editor/edit-conflict.svelte";
 	import SaveStatus from "#lib/editor/save-status.svelte";
 	import CriteriaPanel from "#lib/issues/criteria-panel.svelte";
+	import {
+		readEvidenceRefusal,
+		withEvidence,
+		withoutEvidence,
+		type CriterionEvidence,
+	} from "#lib/issues/criteria.js";
+	import type { EvidenceInput } from "#lib/issues/evidence-schema.js";
 	import DescriptionHistory from "#lib/issues/description-history.svelte";
 	import { Autosave, type SaveOutcome } from "#lib/editor/autosave.svelte.js";
 	import {
@@ -189,7 +197,7 @@
 	import { canCreateLabels } from "#lib/labels/create-label.js";
 	import LabelChips from "#lib/labels/label-chips.svelte";
 	import LabelPicker from "#lib/labels/label-picker.svelte";
-	import { attempt, outcomeLine, retryLine, type ApiResult, type Outcome } from "#lib/api/attempt.js";
+	import { attempt, outcomeLine, retryLine, unknownLine, type ApiResult, type Outcome } from "#lib/api/attempt.js";
 	import { Overlay } from "#lib/api/overlay.svelte.js";
 	import { Pending } from "#lib/api/pending.svelte.js";
 	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
@@ -212,6 +220,7 @@
 	} from "./preview";
 	import {
 		detailOf,
+		withChild,
 		withChildState,
 		withRelation,
 		withoutRelation,
@@ -261,6 +270,7 @@
 	let labelFailure = $state<LabelFailure | null>(null);
 	let failure = $state<IssueFailure | null>(null);
 	let pendingTeamId = $state("");
+	let duplicateKey = "";
 	let commentFailure = $state<CommentFailure | null>(null);
 	let unreachable = $state.raw<CommentMention[]>([]);
 	let earlierComments = $state.raw<{
@@ -334,8 +344,6 @@
 	let branchName = $state("");
 	let branchCopied = $state(false);
 	let copyingBranch = $state(false);
-	let togglingAutomation = $state(false);
-	let automationOverride = $state.raw<boolean | null>(null);
 
 	let uploadSequence = 0;
 	let settling: ReturnType<typeof setTimeout> | null = null;
@@ -482,7 +490,6 @@
 	}
 
 	let delegating = $state(false);
-	let delegated = $state<DelegationPanel | null>(null);
 	let delegationFailed = $state<DelegationFailure | null>(null);
 
 	let arrived = $state.raw<IssueAround | null>(null);
@@ -513,7 +520,7 @@
 	);
 	const ready = $derived(detail.kind === "ready" ? detail : null);
 	const delegation = $derived<DelegationPanel>(
-		delegationPreview?.panel ?? delegated ?? (ready ? ready.delegation : { kind: "loading" })
+		delegationPreview?.panel ?? (ready ? ready.delegation : { kind: "loading" })
 	);
 	const agents = $derived(delegatableAgents(ready?.members ?? [], ready?.agents ?? []));
 	const people = $derived(assignees(ready?.members ?? []));
@@ -577,7 +584,7 @@
 	const right = $derived<DecisionRight>(ready ? ready.right : { canDecide: false });
 	const runs = $derived<Execution[]>(ready ? ready.runs : []);
 	const changed = $derived<IssueRepositoryChange[]>(ready ? (ready.changeset?.repositories ?? []) : []);
-	const automationSuppressed = $derived(automationOverride ?? false);
+	const automationSuppressed = $derived(issue?.automationPaused ?? false);
 	const mirrorConflicts = $derived(ready?.mirrorConflicts ?? []);
 	const shipping = $derived(ready?.shipping ?? { releases: [], deployments: [] });
 	const activity = $derived<ActivityFeed>(
@@ -622,33 +629,45 @@
 	}
 
 	async function setAutomation(suppressed: boolean) {
-		if (!issue || togglingAutomation) return;
+		if (!issue) return;
 
-		const { id } = issue;
-		const before = automationOverride;
+		const { id, reference } = issue;
 
-		togglingAutomation = true;
 		codeLinkFailure = null;
 
-		const outcome = await attempt({
-			optimistic: () => (automationOverride = suppressed),
-			run: () =>
-				api.PUT("/workspaces/{workspaceId}/issues/{issueId}/code-automation", {
-					params: { path: { workspaceId: data.workspace.id, issueId: id } },
-					body: { suppressed },
-				}),
-			reconcile: () => (automationOverride = before),
+		const outcome = await pending.once("automation", async () => {
+			const release = edits.show(id, { automationPaused: suppressed });
+
+			try {
+				const answer = await attempt({
+					run: () =>
+						api.PUT("/workspaces/{workspaceId}/issues/{issueId}/code-automation", {
+							params: { path: { workspaceId: data.workspace.id, issueId: id } },
+							body: { suppressed },
+						}),
+				});
+
+				if (answer.kind !== "refused") await invalidate(keys.page(page.route.id));
+
+				return answer;
+			} finally {
+				release();
+			}
 		});
 
-		togglingAutomation = false;
+		if (!outcome) return;
 
-		if (outcome.kind !== "done") {
+		if (outcome.kind === "done") {
+			showSuccess(
+				suppressed
+					? `Git automation is paused for ${reference}.`
+					: `Git automation is running again for ${reference}.`
+			);
+		} else if (issue?.id === id) {
 			codeLinkFailure = sourceControlFailure(problemOf(outcome));
-
-			return;
+		} else {
+			showFailure(`Git automation did not change for ${reference}.`);
 		}
-
-		announce(suppressed ? "Git automation is paused for this issue." : "Git automation is running again.");
 	}
 
 	function unlinkCode(link: CodeLink) {
@@ -764,32 +783,108 @@
 
 		formData.update((current) => ({ ...current, ...seed }), { taint: false });
 	});
-	let working = $state(false);
-	async function recall() {
-		if (working) return;
+	function recall() {
+		if (!issue || delegation.kind !== "held") return;
 
-		working = true;
+		const { id, reference } = issue;
+		const { agentName } = delegation.delegation;
+
+		ask({
+			title: `Take ${reference} back from ${agentName}?`,
+			description: `${agentName} will no longer hold this issue. A run already under way keeps going until you stop it.`,
+			action: "Take it back",
+			run: async () => {
+				delegationFailed = null;
+
+				const outcome = await change(
+					"delegation",
+					() =>
+						api.DELETE("/workspaces/{workspaceId}/issues/{issueId}/delegation", {
+							params: { path: { workspaceId: data.workspace.id, issueId: id } },
+						}),
+					(held) => ({ ...held, delegation: { kind: "none" } })
+				);
+
+				if (!outcome) return null;
+
+				if (outcome.kind !== "done") {
+					return outcome.kind === "unknown"
+						? unknownLine
+						: delegationFailureMessage(readDelegationFailure(outcome.problem));
+				}
+
+				showSuccess(`${agentName} no longer holds ${reference}.`);
+				refreshBehind();
+
+				return null;
+			},
+		});
+	}
+
+	function handedOver(held: IssueDelegation) {
+		const show = (around: IssueSurroundings): IssueSurroundings => ({
+			...around,
+			delegation: { kind: "held", delegation: held },
+		});
+
 		delegationFailed = null;
+		surrounding.settle(surrounding.begin(show), surroundings(), show);
+		refreshBehind();
+	}
 
-		try {
-			const { error } = await api.DELETE("/workspaces/{workspaceId}/issues/{issueId}/delegation", {
-				params: { path: { workspaceId: data.workspace.id, issueId: issue?.id ?? "" } },
+	async function fileEvidence(criterionId: string, input: EvidenceInput) {
+		if (!issue) return null;
+
+		const { id } = issue;
+
+		const outcome = await attempt({
+			run: () =>
+				api.POST("/workspaces/{workspaceId}/issues/{issueId}/criteria", {
+					params: { path: { workspaceId: data.workspace.id, issueId: id } },
+					body: { criterionId, kind: input.kind, label: input.label, url: input.url || undefined },
+				}),
+		});
+
+		if (outcome.kind === "done" && issue?.id === id) {
+			const filed = outcome.value;
+			const show = (held: IssueSurroundings): IssueSurroundings => ({
+				...held,
+				criteria: withEvidence(held.criteria, filed),
 			});
 
-			if (error) {
-				delegationFailed = readDelegationFailure(error);
-
-				return;
-			}
-
-			delegated = { kind: "none" };
-
-			await invalidate(keys.page(page.route.id));
-		} catch {
-			delegationFailed = { kind: "unavailable" };
-		} finally {
-			working = false;
+			surrounding.settle(surrounding.begin(show), surroundings(), show);
 		}
+
+		return readEvidenceRefusal(outcome);
+	}
+
+	function forgetEvidence(evidence: CriterionEvidence) {
+		if (!issue) return;
+
+		const { id } = issue;
+
+		ask({
+			title: "Take this evidence back?",
+			description: `“${evidence.label}” no longer answers the criterion. This cannot be undone.`,
+			action: "Take it back",
+			run: async () => {
+				const outcome = await change(
+					`evidence:${evidence.id}`,
+					() =>
+						api.DELETE(
+							"/workspaces/{workspaceId}/issues/{issueId}/criteria/evidence/{evidenceId}",
+							{
+								params: {
+									path: { workspaceId: data.workspace.id, issueId: id, evidenceId: evidence.id },
+								},
+							}
+						),
+					(held) => ({ ...held, criteria: withoutEvidence(held.criteria, evidence.id) })
+				);
+
+				return outcome ? (readEvidenceRefusal(outcome)?.line ?? null) : null;
+			},
+		});
 	}
 
 	async function changeLabels(labelIds: string[]) {
@@ -1118,36 +1213,44 @@
 	async function moveToTeam(teamId: string, acknowledgeLabelLoss: boolean) {
 		if (!issue || issue.teamId === teamId) return;
 
-		working = true;
+		const target = issue;
+
 		failure = null;
-		await edits.idle();
 
-		try {
-			const { data: moved, error } = await api.POST(
-				"/workspaces/{workspaceId}/issues/{issueId}/team",
-				{
-					params: { path: { workspaceId: data.workspace.id, issueId: issue.id } },
-					body: { expectedVersion: issue.version, teamId, acknowledgeLabelLoss },
-				}
-			);
+		await pending.once("team", async () => {
+			await edits.idle();
 
-			if (error) {
-				failure = readIssueFailure(error);
-				pendingTeamId = failure.kind === "labels_out_of_scope" ? teamId : "";
+			const outcome = await attempt({
+				run: () =>
+					api.POST("/workspaces/{workspaceId}/issues/{issueId}/team", {
+						params: { path: { workspaceId: data.workspace.id, issueId: target.id } },
+						body: { expectedVersion: expectedVersion(target), teamId, acknowledgeLabelLoss },
+					}),
+			});
+
+			if (outcome.kind === "done") {
+				pendingTeamId = "";
+				remember(outcome.value);
+				showSuccess(`${target.reference} is now ${outcome.value.reference}.`);
+
+				if (issue?.id === target.id) await goto(at(`/issues/${outcome.value.reference}`));
 
 				return;
 			}
 
-			pendingTeamId = "";
+			const refused = issueRefusal(outcome) ?? { kind: "unavailable" };
 
-			if (moved) {
-				await goto(at(`/issues/${moved.reference}`));
+			if (issue?.id !== target.id) {
+				showFailure(`${target.reference} stayed on its team.`, {
+					detail: issueFailureMessage(refused),
+				});
+
+				return;
 			}
-		} catch {
-			failure = { kind: "unavailable" };
-		} finally {
-			working = false;
-		}
+
+			failure = refused;
+			pendingTeamId = refused.kind === "labels_out_of_scope" ? teamId : "";
+		});
 	}
 
 	async function comment(
@@ -1575,15 +1678,11 @@
 		return member?.displayName || member?.email || "";
 	}
 
-	function settleUnder(parent: { id: string; reference: string } | null, workspaceId: string) {
-		return (outcome: CreationOutcome) => settle(outcome, parent, workspaceId);
+	function settleUnder(parent: { id: string; reference: string } | null) {
+		return (outcome: CreationOutcome) => settle(outcome, parent);
 	}
 
-	async function settle(
-		outcome: CreationOutcome,
-		parent: { id: string; reference: string } | null,
-		workspaceId: string
-	) {
+	function settle(outcome: CreationOutcome, parent: { id: string; reference: string } | null) {
 		if (outcome.kind === "refused") {
 			answerRefusal(outcome, (input) => {
 				childPrefill = input;
@@ -1594,36 +1693,17 @@
 			return;
 		}
 
-		await fileUnderThis(outcome.issue, parent, workspaceId);
-	}
+		const { issue: raised } = outcome;
 
-	async function fileUnderThis(
-		created: { id: string; reference: string; version: number },
-		parent: { id: string; reference: string } | null,
-		workspaceId: string
-	) {
-		if (!parent) return;
+		remember(raised);
 
-		working = true;
+		if (!parent || issue?.id !== parent.id) return;
 
-		try {
-			const { error } = await api.POST("/workspaces/{workspaceId}/issues/{issueId}/parent", {
-				params: { path: { workspaceId, issueId: created.id } },
-				body: { expectedVersion: created.version, parentId: parent.id },
-			});
+		const show = (held: IssueSurroundings) => withChild(held, raised);
 
-			if (error) {
-				failure = readIssueFailure(error);
-			} else {
-				announce(`${created.reference} is filed under ${parent.reference}`);
-			}
-
-			await invalidate(keys.page(page.route.id));
-		} catch {
-			failure = { kind: "unavailable" };
-		} finally {
-			working = false;
-		}
+		surrounding.settle(surrounding.begin(show), surroundings(), show);
+		announce(`${raised.reference} is filed under ${parent.reference}`);
+		catchUp();
 	}
 
 	async function moveChild(child: ListedIssue, stateId: string) {
@@ -1964,33 +2044,54 @@
 	async function duplicate() {
 		if (!issue) return;
 
-		working = true;
+		const source = issue;
 
-		try {
-			const { data: copied, error } = await api.POST("/workspaces/{workspaceId}/issues", {
-				params: { path: { workspaceId: data.workspace.id } },
-				body: {
-					teamId: issue.teamId,
-					title: `${issue.title} (copy)`,
-					descriptionDoc: asDocument(issue.descriptionDoc),
-					priority: issue.priority,
-					labelIds: labels.map((label) => label.id),
-					...(issue.projectId ? { projectId: issue.projectId } : {}),
-				},
-			});
+		duplicateKey ||= crypto.randomUUID();
 
-			if (error || !copied) {
-				failure = readIssueFailure(error);
+		await pending.once("duplicate", async () => {
+			const release = showPending(`Duplicating ${source.reference}…`);
+
+			const outcome = await attempt({
+				run: () =>
+					api.POST("/workspaces/{workspaceId}/issues", {
+						params: { path: { workspaceId: data.workspace.id } },
+						body: {
+							teamId: source.teamId,
+							title: `${source.title} (copy)`,
+							idempotencyKey: duplicateKey,
+							descriptionDoc: asDocument(source.descriptionDoc),
+							priority: source.priority,
+							labelIds: labels.map((label) => label.id),
+							...(source.projectId ? { projectId: source.projectId } : {}),
+						},
+					}),
+			}).finally(release);
+
+			if (outcome.kind !== "done") {
+				if (outcome.kind === "refused") duplicateKey = "";
+
+				showFailure(`${source.reference} was not duplicated.`, {
+					detail:
+						outcome.kind === "unknown"
+							? "Try again — it will not be created twice."
+							: issueFailureMessage(readIssueFailure(outcome.problem)),
+					action: "Try again",
+					onaction: () => {
+						if (issue?.id === source.id) void duplicate();
+					},
+				});
 
 				return;
 			}
 
-			await goto(at(`/issues/${copied.reference}`));
-		} catch {
-			failure = { kind: "uncertain" };
-		} finally {
-			working = false;
-		}
+			duplicateKey = "";
+
+			const href = at(`/issues/${outcome.value.reference}`);
+
+			showSuccess(`Duplicated as ${outcome.value.reference}.`, { href });
+
+			if (issue?.id === source.id) await goto(href);
+		});
 	}
 
 	function onPointerDown(event: PointerEvent) {
@@ -2297,7 +2398,7 @@
 							Copy branch name
 						</DropdownMenu.Item>
 						<DropdownMenu.Item
-							disabled={togglingAutomation}
+							disabled={pending.busy("automation")}
 							onSelect={() => void setAutomation(!automationSuppressed)}
 						>
 							{#if automationSuppressed}
@@ -2309,11 +2410,11 @@
 							{/if}
 						</DropdownMenu.Item>
 						<DropdownMenu.Separator />
-						<DropdownMenu.Item disabled={working} onSelect={duplicate}>
+						<DropdownMenu.Item disabled={pending.busy("duplicate")} onSelect={() => void duplicate()}>
 							<Copy aria-hidden="true" />
 							Duplicate issue
 						</DropdownMenu.Item>
-						<DropdownMenu.Item onSelect={() => (parentPicking = true)}>
+						<DropdownMenu.Item onSelect={() => void openPicker("Parent", () => (parentPicking = true))}>
 							<CornerDownLeft aria-hidden="true" />
 							Convert to sub-issue
 						</DropdownMenu.Item>
@@ -2704,7 +2805,7 @@
 										<Button
 											variant="secondary"
 											size="sm"
-											loading={working}
+											loading={pending.busy("team")}
 											onclick={() => moveToTeam(pendingTeamId, true)}
 										>
 											Move anyway
@@ -3129,11 +3230,11 @@
 					{/if}
 
 					<CriteriaPanel
-						workspaceId={data.workspace.id}
-						issueId={issue.id}
 						panel={ready.criteria}
 						{canEdit}
 						{when}
+						onfile={fileEvidence}
+						onforget={forgetEvidence}
 					/>
 
 					{#if showChildren}
@@ -3331,7 +3432,7 @@
 										<Button
 											variant="ghost"
 											size="sm"
-											disabled={togglingAutomation}
+											disabled={pending.busy("automation")}
 											onclick={() => setAutomation(false)}
 										>
 											Resume
@@ -3470,7 +3571,7 @@
 						panel={delegation}
 						editable={canEdit}
 						{assigned}
-						working={working || Boolean(delegationPreview?.working)}
+						working={pending.busy("delegation") || Boolean(delegationPreview?.working)}
 						timezone={data.workspace.timezone}
 						ondelegate={() => (delegating = true)}
 						onrecall={recall}
@@ -3577,6 +3678,7 @@
 						valueText={teams.find((team) => team.id === issue.teamId)?.name ?? issue.teamKey}
 						placeholder="Move to team…"
 						editable={canEdit}
+						pending={pending.busy("team")}
 						options={teams.map((team) => ({
 							value: team.id,
 							label: `${team.key} · ${team.name}`,
@@ -3691,11 +3793,11 @@
 		version={issue.version}
 		{when}
 		{nameOf}
-		{working}
-		onrestored={async () => {
+		onrestored={(restored) => {
 			describedConflict = null;
-			await invalidate(keys.page(page.route.id));
-			announce("The description was put back.");
+			edits.accept(restored);
+			showSuccess("The description was put back.");
+			catchUp();
 		}}
 	/>
 {/if}
@@ -3729,7 +3831,8 @@
 		prefill={childPrefill ?? { teamId: issue.teamId, projectId: issue.projectId ?? "" }}
 		canCreateLabel={canCreateLabels(role)}
 		formId="new-sub-issue"
-		onsettled={settleUnder(filingUnder, data.workspace.id)}
+		parentId={filingUnder?.id}
+		onsettled={settleUnder(filingUnder)}
 	/>
 
 	<DelegateDialog
@@ -3738,10 +3841,7 @@
 		issueId={issue.id}
 		reference={issue.reference}
 		{agents}
-		ondelegated={(held) => {
-			delegated = { kind: "held", delegation: held };
-			invalidate(keys.page(page.route.id));
-		}}
+		ondelegated={handedOver}
 	/>
 
 {/if}

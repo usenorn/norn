@@ -9,6 +9,7 @@
 		options,
 		placeholder,
 		editable = true,
+		pending = false,
 		open = $bindable(false),
 		closeOnPick = true,
 		empty = "No matches",
@@ -24,6 +25,7 @@
 		options?: PickerOption[];
 		placeholder?: string;
 		editable?: boolean;
+		pending?: boolean;
 		open?: boolean;
 		closeOnPick?: boolean;
 		empty?: string;
@@ -43,6 +45,7 @@
 		size="field"
 		aria-label="{label}: {valueText ?? 'change'}"
 		data-property={label}
+		loading={pending}
 	>
 		{@render glyph?.()}
 		{@render value()}

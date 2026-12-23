@@ -89,6 +89,7 @@
 		now,
 		prefill,
 		canCreateLabel = false,
+		parentId,
 		formId = "new-issue",
 		onraising,
 		onsettled,
@@ -105,6 +106,7 @@
 		now: string;
 		prefill?: NewIssuePrefill;
 		canCreateLabel?: boolean;
+		parentId?: string;
 		formId?: string;
 		onraising?: (key: string, draft: Issue) => boolean;
 		onsettled?: (outcome: CreationOutcome) => void | Promise<void>;
@@ -144,6 +146,7 @@
 		opening: number;
 		writing: Writing;
 		workspaceId: string;
+		parentId: string | undefined;
 		consumer: ((outcome: CreationOutcome) => void | Promise<void>) | undefined;
 		files: PendingFile[];
 		description: Document;
@@ -287,6 +290,7 @@
 				opening,
 				writing,
 				workspaceId,
+				parentId,
 				consumer: onsettled,
 				files: attaching,
 				description: describing,
@@ -537,6 +541,7 @@
 					assigneeId: input.assigneeId || undefined,
 					projectId: input.projectId || undefined,
 					cycleId: input.cycleId || undefined,
+					parentId: own.parentId,
 					labelIds: input.labelIds.length > 0 ? input.labelIds : undefined,
 					dueOn: input.dueOn || undefined,
 				},

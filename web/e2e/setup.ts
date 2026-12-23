@@ -167,6 +167,7 @@ export default async function setup(): Promise<void> {
 	const fixture: Fixture = {
 		workspaceId: workspace.id,
 		slug: workspace.slug,
+		teamId: team,
 		teamKey: "BIL",
 		accountId: account,
 		displayName: "Rae Okafor",

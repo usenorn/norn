@@ -111,6 +111,18 @@ export function withChildState(
 	};
 }
 
+export function withChild(around: IssueSurroundings, child: Issue): IssueSurroundings {
+	if (around.children.some((held) => held.id === child.id)) return around;
+
+	const counted = progressOf[child.state.category];
+
+	return {
+		...around,
+		childProgress: { ...around.childProgress, [counted]: around.childProgress[counted] + 1 },
+		children: [...around.children, child],
+	};
+}
+
 const arriving: IssueSurroundings = {
 	groups: [],
 	activity: { kind: "loading" },

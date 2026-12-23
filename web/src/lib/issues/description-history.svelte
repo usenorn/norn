@@ -7,9 +7,12 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import { api } from "#lib/api/index.js";
+	import { attempt } from "#lib/api/attempt.js";
+	import { Pending } from "#lib/api/pending.svelte.js";
 	import Editor from "#lib/editor/editor.svelte";
 	import { asDocument } from "#lib/editor/document.js";
 	import type { components } from "#lib/api/dashboard.gen.js";
+	import { issueFailureMessage, readIssueFailure, type DescribedIssue } from "./issues";
 
 	type Revision = components["schemas"]["DescriptionRevision"];
 
@@ -27,7 +30,6 @@
 		version,
 		when,
 		nameOf,
-		working = false,
 		onrestored,
 	}: {
 		open?: boolean;
@@ -37,14 +39,16 @@
 		version: number;
 		when: (instant: string) => string;
 		nameOf: (accountId: string) => string;
-		working?: boolean;
-		onrestored?: () => void;
+		onrestored: (issue: DescribedIssue) => void;
 	} = $props();
 
 	let trail = $state.raw<Trail>({ kind: "loading" });
 	let chosen = $state("");
-	let restoring = $state(false);
 	let failure = $state("");
+	let asked = 0;
+
+	const pending = new Pending();
+	const restoring = $derived(pending.busy("restore"));
 
 	const sources: Record<string, string> = {
 		person: "written by hand",
@@ -64,6 +68,11 @@
 	});
 
 	async function read() {
+		const turn = ++asked;
+		const answer = (found: Trail) => {
+			if (turn === asked) trail = found;
+		};
+
 		trail = { kind: "loading" };
 		failure = "";
 
@@ -74,45 +83,50 @@
 			);
 
 			if (error || !data) {
-				trail = { kind: "unavailable" };
+				answer({ kind: "unavailable" });
 
 				return;
 			}
 
-			trail = data.revisions.length === 0 ? { kind: "empty" } : { kind: "ready", revisions: data.revisions };
-			chosen = data.revisions[0]?.id ?? "";
+			chosen = "";
+			answer(
+				data.revisions.length === 0
+					? { kind: "empty" }
+					: { kind: "ready", revisions: data.revisions }
+			);
 		} catch {
-			trail = { kind: "unavailable" };
+			answer({ kind: "unavailable" });
 		}
 	}
 
 	async function restore(revisionId: string) {
-		restoring = true;
 		failure = "";
 
-		try {
-			const { error } = await api.POST(
-				"/workspaces/{workspaceId}/issues/{issueId}/description/revisions/{revisionId}/restore",
-				{
-					params: { path: { workspaceId, issueId, revisionId } },
-					body: { expectedVersion: version },
-				}
-			);
+		const outcome = await pending.once("restore", () =>
+			attempt({
+				run: () =>
+					api.POST(
+						"/workspaces/{workspaceId}/issues/{issueId}/description/revisions/{revisionId}/restore",
+						{
+							params: { path: { workspaceId, issueId, revisionId } },
+							body: { expectedVersion: version },
+						}
+					),
+			})
+		);
 
-			if (error) {
-				failure =
-					"The description moved on while this was open. Close the history and open it again.";
+		if (!outcome) return;
 
-				return;
-			}
-
+		if (outcome.kind === "done") {
 			open = false;
-			onrestored?.();
-		} catch {
-			failure = "We could not reach the server just now. Nothing was changed.";
-		} finally {
-			restoring = false;
+			onrestored(outcome.value);
+
+			return;
 		}
+
+		failure = issueFailureMessage(
+			outcome.kind === "refused" ? readIssueFailure(outcome.problem) : { kind: "uncertain" }
+		);
 	}
 
 	function attribution(revision: Revision): string {
@@ -142,7 +156,9 @@
 		{#if trail.kind === "loading"}
 			<Skeleton class="h-40" aria-busy="true" />
 		{:else if trail.kind === "unavailable"}
-			<SupportingText size="body">We could not read the history of this description.</SupportingText>
+			<Notice variant="destructive" title="Couldn’t load the history of this description">
+				<Button variant="secondary" size="sm" onclick={read}>Try again</Button>
+			</Notice>
 		{:else if trail.kind === "empty"}
 			<SupportingText size="body">
 				This description has not been written since versions were kept.
@@ -185,10 +201,10 @@
 						<div>
 							<Button
 								size="sm"
-								disabled={working || restoring}
+								loading={restoring}
 								onclick={() => restore(shown.id)}
 							>
-								{restoring ? "Putting it back" : "Put this back"}
+								Put this back
 							</Button>
 						</div>
 					{/if}
