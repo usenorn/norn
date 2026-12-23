@@ -5,10 +5,10 @@ import { readDoc } from "#lib/docs/docs.server.js";
 import { docEditPreviewStates } from "./preview";
 import type { PageServerLoad } from "./$types";
 
-export const load: PageServerLoad = async ({ depends, route, locals, params, parent, url }) => {
+export const load: PageServerLoad = async ({ depends, route, locals, params, url }) => {
 	depends(keys.page(route.id));
 
-	const { workspace } = await parent();
+	const { workspace } = await locals.scope.reach();
 
 	depends(keys.doc(params.docId));
 

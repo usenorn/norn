@@ -1,10 +1,8 @@
-import { error, redirect } from "@sveltejs/kit";
 import { keys } from "#lib/api/keys.js";
-import { reachOfSlug, withSlot, type SignedInAccount } from "#lib/account/accounts.js";
-import { apiForEvent } from "#lib/api/server.js";
+import type { SignedInAccount } from "#lib/account/accounts.js";
 import { lastWorkspaceCookie } from "#lib/account/last-workspace.js";
 import { panelCookie, readPanel, type PanelSizes } from "#lib/layout/panels.js";
-import type { components } from "#lib/api/dashboard.gen.js";
+import type { WorkspaceMember, WorkspaceSummary } from "#lib/workspace/scope.server.js";
 import type { TeamCycle } from "#lib/cycles/cycles.js";
 import type { Label } from "#lib/labels/labels.js";
 import type { Membership } from "#lib/workspace/members.js";
@@ -16,14 +14,14 @@ import type { Team } from "#lib/team/teams.js";
 import type { WorkflowState } from "#lib/team/states.js";
 import type { LayoutServerLoad } from "./$types";
 
-export type WorkspaceSummary = components["schemas"]["Workspace"];
+export type { WorkspaceSummary };
 
 export type WorkspaceScope = {
 	now: string;
 	workspace: WorkspaceSummary;
 	workspaces: WorkspaceSummary[];
 	accounts: SignedInAccount[];
-	member: { id: string; name: string; email: string; slot: string };
+	member: WorkspaceMember;
 	teams: Team[] | null;
 	cycles: TeamCycle[];
 	projects: Project[];
@@ -38,26 +36,11 @@ export type WorkspaceScope = {
 	panels: PanelSizes;
 };
 
-export const load: LayoutServerLoad = async (event): Promise<WorkspaceScope> => {
-	const { cookies, depends, locals, params, parent } = event;
-	const { accounts, acting } = await parent();
+export const load: LayoutServerLoad = async ({ cookies, depends, locals }): Promise<WorkspaceScope> => {
+	const { scope } = locals;
+	const { workspace, workspaces, accounts, member } = await scope.reach();
 
-	if (!acting) redirect(307, "/sign-in");
-
-	const reach = reachOfSlug(accounts, params.workspace, acting.slot);
-
-	if (!reach) {
-		const moved = await formerAddressTarget(event, accounts, params.workspace);
-
-		if (moved) redirect(307, moved);
-
-		error(404, "That workspace does not exist, or you are not a member of it.");
-	}
-
-	const workspace = reach.workspace.workspace;
-	const signedIn = reach.account;
-
-	cookies.set(lastWorkspaceCookie(signedIn.account.id), workspace.slug, {
+	cookies.set(lastWorkspaceCookie(member.id), workspace.slug, {
 		path: "/",
 		httpOnly: true,
 		sameSite: "lax",
@@ -76,55 +59,41 @@ export const load: LayoutServerLoad = async (event): Promise<WorkspaceScope> => 
 
 	const path = { workspaceId: workspace.id };
 
-	const [teams, cycles, projects, views, triage, inbox, members, labels] = await Promise.all([
-		locals.api.GET("/workspaces/{workspaceId}/teams", { params: { path } }),
-		locals.api.GET("/workspaces/{workspaceId}/cycles/current", { params: { path } }),
-		locals.api.GET("/workspaces/{workspaceId}/projects", {
-			params: { path, query: { mine: true } },
-		}),
-		locals.api.GET("/workspaces/{workspaceId}/saved-views", { params: { path } }),
-		locals.api.GET("/workspaces/{workspaceId}/triage", { params: { path, query: { limit: 1 } } }),
-		locals.api.GET("/workspaces/{workspaceId}/notifications", {
-			params: { path, query: { limit: 1 } },
-		}),
-		locals.api.GET("/workspaces/{workspaceId}/members", { params: { path } }),
-		locals.api.GET("/workspaces/{workspaceId}/labels", { params: { path } }),
-	]);
-
-	const reachable = teams.data ?? [];
-
-	const workflows = await Promise.all(
-		reachable.map((team) =>
-			locals.api.GET("/workspaces/{workspaceId}/teams/{teamId}/states", {
-				params: { path: { ...path, teamId: team.id } },
-			})
-		)
-	);
+	const [teams, narrowed, cycles, projects, views, members, labels, states, triage, inbox] =
+		await Promise.all([
+			scope.teams(),
+			scope.narrowed(),
+			scope.cycles(),
+			scope.projects(),
+			scope.views(),
+			scope.members(),
+			scope.labels(),
+			scope.states(),
+			locals.api.GET("/workspaces/{workspaceId}/triage", { params: { path, query: { limit: 1 } } }),
+			locals.api.GET("/workspaces/{workspaceId}/notifications", {
+				params: { path, query: { limit: 1 } },
+			}),
+		]);
 
 	return {
-		narrowed: requiresProvider(teams.error),
-		now: new Date().toISOString(),
+		narrowed,
+		now: scope.now,
 		workspace,
-		workspaces: signedIn.workspaces.map((reach) => reach.workspace),
+		workspaces,
 		accounts,
-		member: {
-			id: signedIn.account.id,
-			name: signedIn.account.displayName,
-			email: signedIn.account.email,
-			slot: reach.workspace.slot,
-		},
-		teams: teams.data ?? null,
-		cycles: cycles.data ?? [],
-		projects: projects.data ?? [],
-		views: views.data ?? null,
-		members: members.data?.members ?? [],
-		labels: labels.data ?? [],
-		states: workflows.flatMap((workflow) => workflow.data ?? []),
+		member,
+		teams,
+		cycles,
+		projects,
+		views,
+		members,
+		labels,
+		states,
 		waiting: waitingTotal(triage.data),
 		unread: inbox.data?.unread ?? 0,
 		expanded: readExpanded(
-			cookies.get(expansionCookie(signedIn.account.id, workspace.id)),
-			reachable.filter((team) => team.status === "active").map((team) => team.key)
+			cookies.get(expansionCookie(member.id, workspace.id)),
+			(teams ?? []).filter((team) => team.status === "active").map((team) => team.key)
 		),
 		panels: {
 			sidebar: readPanel("sidebar", cookies.get(panelCookie("sidebar"))),
@@ -132,36 +101,3 @@ export const load: LayoutServerLoad = async (event): Promise<WorkspaceScope> => 
 		},
 	};
 };
-
-function requiresProvider(problem: unknown): boolean {
-	return (
-		typeof problem === "object" &&
-		problem !== null &&
-		"reason" in problem &&
-		problem.reason === "auth_method_not_permitted"
-	);
-}
-
-async function formerAddressTarget(
-	event: Parameters<LayoutServerLoad>[0],
-	accounts: SignedInAccount[],
-	former: string
-): Promise<string | undefined> {
-	for (const signedIn of accounts) {
-		const { data } = await apiForEvent(event, Promise.resolve(signedIn.defaultSlot)).GET(
-			"/workspace-addresses/{slug}",
-			{ params: { path: { slug: former } } }
-		);
-
-		const reach = data && signedIn.workspaces.find((held) => held.workspace.id === data.id);
-
-		if (!reach) continue;
-
-		const { pathname, search } = event.url;
-		const rest = pathname.slice(`/${former}`.length);
-
-		return withSlot(`/${reach.workspace.slug}${rest}${search}`, reach.slot);
-	}
-
-	return undefined;
-}

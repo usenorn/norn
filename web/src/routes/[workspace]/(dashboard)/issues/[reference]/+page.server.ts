@@ -70,17 +70,10 @@ export type IssueDetail =
 
 export type IssuePageData = { detail: IssueDetail };
 
-export const load: PageServerLoad = async ({
-	depends,
-	route,
-	locals,
-	params,
-	parent,
-	url,
-}): Promise<IssuePageData> => {
+export const load: PageServerLoad = async ({ depends, route, locals, params, url }): Promise<IssuePageData> => {
 	depends(keys.page(route.id));
 
-	const { workspace } = await parent();
+	const { workspace } = await locals.scope.reach();
 	const identifier = params.reference;
 
 	const issue = uuid.test(identifier)

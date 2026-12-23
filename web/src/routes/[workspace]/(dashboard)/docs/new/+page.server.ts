@@ -2,16 +2,14 @@ import { fail, redirect } from "@sveltejs/kit";
 import { message, setError, superValidate, type Infer } from "sveltekit-superforms";
 import { zod4 } from "sveltekit-superforms/adapters";
 import { newDocFormId, newDocSchema } from "#lib/docs/doc-schema.js";
-import { docEditPath, readDocFailure, type DocAudience, type DocFailure } from "#lib/docs/docs.js";
+import { docEditPath, readDocFailure, type Doc, type DocAudience, type DocFailure } from "#lib/docs/docs.js";
 import type { Actions, PageServerLoad } from "./$types";
 
 type NewDocForm = Infer<typeof newDocSchema>;
 
-export const load: PageServerLoad = async ({ parent, url }) => {
-	const { tree } = await parent();
-
+export const load: PageServerLoad = async ({ locals, url }) => {
 	const parentId = url.searchParams.get("parent") ?? "";
-	const parentDoc = tree.kind === "ready" ? tree.docs.find((doc) => doc.id === parentId) : undefined;
+	const parentDoc = parentId ? await docOf(locals, parentId) : undefined;
 
 	const form = await superValidate<NewDocForm, DocFailure>(zod4(newDocSchema), { id: newDocFormId });
 
@@ -23,6 +21,15 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 
 	return { form, parentDoc };
 };
+
+async function docOf(locals: App.Locals, docId: string): Promise<Doc | undefined> {
+	const { workspace } = await locals.scope.reach();
+	const { data } = await locals.api.GET("/workspaces/{workspaceId}/docs/{docId}", {
+		params: { path: { workspaceId: workspace.id, docId } },
+	});
+
+	return data;
+}
 
 export const actions: Actions = {
 	default: async ({ locals, params, request }) => {

@@ -4,8 +4,8 @@ import { readMemoryHistory, readProjects } from "#lib/memories/memories.server.j
 import { memoryHistoryPreviewStates } from "./preview";
 import type { PageServerLoad } from "./$types";
 
-export const load: PageServerLoad = async ({ depends, locals, params, parent, url }) => {
-	const { workspace } = await parent();
+export const load: PageServerLoad = async ({ depends, locals, params, url }) => {
+	const { workspace } = await locals.scope.reach();
 
 	depends(keys.memory(params.memoryId));
 

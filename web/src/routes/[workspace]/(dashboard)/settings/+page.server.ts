@@ -21,8 +21,11 @@ type WorkspaceSettingsForm = Infer<typeof workspaceSettingsSchema>;
 const formId = "workspace-settings-form";
 const defaultTeamMessage = "That team cannot be the default.";
 
-export const load: PageServerLoad = async ({ locals, parent, url }) => {
-	const { workspace, teams } = await parent();
+export const load: PageServerLoad = async ({ locals, url }) => {
+	const [{ workspace }, teams] = await Promise.all([
+		locals.scope.reach(),
+		locals.scope.teams(),
+	]);
 
 	const storage = await locals.api.GET("/workspaces/{workspaceId}/storage", {
 		params: { path: { workspaceId: workspace.id } },

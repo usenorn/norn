@@ -8,16 +8,10 @@ export type SourceControlDetailPageData = {
 	installUrl: string;
 };
 
-export const load: PageServerLoad = async ({
-	depends,
-	route,
-	params,
-	locals,
-	parent,
-}): Promise<SourceControlDetailPageData> => {
+export const load: PageServerLoad = async ({ depends, route, params, locals }): Promise<SourceControlDetailPageData> => {
 	depends(keys.page(route.id));
 
-	const { workspace } = await parent();
+	const { workspace } = await locals.scope.reach();
 
 	const [connection, repositories, application] = await Promise.all([
 		locals.api.GET("/workspaces/{workspaceId}/source-control/connections/{connectionId}", {

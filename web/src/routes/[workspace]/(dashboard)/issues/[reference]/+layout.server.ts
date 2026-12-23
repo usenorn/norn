@@ -6,12 +6,18 @@ import { taskListing } from "#lib/tasks/listing.server.js";
 import { workspacePath } from "#lib/workspace/navigation.js";
 import type { LayoutServerLoad } from "./$types";
 
-export const load: LayoutServerLoad = async ({ url, params, locals, cookies, parent, depends, route }) => {
+export const load: LayoutServerLoad = async ({ url, params, locals, cookies, depends, route }) => {
 	const from = listReturn(url, params.workspace, "");
 	if (!from) return { queue: null };
 
 	const source = new URL(from, url);
-	const { workspace, member, teams, states, views, now } = await parent();
+	const [{ workspace, member }, teams, states, views] = await Promise.all([
+		locals.scope.reach(),
+		locals.scope.teams(),
+		locals.scope.states(),
+		locals.scope.views(),
+	]);
+	const { now } = locals.scope;
 
 	depends(keys.page(route.id));
 	depends(keys.issues(workspace.id));

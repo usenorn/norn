@@ -14,16 +14,10 @@ export type SourceControlPageData = {
 	teams: { id: string; key: string; name: string }[];
 };
 
-export const load: PageServerLoad = async ({
-	depends,
-	route,
-	url,
-	locals,
-	parent,
-}): Promise<SourceControlPageData> => {
+export const load: PageServerLoad = async ({ depends, route, url, locals }): Promise<SourceControlPageData> => {
 	depends(keys.page(route.id));
 
-	const { workspace } = await parent();
+	const { workspace } = await locals.scope.reach();
 
 	const handle = url.searchParams.get("installations") ?? "";
 

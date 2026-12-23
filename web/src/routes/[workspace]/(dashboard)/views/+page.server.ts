@@ -14,8 +14,11 @@ type ViewForm = Infer<typeof viewSchema>;
 
 const formId = "saved-view-form";
 
-export const load: PageServerLoad = async ({ parent }) => {
-	const { views, teams } = await parent();
+export const load: PageServerLoad = async ({ locals }) => {
+	const [views, teams] = await Promise.all([
+		locals.scope.views(),
+		locals.scope.teams(),
+	]);
 
 	return {
 		listing: listingFor(views),

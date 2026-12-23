@@ -25,10 +25,10 @@ const samlFormId = "saml-connection-form";
 
 const unreachable: SsoOutcome = { kind: "failed", failure: { kind: "unavailable" } };
 
-export const load: PageServerLoad = async ({ depends, route, locals, parent }) => {
+export const load: PageServerLoad = async ({ depends, route, locals }) => {
 	depends(keys.page(route.id));
 
-	const { workspace } = await parent();
+	const { workspace } = await locals.scope.reach();
 
 	return {
 		configuration: await readConfiguration(locals.api, workspace.id),

@@ -8,10 +8,10 @@ export type WebhookDetailPageData = {
 	view: WebhookDetailView;
 };
 
-export const load: PageServerLoad = async ({ depends, route, locals, params, parent }): Promise<WebhookDetailPageData> => {
+export const load: PageServerLoad = async ({ depends, route, locals, params }): Promise<WebhookDetailPageData> => {
 	depends(keys.page(route.id));
 
-	const { workspace } = await parent();
+	const { workspace } = await locals.scope.reach();
 
 	const path = { workspaceId: workspace.id, webhookId: params.webhookId };
 

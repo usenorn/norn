@@ -4,6 +4,7 @@ import { actingSlot, signedInAccounts } from "#lib/api/acting.server.js";
 import captureListKeys from "#lib/shortcuts/capture-list-keys.js?raw";
 import { apiForEvent, correlationHeader } from "#lib/api/server.js";
 import { isPublicRoadmapRoute, onRoadmapHost } from "#lib/roadmap/host.js";
+import { workspaceScope } from "#lib/workspace/scope.server.js";
 
 const publicRoadmapHeaders = { "cache-control": "no-store", "x-robots-tag": "noindex" };
 
@@ -19,6 +20,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		event.locals.acting = Promise.resolve(null);
 		event.locals.api = apiForEvent(event, event.locals.acting, "omit");
 		event.locals.apiAs = () => event.locals.api;
+		event.locals.scope = workspaceScope(event);
 
 		const response = await resolve(event);
 
@@ -33,6 +35,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.acting = actingSlot(event);
 	event.locals.api = apiForEvent(event, event.locals.acting);
 	event.locals.apiAs = (slot: string) => apiForEvent(event, Promise.resolve(slot));
+	event.locals.scope = workspaceScope(event);
 
 	return resolve(event, {
 		transformPageChunk: ({ html }) =>

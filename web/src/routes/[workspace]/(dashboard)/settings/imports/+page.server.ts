@@ -6,15 +6,10 @@ export type ImportsPageData = {
 	view: ImportsView;
 };
 
-export const load: PageServerLoad = async ({
-	depends,
-	route,
-	locals,
-	parent,
-}): Promise<ImportsPageData> => {
+export const load: PageServerLoad = async ({ depends, route, locals }): Promise<ImportsPageData> => {
 	depends(keys.page(route.id));
 
-	const { workspace } = await parent();
+	const { workspace } = await locals.scope.reach();
 
 	const path = { workspaceId: workspace.id };
 

@@ -6,10 +6,10 @@ export type WebhooksPageData = {
 	view: WebhooksView;
 };
 
-export const load: PageServerLoad = async ({ depends, route, locals, parent }): Promise<WebhooksPageData> => {
+export const load: PageServerLoad = async ({ depends, route, locals }): Promise<WebhooksPageData> => {
 	depends(keys.page(route.id));
 
-	const { workspace } = await parent();
+	const { workspace } = await locals.scope.reach();
 
 	const listing = await locals.api.GET("/workspaces/{workspaceId}/webhooks", {
 		params: { path: { workspaceId: workspace.id } },

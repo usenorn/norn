@@ -32,10 +32,10 @@ export type ConnectRepositoriesPageData = {
 	teams: { id: string; key: string; name: string }[];
 };
 
-export const load: PageServerLoad = async ({ depends, route, url, locals, parent }) => {
+export const load: PageServerLoad = async ({ depends, route, url, locals }) => {
 	depends(keys.page(route.id));
 
-	const { workspace } = await parent();
+	const { workspace } = await locals.scope.reach();
 
 	depends(keys.sourceControlConnect(workspace.id));
 

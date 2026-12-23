@@ -18,10 +18,13 @@ type LabelGroupForm = Infer<typeof labelGroupSchema>;
 const labelFormId = "label-form";
 const groupFormId = "label-group-form";
 
-export const load: PageServerLoad = async ({ depends, route, locals, parent }) => {
+export const load: PageServerLoad = async ({ depends, route, locals }) => {
 	depends(keys.page(route.id));
 
-	const { workspace, teams } = await parent();
+	const [{ workspace }, teams] = await Promise.all([
+		locals.scope.reach(),
+		locals.scope.teams(),
+	]);
 	const path = { workspaceId: workspace.id };
 
 	const [labels, groups, tallies] = await Promise.all([

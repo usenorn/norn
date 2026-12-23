@@ -32,10 +32,12 @@ export const load: PageServerLoad = async ({
 	depends,
 	locals,
 	params,
-	parent,
 	url,
 }): Promise<AgentRecordData> => {
-	const { workspace, projects } = await parent();
+	const [{ workspace }, projects] = await Promise.all([
+		locals.scope.reach(),
+		locals.scope.projects(),
+	]);
 	depends(keys.agent(workspace.id, params.agentId));
 	depends(keys.agentCapabilities(workspace.id, params.agentId));
 	depends(keys.agentLibrary(workspace.id));

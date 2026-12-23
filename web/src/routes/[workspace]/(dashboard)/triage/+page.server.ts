@@ -14,15 +14,13 @@ export type TriagePageData = {
 	candidates: IssueCandidate[];
 };
 
-export const load: PageServerLoad = async ({
-	depends,
-	route,
-	locals,
-	parent,
-}): Promise<TriagePageData> => {
+export const load: PageServerLoad = async ({ depends, route, locals }): Promise<TriagePageData> => {
 	depends(keys.page(route.id));
 
-	const { workspace, teams } = await parent();
+	const [{ workspace }, teams] = await Promise.all([
+		locals.scope.reach(),
+		locals.scope.teams(),
+	]);
 
 	depends(keys.triage(workspace.id));
 

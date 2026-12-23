@@ -7,16 +7,10 @@ export type SourceControlRepositoryPageData = {
 	teams: { id: string; key: string; name: string }[];
 };
 
-export const load: PageServerLoad = async ({
-	depends,
-	route,
-	params,
-	locals,
-	parent,
-}): Promise<SourceControlRepositoryPageData> => {
+export const load: PageServerLoad = async ({ depends, route, params, locals }): Promise<SourceControlRepositoryPageData> => {
 	depends(keys.page(route.id));
 
-	const { workspace } = await parent();
+	const { workspace } = await locals.scope.reach();
 	const path = { workspaceId: workspace.id, repositoryId: params.repositoryId };
 
 	const [repositories, routes, deliveries, teams] = await Promise.all([

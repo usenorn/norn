@@ -18,8 +18,8 @@ import type { Actions, PageServerLoad } from "./$types";
 
 type SupersedeForm = Infer<typeof supersedeMemorySchema>;
 
-export const load: PageServerLoad = async ({ depends, locals, params, parent, url }) => {
-	const { workspace } = await parent();
+export const load: PageServerLoad = async ({ depends, locals, params, url }) => {
+	const { workspace } = await locals.scope.reach();
 
 	depends(keys.memory(params.memoryId));
 

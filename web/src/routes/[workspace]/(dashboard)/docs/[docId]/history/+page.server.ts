@@ -18,10 +18,10 @@ import type { Actions, PageServerLoad } from "./$types";
 
 type RestoreForm = Infer<typeof restoreDocSchema>;
 
-export const load: PageServerLoad = async ({ depends, route, locals, params, parent, url }) => {
+export const load: PageServerLoad = async ({ depends, route, locals, params, url }) => {
 	depends(keys.page(route.id));
 
-	const { workspace } = await parent();
+	const { workspace } = await locals.scope.reach();
 
 	depends(keys.doc(params.docId));
 

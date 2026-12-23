@@ -7,17 +7,13 @@ export type TeamCyclesData = {
 	listing: CycleListing;
 };
 
-export const load: PageServerLoad = async ({
-	depends,
-	route,
-	locals,
-	params,
-	parent,
-	url,
-}): Promise<TeamCyclesData> => {
+export const load: PageServerLoad = async ({ depends, route, locals, params, url }): Promise<TeamCyclesData> => {
 	depends(keys.page(route.id));
 
-	const { workspace, teams } = await parent();
+	const [{ workspace }, teams] = await Promise.all([
+		locals.scope.reach(),
+		locals.scope.teams(),
+	]);
 
 	depends(keys.cycles(workspace.id));
 	depends(keys.issues(workspace.id));

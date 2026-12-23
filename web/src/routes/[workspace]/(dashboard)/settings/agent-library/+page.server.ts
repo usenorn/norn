@@ -11,8 +11,8 @@ export type AgentLibraryData = {
 	connectForm: McpConnectForm;
 };
 
-export const load: PageServerLoad = async ({ depends, locals, parent, url }): Promise<AgentLibraryData> => {
-	const { workspace } = await parent();
+export const load: PageServerLoad = async ({ depends, locals, url }): Promise<AgentLibraryData> => {
+	const { workspace } = await locals.scope.reach();
 	depends(keys.agentLibrary(workspace.id));
 	depends(keys.agents(workspace.id));
 

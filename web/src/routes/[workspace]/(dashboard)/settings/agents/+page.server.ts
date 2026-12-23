@@ -18,10 +18,15 @@ const formId = "register-agent-form";
 
 type AgentOutcome = { kind: "issued"; agent: Agent; value: string } | AgentFailure;
 
-export const load: PageServerLoad = async ({ depends, route, locals, parent }) => {
+export const load: PageServerLoad = async ({ depends, route, locals }) => {
 	depends(keys.page(route.id));
 
-	const { workspace, teams, projects, members, member } = await parent();
+	const [{ workspace, member }, teams, projects, members] = await Promise.all([
+		locals.scope.reach(),
+		locals.scope.teams(),
+		locals.scope.projects(),
+		locals.scope.members(),
+	]);
 	depends(keys.agents(workspace.id));
 	const form = await superValidate<RegisterForm, AgentOutcome>(zod4(registerAgentSchema), {
 		id: formId,

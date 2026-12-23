@@ -3,15 +3,8 @@ import { readRoadmapPreviewEntry, type RoadmapPreviewEntryView } from "#lib/road
 import { roadmapPreviewEntryStates } from "./preview";
 import type { PageServerLoad } from "./$types";
 
-export const load: PageServerLoad = async ({
-	depends,
-	locals,
-	params,
-	parent,
-	route,
-	url,
-}): Promise<{ view: RoadmapPreviewEntryView }> => {
-	const { workspace } = await parent();
+export const load: PageServerLoad = async ({ depends, locals, params, route, url }): Promise<{ view: RoadmapPreviewEntryView }> => {
+	const { workspace } = await locals.scope.reach();
 
 	depends(keys.page(route.id), keys.roadmap(workspace.id));
 

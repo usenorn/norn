@@ -25,16 +25,10 @@ export type NotificationSettingsPageData = {
 	decisionForm: SuperValidated<DecisionChannelForm, DecisionChannelOutcome>;
 };
 
-export const load: PageServerLoad = async ({
-	depends,
-	route,
-	locals,
-	parent,
-	url,
-}): Promise<NotificationSettingsPageData> => {
+export const load: PageServerLoad = async ({ depends, route, locals, url }): Promise<NotificationSettingsPageData> => {
 	depends(keys.page(route.id));
 
-	const { workspace } = await parent();
+	const { workspace } = await locals.scope.reach();
 	depends(keys.telegramBots(workspace.id));
 
 	const params = { path: { workspaceId: workspace.id } };

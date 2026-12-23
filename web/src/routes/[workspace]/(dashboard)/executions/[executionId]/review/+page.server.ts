@@ -7,17 +7,10 @@ import type { PageServerLoad } from "./$types";
 
 export type ReviewPageData = { review: ReviewView };
 
-export const load: PageServerLoad = async ({
-	depends,
-	route,
-	locals,
-	params,
-	parent,
-	url,
-}): Promise<ReviewPageData> => {
+export const load: PageServerLoad = async ({ depends, route, locals, params, url }): Promise<ReviewPageData> => {
 	depends(keys.page(route.id));
 
-	const { workspace } = await parent();
+	const { workspace } = await locals.scope.reach();
 
 	if (import.meta.env.DEV && reviewPreviewStates[url.searchParams.get("state") ?? ""]) {
 		return { review: { kind: "loading" } };

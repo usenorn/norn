@@ -20,17 +20,13 @@ const unavailable: CyclePageData = {
 	teamMembers: undefined,
 };
 
-export const load: PageServerLoad = async ({
-	depends,
-	route,
-	locals,
-	params,
-	parent,
-	url,
-}): Promise<CyclePageData> => {
+export const load: PageServerLoad = async ({ depends, route, locals, params, url }): Promise<CyclePageData> => {
 	depends(keys.page(route.id));
 
-	const { workspace, teams } = await parent();
+	const [{ workspace }, teams] = await Promise.all([
+		locals.scope.reach(),
+		locals.scope.teams(),
+	]);
 
 	depends(keys.cycles(workspace.id));
 	depends(keys.issues(workspace.id));

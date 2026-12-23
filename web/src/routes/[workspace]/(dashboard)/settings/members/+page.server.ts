@@ -19,16 +19,10 @@ export type MembersData = {
 	tokens: WorkspaceAPIToken[] | null;
 };
 
-export const load: PageServerLoad = async ({
-	depends,
-	route,
-	locals,
-	url,
-	parent,
-}): Promise<MembersData> => {
+export const load: PageServerLoad = async ({ depends, route, locals, url }): Promise<MembersData> => {
 	depends(keys.page(route.id));
 
-	const { workspace } = await parent();
+	const { workspace } = await locals.scope.reach();
 
 	depends(keys.members(workspace.id));
 

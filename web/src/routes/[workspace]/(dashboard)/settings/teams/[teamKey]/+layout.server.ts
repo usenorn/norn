@@ -2,8 +2,12 @@ import { settingsFor, type TeamSettings } from "#lib/team/team-settings.js";
 import { managesTeams } from "#lib/workspace/members.js";
 import type { LayoutServerLoad } from "./$types";
 
-export const load: LayoutServerLoad = async ({ params, parent }) => {
-	const { teams, members, member } = await parent();
+export const load: LayoutServerLoad = async ({ params, locals }) => {
+	const [{ member }, teams, members] = await Promise.all([
+		locals.scope.reach(),
+		locals.scope.teams(),
+		locals.scope.members(),
+	]);
 	const readOnly = !managesTeams(members, member.id);
 
 	if (!teams) {

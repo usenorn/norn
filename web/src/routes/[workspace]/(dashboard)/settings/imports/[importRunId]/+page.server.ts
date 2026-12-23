@@ -122,16 +122,13 @@ async function reportView(
 	return { kind, run, report: report.data };
 }
 
-export const load: PageServerLoad = async ({
-	depends,
-	route,
-	locals,
-	params,
-	parent,
-}): Promise<ImportRunPageData> => {
+export const load: PageServerLoad = async ({ depends, route, locals, params }): Promise<ImportRunPageData> => {
 	depends(keys.page(route.id));
 
-	const { workspace, teams } = await parent();
+	const [{ workspace }, teams] = await Promise.all([
+		locals.scope.reach(),
+		locals.scope.teams(),
+	]);
 
 	const path = { workspaceId: workspace.id, importRunId: params.importRunId };
 

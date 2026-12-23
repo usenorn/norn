@@ -13,15 +13,10 @@ export type SCMIdentityPageData = {
 	members: { id: string; name: string }[];
 };
 
-export const load: PageServerLoad = async ({
-	depends,
-	route,
-	locals,
-	parent,
-}): Promise<SCMIdentityPageData> => {
+export const load: PageServerLoad = async ({ depends, route, locals }): Promise<SCMIdentityPageData> => {
 	depends(keys.page(route.id));
 
-	const { workspace } = await parent();
+	const { workspace } = await locals.scope.reach();
 
 	const [identities, members] = await Promise.all([
 		locals.api.GET("/workspaces/{workspaceId}/source-control/identities", {

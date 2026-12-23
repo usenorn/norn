@@ -6,10 +6,10 @@ export type DirectoryPageData = {
 	view: DirectoryView;
 };
 
-export const load: PageServerLoad = async ({ depends, route, locals, parent }): Promise<DirectoryPageData> => {
+export const load: PageServerLoad = async ({ depends, route, locals }): Promise<DirectoryPageData> => {
 	depends(keys.page(route.id));
 
-	const { workspace } = await parent();
+	const { workspace } = await locals.scope.reach();
 
 	const availability = await locals.api.GET("/workspaces/{workspaceId}/directory/availability", {
 		params: { path: { workspaceId: workspace.id } },

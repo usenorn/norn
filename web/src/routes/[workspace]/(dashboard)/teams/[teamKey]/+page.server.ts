@@ -12,17 +12,13 @@ export type TeamOverviewData = {
 	tab: TeamHomeTab;
 };
 
-export const load: PageServerLoad = async ({
-	depends,
-	route,
-	locals,
-	params,
-	parent,
-	url,
-}): Promise<TeamOverviewData> => {
+export const load: PageServerLoad = async ({ depends, route, locals, params, url }): Promise<TeamOverviewData> => {
 	depends(keys.page(route.id));
 
-	const { workspace, teams } = await parent();
+	const [{ workspace }, teams] = await Promise.all([
+		locals.scope.reach(),
+		locals.scope.teams(),
+	]);
 
 	depends(keys.workspaceScope(workspace.id));
 

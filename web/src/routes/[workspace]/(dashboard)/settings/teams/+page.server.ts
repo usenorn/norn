@@ -16,10 +16,10 @@ import type { Actions, PageServerLoad } from "./$types";
 type CreateTeamForm = Infer<typeof createTeamSchema>;
 type CreateTeamOutcome = { kind: "created"; team: Team } | TeamCreationFailure;
 
-export const load: PageServerLoad = async ({ depends, route, parent }) => {
+export const load: PageServerLoad = async ({ depends, route, locals }) => {
 	depends(keys.page(route.id));
 
-	const { teams } = await parent();
+	const teams = await locals.scope.teams();
 
 	return {
 		listing: listingFor(teams),
