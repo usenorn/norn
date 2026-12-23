@@ -161,6 +161,30 @@ paths:
         '429': { $ref: '#/components/responses/TooManyAttempts' }
         '500': { $ref: '#/components/responses/Problem' }
 
+  /auth/login/resend:
+    post:
+      tags: [auth]
+      operationId: resendSignInCode
+      summary: Replace the code of a sign-in that is still open and send the new one
+      description: >-
+        The code sent before stops working. Wrong answers already given still count, so asking again
+        buys time and not guesses.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResendSignInCodeRequest' }
+      responses:
+        '202':
+          description: A new code is on its way
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignInChallenge' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/TooManyAttempts' }
+        '500': { $ref: '#/components/responses/Problem' }
+
   /auth/discover:
     post:
       tags: [auth]
@@ -17220,7 +17244,7 @@ components:
 
     SignInChallenge:
       type: object
-      required: [challengeId, email, expiresAt]
+      required: [challengeId, email, expiresAt, resendableAt]
       properties:
         challengeId:
           type: string
@@ -17229,6 +17253,16 @@ components:
           type: string
           description: The address the code went to.
         expiresAt: { type: string, format: date-time }
+        resendableAt:
+          type: string
+          format: date-time
+          description: Asking for another code is refused before this moment.
+
+    ResendSignInCodeRequest:
+      type: object
+      required: [challengeId]
+      properties:
+        challengeId: { type: string }
 
     VerifySignInCodeRequest:
       type: object

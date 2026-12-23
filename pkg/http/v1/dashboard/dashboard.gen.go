@@ -10197,6 +10197,11 @@ type RequestSignUpRequest struct {
 	Timezone    *string `json:"timezone,omitempty"`
 }
 
+// ResendSignInCodeRequest defines model for ResendSignInCodeRequest.
+type ResendSignInCodeRequest struct {
+	ChallengeId string `json:"challengeId"`
+}
+
 // ReserveAttachmentRequest defines model for ReserveAttachmentRequest.
 type ReserveAttachmentRequest struct {
 	ByteSize    int64   `json:"byteSize"`
@@ -11041,6 +11046,9 @@ type SignInChallenge struct {
 	// Email The address the code went to.
 	Email     string    `json:"email"`
 	ExpiresAt time.Time `json:"expiresAt"`
+
+	// ResendableAt Asking for another code is refused before this moment.
+	ResendableAt time.Time `json:"resendableAt"`
 }
 
 // SignInCodeIncorrectProblem defines model for SignInCodeIncorrectProblem.
@@ -12830,6 +12838,9 @@ type DiscoverSignInJSONRequestBody = DiscoverSignInRequest
 // SignInJSONRequestBody defines body for SignIn for application/json ContentType.
 type SignInJSONRequestBody = SignInRequest
 
+// ResendSignInCodeJSONRequestBody defines body for ResendSignInCode for application/json ContentType.
+type ResendSignInCodeJSONRequestBody = ResendSignInCodeRequest
+
 // VerifySignInCodeJSONRequestBody defines body for VerifySignInCode for application/json ContentType.
 type VerifySignInCodeJSONRequestBody = VerifySignInCodeRequest
 
@@ -13556,6 +13567,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /auth/login (the `SignIn` operationId).
 	SignIn(ctx context.Context, body SignInJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ResendSignInCodeWithBody Replace the code of a sign-in that is still open and send the new one
+	//
+	// The code sent before stops working. Wrong answers already given still count, so asking again buys time and not guesses.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /auth/login/resend (the `ResendSignInCode` operationId).
+	ResendSignInCodeWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ResendSignInCode Replace the code of a sign-in that is still open and send the new one
+	//
+	// The code sent before stops working. Wrong answers already given still count, so asking again buys time and not guesses.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /auth/login/resend (the `ResendSignInCode` operationId).
+	ResendSignInCode(ctx context.Context, body ResendSignInCodeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// VerifySignInCodeWithBody Finish a sign-in with the code that was sent
 	//
@@ -17477,6 +17506,44 @@ func (c *Client) SignInWithBody(ctx context.Context, contentType string, body io
 // Corresponds with POST /auth/login (the `SignIn` operationId).
 func (c *Client) SignIn(ctx context.Context, body SignInJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSignInRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ResendSignInCodeWithBody Replace the code of a sign-in that is still open and send the new one
+//
+// The code sent before stops working. Wrong answers already given still count, so asking again buys time and not guesses.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /auth/login/resend (the `ResendSignInCode` operationId).
+func (c *Client) ResendSignInCodeWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewResendSignInCodeRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ResendSignInCode Replace the code of a sign-in that is still open and send the new one
+//
+// The code sent before stops working. Wrong answers already given still count, so asking again buys time and not guesses.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /auth/login/resend (the `ResendSignInCode` operationId).
+func (c *Client) ResendSignInCode(ctx context.Context, body ResendSignInCodeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewResendSignInCodeRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -27086,6 +27153,46 @@ func NewSignInRequestWithBody(server string, contentType string, body io.Reader)
 	}
 
 	operationPath := fmt.Sprintf("/auth/login")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewResendSignInCodeRequest calls the generic ResendSignInCode builder with application/json body
+func NewResendSignInCodeRequest(server string, body ResendSignInCodeJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewResendSignInCodeRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewResendSignInCodeRequestWithBody constructs an http.Request for the ResendSignInCode method, with any body, and a specified content type
+func NewResendSignInCodeRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/auth/login/resend")
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -46879,6 +46986,24 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /auth/login (the `SignIn` operationId).
 	SignInWithResponse(ctx context.Context, body SignInJSONRequestBody, reqEditors ...RequestEditorFn) (*SignInResponse, error)
 
+	// ResendSignInCodeWithBodyWithResponse Replace the code of a sign-in that is still open and send the new one
+	//
+	// The code sent before stops working. Wrong answers already given still count, so asking again buys time and not guesses.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /auth/login/resend (the `ResendSignInCode` operationId).
+	ResendSignInCodeWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ResendSignInCodeResponse, error)
+
+	// ResendSignInCodeWithResponse Replace the code of a sign-in that is still open and send the new one
+	//
+	// The code sent before stops working. Wrong answers already given still count, so asking again buys time and not guesses.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /auth/login/resend (the `ResendSignInCode` operationId).
+	ResendSignInCodeWithResponse(ctx context.Context, body ResendSignInCodeJSONRequestBody, reqEditors ...RequestEditorFn) (*ResendSignInCodeResponse, error)
+
 	// VerifySignInCodeWithBodyWithResponse Finish a sign-in with the code that was sent
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -51957,6 +52082,75 @@ func (r SignInResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SignInResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ResendSignInCodeResponse429Headers the declared response headers of an HTTP 429 response for ResendSignInCode
+type ResendSignInCodeResponse429Headers struct {
+	RetryAfter *int32
+}
+
+type ResendSignInCodeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *SignInChallenge
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyAttempts
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Problem
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *ResendSignInCodeResponse429Headers
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r ResendSignInCodeResponse) GetJSON202() *SignInChallenge {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ResendSignInCodeResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ResendSignInCodeResponse) GetApplicationproblemJSON429() *TooManyAttempts {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r ResendSignInCodeResponse) GetApplicationproblemJSON500() *Problem {
+	return r.ApplicationproblemJSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r ResendSignInCodeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ResendSignInCodeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ResendSignInCodeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ResendSignInCodeResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -82096,6 +82290,36 @@ func (c *ClientWithResponses) SignInWithResponse(ctx context.Context, body SignI
 	return ParseSignInResponse(rsp)
 }
 
+// ResendSignInCodeWithBodyWithResponse Replace the code of a sign-in that is still open and send the new one
+//
+// The code sent before stops working. Wrong answers already given still count, so asking again buys time and not guesses.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /auth/login/resend (the `ResendSignInCode` operationId).
+func (c *ClientWithResponses) ResendSignInCodeWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ResendSignInCodeResponse, error) {
+	rsp, err := c.ResendSignInCodeWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseResendSignInCodeResponse(rsp)
+}
+
+// ResendSignInCodeWithResponse Replace the code of a sign-in that is still open and send the new one
+//
+// The code sent before stops working. Wrong answers already given still count, so asking again buys time and not guesses.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /auth/login/resend (the `ResendSignInCode` operationId).
+func (c *ClientWithResponses) ResendSignInCodeWithResponse(ctx context.Context, body ResendSignInCodeJSONRequestBody, reqEditors ...RequestEditorFn) (*ResendSignInCodeResponse, error) {
+	rsp, err := c.ResendSignInCode(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseResendSignInCodeResponse(rsp)
+}
+
 // VerifySignInCodeWithBodyWithResponse Finish a sign-in with the code that was sent
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -90289,6 +90513,66 @@ func ParseSignInResponse(rsp *http.Response) (*SignInResponse, error) {
 	switch {
 	case rsp.StatusCode == 429:
 		var headers SignInResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int32
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers429 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseResendSignInCodeResponse parses an HTTP response from a ResendSignInCodeWithResponse call
+func ParseResendSignInCodeResponse(rsp *http.Response) (*ResendSignInCodeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ResendSignInCodeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest SignInChallenge
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyAttempts
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 429:
+		var headers ResendSignInCodeResponse429Headers
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int32
 			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: "int32"}); err != nil {
@@ -114322,6 +114606,9 @@ type ServerInterface interface {
 	// SignIn Answer a password with a code sent to the address it belongs to
 	// (POST /auth/login)
 	SignIn(w http.ResponseWriter, r *http.Request)
+	// ResendSignInCode Replace the code of a sign-in that is still open and send the new one
+	// (POST /auth/login/resend)
+	ResendSignInCode(w http.ResponseWriter, r *http.Request)
 	// VerifySignInCode Finish a sign-in with the code that was sent
 	// (POST /auth/login/verify)
 	VerifySignInCode(w http.ResponseWriter, r *http.Request)
@@ -115654,6 +115941,12 @@ func (_ Unimplemented) DiscoverSignIn(w http.ResponseWriter, r *http.Request) {
 // SignIn Answer a password with a code sent to the address it belongs to
 // (POST /auth/login)
 func (_ Unimplemented) SignIn(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ResendSignInCode Replace the code of a sign-in that is still open and send the new one
+// (POST /auth/login/resend)
+func (_ Unimplemented) ResendSignInCode(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -118359,6 +118652,20 @@ func (siw *ServerInterfaceWrapper) SignIn(w http.ResponseWriter, r *http.Request
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SignIn(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ResendSignInCode operation middleware
+func (siw *ServerInterfaceWrapper) ResendSignInCode(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResendSignInCode(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -133037,6 +133344,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/auth/login/verify", wrapper.VerifySignInCode)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/auth/login/resend", wrapper.ResendSignInCode)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/auth/discover", wrapper.DiscoverSignIn)
 	})
 	r.Group(func(r chi.Router) {
@@ -135545,6 +135855,77 @@ type SignIn500ApplicationProblemPlusJSONResponse struct {
 }
 
 func (response SignIn500ApplicationProblemPlusJSONResponse) VisitSignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResendSignInCodeRequestObject struct {
+	Body *ResendSignInCodeJSONRequestBody
+}
+
+type ResendSignInCodeResponseObject interface {
+	VisitResendSignInCodeResponse(w http.ResponseWriter) error
+}
+
+type ResendSignInCode202JSONResponse SignInChallenge
+
+func (response ResendSignInCode202JSONResponse) VisitResendSignInCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResendSignInCode409ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ResendSignInCode409ApplicationProblemPlusJSONResponse) VisitResendSignInCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResendSignInCode429ApplicationProblemPlusJSONResponse struct {
+	TooManyAttemptsApplicationProblemPlusJSONResponse
+}
+
+func (response ResendSignInCode429ApplicationProblemPlusJSONResponse) VisitResendSignInCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResendSignInCode500ApplicationProblemPlusJSONResponse Problem
+
+func (response ResendSignInCode500ApplicationProblemPlusJSONResponse) VisitResendSignInCodeResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -173497,6 +173878,9 @@ type StrictServerInterface interface {
 	// SignIn Answer a password with a code sent to the address it belongs to
 	// (POST /auth/login)
 	SignIn(ctx context.Context, request SignInRequestObject) (SignInResponseObject, error)
+	// ResendSignInCode Replace the code of a sign-in that is still open and send the new one
+	// (POST /auth/login/resend)
+	ResendSignInCode(ctx context.Context, request ResendSignInCodeRequestObject) (ResendSignInCodeResponseObject, error)
 	// VerifySignInCode Finish a sign-in with the code that was sent
 	// (POST /auth/login/verify)
 	VerifySignInCode(ctx context.Context, request VerifySignInCodeRequestObject) (VerifySignInCodeResponseObject, error)
@@ -175206,6 +175590,37 @@ func (sh *strictHandler) SignIn(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SignInResponseObject); ok {
 		if err := validResponse.VisitSignInResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ResendSignInCode operation middleware
+func (sh *strictHandler) ResendSignInCode(w http.ResponseWriter, r *http.Request) {
+	var request ResendSignInCodeRequestObject
+
+	var body ResendSignInCodeJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ResendSignInCode(ctx, request.(ResendSignInCodeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ResendSignInCode")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ResendSignInCodeResponseObject); ok {
+		if err := validResponse.VisitResendSignInCodeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

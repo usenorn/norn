@@ -106,6 +106,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/login/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace the code of a sign-in that is still open and send the new one
+         * @description The code sent before stops working. Wrong answers already given still count, so asking again buys time and not guesses.
+         */
+        post: operations["resendSignInCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/discover": {
         parameters: {
             query?: never;
@@ -11033,6 +11053,14 @@ export interface components {
             email: string;
             /** Format: date-time */
             expiresAt: string;
+            /**
+             * Format: date-time
+             * @description Asking for another code is refused before this moment.
+             */
+            resendableAt: string;
+        };
+        ResendSignInCodeRequest: {
+            challengeId: string;
         };
         VerifySignInCodeRequest: {
             challengeId: string;
@@ -12058,6 +12086,33 @@ export interface operations {
                 };
             };
             401: components["responses"]["SignInCodeRejected"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["TooManyAttempts"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    resendSignInCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResendSignInCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description A new code is on its way */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInChallenge"];
+                };
+            };
             409: components["responses"]["Problem"];
             429: components["responses"]["TooManyAttempts"];
             500: components["responses"]["Problem"];

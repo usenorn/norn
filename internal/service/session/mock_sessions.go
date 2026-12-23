@@ -73,6 +73,21 @@ func (mr *MockSessionsMockRecorder) List(ctx, accountID any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "List", reflect.TypeOf((*MockSessions)(nil).List), ctx, accountID)
 }
 
+// ResendSignInCode mocks base method.
+func (m *MockSessions) ResendSignInCode(ctx context.Context, input service.ResendSignInCodeInput) (service.IssuedChallenge, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ResendSignInCode", ctx, input)
+	ret0, _ := ret[0].(service.IssuedChallenge)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ResendSignInCode indicates an expected call of ResendSignInCode.
+func (mr *MockSessionsMockRecorder) ResendSignInCode(ctx, input any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ResendSignInCode", reflect.TypeOf((*MockSessions)(nil).ResendSignInCode), ctx, input)
+}
+
 // Resolve mocks base method.
 func (m *MockSessions) Resolve(ctx context.Context, input service.ResolveSessionsInput) (service.ResolvedSessions, error) {
 	m.ctrl.T.Helper()

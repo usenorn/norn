@@ -27,10 +27,16 @@ type VerifySignInCodeInput struct {
 	Client      entity.SessionClient
 }
 
+type ResendSignInCodeInput struct {
+	ChallengeID string
+	Client      entity.SessionClient
+}
+
 type IssuedChallenge struct {
-	ID        string
-	Email     string
-	ExpiresAt time.Time
+	ID           string
+	Email        string
+	ExpiresAt    time.Time
+	ResendableAt time.Time
 }
 
 type IssuedSession struct {

@@ -238,11 +238,35 @@ func (h *handler) SignIn(ctx context.Context, request api.SignInRequestObject) (
 		return nil, err
 	}
 
-	return api.SignIn202JSONResponse{
-		ChallengeId: issued.ID,
-		Email:       issued.Email,
-		ExpiresAt:   issued.ExpiresAt,
-	}, nil
+	return api.SignIn202JSONResponse(signInChallengeDTO(issued)), nil
+}
+
+func (h *handler) ResendSignInCode(
+	ctx context.Context,
+	request api.ResendSignInCodeRequestObject,
+) (api.ResendSignInCodeResponseObject, error) {
+	issued, err := h.sessions.ResendSignInCode(ctx, service.ResendSignInCodeInput{
+		ChallengeID: request.Body.ChallengeId,
+		Client:      middleware.ClientFrom(ctx),
+	})
+	if err != nil {
+		if problem, ok := problemFor(err); ok {
+			return problem, nil
+		}
+
+		return nil, err
+	}
+
+	return api.ResendSignInCode202JSONResponse(signInChallengeDTO(issued)), nil
+}
+
+func signInChallengeDTO(issued service.IssuedChallenge) api.SignInChallenge {
+	return api.SignInChallenge{
+		ChallengeId:  issued.ID,
+		Email:        issued.Email,
+		ExpiresAt:    issued.ExpiresAt,
+		ResendableAt: issued.ResendableAt,
+	}
 }
 
 func (h *handler) VerifySignInCode(

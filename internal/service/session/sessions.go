@@ -158,28 +158,35 @@ func (s *sessionsService) challenge(
 	account entity.Account,
 	client entity.SessionClient,
 ) (service.IssuedChallenge, error) {
-	code, codeHash, err := entity.NewSignInCode()
-	if err != nil {
-		return service.IssuedChallenge{}, err
-	}
-
 	id, err := entity.NewSessionSlot()
 	if err != nil {
 		return service.IssuedChallenge{}, err
 	}
 
-	now := time.Now().UTC()
-	expiresAt := now.Add(entity.SignInChallengeTTL)
-
-	if err := s.challenges.Put(ctx, id, entity.SignInChallenge{
+	return s.sendCode(ctx, id, entity.SignInChallenge{
 		AccountID:   account.ID,
 		Email:       account.Email,
 		DisplayName: account.DisplayName,
-		CodeHash:    codeHash,
-		IssuedAt:    now,
-		ExpiresAt:   expiresAt,
+		IssuedAt:    time.Now().UTC(),
 		Client:      client,
-	}); err != nil {
+	})
+}
+
+func (s *sessionsService) sendCode(
+	ctx context.Context,
+	id string,
+	challenge entity.SignInChallenge,
+) (service.IssuedChallenge, error) {
+	code, codeHash, err := entity.NewSignInCode()
+	if err != nil {
+		return service.IssuedChallenge{}, err
+	}
+
+	challenge.CodeHash = codeHash
+	challenge.SentAt = time.Now().UTC()
+	challenge.ExpiresAt = challenge.SentAt.Add(entity.SignInChallengeTTL)
+
+	if err := s.challenges.Put(ctx, id, challenge); err != nil {
 		return service.IssuedChallenge{}, err
 	}
 
@@ -193,14 +200,54 @@ func (s *sessionsService) challenge(
 	s.audit.Record(ctx, entity.AuditEntry{
 		Action:       entity.AuditSignInCodeSent,
 		Outcome:      entity.AuditSucceeded,
-		Actor:        entity.AuditActor{AccountID: account.ID, AuthMethod: entity.SessionAuthMethodPassword},
+		Actor:        entity.AuditActor{AccountID: challenge.AccountID, AuthMethod: entity.SessionAuthMethodPassword},
 		ResourceKind: string(entity.ResourceAccount),
-		ResourceID:   account.ID,
-		SourceIP:     client.IP,
-		UserAgent:    entity.TruncateUserAgent(client.UserAgent),
+		ResourceID:   challenge.AccountID,
+		SourceIP:     challenge.Client.IP,
+		UserAgent:    entity.TruncateUserAgent(challenge.Client.UserAgent),
 	})
 
-	return service.IssuedChallenge{ID: id, Email: account.Email, ExpiresAt: expiresAt}, nil
+	return service.IssuedChallenge{
+		ID:           id,
+		Email:        challenge.Email,
+		ExpiresAt:    challenge.ExpiresAt,
+		ResendableAt: challenge.ResendableAt(),
+	}, nil
+}
+
+func (s *sessionsService) ResendSignInCode(
+	ctx context.Context,
+	input service.ResendSignInCodeInput,
+) (service.IssuedChallenge, error) {
+	attempts, err := s.throttle.RecordAddressAttempt(ctx, input.Client.IP)
+	if err != nil {
+		return service.IssuedChallenge{}, err
+	}
+
+	if attempts > entity.SignInAddressMaxAttempts {
+		return service.IssuedChallenge{}, entity.ErrSignInRateLimited
+	}
+
+	challenge, err := s.challenges.Get(ctx, input.ChallengeID)
+	if err != nil {
+		return service.IssuedChallenge{}, err
+	}
+
+	now := time.Now().UTC()
+
+	if challenge.ExpiredAt(now) {
+		return service.IssuedChallenge{}, s.abandon(ctx, input.ChallengeID, entity.ErrSignInChallengeNotFound)
+	}
+
+	if challenge.Exhausted() {
+		return service.IssuedChallenge{}, s.abandon(ctx, input.ChallengeID, entity.ErrSignInCodeExhausted)
+	}
+
+	if now.Before(challenge.ResendableAt()) {
+		return service.IssuedChallenge{}, entity.ErrSignInCodeJustSent
+	}
+
+	return s.sendCode(ctx, input.ChallengeID, challenge)
 }
 
 func (s *sessionsService) VerifySignInCode(

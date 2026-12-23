@@ -915,8 +915,14 @@ func problemFor(err error) (problemResponse, bool) {
 	case errors.Is(err, entity.ErrWorkspaceLogoTooSmall):
 		return newProblem(http.StatusUnprocessableEntity, err.Error()), true
 
-	case errors.Is(err, entity.ErrSignInRateLimited):
+	case errors.Is(err, entity.ErrSignInRateLimited),
+		errors.Is(err, entity.ErrSignInCodeJustSent):
 		base := baseProblem(http.StatusTooManyRequests, err.Error())
+		wait := entity.SignInAddressCooldown
+
+		if errors.Is(err, entity.ErrSignInCodeJustSent) {
+			wait = entity.SignInCodeResendWait
+		}
 
 		return problemResponse{
 			status: http.StatusTooManyRequests,
@@ -928,7 +934,7 @@ func problemFor(err error) (problemResponse, bool) {
 				Title:    base.Title,
 				Type:     base.Type,
 			},
-			retryAfter: int(entity.SignInAddressCooldown.Seconds()),
+			retryAfter: int(wait.Seconds()),
 		}, true
 
 	case errors.Is(err, entity.ErrDirectoryUnlicensed):
@@ -2457,6 +2463,10 @@ func (r problemResponse) VisitRequestSignUpResponse(w http.ResponseWriter) error
 func (r problemResponse) VisitConfirmSignUpResponse(w http.ResponseWriter) error { return r.write(w) }
 
 func (r problemResponse) VisitSignInResponse(w http.ResponseWriter) error { return r.write(w) }
+
+func (r problemResponse) VisitResendSignInCodeResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
 
 func (r problemResponse) VisitVerifySignInCodeResponse(w http.ResponseWriter) error {
 	return r.write(w)

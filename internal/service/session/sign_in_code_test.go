@@ -253,3 +253,108 @@ func TestALapsedChallengeIsRefusedEvenWithTheRightCode(t *testing.T) {
 		t.Fatalf("VerifySignInCode error = %v, want the challenge to be gone", err)
 	}
 }
+
+func TestAnotherCodeReplacesTheFirstAndKeepsTheWrongAnswersCounted(t *testing.T) {
+	h := newHarness(t)
+
+	held := h.captureChallenge()
+	code := h.captureSentCode()
+
+	first, firstHash, err := entity.NewSignInCode()
+	if err != nil {
+		t.Fatalf("NewSignInCode: %v", err)
+	}
+
+	sentAt := time.Now().UTC().Add(-entity.SignInCodeResendWait)
+	*held = entity.SignInChallenge{
+		AccountID: uuid.New(),
+		Email:     "ada@example.com",
+		CodeHash:  firstHash,
+		Attempts:  3,
+		SentAt:    sentAt,
+		ExpiresAt: sentAt.Add(entity.SignInChallengeTTL),
+	}
+
+	issued, err := h.service.ResendSignInCode(context.Background(), service.ResendSignInCodeInput{ChallengeID: "open"})
+	if err != nil {
+		t.Fatalf("ResendSignInCode: %v", err)
+	}
+
+	if issued.ID != "open" || issued.Email != "ada@example.com" {
+		t.Errorf("issued = %+v, want the same sign-in carried on", issued)
+	}
+
+	if !held.Answers(*code) {
+		t.Fatal("the code that was sent is not the one the sign-in now accepts")
+	}
+
+	if *code != first && held.Answers(first) {
+		t.Error("the replaced code still opens the account")
+	}
+
+	if held.Attempts != 3 {
+		t.Errorf("attempts = %d, want 3. Asking again must not buy more guesses.", held.Attempts)
+	}
+
+	if !issued.ExpiresAt.After(sentAt.Add(entity.SignInChallengeTTL)) {
+		t.Error("the new code lapses with the old one")
+	}
+
+	if !issued.ResendableAt.After(time.Now().UTC()) {
+		t.Error("another code could be asked for straight away")
+	}
+}
+
+func TestAnotherCodeIsRefusedWhileTheLastOneIsStillOnItsWay(t *testing.T) {
+	h := newHarness(t)
+
+	now := time.Now().UTC()
+
+	h.challenges.EXPECT().
+		Get(gomock.Any(), "open").
+		Return(entity.SignInChallenge{SentAt: now, ExpiresAt: now.Add(entity.SignInChallengeTTL)}, nil)
+
+	if _, err := h.service.ResendSignInCode(context.Background(), service.ResendSignInCodeInput{
+		ChallengeID: "open",
+	}); !errors.Is(err, entity.ErrSignInCodeJustSent) {
+		t.Fatalf("ResendSignInCode error = %v, want to be told to wait", err)
+	}
+}
+
+func TestAnotherCodeCannotReviveASignInThatWasGuessedAtTooOften(t *testing.T) {
+	h := newHarness(t)
+
+	now := time.Now().UTC()
+
+	h.challenges.EXPECT().
+		Get(gomock.Any(), "spent").
+		Return(entity.SignInChallenge{
+			Attempts:  entity.SignInChallengeMaxAttempts,
+			SentAt:    now.Add(-entity.SignInCodeResendWait),
+			ExpiresAt: now.Add(time.Minute),
+		}, nil)
+	h.challenges.EXPECT().Delete(gomock.Any(), "spent").Return(nil)
+
+	if _, err := h.service.ResendSignInCode(context.Background(), service.ResendSignInCodeInput{
+		ChallengeID: "spent",
+	}); !errors.Is(err, entity.ErrSignInCodeExhausted) {
+		t.Fatalf("ResendSignInCode error = %v, want the sign-in to be over", err)
+	}
+}
+
+func TestACodeThatWasReplacedBeforeItLeftIsNotMailed(t *testing.T) {
+	h := newHarness(t)
+
+	_, newest, err := entity.NewSignInCode()
+	if err != nil {
+		t.Fatalf("NewSignInCode: %v", err)
+	}
+
+	h.challenges.EXPECT().
+		Get(gomock.Any(), "open").
+		Return(entity.SignInChallenge{CodeHash: newest, ExpiresAt: time.Now().UTC().Add(time.Minute)}, nil)
+
+	if err := h.service.SendSignInCode(context.Background(), "open", "replaced"); err != nil {
+		t.Fatalf("SendSignInCode: %v", err)
+	}
+}
