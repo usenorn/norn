@@ -1196,6 +1196,20 @@ paths:
     parameters:
       - $ref: '#/components/parameters/WorkspaceId'
       - $ref: '#/components/parameters/AccountId'
+    get:
+      tags: [workspaces]
+      operationId: getWorkspaceMember
+      summary: Find one member of the workspace
+      responses:
+        '200':
+          description: The membership
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Membership' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
     patch:
       tags: [workspaces]
       operationId: changeWorkspaceMemberRole

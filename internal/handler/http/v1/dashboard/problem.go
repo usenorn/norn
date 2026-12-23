@@ -2538,6 +2538,10 @@ func (r problemResponse) VisitAddWorkspaceMemberResponse(w http.ResponseWriter) 
 	return r.write(w)
 }
 
+func (r problemResponse) VisitGetWorkspaceMemberResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
+
 func (r problemResponse) VisitChangeWorkspaceMemberRoleResponse(w http.ResponseWriter) error {
 	return r.write(w)
 }

@@ -149,6 +149,21 @@ func (mr *MockWorkspacesMockRecorder) Get(ctx, workspaceID any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Get", reflect.TypeOf((*MockWorkspaces)(nil).Get), ctx, workspaceID)
 }
 
+// GetMember mocks base method.
+func (m *MockWorkspaces) GetMember(ctx context.Context, workspaceID, accountID uuid.UUID) (entity.WorkspaceMember, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetMember", ctx, workspaceID, accountID)
+	ret0, _ := ret[0].(entity.WorkspaceMember)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetMember indicates an expected call of GetMember.
+func (mr *MockWorkspacesMockRecorder) GetMember(ctx, workspaceID, accountID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetMember", reflect.TypeOf((*MockWorkspaces)(nil).GetMember), ctx, workspaceID, accountID)
+}
+
 // ListForAccount mocks base method.
 func (m *MockWorkspaces) ListForAccount(ctx context.Context, accountID uuid.UUID) ([]entity.Workspace, error) {
 	m.ctrl.T.Helper()

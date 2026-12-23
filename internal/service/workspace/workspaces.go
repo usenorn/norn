@@ -562,6 +562,24 @@ func (s *workspacesService) ListMembers(ctx context.Context, workspaceID uuid.UU
 	}, nil
 }
 
+func (s *workspacesService) GetMember(ctx context.Context, workspaceID, accountID uuid.UUID) (entity.WorkspaceMember, error) {
+	if _, err := s.authorizer.Decide(ctx, entity.AccessRequest{Resource: entity.ResourceMembership, Action: entity.ActionRead, WorkspaceID: workspaceID}); err != nil {
+		return entity.WorkspaceMember{}, err
+	}
+
+	membership, err := s.memberships.Get(ctx, workspaceID, accountID)
+	if err != nil {
+		return entity.WorkspaceMember{}, err
+	}
+
+	account, err := s.accounts.GetByID(ctx, accountID)
+	if err != nil {
+		return entity.WorkspaceMember{}, err
+	}
+
+	return describe(membership, account), nil
+}
+
 func (s *workspacesService) AddMember(ctx context.Context, workspaceID, accountID uuid.UUID, role entity.MembershipRole) (entity.WorkspaceMember, error) {
 	decision, err := s.authorizer.Decide(ctx, entity.AccessRequest{Resource: entity.ResourceMembership, Action: entity.ActionManage, WorkspaceID: workspaceID})
 	if err != nil {
@@ -846,6 +864,7 @@ func guardSelfRoleChange(actor, accountID uuid.UUID) error {
 
 func describe(membership entity.Membership, account entity.Account) entity.WorkspaceMember {
 	return entity.WorkspaceMember{
+		AccountKind: account.Kind,
 		Membership:  membership,
 		DisplayName: account.DisplayName,
 		Email:       account.Email,

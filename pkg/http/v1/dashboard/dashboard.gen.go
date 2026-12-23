@@ -15700,6 +15700,11 @@ type ClientInterface interface {
 	// Corresponds with DELETE /workspaces/{workspaceId}/members/{accountId} (the `RemoveWorkspaceMember` operationId).
 	RemoveWorkspaceMember(ctx context.Context, workspaceId WorkspaceId, accountId AccountId, params *RemoveWorkspaceMemberParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetWorkspaceMember Find one member of the workspace
+	//
+	// Corresponds with GET /workspaces/{workspaceId}/members/{accountId} (the `GetWorkspaceMember` operationId).
+	GetWorkspaceMember(ctx context.Context, workspaceId WorkspaceId, accountId AccountId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ChangeWorkspaceMemberRoleWithBody Change a member role
 	//
 	// Takes any type of body and a specified content type.
@@ -22945,6 +22950,21 @@ func (c *Client) AddWorkspaceMember(ctx context.Context, workspaceId WorkspaceId
 // Corresponds with DELETE /workspaces/{workspaceId}/members/{accountId} (the `RemoveWorkspaceMember` operationId).
 func (c *Client) RemoveWorkspaceMember(ctx context.Context, workspaceId WorkspaceId, accountId AccountId, params *RemoveWorkspaceMemberParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRemoveWorkspaceMemberRequest(c.Server, workspaceId, accountId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetWorkspaceMember Find one member of the workspace
+//
+// Corresponds with GET /workspaces/{workspaceId}/members/{accountId} (the `GetWorkspaceMember` operationId).
+func (c *Client) GetWorkspaceMember(ctx context.Context, workspaceId WorkspaceId, accountId AccountId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetWorkspaceMemberRequest(c.Server, workspaceId, accountId)
 	if err != nil {
 		return nil, err
 	}
@@ -38809,6 +38829,47 @@ func NewRemoveWorkspaceMemberRequest(server string, workspaceId WorkspaceId, acc
 	return req, nil
 }
 
+// NewGetWorkspaceMemberRequest constructs an http.Request for the GetWorkspaceMember method
+func NewGetWorkspaceMemberRequest(server string, workspaceId WorkspaceId, accountId AccountId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "workspaceId", workspaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "accountId", accountId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/workspaces/%s/members/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewChangeWorkspaceMemberRoleRequest calls the generic ChangeWorkspaceMemberRole builder with application/json body
 func NewChangeWorkspaceMemberRoleRequest(server string, workspaceId WorkspaceId, accountId AccountId, body ChangeWorkspaceMemberRoleJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -49272,6 +49333,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with DELETE /workspaces/{workspaceId}/members/{accountId} (the `RemoveWorkspaceMember` operationId).
 	RemoveWorkspaceMemberWithResponse(ctx context.Context, workspaceId WorkspaceId, accountId AccountId, params *RemoveWorkspaceMemberParams, reqEditors ...RequestEditorFn) (*RemoveWorkspaceMemberResponse, error)
+
+	// GetWorkspaceMemberWithResponse Find one member of the workspace
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /workspaces/{workspaceId}/members/{accountId} (the `GetWorkspaceMember` operationId).
+	GetWorkspaceMemberWithResponse(ctx context.Context, workspaceId WorkspaceId, accountId AccountId, reqEditors ...RequestEditorFn) (*GetWorkspaceMemberResponse, error)
 
 	// ChangeWorkspaceMemberRoleWithBodyWithResponse Change a member role
 	//
@@ -69806,6 +69874,75 @@ func (r RemoveWorkspaceMemberResponse) ContentType() string {
 	return ""
 }
 
+type GetWorkspaceMemberResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Membership
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetWorkspaceMemberResponse) GetJSON200() *Membership {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetWorkspaceMemberResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetWorkspaceMemberResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetWorkspaceMemberResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GetWorkspaceMemberResponse) GetApplicationproblemJSON500() *Problem {
+	return r.ApplicationproblemJSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetWorkspaceMemberResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetWorkspaceMemberResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetWorkspaceMemberResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetWorkspaceMemberResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ChangeWorkspaceMemberRoleResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -86410,6 +86547,19 @@ func (c *ClientWithResponses) RemoveWorkspaceMemberWithResponse(ctx context.Cont
 		return nil, err
 	}
 	return ParseRemoveWorkspaceMemberResponse(rsp)
+}
+
+// GetWorkspaceMemberWithResponse Find one member of the workspace
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /workspaces/{workspaceId}/members/{accountId} (the `GetWorkspaceMember` operationId).
+func (c *ClientWithResponses) GetWorkspaceMemberWithResponse(ctx context.Context, workspaceId WorkspaceId, accountId AccountId, reqEditors ...RequestEditorFn) (*GetWorkspaceMemberResponse, error) {
+	rsp, err := c.GetWorkspaceMember(ctx, workspaceId, accountId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetWorkspaceMemberResponse(rsp)
 }
 
 // ChangeWorkspaceMemberRoleWithBodyWithResponse Change a member role
@@ -104592,6 +104742,60 @@ func ParseRemoveWorkspaceMemberResponse(rsp *http.Response) (*RemoveWorkspaceMem
 	return response, nil
 }
 
+// ParseGetWorkspaceMemberResponse parses an HTTP response from a GetWorkspaceMemberWithResponse call
+func ParseGetWorkspaceMemberResponse(rsp *http.Response) (*GetWorkspaceMemberResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetWorkspaceMemberResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Membership
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseChangeWorkspaceMemberRoleResponse parses an HTTP response from a ChangeWorkspaceMemberRoleWithResponse call
 func ParseChangeWorkspaceMemberRoleResponse(rsp *http.Response) (*ChangeWorkspaceMemberRoleResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -114844,6 +115048,9 @@ type ServerInterface interface {
 	// RemoveWorkspaceMember Remove a member, optionally handing their work to another member
 	// (DELETE /workspaces/{workspaceId}/members/{accountId})
 	RemoveWorkspaceMember(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, accountId AccountId, params RemoveWorkspaceMemberParams)
+	// GetWorkspaceMember Find one member of the workspace
+	// (GET /workspaces/{workspaceId}/members/{accountId})
+	GetWorkspaceMember(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, accountId AccountId)
 	// ChangeWorkspaceMemberRole Change a member role
 	// (PATCH /workspaces/{workspaceId}/members/{accountId})
 	ChangeWorkspaceMemberRole(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, accountId AccountId)
@@ -116911,6 +117118,12 @@ func (_ Unimplemented) AddWorkspaceMember(w http.ResponseWriter, r *http.Request
 // RemoveWorkspaceMember Remove a member, optionally handing their work to another member
 // (DELETE /workspaces/{workspaceId}/members/{accountId})
 func (_ Unimplemented) RemoveWorkspaceMember(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, accountId AccountId, params RemoveWorkspaceMemberParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetWorkspaceMember Find one member of the workspace
+// (GET /workspaces/{workspaceId}/members/{accountId})
+func (_ Unimplemented) GetWorkspaceMember(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, accountId AccountId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -126779,6 +126992,41 @@ func (siw *ServerInterfaceWrapper) RemoveWorkspaceMember(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// GetWorkspaceMember operation middleware
+func (siw *ServerInterfaceWrapper) GetWorkspaceMember(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "accountId" -------------
+	var accountId AccountId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "accountId", chi.URLParam(r, "accountId"), &accountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetWorkspaceMember(w, r, workspaceId, accountId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ChangeWorkspaceMemberRole operation middleware
 func (siw *ServerInterfaceWrapper) ChangeWorkspaceMemberRole(w http.ResponseWriter, r *http.Request) {
 
@@ -132946,6 +133194,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/workspaces/{workspaceId}/members/{accountId}", wrapper.RemoveWorkspaceMember)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/workspaces/{workspaceId}/members/{accountId}", wrapper.GetWorkspaceMember)
 	})
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/workspaces/{workspaceId}/members/{accountId}", wrapper.ChangeWorkspaceMemberRole)
@@ -158085,6 +158336,89 @@ func (response RemoveWorkspaceMember500ApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type GetWorkspaceMemberRequestObject struct {
+	WorkspaceId WorkspaceId `json:"workspaceId"`
+	AccountId   AccountId   `json:"accountId"`
+}
+
+type GetWorkspaceMemberResponseObject interface {
+	VisitGetWorkspaceMemberResponse(w http.ResponseWriter) error
+}
+
+type GetWorkspaceMember200JSONResponse Membership
+
+func (response GetWorkspaceMember200JSONResponse) VisitGetWorkspaceMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceMember401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetWorkspaceMember401ApplicationProblemPlusJSONResponse) VisitGetWorkspaceMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceMember403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response GetWorkspaceMember403ApplicationProblemPlusJSONResponse) VisitGetWorkspaceMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceMember404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetWorkspaceMember404ApplicationProblemPlusJSONResponse) VisitGetWorkspaceMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceMember500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetWorkspaceMember500ApplicationProblemPlusJSONResponse) VisitGetWorkspaceMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ChangeWorkspaceMemberRoleRequestObject struct {
 	WorkspaceId WorkspaceId `json:"workspaceId"`
 	AccountId   AccountId   `json:"accountId"`
@@ -173889,6 +174223,9 @@ type StrictServerInterface interface {
 	// RemoveWorkspaceMember Remove a member, optionally handing their work to another member
 	// (DELETE /workspaces/{workspaceId}/members/{accountId})
 	RemoveWorkspaceMember(ctx context.Context, request RemoveWorkspaceMemberRequestObject) (RemoveWorkspaceMemberResponseObject, error)
+	// GetWorkspaceMember Find one member of the workspace
+	// (GET /workspaces/{workspaceId}/members/{accountId})
+	GetWorkspaceMember(ctx context.Context, request GetWorkspaceMemberRequestObject) (GetWorkspaceMemberResponseObject, error)
 	// ChangeWorkspaceMemberRole Change a member role
 	// (PATCH /workspaces/{workspaceId}/members/{accountId})
 	ChangeWorkspaceMemberRole(ctx context.Context, request ChangeWorkspaceMemberRoleRequestObject) (ChangeWorkspaceMemberRoleResponseObject, error)
@@ -182047,6 +182384,33 @@ func (sh *strictHandler) RemoveWorkspaceMember(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RemoveWorkspaceMemberResponseObject); ok {
 		if err := validResponse.VisitRemoveWorkspaceMemberResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetWorkspaceMember operation middleware
+func (sh *strictHandler) GetWorkspaceMember(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, accountId AccountId) {
+	var request GetWorkspaceMemberRequestObject
+
+	request.WorkspaceId = workspaceId
+	request.AccountId = accountId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetWorkspaceMember(ctx, request.(GetWorkspaceMemberRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetWorkspaceMember")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetWorkspaceMemberResponseObject); ok {
+		if err := validResponse.VisitGetWorkspaceMemberResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
