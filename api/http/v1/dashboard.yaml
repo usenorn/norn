@@ -13987,6 +13987,15 @@ components:
           items: { $ref: '#/components/schemas/ActivityEvent' }
         nextCursor: { type: string }
 
+    IssueLabel:
+      type: object
+      required: [id, name, color]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        color: { $ref: '#/components/schemas/LabelColor' }
+        groupId: { type: string, format: uuid }
+
     IssueSummary:
       type: object
       required: [id, workspaceId, teamId, teamKey, referenceKey, number, reference, title, priority, status, state, labels, version, stateEnteredAt, createdAt]
@@ -14010,7 +14019,10 @@ components:
         automationPaused:
           type: boolean
           description: True when source control no longer moves this issue
-        depth: { type: integer, format: int32 }
+        depth:
+          type: integer
+          format: int32
+          description: Left out of a list when the issue has no parent.
         cycleId: { type: string, format: uuid }
         cycleNumber: { type: integer, format: int32 }
         projectId: { type: string, format: uuid }
@@ -14025,7 +14037,7 @@ components:
         state: { $ref: '#/components/schemas/IssueState' }
         labels:
           type: array
-          items: { $ref: '#/components/schemas/Label' }
+          items: { $ref: '#/components/schemas/IssueLabel' }
         number: { type: integer, format: int32 }
         reference: { type: string }
         title: { type: string }

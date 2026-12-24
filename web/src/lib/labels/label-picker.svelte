@@ -61,6 +61,7 @@
 		labelFailureMessage,
 		selectable,
 		toggled,
+		type IssueLabel,
 		type Label,
 		type LabelFailure,
 	} from "./labels";
@@ -82,7 +83,7 @@
 	}: {
 		workspaceId: string;
 		labels: Label[];
-		chosen: Label[];
+		chosen: IssueLabel[];
 		teamId?: string;
 		place?: LabelPickerPlace;
 		always?: boolean;

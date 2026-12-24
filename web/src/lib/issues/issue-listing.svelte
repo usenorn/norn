@@ -31,7 +31,7 @@
 	import TeamKey from "#lib/components/norn/team-key.svelte";
 	import LabelPicker from "#lib/labels/label-picker.svelte";
 	import { setIssueLabels } from "#lib/labels/set-issue-labels.js";
-	import type { Label } from "#lib/labels/labels.js";
+	import type { IssueLabel, Label } from "#lib/labels/labels.js";
 	import BulkBar, { type BulkPicker } from "#lib/issues/bulk-bar.svelte";
 	import ShortcutBar from "#lib/shortcuts/shortcut-bar.svelte";
 	import { bindShortcuts, useShortcuts } from "#lib/shortcuts/registry.svelte.js";
@@ -560,7 +560,7 @@
 		);
 	}
 
-	async function setLabels(issue: Issue, wanted: Label[]): Promise<boolean> {
+	async function setLabels(issue: Issue, wanted: IssueLabel[]): Promise<boolean> {
 		const id = edits.begin({ issueId: issue.id, fields: { labels: wanted } });
 
 		const outcome = await setIssueLabels({

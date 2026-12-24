@@ -66,17 +66,13 @@ export const issueDetailPreviewStates: Record<string, IssueDetailPreview> = impo
 						labels: [
 							{
 								id: "00000000-0000-4000-8000-000000000702",
-								workspaceId: "00000000-0000-4000-8000-000000000000",
 								groupId: "00000000-0000-4000-8000-000000000601",
 								name: "Major",
-								description: "",
 								color: "orchid",
 							},
 							{
 								id: "00000000-0000-4000-8000-000000000704",
-								workspaceId: "00000000-0000-4000-8000-000000000000",
 								name: "Needs spec",
-								description: "",
 								color: "cyan",
 							},
 						],

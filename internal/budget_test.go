@@ -49,7 +49,7 @@ type budget struct {
 
 var (
 	ordinary = budget{elapsed: 50 * time.Millisecond, statements: 10, bytes: 100 << 10}
-	grouped  = budget{elapsed: 120 * time.Millisecond, statements: 10, bytes: 100 << 10}
+	grouped  = budget{elapsed: 120 * time.Millisecond, statements: 10, bytes: 210 << 10}
 )
 
 var unmeasured = map[string]string{

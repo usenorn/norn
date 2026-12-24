@@ -416,7 +416,7 @@ func issueSummaryDTO(issue entity.Issue) api.IssueSummary {
 		Number:         int32(issue.Number),
 		Reference:      issue.Reference(),
 		Title:          issue.Title,
-		Labels:         labelDTOs(issue.Labels),
+		Labels:         issueLabelDTOs(issue.Labels),
 		Priority:       api.IssuePriority(issue.Priority),
 		Status:         api.IssueStatus(issue.Status),
 		Depth:          &depth,
@@ -833,6 +833,10 @@ func issueSummaryDTOs(issues []entity.Issue) []api.IssueSummary {
 			row.Blocked = nil
 		}
 
+		if issue.Depth == 0 {
+			row.Depth = nil
+		}
+
 		dtos = append(dtos, row)
 	}
 
@@ -1183,6 +1187,23 @@ func apiTokenDTOs(tokens []entity.APIToken) []api.APIToken {
 
 	for _, token := range tokens {
 		dtos = append(dtos, apiTokenDTO(token))
+	}
+
+	return dtos
+}
+
+func issueLabelDTOs(labels []entity.Label) []api.IssueLabel {
+	dtos := make([]api.IssueLabel, 0, len(labels))
+
+	for _, label := range labels {
+		dto := api.IssueLabel{Id: label.ID, Name: label.Name, Color: api.LabelColor(label.Color)}
+
+		if label.GroupID != uuid.Nil {
+			groupID := label.GroupID
+			dto.GroupId = &groupID
+		}
+
+		dtos = append(dtos, dto)
 	}
 
 	return dtos

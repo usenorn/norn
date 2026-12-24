@@ -3,6 +3,7 @@ import type { components } from "#lib/api/dashboard.gen.js";
 import type { IssueGroupTally } from "#lib/issues/filter.js";
 
 export type Label = components["schemas"]["Label"];
+export type IssueLabel = components["schemas"]["IssueLabel"];
 export type LabelGroup = components["schemas"]["LabelGroup"];
 export type LabelColor = components["schemas"]["LabelColor"];
 
@@ -252,7 +253,7 @@ export function selectable(labels: Label[], teamId: string | null): Label[] {
 	return labels.filter((label) => appliesTo(label, teamId));
 }
 
-export function toggled(current: Label[], label: Label): string[] {
+export function toggled(current: IssueLabel[], label: IssueLabel): string[] {
 	if (current.some((applied) => applied.id === label.id)) {
 		return current.filter((applied) => applied.id !== label.id).map((applied) => applied.id);
 	}

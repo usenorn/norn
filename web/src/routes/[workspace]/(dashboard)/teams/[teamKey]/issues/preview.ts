@@ -208,9 +208,7 @@ export const teamIssuesPreviewStates: Record<string, IssuesPreview> = import.met
 						labels: [
 							{
 								id: "00000000-0000-4000-8000-000000000702",
-								workspaceId: "00000000-0000-4000-8000-000000000000",
 								name: "Blocker",
-								description: "",
 								color: "magenta",
 							},
 						],
@@ -239,9 +237,7 @@ export const teamIssuesPreviewStates: Record<string, IssuesPreview> = import.met
 						labels: [
 							{
 								id: "00000000-0000-4000-8000-000000000701",
-								workspaceId: "00000000-0000-4000-8000-000000000000",
 								name: "Needs spec",
-								description: "",
 								color: "cyan",
 							},
 						],
@@ -365,9 +361,7 @@ export const teamIssuesPreviewStates: Record<string, IssuesPreview> = import.met
 						labels: [
 							{
 								id: "00000000-0000-4000-8000-000000000701",
-								workspaceId: "00000000-0000-4000-8000-000000000000",
 								name: "Needs spec",
-								description: "",
 								color: "cyan",
 							},
 						],
@@ -395,10 +389,8 @@ export const teamIssuesPreviewStates: Record<string, IssuesPreview> = import.met
 						labels: [
 							{
 								id: "00000000-0000-4000-8000-000000000702",
-								workspaceId: "00000000-0000-4000-8000-000000000000",
 								groupId: "00000000-0000-4000-8000-000000000601",
 								name: "Blocker",
-								description: "",
 								color: "magenta",
 							},
 						],

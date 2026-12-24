@@ -9022,6 +9022,14 @@ export interface components {
             events: components["schemas"]["ActivityEvent"][];
             nextCursor?: string;
         };
+        IssueLabel: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            color: components["schemas"]["LabelColor"];
+            /** Format: uuid */
+            groupId?: string;
+        };
         IssueSummary: {
             /** Format: uuid */
             id: string;
@@ -9052,7 +9060,10 @@ export interface components {
             parentReference?: string;
             /** @description True when source control no longer moves this issue */
             automationPaused?: boolean;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Left out of a list when the issue has no parent.
+             */
             depth?: number;
             /** Format: uuid */
             cycleId?: string;
@@ -9067,7 +9078,7 @@ export interface components {
             /** @description Left out of a list when nothing blocks the issue. */
             blocked?: boolean;
             state: components["schemas"]["IssueState"];
-            labels: components["schemas"]["Label"][];
+            labels: components["schemas"]["IssueLabel"][];
             /** Format: int32 */
             number: number;
             reference: string;

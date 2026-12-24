@@ -8711,7 +8711,9 @@ type Issue struct {
 	CreatedByAccountId *openapi_types.UUID `json:"createdByAccountId,omitempty"`
 	CycleId            *openapi_types.UUID `json:"cycleId,omitempty"`
 	CycleNumber        *int32              `json:"cycleNumber,omitempty"`
-	Depth              *int32              `json:"depth,omitempty"`
+
+	// Depth Left out of a list when the issue has no parent.
+	Depth *int32 `json:"depth,omitempty"`
 
 	// Description The text as markdown, rendered from `descriptionDoc`.
 	Description string `json:"description"`
@@ -8721,7 +8723,7 @@ type Issue struct {
 	DueOn                    *openapi_types.Date `json:"dueOn,omitempty"`
 	Estimate                 *int32              `json:"estimate,omitempty"`
 	Id                       openapi_types.UUID  `json:"id"`
-	Labels                   []Label             `json:"labels"`
+	Labels                   []IssueLabel        `json:"labels"`
 	Number                   int32               `json:"number"`
 	ParentId                 *openapi_types.UUID `json:"parentId,omitempty"`
 	ParentReference          *string             `json:"parentReference,omitempty"`
@@ -8927,6 +8929,14 @@ type IssueGroupTally struct {
 
 	// NextCursor The position after the rows this group contributed to `issues`, sent back as `cursor` on a query narrowed to this group. Absent when the group is complete, and absent when the group contributed nothing at all, which is paged from the start instead.
 	NextCursor *string `json:"nextCursor,omitempty"`
+}
+
+// IssueLabel defines model for IssueLabel.
+type IssueLabel struct {
+	Color   LabelColor          `json:"color"`
+	GroupId *openapi_types.UUID `json:"groupId,omitempty"`
+	Id      openapi_types.UUID  `json:"id"`
+	Name    string              `json:"name"`
 }
 
 // IssueMirror An issue may be paired with one platform issue per repository, not one in the world: the same work is often tracked in a service repository and a client one.
@@ -9163,17 +9173,19 @@ type IssueSummary struct {
 	Blocked *bool `json:"blocked,omitempty"`
 
 	// ChildProgress Left out of a list when the issue has no children.
-	ChildProgress            *IssueProgress      `json:"childProgress,omitempty"`
-	CompletedAt              *time.Time          `json:"completedAt,omitempty"`
-	CreatedAt                time.Time           `json:"createdAt"`
-	CreatedByAccountId       *openapi_types.UUID `json:"createdByAccountId,omitempty"`
-	CycleId                  *openapi_types.UUID `json:"cycleId,omitempty"`
-	CycleNumber              *int32              `json:"cycleNumber,omitempty"`
+	ChildProgress      *IssueProgress      `json:"childProgress,omitempty"`
+	CompletedAt        *time.Time          `json:"completedAt,omitempty"`
+	CreatedAt          time.Time           `json:"createdAt"`
+	CreatedByAccountId *openapi_types.UUID `json:"createdByAccountId,omitempty"`
+	CycleId            *openapi_types.UUID `json:"cycleId,omitempty"`
+	CycleNumber        *int32              `json:"cycleNumber,omitempty"`
+
+	// Depth Left out of a list when the issue has no parent.
 	Depth                    *int32              `json:"depth,omitempty"`
 	DueOn                    *openapi_types.Date `json:"dueOn,omitempty"`
 	Estimate                 *int32              `json:"estimate,omitempty"`
 	Id                       openapi_types.UUID  `json:"id"`
-	Labels                   []Label             `json:"labels"`
+	Labels                   []IssueLabel        `json:"labels"`
 	Number                   int32               `json:"number"`
 	ParentId                 *openapi_types.UUID `json:"parentId,omitempty"`
 	ParentReference          *string             `json:"parentReference,omitempty"`
