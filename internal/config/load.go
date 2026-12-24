@@ -927,7 +927,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("valkey.username", "")
 	v.SetDefault("valkey.password", "")
 	v.SetDefault("valkey.db", 0)
-	v.SetDefault("valkey.pool_size", 10)
+	v.SetDefault("valkey.pool_size", 64)
 	v.SetDefault("valkey.dial_timeout", 5*time.Second)
 	v.SetDefault("valkey.read_timeout", 3*time.Second)
 	v.SetDefault("valkey.write_timeout", 3*time.Second)
