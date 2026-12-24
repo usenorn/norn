@@ -130,11 +130,52 @@ func TestEachSoughtGroupIsReadFromTheIndexThatOrdersIt(t *testing.T) {
 	}
 }
 
+func TestABoardOrderedByPriorityOrDueDateReadsItsColumnsInOrder(t *testing.T) {
+	client := postgrestest.Scratch(t, "norn_issue_plans")
+	repository := &issueRepository{db: client}
+	scope := entity.TeamScope{WorkspaceID: populatedWorkspace(t, client), AllTeams: true, IncludePrivate: true}
+
+	for index, asked := range map[string]struct {
+		group entity.IssueGroupBy
+		order entity.IssueSortField
+	}{
+		"workspace_issues_state_priority_idx":    {entity.IssueGroupByState, entity.IssueSortFieldPriority},
+		"workspace_issues_state_due_idx":         {entity.IssueGroupByState, entity.IssueSortFieldDueOn},
+		"workspace_issues_assignee_priority_idx": {entity.IssueGroupByAssignee, entity.IssueSortFieldPriority},
+		"workspace_issues_assignee_due_idx":      {entity.IssueGroupByAssignee, entity.IssueSortFieldDueOn},
+	} {
+		statement, args := repository.groupPageStatement(
+			scope,
+			entity.IssuePage{
+				Limit: 200, PerGroup: 25,
+				Statuses: []entity.IssueStatus{entity.IssueStatusActive},
+				Sort: []entity.IssueSort{
+					{Field: asked.order}, {Field: entity.IssueSortFieldCreatedAt, Descending: true},
+				},
+			},
+			asked.group,
+			[]entity.IssueGroupTally{{Key: uuid.NewString(), Issues: entity.IssueGroupSeekFloor + 1}},
+		)
+
+		if plan := postgrestest.OrderedPlan(t, client, statement, args...); !strings.Contains(plan, index) {
+			t.Errorf("a board by %s ordered by %s does not read %s:\n%s", asked.group, asked.order, index, plan)
+		}
+	}
+}
+
 func TestTypingAReferenceFindsTheIssueThatCarriesIt(t *testing.T) {
 	client := postgrestest.Scratch(t, "norn_issue_plans")
 	repository := &issueRepository{db: client}
 	scope := entity.TeamScope{WorkspaceID: populatedWorkspace(t, client), AllTeams: true, IncludePrivate: true}
 	ctx := context.Background()
+
+	if _, err := client.ExecContext(
+		ctx,
+		"INSERT INTO workspace_teams (workspace_id, key, name) VALUES ($1, 'NW', 'Northwind')",
+		scope.WorkspaceID,
+	); err != nil {
+		t.Fatalf("add the team: %v", err)
+	}
 
 	if _, err := client.ExecContext(
 		ctx,
