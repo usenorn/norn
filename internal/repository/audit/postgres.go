@@ -24,7 +24,13 @@ INSERT INTO audit_events (
     auth_method, source_ip, user_agent,
     resource_kind, resource_id, resource_name, detail
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`
+VALUES (
+    $1, $2, $3::uuid,
+    coalesce($4, (SELECT name FROM workspaces WHERE id = $3::uuid)),
+    $5, $6, $7::uuid, $8,
+    coalesce($9, (SELECT coalesce(nullif(display_name, ''), email) FROM accounts WHERE id = $7::uuid)),
+    $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20
+)`
 
 const auditColumns = `
 SELECT e.id,
