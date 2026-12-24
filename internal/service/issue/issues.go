@@ -836,6 +836,8 @@ func (s *issuesService) SetLabels(
 
 		answered = changed
 
+		s.broadcast(ctx, entity.EventIssueUpdated, changed, decision.Actor.AccountID)
+
 		return s.emit(ctx, entity.WebhookIssueUpdated, changed, decision)
 	})
 	if err != nil {
@@ -1398,6 +1400,8 @@ func (s *issuesService) SetParent(
 
 		reparented = refreshed
 
+		s.broadcast(ctx, entity.EventIssueUpdated, refreshed, decision.Actor.AccountID)
+
 		return s.emit(ctx, entity.WebhookIssueUpdated, refreshed, decision)
 	})
 	if err != nil {
@@ -1593,6 +1597,8 @@ func (s *issuesService) SetStatus(
 
 		updated = refreshed
 
+		s.broadcast(ctx, statusEventKind(issue.Status, refreshed.Status), refreshed, decision.Actor.AccountID)
+
 		return s.emit(ctx, entity.WebhookIssueStatusChanged, refreshed, decision)
 	})
 	if err != nil {
@@ -1623,6 +1629,17 @@ func (s *issuesService) Purge(ctx context.Context, workspaceID, issueID uuid.UUI
 
 		return s.emit(ctx, entity.WebhookIssueDeleted, purged, entity.Decision{})
 	})
+}
+
+func statusEventKind(from, to entity.IssueStatus) entity.EventKind {
+	switch {
+	case to == entity.IssueStatusPendingDeletion:
+		return entity.EventIssueDeleted
+	case from == entity.IssueStatusPendingDeletion:
+		return entity.EventIssueCreated
+	default:
+		return entity.EventIssueUpdated
+	}
 }
 
 func statusActivityKind(from, to entity.IssueStatus) entity.ActivityKind {
@@ -1770,6 +1787,9 @@ func (s *issuesService) MoveToTeam(
 		}
 
 		moved = refreshed
+
+		s.broadcast(ctx, entity.EventIssueUpdated, refreshed, decision.Actor.AccountID)
+		s.departed(ctx, issue, decision.Actor.AccountID)
 
 		return s.emit(ctx, entity.WebhookIssueUpdated, refreshed, decision)
 	})

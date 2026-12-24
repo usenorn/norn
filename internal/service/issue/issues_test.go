@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -71,6 +72,7 @@ type harness struct {
 	delegatedBy  uuid.UUID
 	asked        []entity.IssueQuestion
 	events       *eventsvc.MockEvents
+	published    []entity.Event
 	followers    *issuefollowerrepo.MockIssueFollower
 	relations    *relationsvc.MockIssueRelations
 	mentioned    []mention
@@ -234,7 +236,10 @@ func newHarness(t *testing.T) *harness {
 			return h.asked, nil
 		}).
 		AnyTimes()
-	h.events.EXPECT().Publish(gomock.Any(), gomock.Any()).AnyTimes()
+	h.events.EXPECT().
+		Publish(gomock.Any(), gomock.Any()).
+		Do(func(_ context.Context, event entity.Event) { h.published = append(h.published, event) }).
+		AnyTimes()
 	h.followers.EXPECT().Follow(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 
 	h.codeLinks.EXPECT().
@@ -1000,6 +1005,54 @@ func TestDeletingAnIssueSchedulesItsPurgeForWhenTheGraceElapses(t *testing.T) {
 				"would find the grace unexpired and silently do nothing, so the issue is never collected.",
 			processAt, scheduled.PurgeAfter,
 		)
+	}
+}
+
+func (h *harness) heard(t *testing.T, want ...entity.EventKind) {
+	t.Helper()
+
+	kinds := make([]entity.EventKind, 0, len(h.published))
+	for _, event := range h.published {
+		kinds = append(kinds, event.Kind)
+	}
+
+	if !slices.Equal(kinds, want) {
+		t.Errorf("everybody else heard %v, want %v", kinds, want)
+	}
+}
+
+func TestEverybodyElseHearsWhenAnIssueLeavesOrReturns(t *testing.T) {
+	for name, move := range map[string]struct {
+		from entity.IssueStatus
+		to   entity.IssueStatus
+		want entity.EventKind
+	}{
+		"archived": {entity.IssueStatusActive, entity.IssueStatusArchived, entity.EventIssueUpdated},
+		"deleted":  {entity.IssueStatusActive, entity.IssueStatusPendingDeletion, entity.EventIssueDeleted},
+		"restored": {entity.IssueStatusPendingDeletion, entity.IssueStatusActive, entity.EventIssueCreated},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			workspaceID, teamID, issueID := uuid.New(), uuid.New(), uuid.New()
+			issue := entity.Issue{ID: issueID, TeamID: teamID, Version: 1, Status: move.from}
+			after := issue
+			after.Status = move.to
+
+			h.expectScope(workspaceID, entity.TeamScope{WorkspaceID: workspaceID, TeamIDs: []uuid.UUID{teamID}})
+			h.issues.EXPECT().LockByID(gomock.Any(), workspaceID, issueID, gomock.Any()).Return(issue, nil)
+			h.issues.EXPECT().SetStatus(gomock.Any(), issueID, 1, gomock.Any(), gomock.Any()).Return(nil)
+			h.activity.EXPECT().Record(gomock.Any(), gomock.Any()).Return(nil)
+			h.issues.EXPECT().GetVisible(gomock.Any(), workspaceID, issueID, gomock.Any()).Return(after, nil)
+			h.jobs.EXPECT().EnqueueIssuePurge(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+
+			if _, err := h.service.SetStatus(context.Background(), workspaceID, issueID, service.SetIssueStatusInput{
+				ExpectedVersion: 1, Status: move.to,
+			}); err != nil {
+				t.Fatalf("SetStatus: %v", err)
+			}
+
+			h.heard(t, move.want)
+		})
 	}
 }
 

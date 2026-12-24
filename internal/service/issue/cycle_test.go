@@ -312,6 +312,8 @@ func TestMovingAnIssueToAnotherTeamTakesItOutOfItsCycle(t *testing.T) {
 			recorded.Change, recorded.CycleID, entity.CycleScopeChangeRemoved, cycle.ID,
 		)
 	}
+
+	h.heard(t, entity.EventIssueUpdated, entity.EventIssueUpdated)
 }
 
 func closedCycle(workspaceID, teamID uuid.UUID) entity.Cycle {

@@ -199,6 +199,8 @@ func TestReparentingWritesHistoryOnTheChildTheOldParentAndTheNewParent(t *testin
 	if recorded[newParentID] != entity.ActivityKindChildAdded {
 		t.Error("the new parent's history does not record gaining the child")
 	}
+
+	h.heard(t, entity.EventIssueUpdated)
 }
 
 func TestCompletingAParentIsRefusedWhileChildrenAreOpenAndAcceptedOnAcknowledgement(t *testing.T) {

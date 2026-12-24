@@ -72,6 +72,8 @@ func TestAnIssueMayCarrySeveralLabelsFromDifferentGroups(t *testing.T) {
 			applied.Version,
 		)
 	}
+
+	h.heard(t, entity.EventIssueUpdated)
 }
 
 func TestASubmissionCarryingTwoLabelsFromOneGroupIsRefusedAndNothingIsWritten(t *testing.T) {
