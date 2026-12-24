@@ -406,29 +406,18 @@ WHERE i.parent_issue_id = $1
   AND ($3::boolean IS TRUE OR i.team_id = ANY($4::uuid[]))
 ORDER BY i.created_at, i.id`
 
-const blockedQuery = `
-SELECT DISTINCT r.target_issue_id
-FROM workspace_issue_relations r
-JOIN workspace_issues b ON b.id = r.source_issue_id
-JOIN workspace_workflow_states bs ON bs.id = b.state_id AND bs.team_id = b.team_id
-WHERE r.kind = 'blocks'
-  AND r.target_issue_id = ANY($1::uuid[])
-  AND b.status = 'active'
-  AND bs.category IN ('not_started', 'active')`
-
 const progressQuery = `
-SELECT coalesce(i.parent_issue_id::text, ''), s.category, count(*)
+SELECT s.category, count(*)
 FROM workspace_issues i
 JOIN workspace_workflow_states s ON s.id = i.state_id AND s.team_id = i.team_id
 WHERE i.workspace_id = $1
   AND ($2::boolean IS TRUE OR i.team_id = ANY($3::uuid[]))
-  AND ($4::boolean IS NOT TRUE OR i.team_id = $5::uuid)
-  AND ($6::boolean IS NOT TRUE OR i.parent_issue_id = ANY($7::uuid[]))
-  AND ($8::boolean IS NOT TRUE OR i.cycle_id = $9::uuid)
-  AND ($10::boolean IS NOT TRUE OR i.project_id = $11::uuid)
+  AND ($4::uuid IS NULL OR i.team_id = $4)
+  AND ($5::uuid IS NULL OR i.cycle_id = $5)
+  AND ($6::uuid IS NULL OR i.project_id = $6)
   AND i.status = 'active'
   AND i.triage_state IS DISTINCT FROM 'waiting'
-GROUP BY i.parent_issue_id, s.category`
+GROUP BY s.category`
 
 const raisedSinceProjectStartQuery = `
 SELECT count(*)
@@ -441,18 +430,39 @@ WHERE i.workspace_id = $1
   AND i.status = 'active'
   AND i.triage_state IS DISTINCT FROM 'waiting'`
 
-const issueLabelsQuery = `
-SELECT il.issue_id,
-       l.id,
-       l.workspace_id,
-       coalesce(l.team_id::text, ''),
-       coalesce(l.group_id::text, ''),
+const surroundingsQuery = `
+SELECT il.issue_id::text AS issue_id,
+       'label' AS found,
+       l.id::text AS label_id,
+       l.workspace_id::text AS workspace_id,
+       coalesce(l.team_id::text, '') AS team_id,
+       coalesce(l.group_id::text, '') AS group_id,
        l.name,
-       l.color
+       l.color AS detail,
+       0::bigint AS held
 FROM workspace_issue_labels il
 JOIN workspace_labels l ON l.id = il.label_id
 WHERE il.issue_id = ANY($1::uuid[])
-ORDER BY il.issue_id, lower(l.name), l.id`
+UNION ALL
+SELECT DISTINCT r.target_issue_id::text, 'blocker', '', '', '', '', '', '', 0::bigint
+FROM workspace_issue_relations r
+JOIN workspace_issues b ON b.id = r.source_issue_id
+JOIN workspace_workflow_states bs ON bs.id = b.state_id AND bs.team_id = b.team_id
+WHERE r.kind = 'blocks'
+  AND r.target_issue_id = ANY($1::uuid[])
+  AND b.status = 'active'
+  AND bs.category IN ('not_started', 'active')
+UNION ALL
+SELECT i.parent_issue_id::text, 'child', '', '', '', '', '', s.category, count(*)
+FROM workspace_issues i
+JOIN workspace_workflow_states s ON s.id = i.state_id AND s.team_id = i.team_id
+WHERE i.workspace_id = $2
+  AND ($3::boolean IS TRUE OR i.team_id = ANY($4::uuid[]))
+  AND i.parent_issue_id = ANY($1::uuid[])
+  AND i.status = 'active'
+  AND i.triage_state IS DISTINCT FROM 'waiting'
+GROUP BY i.parent_issue_id, s.category
+ORDER BY 1, 2, 7, 3`
 
 const (
 	uniqueViolationCode  = "23505"
@@ -998,134 +1008,96 @@ func (r *issueRepository) hydrate(
 	scope entity.TeamScope,
 	issues []entity.Issue,
 ) error {
-	if err := r.hydrateLabels(ctx, issues); err != nil {
-		return err
-	}
-
-	if err := r.hydrateBlocked(ctx, issues); err != nil {
-		return err
-	}
-
-	return r.hydrateChildProgress(ctx, scope, issues)
-}
-
-func (r *issueRepository) hydrateBlocked(ctx context.Context, issues []entity.Issue) error {
 	if len(issues) == 0 {
 		return nil
 	}
 
 	ids := make([]string, 0, len(issues))
-	for _, issue := range issues {
-		ids = append(ids, issue.ID.String())
-	}
-
-	rows, err := r.db.Querier(ctx).QueryContext(ctx, blockedQuery, ids)
-	if err != nil {
-		return fmt.Errorf("find blocked issues: %w", err)
-	}
-
-	defer func() { _ = rows.Close() }()
-
-	blocked := map[uuid.UUID]bool{}
-
-	for rows.Next() {
-		var raw string
-
-		if err := rows.Scan(&raw); err != nil {
-			return fmt.Errorf("scan blocked issue id: %w", err)
-		}
-
-		id, err := uuid.Parse(raw)
-		if err != nil {
-			return fmt.Errorf("parse blocked issue id: %w", err)
-		}
-
-		blocked[id] = true
-	}
-
-	if err := rows.Err(); err != nil {
-		return fmt.Errorf("iterate blocked issues: %w", err)
-	}
+	held := make(map[string][]*entity.Issue, len(issues))
 
 	for i := range issues {
-		issues[i].Blocked = blocked[issues[i].ID]
+		id := issues[i].ID.String()
+		ids = append(ids, id)
+		held[id] = append(held[id], &issues[i])
+
+		issues[i].Labels = nil
+		issues[i].Blocked = false
+		issues[i].Children = entity.IssueProgress{}
 	}
 
-	return nil
-}
-
-func (r *issueRepository) hydrateLabels(ctx context.Context, issues []entity.Issue) error {
-	if len(issues) == 0 {
-		return nil
-	}
-
-	ids := make([]string, 0, len(issues))
-	for _, issue := range issues {
-		ids = append(ids, issue.ID.String())
-	}
-
-	rows, err := r.db.Querier(ctx).QueryContext(ctx, issueLabelsQuery, ids)
+	rows, err := r.db.Querier(ctx).QueryContext(
+		ctx, surroundingsQuery, ids, scope.WorkspaceID.String(), scope.AllTeams, teamIDs(scope),
+	)
 	if err != nil {
-		return fmt.Errorf("list issue labels: %w", err)
+		return fmt.Errorf("read what surrounds issues: %w", err)
 	}
 
 	defer func() { _ = rows.Close() }()
-
-	byIssue := make(map[uuid.UUID][]entity.Label, len(issues))
 
 	for rows.Next() {
 		var (
-			label     entity.Label
-			issueID   string
-			id        string
-			workspace string
-			team      string
-			group     string
-			color     string
+			issueID, found, labelID, workspace, team, group, name, detail string
+			count                                                         int
 		)
 
-		if err := rows.Scan(&issueID, &id, &workspace, &team, &group, &label.Name, &color); err != nil {
-			return fmt.Errorf("scan issue label: %w", err)
+		if err := rows.Scan(
+			&issueID, &found, &labelID, &workspace, &team, &group, &name, &detail, &count,
+		); err != nil {
+			return fmt.Errorf("scan what surrounds an issue: %w", err)
 		}
 
-		issue, err := uuid.Parse(issueID)
-		if err != nil {
-			return fmt.Errorf("parse labelled issue id: %w", err)
-		}
+		switch found {
+		case "label":
+			label, err := labelFrom(labelID, workspace, team, group, name, detail)
+			if err != nil {
+				return err
+			}
 
-		if label.ID, err = uuid.Parse(id); err != nil {
-			return fmt.Errorf("parse issue label id: %w", err)
-		}
-
-		if label.WorkspaceID, err = uuid.Parse(workspace); err != nil {
-			return fmt.Errorf("parse issue label workspace id: %w", err)
-		}
-
-		if team != "" {
-			if label.TeamID, err = uuid.Parse(team); err != nil {
-				return fmt.Errorf("parse issue label team id: %w", err)
+			for _, issue := range held[issueID] {
+				issue.Labels = append(issue.Labels, label)
+			}
+		case "blocker":
+			for _, issue := range held[issueID] {
+				issue.Blocked = true
+			}
+		case "child":
+			for _, issue := range held[issueID] {
+				if !issue.Children.Add(entity.StateCategory(detail), count) {
+					return fmt.Errorf("unknown workflow state category %q", detail)
+				}
 			}
 		}
-
-		if group != "" {
-			if label.GroupID, err = uuid.Parse(group); err != nil {
-				return fmt.Errorf("parse issue label group id: %w", err)
-			}
-		}
-
-		label.Color = entity.LabelColor(color)
-		byIssue[issue] = append(byIssue[issue], label)
 	}
 
 	if err := rows.Err(); err != nil {
-		return fmt.Errorf("iterate issue labels: %w", err)
-	}
-
-	for i := range issues {
-		issues[i].Labels = byIssue[issues[i].ID]
+		return fmt.Errorf("iterate what surrounds issues: %w", err)
 	}
 
 	return nil
+}
+
+func labelFrom(id, workspace, team, group, name, color string) (entity.Label, error) {
+	label := entity.Label{Name: name, Color: entity.LabelColor(color)}
+
+	for _, identifier := range []struct {
+		raw  string
+		into *uuid.UUID
+	}{
+		{id, &label.ID}, {workspace, &label.WorkspaceID}, {team, &label.TeamID}, {group, &label.GroupID},
+	} {
+		if identifier.raw == "" {
+			continue
+		}
+
+		parsed, err := uuid.Parse(identifier.raw)
+		if err != nil {
+			return entity.Label{}, fmt.Errorf("parse issue label: %w", err)
+		}
+
+		*identifier.into = parsed
+	}
+
+	return label, nil
 }
 
 func (r *issueRepository) LockByID(
@@ -1913,32 +1885,6 @@ func (r *issueRepository) ListChildren(
 	return children, nil
 }
 
-func (r *issueRepository) hydrateChildProgress(
-	ctx context.Context,
-	scope entity.TeamScope,
-	issues []entity.Issue,
-) error {
-	if len(issues) == 0 {
-		return nil
-	}
-
-	ids := make([]uuid.UUID, 0, len(issues))
-	for _, issue := range issues {
-		ids = append(ids, issue.ID)
-	}
-
-	byParent, err := r.ProgressByParent(ctx, scope, ids)
-	if err != nil {
-		return err
-	}
-
-	for i := range issues {
-		issues[i].Children = byParent[issues[i].ID]
-	}
-
-	return nil
-}
-
 func (r *issueRepository) ProgressByCategory(
 	ctx context.Context,
 	scope entity.TeamScope,
@@ -1988,120 +1934,44 @@ func (r *issueRepository) summed(
 	scope entity.TeamScope,
 	teamID, cycleID, projectID *uuid.UUID,
 ) (entity.IssueProgress, error) {
-	byParent, err := r.tally(ctx, scope, teamID, cycleID, projectID, nil)
-	if err != nil {
-		return entity.IssueProgress{}, err
-	}
-
-	var progress entity.IssueProgress
-
-	for _, group := range byParent {
-		progress.NotStarted += group.NotStarted
-		progress.Active += group.Active
-		progress.Complete += group.Complete
-		progress.Abandoned += group.Abandoned
-	}
-
-	return progress, nil
-}
-
-func (r *issueRepository) ProgressByParent(
-	ctx context.Context,
-	scope entity.TeamScope,
-	parentIDs []uuid.UUID,
-) (map[uuid.UUID]entity.IssueProgress, error) {
-	if len(parentIDs) == 0 {
-		return map[uuid.UUID]entity.IssueProgress{}, nil
-	}
-
-	return r.tally(ctx, scope, nil, nil, nil, parentIDs)
-}
-
-func (r *issueRepository) tally(
-	ctx context.Context,
-	scope entity.TeamScope,
-	teamID, cycleID, projectID *uuid.UUID,
-	parentIDs []uuid.UUID,
-) (map[uuid.UUID]entity.IssueProgress, error) {
-	team := uuid.Nil.String()
-
-	if teamID != nil {
-		team = teamID.String()
-	}
-
-	cycle := uuid.Nil.String()
-
-	if cycleID != nil {
-		cycle = cycleID.String()
-	}
-
-	project := uuid.Nil.String()
-
-	if projectID != nil {
-		project = projectID.String()
-	}
-
-	parents := make([]string, 0, len(parentIDs))
-	for _, id := range parentIDs {
-		parents = append(parents, id.String())
-	}
-
 	rows, err := r.db.Querier(ctx).QueryContext(
 		ctx,
 		progressQuery,
 		scope.WorkspaceID.String(),
 		scope.AllTeams,
 		teamIDs(scope),
-		teamID != nil,
-		team,
-		len(parents) > 0,
-		parents,
-		cycleID != nil,
-		cycle,
-		projectID != nil,
-		project,
+		teamID,
+		cycleID,
+		projectID,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("tally issue progress: %w", err)
+		return entity.IssueProgress{}, fmt.Errorf("tally issue progress: %w", err)
 	}
 
 	defer func() { _ = rows.Close() }()
 
-	byParent := map[uuid.UUID]entity.IssueProgress{}
+	var progress entity.IssueProgress
 
 	for rows.Next() {
 		var (
-			parent   string
 			category string
 			issues   int
 		)
 
-		if err := rows.Scan(&parent, &category, &issues); err != nil {
-			return nil, fmt.Errorf("scan issue progress: %w", err)
+		if err := rows.Scan(&category, &issues); err != nil {
+			return entity.IssueProgress{}, fmt.Errorf("scan issue progress: %w", err)
 		}
-
-		key := uuid.Nil
-
-		if parent != "" {
-			if key, err = uuid.Parse(parent); err != nil {
-				return nil, fmt.Errorf("parse progress parent id: %w", err)
-			}
-		}
-
-		progress := byParent[key]
 
 		if !progress.Add(entity.StateCategory(category), issues) {
-			return nil, fmt.Errorf("unknown workflow state category %q", category)
+			return entity.IssueProgress{}, fmt.Errorf("unknown workflow state category %q", category)
 		}
-
-		byParent[key] = progress
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate issue progress: %w", err)
+		return entity.IssueProgress{}, fmt.Errorf("iterate issue progress: %w", err)
 	}
 
-	return byParent, nil
+	return progress, nil
 }
 
 const setSCMAutomationQuery = `

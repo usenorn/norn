@@ -342,21 +342,6 @@ func (mr *MockIssueMockRecorder) ProgressByCycle(ctx, scope, cycleID any) *gomoc
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ProgressByCycle", reflect.TypeOf((*MockIssue)(nil).ProgressByCycle), ctx, scope, cycleID)
 }
 
-// ProgressByParent mocks base method.
-func (m *MockIssue) ProgressByParent(ctx context.Context, scope entity.TeamScope, parentIDs []uuid.UUID) (map[uuid.UUID]entity.IssueProgress, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ProgressByParent", ctx, scope, parentIDs)
-	ret0, _ := ret[0].(map[uuid.UUID]entity.IssueProgress)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// ProgressByParent indicates an expected call of ProgressByParent.
-func (mr *MockIssueMockRecorder) ProgressByParent(ctx, scope, parentIDs any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ProgressByParent", reflect.TypeOf((*MockIssue)(nil).ProgressByParent), ctx, scope, parentIDs)
-}
-
 // ProgressByProject mocks base method.
 func (m *MockIssue) ProgressByProject(ctx context.Context, scope entity.TeamScope, projectID uuid.UUID) (entity.ProjectIssueProgress, error) {
 	m.ctrl.T.Helper()

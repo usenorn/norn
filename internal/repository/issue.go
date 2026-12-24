@@ -37,7 +37,6 @@ type Issue interface {
 	SubtreeHeight(ctx context.Context, issueID uuid.UUID) (int, error)
 	SetParent(ctx context.Context, issueID uuid.UUID, expectedVersion int, parentID *uuid.UUID, depth int, changedAt time.Time) error
 	ListChildren(ctx context.Context, workspaceID, parentID uuid.UUID, scope entity.TeamScope) ([]entity.Issue, error)
-	ProgressByParent(ctx context.Context, scope entity.TeamScope, parentIDs []uuid.UUID) (map[uuid.UUID]entity.IssueProgress, error)
 	ProgressByCategory(ctx context.Context, scope entity.TeamScope, teamID *uuid.UUID) (entity.IssueProgress, error)
 	ProgressByCycle(ctx context.Context, scope entity.TeamScope, cycleID uuid.UUID) (entity.IssueProgress, error)
 	ProgressByProject(ctx context.Context, scope entity.TeamScope, projectID uuid.UUID) (entity.ProjectIssueProgress, error)
