@@ -85,9 +85,9 @@ SELECT e.item ->> 'kind',
        coalesce(pinned.title, '')
 FROM workspace_memory_revisions r
 CROSS JOIN LATERAL jsonb_array_elements(r.evidence) WITH ORDINALITY AS e(item, position)
-LEFT JOIN workspace_docs d ON d.id::text = e.item ->> 'doc_id'
-LEFT JOIN workspace_doc_revisions pinned ON pinned.id::text = e.item ->> 'doc_revision_id'
-LEFT JOIN workspace_issues i ON i.id::text = e.item ->> 'issue_id'
+LEFT JOIN workspace_docs d ON d.id = (e.item ->> 'doc_id')::uuid
+LEFT JOIN workspace_doc_revisions pinned ON pinned.id = (e.item ->> 'doc_revision_id')::uuid
+LEFT JOIN workspace_issues i ON i.id = (e.item ->> 'issue_id')::uuid
 WHERE r.id = $1
 ORDER BY e.position`
 
