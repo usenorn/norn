@@ -81,7 +81,7 @@ SELECT ws, t.id, 100000 + g,
     CASE WHEN g % 3 = 0 THEN 1 + g % 8 END,
     CASE WHEN g % 4 = 0 THEN current_date + (g % 90 - 30) END,
     CASE WHEN s.category IN ('complete', 'abandoned') THEN now() - g * interval '20 seconds' END,
-    CASE WHEN g % 3 = 0 THEN c.id END,
+    CASE WHEN g % 3 = 0 AND g <= 3 * 26 * 100 THEN c.id END,
     CASE WHEN g % 2 = 0 THEN p.id END,
     'p' || lpad(to_hex(g), 8, '0')
 FROM scale
