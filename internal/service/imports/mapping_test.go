@@ -127,6 +127,22 @@ func TestOnlyThePeopleThisWorkspaceRecognisesAreSuggested(t *testing.T) {
 	}
 }
 
+func TestReadingTheMappingsAgainWritesNothing(t *testing.T) {
+	h := newHarness(t).backed()
+	h.stageEverything(newStaticSource(t))
+	workspaceKnowing(t, h)
+
+	for range 3 {
+		if _, err := h.imports.Mappings(context.Background(), h.run().WorkspaceID, h.run().ID); err != nil {
+			t.Fatalf("derive mappings: %v", err)
+		}
+	}
+
+	if h.world.mappingSaves != 1 {
+		t.Errorf("three reads wrote the mappings %d times, want only the first to", h.world.mappingSaves)
+	}
+}
+
 func TestAStateThisWorkspaceAlreadyCarriesIsOfferedRatherThanRemade(t *testing.T) {
 	h := newHarness(t).backed()
 

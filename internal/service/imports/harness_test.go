@@ -89,16 +89,17 @@ type world struct {
 	secret     string
 	keyMissing bool
 
-	cursors  []entity.ImportCursor
-	records  []entity.ImportRecord
-	ledger   []entity.ImportLedgerEntry
-	lines    []entity.ImportReportLine
-	mappings []entity.ImportMapping
-	advances []advance
-	saves    []entity.ImportCursor
-	parks    []parking
-	seq      int64
-	order    int64
+	cursors      []entity.ImportCursor
+	records      []entity.ImportRecord
+	ledger       []entity.ImportLedgerEntry
+	lines        []entity.ImportReportLine
+	mappings     []entity.ImportMapping
+	mappingSaves int
+	advances     []advance
+	saves        []entity.ImportCursor
+	parks        []parking
+	seq          int64
+	order        int64
 }
 
 func (w *world) snapshot() world {
@@ -347,6 +348,8 @@ func (w *world) mappingAt(kind entity.ImportMappingKind, sourceKey string) int {
 }
 
 func (w *world) saveMappings(mappings []entity.ImportMapping) {
+	w.mappingSaves++
+
 	for _, mapping := range mappings {
 		at := w.mappingAt(mapping.Kind, mapping.SourceKey)
 

@@ -103,6 +103,13 @@ func (m ImportMapping) Undecided() bool {
 	return !m.Decision.Valid()
 }
 
+func (m ImportMapping) SameSource(other ImportMapping) bool {
+	return m.SourceLabel == other.SourceLabel &&
+		m.SourceEmail == other.SourceEmail &&
+		m.SuggestedTargetID == other.SuggestedTargetID &&
+		m.SuggestedReason == other.SuggestedReason
+}
+
 type MappingPlan struct {
 	Mappings []ImportMapping
 }
