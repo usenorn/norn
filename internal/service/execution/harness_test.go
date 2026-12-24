@@ -182,6 +182,11 @@ func newHarness(t *testing.T) *harness {
 		}).
 		AnyTimes()
 
+	h.issues.EXPECT().
+		VisibleExists(gomock.Any(), workspaceID, h.issue.ID, gomock.Any()).
+		Return(nil).
+		AnyTimes()
+
 	h.authorizer.EXPECT().
 		Decide(gomock.Any(), gomock.Any()).
 		DoAndReturn(func(_ context.Context, request entity.AccessRequest) (entity.Decision, error) {

@@ -281,6 +281,11 @@ func (h *harness) expectSurroundings() {
 		}).
 		AnyTimes()
 
+	h.issues.EXPECT().
+		VisibleExists(gomock.Any(), gomock.Any(), h.issue.ID, gomock.Any()).
+		Return(nil).
+		AnyTimes()
+
 	h.authorizer.EXPECT().
 		Decide(gomock.Any(), gomock.Any()).
 		DoAndReturn(func(_ context.Context, request entity.AccessRequest) (entity.Decision, error) {

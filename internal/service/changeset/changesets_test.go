@@ -65,8 +65,8 @@ func TestAnIssueInAnotherWorkspaceHandsBackNothing(t *testing.T) {
 		Return(entity.Decision{}, nil)
 
 	h.issues.EXPECT().
-		GetVisible(gomock.Any(), h.workspaceID, gomock.Any(), gomock.Any()).
-		Return(entity.Issue{}, entity.ErrIssueNotFound)
+		VisibleExists(gomock.Any(), h.workspaceID, gomock.Any(), gomock.Any()).
+		Return(entity.ErrIssueNotFound)
 
 	_, err := h.service.ForIssue(context.Background(), h.workspaceID, uuid.New())
 	if !errors.Is(err, entity.ErrIssueNotFound) {

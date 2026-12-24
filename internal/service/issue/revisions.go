@@ -59,7 +59,7 @@ func (s *issuesService) DescriptionRevisions(
 		return nil, err
 	}
 
-	if _, err := s.issues.GetVisible(ctx, workspaceID, issueID, decision.Scope); err != nil {
+	if err := s.issues.VisibleExists(ctx, workspaceID, issueID, decision.Scope); err != nil {
 		return nil, err
 	}
 

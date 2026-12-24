@@ -133,7 +133,7 @@ func (s *executionsService) visible(
 		return entity.Decision{}, entity.Execution{}, entity.ErrExecutionNotFound
 	}
 
-	if _, err := s.issues.GetVisible(
+	if err := s.issues.VisibleExists(
 		ctx, workspaceID, execution.IssueID, decision.Scope,
 	); err != nil {
 		if errors.Is(err, entity.ErrIssueNotFound) {

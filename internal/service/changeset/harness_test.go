@@ -292,6 +292,11 @@ func (h *harness) reading() {
 		GetVisible(gomock.Any(), h.workspaceID, h.issue.ID, gomock.Any()).
 		Return(h.issue, nil).
 		AnyTimes()
+
+	h.issues.EXPECT().
+		VisibleExists(gomock.Any(), h.workspaceID, h.issue.ID, gomock.Any()).
+		Return(nil).
+		AnyTimes()
 }
 
 func (h *harness) links(id uuid.UUID) {
