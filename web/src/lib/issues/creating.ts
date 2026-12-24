@@ -16,7 +16,7 @@ export type DraftContext = {
 	team: Team;
 	state: WorkflowState;
 	labels: Label[];
-	projects: ProjectSummary[];
+	projects: Pick<ProjectSummary, "id" | "name" | "slug">[];
 	now: string;
 };
 

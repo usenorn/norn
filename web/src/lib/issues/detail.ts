@@ -1,16 +1,13 @@
 import type { components } from "#lib/api/dashboard.gen.js";
 import type { ActivityFeed } from "#lib/activity/activity.js";
-import type { Agent } from "#lib/agents/agents.js";
 import type { DelegationPanel } from "#lib/agents/delegation.js";
 import type { AttachmentPanel } from "#lib/attachments/attachments.js";
 import type { CommentThread } from "#lib/comments/comments.js";
-import type { Cycle } from "#lib/cycles/cycles.js";
 import type { DocBacklinks } from "#lib/docs/docs.js";
 import type { Execution, IssueChangeSet } from "#lib/executions/executions.js";
 import type { DecisionRight } from "#lib/executions/reviews.js";
-import type { Label, LabelGroup } from "#lib/labels/labels.js";
+import type { Label } from "#lib/labels/labels.js";
 import type { FollowState } from "#lib/notifications/notifications.js";
-import type { ProjectSummary } from "#lib/projects/projects.js";
 import type { IssueQuestion } from "#lib/questions/questions.js";
 import type { CodeLink, IssueShipping, MirrorConflict } from "#lib/source-control/source-control.js";
 import type { WorkflowState } from "#lib/team/states.js";
@@ -20,20 +17,16 @@ import type { DescribedIssue, Issue } from "./issues.js";
 export type Member = components["schemas"]["Membership"];
 
 export type IssueSurroundings = {
-	groups: LabelGroup[];
 	activity: ActivityFeed;
 	children: Issue[];
 	relations: components["schemas"]["IssueRelationGroup"][];
 	childProgress: components["schemas"]["IssueProgress"];
-	cycles: Cycle[];
-	projects: ProjectSummary[];
 	comments: CommentThread;
 	follow: FollowState;
 	watchers: string[];
 	attachments: AttachmentPanel;
 	codeLinks: CodeLink[];
 	delegation: DelegationPanel;
-	agents: Agent[];
 	runs: Execution[];
 	changeset?: IssueChangeSet;
 	questions: IssueQuestion[];
@@ -124,20 +117,16 @@ export function withChild(around: IssueSurroundings, child: Issue): IssueSurroun
 }
 
 const arriving: IssueSurroundings = {
-	groups: [],
 	activity: { kind: "loading" },
 	children: [],
 	relations: [],
 	childProgress: { notStarted: 0, active: 0, complete: 0, abandoned: 0 },
-	cycles: [],
-	projects: [],
 	comments: { kind: "loading" },
 	follow: "muted",
 	watchers: [],
 	attachments: { kind: "loading" },
 	codeLinks: [],
 	delegation: { kind: "loading" },
-	agents: [],
 	runs: [],
 	questions: [],
 	right: { canDecide: false },

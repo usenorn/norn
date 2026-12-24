@@ -54,6 +54,8 @@
 	import IssueQueue from "#lib/issues/issue-queue.svelte";
 	import Expand from "@lucide/svelte/icons/maximize-2";
 	import Collapse from "@lucide/svelte/icons/minimize-2";
+	import { choiceOptions, choicesOf, entriesOf, type Choices } from "#lib/issues/choices.js";
+	import { agentsWithinReach, openCycles, openProjects } from "#lib/issues/choices.remote.js";
 	import DelegateDialog from "#lib/agents/delegate-dialog.svelte";
 	import DelegationField from "#lib/agents/delegation-field.svelte";
 	import {
@@ -63,6 +65,7 @@
 		type DelegationFailure,
 		type DelegationPanel,
 		type IssueDelegation,
+		type Member,
 	} from "#lib/agents/delegation.js";
 	import { totalIssues } from "#lib/issues/board.js";
 	import { cyclingTeams } from "#lib/cycles/cycles.js";
@@ -509,6 +512,30 @@
 	}
 
 	let delegating = $state(false);
+	let addingChild = $state(false);
+	let pickingProject = $state(false);
+	let pickingCycle = $state(false);
+	let wantsProjects = $state("");
+	let wantsCycles = $state("");
+
+	function pickProject(open: boolean) {
+		pickingProject = open;
+
+		if (!open || !issue) return;
+
+		if (projectsAsked?.error) void projectsAsked.refresh();
+		wantsProjects = issue.id;
+	}
+
+	function pickCycle(open: boolean) {
+		pickingCycle = open;
+
+		if (!open || !issue) return;
+
+		if (cyclesAsked?.error) void cyclesAsked.refresh();
+		wantsCycles = issue.id;
+	}
+
 	let delegationFailed = $state<DelegationFailure | null>(null);
 
 	let arrived = $state.raw<IssueAround | null>(null);
@@ -541,7 +568,6 @@
 	const delegation = $derived<DelegationPanel>(
 		delegationPreview?.panel ?? (ready ? ready.delegation : { kind: "loading" })
 	);
-	const agents = $derived(delegatableAgents(ready?.members ?? [], ready?.agents ?? []));
 	const people = $derived(assignees(ready?.members ?? []));
 	const delegationFailure = $derived(delegationFailed ?? delegationPreview?.failure ?? null);
 	const read = $derived.by(() => {
@@ -551,6 +577,37 @@
 		return arrived && arrived.version >= (opened?.version ?? 0) ? arrived : opened;
 	});
 	const issue = $derived(read && edits.over(read));
+	const filedUnderProject = $derived(
+		ready?.docs.kind === "ready" &&
+			ready.docs.docs.some((doc) => doc.audience.visibility === "project")
+	);
+	const projectsAsked = $derived(
+		issue && (addingChild || wantsProjects === issue.id || filedUnderProject)
+			? openProjects({ workspaceId: data.workspace.id })
+			: null
+	);
+	const projects = $derived(choicesOf(projectsAsked));
+	const newIssueProjects = $derived(
+		projects.kind === "ready" || !issue?.projectId
+			? entriesOf(projects)
+			: [{ id: issue.projectId, name: issue.projectName ?? "This project", slug: issue.projectSlug ?? "" }]
+	);
+	const cyclesAsked = $derived(
+		issue && wantsCycles === issue.id
+			? openCycles({ workspaceId: data.workspace.id, teamId: issue.teamId })
+			: null
+	);
+	const cycles = $derived(choicesOf(cyclesAsked));
+	const agentsAsked = $derived(
+		issue && delegating ? agentsWithinReach({ workspaceId: data.workspace.id, issueId: issue.id }) : null
+	);
+	const agents = $derived.by((): Choices<Member> => {
+		const reachable = choicesOf(agentsAsked);
+
+		return reachable.kind === "ready"
+			? { kind: "ready", entries: delegatableAgents(ready?.members ?? [], reachable.entries) }
+			: reachable;
+	});
 	const cycling = $derived(issue ? cyclingTeams(data.cycles).has(issue.teamId) : false);
 	const done = $derived(issue ? finished(issue.state.category) : false);
 	registerCommandTargets("open", () => ({
@@ -1079,14 +1136,14 @@
 
 		await patch(cycleId === "" ? { clear: ["cycle"] } : { cycleId }, {
 			cycleId: cycleId || undefined,
-			cycleNumber: ready?.cycles.find((cycle) => cycle.id === cycleId)?.number,
+			cycleNumber: entriesOf(cycles).find((cycle) => cycle.id === cycleId)?.number,
 		});
 	}
 
 	async function setProject(projectId: string) {
 		if (!issue || (issue.projectId ?? "") === projectId) return;
 
-		const project = ready?.projects.find((candidate) => candidate.id === projectId);
+		const project = entriesOf(projects).find((candidate) => candidate.id === projectId);
 
 		await patch(projectId === "" ? { clear: ["project"] } : { projectId }, {
 			projectId: projectId || undefined,
@@ -1634,7 +1691,6 @@
 	let titleField = $state<HTMLInputElement | null>(null);
 	let parentPicking = $state(false);
 	let pickingDue = $state(false);
-	let pickingCycle = $state(false);
 	let pickingStatus = $state(false);
 	let pickingPriority = $state(false);
 	let pickingAssignee = $state(false);
@@ -1672,7 +1728,6 @@
 			checked: member.accountId === issue?.assigneeAccountId,
 		})),
 	]);
-	let addingChild = $state(false);
 	let filingUnder = $state.raw<{ id: string; reference: string } | null>(null);
 	let childPrefill = $state<NewIssuePrefill | undefined>(undefined);
 
@@ -2140,7 +2195,7 @@
 	$effect(() => {
 		if (!canEdit || !cycling || editingField) return;
 
-		return shortcuts.register("bulk-cycle", () => (pickingCycle = true));
+		return shortcuts.register("bulk-cycle", () => pickCycle(true));
 	});
 
 	let leaving = $state(false);
@@ -2638,12 +2693,19 @@
 					empty="No projects in this workspace yet"
 					options={[
 						{ value: "", label: "No project", checked: !issue.projectId },
-						...ready.projects.map((project) => ({
-							value: project.id,
-							label: project.name,
-							checked: project.id === issue.projectId,
-						})),
+						...choiceOptions(
+							projects,
+							issue.projectId
+								? { value: issue.projectId, label: issue.projectName ?? "This project", checked: true }
+								: null,
+							(project) => ({
+								value: project.id,
+								label: project.name,
+								checked: project.id === issue.projectId,
+							})
+						),
 					]}
+					bind:open={() => pickingProject, pickProject}
 					onpick={setProject}
 				>
 					{#snippet glyph()}
@@ -3339,7 +3401,7 @@
 							<h2>
 								<Eyebrow rule class="text-ink-600">Docs</Eyebrow>
 							</h2>
-							<LinkedDocs docs={ready.docs} workspace={data.workspace.slug} projects={ready.projects} />
+							<LinkedDocs docs={ready.docs} workspace={data.workspace.slug} projects={entriesOf(projects)} />
 						</section>
 					{/if}
 
@@ -3618,14 +3680,20 @@
 							valueText={issue.cycleNumber ? `Cycle ${issue.cycleNumber}` : "No cycle"}
 							placeholder="Move to cycle…"
 							editable={canEdit}
-							bind:open={pickingCycle}
+							bind:open={() => pickingCycle, pickCycle}
 							options={[
 								{ value: "", label: "No cycle", checked: !issue.cycleId },
-								...ready.cycles.map((cycle) => ({
-									value: cycle.id,
-									label: `${cycle.name} · ${cycleWindow(cycle.startsOn, cycle.endsOn)}`,
-									checked: cycle.id === issue.cycleId,
-								})),
+								...choiceOptions(
+									cycles,
+									issue.cycleId
+										? { value: issue.cycleId, label: `Cycle ${issue.cycleNumber}`, checked: true }
+										: null,
+									(cycle) => ({
+										value: cycle.id,
+										label: `${cycle.name} · ${cycleWindow(cycle.startsOn, cycle.endsOn)}`,
+										checked: cycle.id === issue.cycleId,
+									})
+								),
 							]}
 							onpick={setCycle}
 						>
@@ -3856,7 +3924,7 @@
 			kind: member.kind,
 		}))}
 		labels={ready.labels}
-		projects={ready.projects}
+		projects={newIssueProjects}
 		today={calendarDate(data.now, data.workspace.timezone)}
 		now={data.now}
 		prefill={childPrefill ?? { teamId: issue.teamId, projectId: issue.projectId ?? "" }}

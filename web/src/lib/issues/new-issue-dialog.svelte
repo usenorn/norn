@@ -101,7 +101,7 @@
 		states: Record<string, WorkflowState[]>;
 		members: { accountId: string; displayName?: string; kind?: AccountKind }[];
 		labels: Label[];
-		projects: ProjectSummary[];
+		projects: Pick<ProjectSummary, "id" | "name" | "slug">[];
 		today: string;
 		now: string;
 		prefill?: NewIssuePrefill;

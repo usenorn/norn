@@ -72,12 +72,9 @@ async function surroundingsOf(
 	const path = { workspaceId, issueId: issue.id };
 
 	const [
-		groups,
 		activity,
 		children,
 		relations,
-		cycles,
-		projects,
 		comments,
 		attachments,
 		follow,
@@ -86,7 +83,6 @@ async function surroundingsOf(
 		mirrorConflicts,
 		shipping,
 		delegations,
-		delegatable,
 		questions,
 		runs,
 		changeset,
@@ -94,20 +90,11 @@ async function surroundingsOf(
 		docs,
 		criteria,
 	] = await Promise.all([
-		api.GET("/workspaces/{workspaceId}/label-groups", {
-			params: { path: { workspaceId } },
-		}),
 		api.GET("/workspaces/{workspaceId}/issues/{issueId}/activity", {
 			params: { path },
 		}),
 		api.GET("/workspaces/{workspaceId}/issues/{issueId}/children", { params: { path } }),
 		api.GET("/workspaces/{workspaceId}/issues/{issueId}/relations", { params: { path } }),
-		api.GET("/workspaces/{workspaceId}/cycles", {
-			params: { path: { workspaceId }, query: { teamId: issue.teamId } },
-		}),
-		api.GET("/workspaces/{workspaceId}/projects", {
-			params: { path: { workspaceId } },
-		}),
 		api.GET("/workspaces/{workspaceId}/issues/{issueId}/comments", {
 			params: { path, query: comment ? { around: comment } : {} },
 		}),
@@ -120,9 +107,6 @@ async function surroundingsOf(
 		}),
 		api.GET("/workspaces/{workspaceId}/issues/{issueId}/shipping", { params: { path } }),
 		api.GET("/workspaces/{workspaceId}/issues/{issueId}/delegation", { params: { path } }),
-		api.GET("/workspaces/{workspaceId}/issues/{issueId}/delegation/agents", {
-			params: { path },
-		}),
 		api.GET("/workspaces/{workspaceId}/issues/{issueId}/questions", { params: { path } }),
 		api.GET("/workspaces/{workspaceId}/issues/{issueId}/executions", { params: { path } }),
 		api.GET("/workspaces/{workspaceId}/issues/{issueId}/changeset", { params: { path } }),
@@ -131,7 +115,7 @@ async function surroundingsOf(
 		api.GET("/workspaces/{workspaceId}/issues/{issueId}/criteria", { params: { path } }),
 	]);
 
-	if (!groups.data || !activity.data || !children.data || !relations.data) {
+	if (!activity.data || !children.data || !relations.data) {
 		return { kind: "unavailable", issueId: issue.id };
 	}
 
@@ -139,13 +123,10 @@ async function surroundingsOf(
 		kind: "ready",
 		issueId: issue.id,
 		around: {
-			groups: groups.data,
 			activity: readActivity(activity.data),
 			children: children.data.issues,
 			childProgress: children.data.progress,
 			relations: relations.data.groups,
-			cycles: (cycles.data ?? []).filter((cycle) => cycle.phase !== "closed"),
-			projects: (projects.data ?? []).filter((project) => !project.archived),
 			comments: readThread(comments.data),
 			attachments: readAttachments(attachments.data),
 			follow: follow.data?.state ?? "muted",
@@ -154,7 +135,6 @@ async function surroundingsOf(
 			delegation: delegations.data
 				? currentDelegation(delegations.data)
 				: { kind: "unavailable" },
-			agents: delegatable.data ?? [],
 			runs: runs.data ?? [],
 			changeset: changeset.data,
 			questions: questions.data?.questions ?? [],

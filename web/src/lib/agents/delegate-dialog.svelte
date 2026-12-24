@@ -9,12 +9,14 @@
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
 	import * as Form from "#lib/components/ui/form/index.js";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
 	import Tag from "#lib/components/norn/tag.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 	import { runnersPath } from "#lib/runners/runners.js";
 	import { agentsPath } from "./agents";
+	import { entriesOf, type Choices } from "#lib/issues/choices.js";
 	import { delegateIssueSchema } from "./delegate-schema";
 	import {
 		delegationFailureMessage,
@@ -29,14 +31,14 @@
 		workspaceId,
 		issueId,
 		reference,
-		agents,
+		agents: choices,
 		ondelegated,
 	}: {
 		open?: boolean;
 		workspaceId: string;
 		issueId: string;
 		reference: string;
-		agents: Member[];
+		agents: Choices<Member>;
 		ondelegated: (delegation: IssueDelegation) => void;
 	} = $props();
 
@@ -88,6 +90,7 @@
 
 	const { form: formData, enhance, submitting } = form;
 
+	const agents = $derived(entriesOf(choices));
 	const chosen = $derived(agents.find((agent) => agent.accountId === $formData.agentAccountId));
 	const mcpOnly = $derived(chosen !== undefined && !chosen.hasRunner);
 
@@ -106,7 +109,19 @@
 			</Dialog.Description>
 		</Dialog.Header>
 
-		{#if agents.length === 0}
+		{#if choices.kind === "loading"}
+			<div class="flex min-h-24 flex-col gap-2" role="status" aria-label="Loading agents">
+				<Skeleton class="h-4 w-16" />
+				<Skeleton class="h-9 w-full" />
+			</div>
+		{:else if choices.kind === "unavailable"}
+			<SupportingText size="body">
+				The agents within reach of this issue could not be loaded. Close this and try again.
+			</SupportingText>
+			<Dialog.Footer>
+				<Button variant="secondary" onclick={() => (open = false)}>Close</Button>
+			</Dialog.Footer>
+		{:else if agents.length === 0}
 			<SupportingText size="body">
 				No agent is within your reach on this issue. An agent reaches you when you registered
 				it, when it is open to the whole workspace, or when it belongs to a project you are on
