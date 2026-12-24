@@ -2258,6 +2258,10 @@ func (r problemResponse) VisitCreateWorkspaceProjectResponse(w http.ResponseWrit
 	return r.write(w)
 }
 
+func (r problemResponse) VisitGetWorkspaceProjectBySlugResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
+
 func (r problemResponse) VisitGetWorkspaceProjectResponse(w http.ResponseWriter) error {
 	return r.write(w)
 }

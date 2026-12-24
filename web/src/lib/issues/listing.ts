@@ -6,7 +6,7 @@ import type { BulkActionResult } from "#lib/issues/bulk.js";
 import type { ColumnPage } from "#lib/issues/paging.js";
 import type { Label } from "#lib/labels/labels.js";
 import type { Membership } from "#lib/workspace/members.js";
-import type { Project } from "#lib/projects/projects.js";
+import type { ProjectSummary } from "#lib/projects/projects.js";
 import type { TeamCycle } from "#lib/cycles/cycles.js";
 import type { Team } from "#lib/team/teams.js";
 import type { WorkflowState } from "#lib/team/states.js";
@@ -35,7 +35,7 @@ export type IssuesListingScope = {
 	workspace: { id: string; slug: string; name: string; timezone: string };
 	members: Membership[];
 	labels: Label[];
-	projects: Project[];
+	projects: ProjectSummary[];
 	cycles: TeamCycle[];
 };
 

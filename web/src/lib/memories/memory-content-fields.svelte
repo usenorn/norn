@@ -4,7 +4,7 @@
 	import * as Select from "#lib/components/ui/select/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
-	import type { Project } from "#lib/projects/projects.js";
+	import type { ProjectSummary } from "#lib/projects/projects.js";
 	import {
 		memoryBasisLabels,
 		memoryKindLabels,
@@ -20,7 +20,7 @@
 		disabled = false,
 	}: {
 		form: SuperForm<T>;
-		projects: Project[];
+		projects: ProjectSummary[];
 		disabled?: boolean;
 	} = $props();
 

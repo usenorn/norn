@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Project } from "#lib/projects/projects.js";
+import type { ProjectSummary } from "#lib/projects/projects.js";
 import {
 	ancestry,
 	descendants,
@@ -24,7 +24,7 @@ function summary(id: string, title: string, audience: DocSummary["audience"], pa
 	};
 }
 
-const projects = [{ id: "p1", name: "Checkout rebuild" }] as Project[];
+const projects = [{ id: "p1", name: "Checkout rebuild" }] as ProjectSummary[];
 
 describe("docTree", () => {
 	it("groups top-level docs by who reads them and files children under their parent", () => {
@@ -142,7 +142,7 @@ describe("unlinked choices", () => {
 	];
 
 	it("offers only the projects the doc does not already link to", () => {
-		const offered = unlinkedProjects(links, [...projects, { id: "p2", name: "Billing" }] as Project[]);
+		const offered = unlinkedProjects(links, [...projects, { id: "p2", name: "Billing" }] as ProjectSummary[]);
 
 		expect(offered.map((project) => project.id)).toEqual(["p2"]);
 	});

@@ -398,6 +398,7 @@ GROUP BY 1 ORDER BY count(*) DESC LIMIT 1`)
 	b.look(t, client, "projectId", `
 SELECT project_id::text FROM workspace_issues WHERE workspace_id = $1 AND project_id IS NOT NULL
 GROUP BY 1 ORDER BY count(*) DESC LIMIT 1`)
+	b.look(t, client, "projectSlug", "SELECT slug FROM workspace_projects WHERE workspace_id = $1 LIMIT 1")
 	b.look(t, client, "labelId", "SELECT id::text FROM workspace_labels WHERE workspace_id = $1 AND name = 'label-3'")
 	b.look(t, client, "executionId", "SELECT id FROM workspace_executions WHERE workspace_id = $1 LIMIT 1")
 	b.look(t, client, "artifactId", `

@@ -16,7 +16,7 @@
 	import * as RadioGroup from "#lib/components/ui/radio-group/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
-	import type { Project } from "#lib/projects/projects.js";
+	import type { ProjectSummary } from "#lib/projects/projects.js";
 	import type { Team } from "#lib/team/teams.js";
 	import { cn } from "#lib/utils.js";
 	import AgentIcon from "./agent-icon.svelte";
@@ -62,7 +62,7 @@
 		workspaceName: string;
 		origin: string;
 		teams: Team[];
-		projects: Project[];
+		projects: ProjectSummary[];
 		mayOpenToWorkspace: boolean;
 		grantable?: APIScope[] | null;
 		initial?: SuperValidated<RegisterForm, RegistrationOutcome>;

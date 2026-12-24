@@ -7,7 +7,7 @@
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
 	import * as Form from "#lib/components/ui/form/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import type { Project } from "#lib/projects/projects.js";
+	import type { ProjectSummary } from "#lib/projects/projects.js";
 	import { agentScopes, type AgentScope } from "./agents";
 	import { agentScopeSchema } from "./agent-scope-schema";
 	import type { AgentSaveRefusal } from "./agent-record";
@@ -21,7 +21,7 @@
 	}: {
 		scope: AgentScope;
 		projectId: string;
-		projects: Project[];
+		projects: ProjectSummary[];
 		mayOpenToWorkspace: boolean;
 		onsave: (input: { scope: AgentScope; projectId: string }) => Promise<AgentSaveRefusal | null>;
 	} = $props();

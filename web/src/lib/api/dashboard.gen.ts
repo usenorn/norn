@@ -3388,6 +3388,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/projects/by-slug/{projectSlug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read one project by the slug in its address */
+        get: operations["getWorkspaceProjectBySlug"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/projects/{projectId}": {
         parameters: {
             query?: never;
@@ -7851,16 +7868,13 @@ export interface components {
         ProjectState: "planned" | "active" | "paused" | "completed" | "cancelled";
         /** @enum {string} */
         ProjectHealth: "on_track" | "at_risk" | "off_track";
-        Project: {
+        ProjectSummary: {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
             workspaceId: string;
             slug: string;
             name: string;
-            description: string;
-            /** @description Standing instructions for agents at this level, written the way an AGENTS.md file is. The workspace's, the project's and the agent's own instructions are added together rather than replacing one another, the workspace's carrying the most weight. */
-            agentInstructions?: string;
             state: components["schemas"]["ProjectState"];
             /** Format: uuid */
             leadAccountId?: string;
@@ -7877,6 +7891,11 @@ export interface components {
             concealedWork: boolean;
             /** Format: date-time */
             createdAt: string;
+        };
+        Project: components["schemas"]["ProjectSummary"] & {
+            description: string;
+            /** @description Standing instructions for agents at this level, written the way an AGENTS.md file is. The workspace's, the project's and the agent's own instructions are added together rather than replacing one another, the workspace's carrying the most weight. */
+            agentInstructions?: string;
         };
         CreateProjectRequest: {
             slug: string;
@@ -9043,7 +9062,9 @@ export interface components {
             projectId?: string;
             projectName?: string;
             projectSlug?: string;
+            /** @description Left out of a list when the issue has no children. */
             childProgress?: components["schemas"]["IssueProgress"];
+            /** @description Left out of a list when nothing blocks the issue. */
             blocked?: boolean;
             state: components["schemas"]["IssueState"];
             labels: components["schemas"]["Label"][];
@@ -18941,7 +18962,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Project"][];
+                    "application/json": components["schemas"]["ProjectSummary"][];
                 };
             };
             401: components["responses"]["Problem"];
@@ -18977,6 +18998,33 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             409: components["responses"]["ProjectConflict"];
             422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceProjectBySlug: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+                projectSlug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The project */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };

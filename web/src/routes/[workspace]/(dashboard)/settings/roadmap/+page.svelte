@@ -569,7 +569,6 @@
 					target={editor.target}
 					standing={editor.standing}
 					{roadmap}
-					{projects}
 					workspaceId={workspace.id}
 					bind:version={editorVersion}
 					source={preview?.source}

@@ -5,7 +5,7 @@ import { apiForEvent } from "#lib/api/server.js";
 import type { components } from "#lib/api/dashboard.gen.js";
 import type { TeamCycle } from "#lib/cycles/cycles.js";
 import type { Label } from "#lib/labels/labels.js";
-import type { Project } from "#lib/projects/projects.js";
+import type { ProjectSummary } from "#lib/projects/projects.js";
 import type { Team } from "#lib/team/teams.js";
 import type { WorkflowState } from "#lib/team/states.js";
 import type { SavedView } from "#lib/views/views.js";
@@ -29,7 +29,7 @@ export type WorkspaceScopeReader = {
 	narrowed: () => Promise<boolean>;
 	states: () => Promise<WorkflowState[]>;
 	members: () => Promise<Membership[]>;
-	projects: () => Promise<Project[]>;
+	projects: () => Promise<ProjectSummary[]>;
 	views: () => Promise<SavedView[] | null>;
 	labels: () => Promise<Label[]>;
 	cycles: () => Promise<TeamCycle[]>;

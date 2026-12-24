@@ -566,21 +566,41 @@ func bulkResultDTO(
 }
 
 func projectDTO(view service.ProjectView) api.Project {
+	summary := projectSummaryDTO(view)
+
+	return api.Project{
+		AgentInstructions: nilIfEmpty(view.Project.AgentInstructions),
+		Archived:          summary.Archived,
+		ArchivedAt:        summary.ArchivedAt,
+		ConcealedWork:     summary.ConcealedWork,
+		CreatedAt:         summary.CreatedAt,
+		Description:       view.Project.Description,
+		Health:            summary.Health,
+		Id:                summary.Id,
+		LeadAccountId:     summary.LeadAccountId,
+		LeadName:          summary.LeadName,
+		Name:              summary.Name,
+		Slug:              summary.Slug,
+		State:             summary.State,
+		TargetOn:          summary.TargetOn,
+		TeamIds:           summary.TeamIds,
+		WorkspaceId:       summary.WorkspaceId,
+	}
+}
+
+func projectSummaryDTO(view service.ProjectView) api.ProjectSummary {
 	project := view.Project
 
-	dto := api.Project{
+	dto := api.ProjectSummary{
 		Id:            project.ID,
 		WorkspaceId:   project.WorkspaceID,
 		Slug:          project.Slug,
 		Name:          project.Name,
-		Description:   project.Description,
 		State:         api.ProjectState(project.State),
 		Archived:      project.Archived(),
 		ConcealedWork: view.ConcealedWork,
 		CreatedAt:     project.CreatedAt,
 	}
-
-	dto.AgentInstructions = nilIfEmpty(project.AgentInstructions)
 
 	if len(project.TeamIDs) > 0 {
 		teams := project.TeamIDs
@@ -611,11 +631,11 @@ func projectDTO(view service.ProjectView) api.Project {
 	return dto
 }
 
-func projectDTOs(views []service.ProjectView) []api.Project {
-	dtos := make([]api.Project, 0, len(views))
+func projectSummaryDTOs(views []service.ProjectView) []api.ProjectSummary {
+	dtos := make([]api.ProjectSummary, 0, len(views))
 
 	for _, view := range views {
-		dtos = append(dtos, projectDTO(view))
+		dtos = append(dtos, projectSummaryDTO(view))
 	}
 
 	return dtos
@@ -803,7 +823,17 @@ func issueSummaryDTOs(issues []entity.Issue) []api.IssueSummary {
 	dtos := make([]api.IssueSummary, 0, len(issues))
 
 	for _, issue := range issues {
-		dtos = append(dtos, issueSummaryDTO(issue))
+		row := issueSummaryDTO(issue)
+
+		if issue.Children.Total() == 0 {
+			row.ChildProgress = nil
+		}
+
+		if !issue.Blocked {
+			row.Blocked = nil
+		}
+
+		dtos = append(dtos, row)
 	}
 
 	return dtos

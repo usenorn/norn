@@ -1,11 +1,11 @@
 import { keys } from "#lib/api/keys.js";
 import type { MemoryHistory } from "#lib/memories/memories.js";
 import { readMemoryHistory, readProjects } from "#lib/memories/memories.server.js";
-import type { Project } from "#lib/projects/projects.js";
+import type { ProjectSummary } from "#lib/projects/projects.js";
 import { memoryHistoryPreviewStates } from "./preview";
 import type { LayoutServerLoad } from "./$types";
 
-type HistoryScope = { history: MemoryHistory; projects: Project[] };
+type HistoryScope = { history: MemoryHistory; projects: ProjectSummary[] };
 
 export const load: LayoutServerLoad = async ({ depends, route, locals, params, url }): Promise<HistoryScope> => {
 	depends(keys.page(route.id));

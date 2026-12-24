@@ -4,7 +4,7 @@
 	import X from "@lucide/svelte/icons/x";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import PropertyPicker, { type PickerOption } from "#lib/issues/property-picker.svelte";
-	import type { Project } from "#lib/projects/projects.js";
+	import type { ProjectSummary } from "#lib/projects/projects.js";
 	import {
 		memoriesPath,
 		memoryFacetChips,
@@ -23,7 +23,7 @@
 	}: {
 		workspace: string;
 		query: MemoryQuery;
-		projects: Project[];
+		projects: ProjectSummary[];
 		components: string[];
 	} = $props();
 

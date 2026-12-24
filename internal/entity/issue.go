@@ -40,6 +40,10 @@ type IssueProgress struct {
 	Abandoned  int
 }
 
+func (p IssueProgress) Total() int {
+	return p.NotStarted + p.Active + p.Complete + p.Abandoned
+}
+
 type ProjectIssueProgress struct {
 	IssueProgress
 

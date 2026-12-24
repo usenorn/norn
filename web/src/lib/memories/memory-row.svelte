@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
 	import Pill from "#lib/components/norn/pill.svelte";
-	import type { Project } from "#lib/projects/projects.js";
+	import type { ProjectSummary } from "#lib/projects/projects.js";
 	import {
 		memoryBasisLabels,
 		memoryKindLabels,
@@ -19,7 +19,7 @@
 		projects,
 		actions,
 		showStatus = true,
-	}: { memory: Memory; workspace: string; projects: Project[]; showStatus?: boolean; actions?: Snippet } = $props();
+	}: { memory: Memory; workspace: string; projects: ProjectSummary[]; showStatus?: boolean; actions?: Snippet } = $props();
 </script>
 
 <div class="flex min-w-0 flex-col">

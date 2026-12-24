@@ -1,7 +1,7 @@
 import { retryLine } from "#lib/api/attempt.js";
 import type { components } from "#lib/api/dashboard.gen.js";
 import type { Agent } from "#lib/agents/agents.js";
-import type { Project } from "#lib/projects/projects.js";
+import type { ProjectSummary } from "#lib/projects/projects.js";
 import { workspacePath } from "#lib/workspace/navigation.js";
 
 export type Doc = components["schemas"]["Doc"];
@@ -88,7 +88,7 @@ function sectionKey(audience: DocAudience): string {
 	return audience.visibility === "project" ? `project:${audience.projectId ?? ""}` : audience.visibility;
 }
 
-export function docTree(docs: DocSummary[], projects: Project[], partial = false): DocTree {
+export function docTree(docs: DocSummary[], projects: ProjectSummary[], partial = false): DocTree {
 	if (docs.length === 0) return { kind: "empty" };
 
 	const nodes = new Map(docs.map((doc) => [doc.id, { doc, children: [] as DocNode[] }]));
@@ -129,7 +129,7 @@ export function docTree(docs: DocSummary[], projects: Project[], partial = false
 	};
 }
 
-function sectionTitle(audience: DocAudience, projects: Project[]): string {
+function sectionTitle(audience: DocAudience, projects: ProjectSummary[]): string {
 	switch (audience.visibility) {
 		case "workspace":
 			return "Workspace";
@@ -140,7 +140,7 @@ function sectionTitle(audience: DocAudience, projects: Project[]): string {
 	}
 }
 
-export function projectName(audience: DocAudience, projects: Project[]): string | undefined {
+export function projectName(audience: DocAudience, projects: ProjectSummary[]): string | undefined {
 	if (audience.visibility !== "project") return undefined;
 
 	return projects.find((project) => project.id === audience.projectId)?.name;
@@ -205,7 +205,7 @@ export type DocDetail =
 			links: DocLinks;
 	  };
 
-export function unlinkedProjects(links: DocLink[], projects: Project[]): Project[] {
+export function unlinkedProjects(links: DocLink[], projects: ProjectSummary[]): ProjectSummary[] {
 	const linked = new Set(links.flatMap((link) => (link.project ? [link.project.id] : [])));
 
 	return projects.filter((project) => !linked.has(project.id));
@@ -344,7 +344,7 @@ export function revisionLine(revision: DocRevisionSummary, agents: Agent[]): str
 	return `${revisionAuthor(revision, agents)} · ${revisionSourceLabels[revision.source]}`;
 }
 
-export function audienceLine(audience: DocAudience, projects: Project[], workspace: string): string {
+export function audienceLine(audience: DocAudience, projects: ProjectSummary[], workspace: string): string {
 	switch (audience.visibility) {
 		case "workspace":
 			return `Everybody in ${workspace} can read it.`;

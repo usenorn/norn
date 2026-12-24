@@ -6,7 +6,7 @@ import type { WorkspaceMember, WorkspaceSummary } from "#lib/workspace/scope.ser
 import type { TeamCycle } from "#lib/cycles/cycles.js";
 import type { Label } from "#lib/labels/labels.js";
 import type { Membership } from "#lib/workspace/members.js";
-import type { Project } from "#lib/projects/projects.js";
+import type { ProjectSummary } from "#lib/projects/projects.js";
 import type { SavedView } from "#lib/views/views.js";
 import { expansionCookie, readExpanded } from "#lib/workspace/sidebar.js";
 import type { Team } from "#lib/team/teams.js";
@@ -23,7 +23,7 @@ export type WorkspaceScope = {
 	member: WorkspaceMember;
 	teams: Team[] | null;
 	cycles: TeamCycle[];
-	projects: Project[];
+	projects: ProjectSummary[];
 	views: SavedView[] | null;
 	members: Membership[];
 	labels: Label[];

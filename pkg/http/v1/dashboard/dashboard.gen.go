@@ -8699,8 +8699,12 @@ type Issue struct {
 	AssigneeAccountId *openapi_types.UUID `json:"assigneeAccountId,omitempty"`
 
 	// AutomationPaused True when source control no longer moves this issue
-	AutomationPaused   *bool               `json:"automationPaused,omitempty"`
-	Blocked            *bool               `json:"blocked,omitempty"`
+	AutomationPaused *bool `json:"automationPaused,omitempty"`
+
+	// Blocked Left out of a list when nothing blocks the issue.
+	Blocked *bool `json:"blocked,omitempty"`
+
+	// ChildProgress Left out of a list when the issue has no children.
 	ChildProgress      *IssueProgress      `json:"childProgress,omitempty"`
 	CompletedAt        *time.Time          `json:"completedAt,omitempty"`
 	CreatedAt          time.Time           `json:"createdAt"`
@@ -9153,8 +9157,12 @@ type IssueSummary struct {
 	AssigneeAccountId *openapi_types.UUID `json:"assigneeAccountId,omitempty"`
 
 	// AutomationPaused True when source control no longer moves this issue
-	AutomationPaused         *bool               `json:"automationPaused,omitempty"`
-	Blocked                  *bool               `json:"blocked,omitempty"`
+	AutomationPaused *bool `json:"automationPaused,omitempty"`
+
+	// Blocked Left out of a list when nothing blocks the issue.
+	Blocked *bool `json:"blocked,omitempty"`
+
+	// ChildProgress Left out of a list when the issue has no children.
 	ChildProgress            *IssueProgress      `json:"childProgress,omitempty"`
 	CompletedAt              *time.Time          `json:"completedAt,omitempty"`
 	CreatedAt                time.Time           `json:"createdAt"`
@@ -10031,6 +10039,28 @@ type ProjectStatusUpdate struct {
 	Health          ProjectHealth       `json:"health"`
 	Id              openapi_types.UUID  `json:"id"`
 	ProjectId       openapi_types.UUID  `json:"projectId"`
+}
+
+// ProjectSummary defines model for ProjectSummary.
+type ProjectSummary struct {
+	Archived   bool       `json:"archived"`
+	ArchivedAt *time.Time `json:"archivedAt,omitempty"`
+
+	// ConcealedWork True when the project holds issues on teams the caller cannot see. The figures they are given cover only their own teams; no count of the concealed work is disclosed.
+	ConcealedWork bool                `json:"concealedWork"`
+	CreatedAt     time.Time           `json:"createdAt"`
+	Health        *ProjectHealth      `json:"health,omitempty"`
+	Id            openapi_types.UUID  `json:"id"`
+	LeadAccountId *openapi_types.UUID `json:"leadAccountId,omitempty"`
+	LeadName      *string             `json:"leadName,omitempty"`
+	Name          string              `json:"name"`
+	Slug          string              `json:"slug"`
+	State         ProjectState        `json:"state"`
+	TargetOn      *openapi_types.Date `json:"targetOn,omitempty"`
+
+	// TeamIds The teams this project serves. Empty means it belongs to no team in particular and is the whole workspace's, which is what every project was before teams could be named.
+	TeamIds     *[]openapi_types.UUID `json:"teamIds,omitempty"`
+	WorkspaceId openapi_types.UUID    `json:"workspaceId"`
 }
 
 // PublicRoadmap defines model for PublicRoadmap.
@@ -16078,6 +16108,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /workspaces/{workspaceId}/projects (the `CreateWorkspaceProject` operationId).
 	CreateWorkspaceProject(ctx context.Context, workspaceId WorkspaceId, body CreateWorkspaceProjectJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetWorkspaceProjectBySlug Read one project by the slug in its address
+	//
+	// Corresponds with GET /workspaces/{workspaceId}/projects/by-slug/{projectSlug} (the `GetWorkspaceProjectBySlug` operationId).
+	GetWorkspaceProjectBySlug(ctx context.Context, workspaceId WorkspaceId, projectSlug string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteWorkspaceProject Delete a project, leaving its issues in place
 	//
@@ -23812,6 +23847,21 @@ func (c *Client) CreateWorkspaceProjectWithBody(ctx context.Context, workspaceId
 // Corresponds with POST /workspaces/{workspaceId}/projects (the `CreateWorkspaceProject` operationId).
 func (c *Client) CreateWorkspaceProject(ctx context.Context, workspaceId WorkspaceId, body CreateWorkspaceProjectJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateWorkspaceProjectRequest(c.Server, workspaceId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetWorkspaceProjectBySlug Read one project by the slug in its address
+//
+// Corresponds with GET /workspaces/{workspaceId}/projects/by-slug/{projectSlug} (the `GetWorkspaceProjectBySlug` operationId).
+func (c *Client) GetWorkspaceProjectBySlug(ctx context.Context, workspaceId WorkspaceId, projectSlug string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetWorkspaceProjectBySlugRequest(c.Server, workspaceId, projectSlug)
 	if err != nil {
 		return nil, err
 	}
@@ -40621,6 +40671,47 @@ func NewCreateWorkspaceProjectRequestWithBody(server string, workspaceId Workspa
 	return req, nil
 }
 
+// NewGetWorkspaceProjectBySlugRequest constructs an http.Request for the GetWorkspaceProjectBySlug method
+func NewGetWorkspaceProjectBySlugRequest(server string, workspaceId WorkspaceId, projectSlug string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "workspaceId", workspaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "projectSlug", projectSlug, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/workspaces/%s/projects/by-slug/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewDeleteWorkspaceProjectRequest constructs an http.Request for the DeleteWorkspaceProject method
 func NewDeleteWorkspaceProjectRequest(server string, workspaceId WorkspaceId, projectId ProjectId) (*http.Request, error) {
 	var err error
@@ -49887,6 +49978,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /workspaces/{workspaceId}/projects (the `CreateWorkspaceProject` operationId).
 	CreateWorkspaceProjectWithResponse(ctx context.Context, workspaceId WorkspaceId, body CreateWorkspaceProjectJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWorkspaceProjectResponse, error)
+
+	// GetWorkspaceProjectBySlugWithResponse Read one project by the slug in its address
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /workspaces/{workspaceId}/projects/by-slug/{projectSlug} (the `GetWorkspaceProjectBySlug` operationId).
+	GetWorkspaceProjectBySlugWithResponse(ctx context.Context, workspaceId WorkspaceId, projectSlug string, reqEditors ...RequestEditorFn) (*GetWorkspaceProjectBySlugResponse, error)
 
 	// DeleteWorkspaceProjectWithResponse Delete a project, leaving its issues in place
 	//
@@ -72159,7 +72257,7 @@ type ListWorkspaceProjectsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *[]Project
+	JSON200 *[]ProjectSummary
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Problem
 	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
@@ -72169,7 +72267,7 @@ type ListWorkspaceProjectsResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r ListWorkspaceProjectsResponse) GetJSON200() *[]Project {
+func (r ListWorkspaceProjectsResponse) GetJSON200() *[]ProjectSummary {
 	return r.JSON200
 }
 
@@ -72287,6 +72385,75 @@ func (r CreateWorkspaceProjectResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CreateWorkspaceProjectResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetWorkspaceProjectBySlugResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Project
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetWorkspaceProjectBySlugResponse) GetJSON200() *Project {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetWorkspaceProjectBySlugResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetWorkspaceProjectBySlugResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetWorkspaceProjectBySlugResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GetWorkspaceProjectBySlugResponse) GetApplicationproblemJSON500() *Problem {
+	return r.ApplicationproblemJSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetWorkspaceProjectBySlugResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetWorkspaceProjectBySlugResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetWorkspaceProjectBySlugResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetWorkspaceProjectBySlugResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -87519,6 +87686,19 @@ func (c *ClientWithResponses) CreateWorkspaceProjectWithResponse(ctx context.Con
 		return nil, err
 	}
 	return ParseCreateWorkspaceProjectResponse(rsp)
+}
+
+// GetWorkspaceProjectBySlugWithResponse Read one project by the slug in its address
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /workspaces/{workspaceId}/projects/by-slug/{projectSlug} (the `GetWorkspaceProjectBySlug` operationId).
+func (c *ClientWithResponses) GetWorkspaceProjectBySlugWithResponse(ctx context.Context, workspaceId WorkspaceId, projectSlug string, reqEditors ...RequestEditorFn) (*GetWorkspaceProjectBySlugResponse, error) {
+	rsp, err := c.GetWorkspaceProjectBySlug(ctx, workspaceId, projectSlug, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetWorkspaceProjectBySlugResponse(rsp)
 }
 
 // DeleteWorkspaceProjectWithResponse Delete a project, leaving its issues in place
@@ -106781,7 +106961,7 @@ func ParseListWorkspaceProjectsResponse(rsp *http.Response) (*ListWorkspaceProje
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest []Project
+		var dest []ProjectSummary
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -106861,6 +107041,60 @@ func ParseCreateWorkspaceProjectResponse(rsp *http.Response) (*CreateWorkspacePr
 			return nil, err
 		}
 		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetWorkspaceProjectBySlugResponse parses an HTTP response from a GetWorkspaceProjectBySlugWithResponse call
+func ParseGetWorkspaceProjectBySlugResponse(rsp *http.Response) (*GetWorkspaceProjectBySlugResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetWorkspaceProjectBySlugResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Project
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest Problem
@@ -115611,6 +115845,9 @@ type ServerInterface interface {
 	// CreateWorkspaceProject Start a project
 	// (POST /workspaces/{workspaceId}/projects)
 	CreateWorkspaceProject(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId)
+	// GetWorkspaceProjectBySlug Read one project by the slug in its address
+	// (GET /workspaces/{workspaceId}/projects/by-slug/{projectSlug})
+	GetWorkspaceProjectBySlug(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectSlug string)
 	// DeleteWorkspaceProject Delete a project, leaving its issues in place
 	// (DELETE /workspaces/{workspaceId}/projects/{projectId})
 	DeleteWorkspaceProject(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId)
@@ -117780,6 +118017,12 @@ func (_ Unimplemented) ListWorkspaceProjects(w http.ResponseWriter, r *http.Requ
 // CreateWorkspaceProject Start a project
 // (POST /workspaces/{workspaceId}/projects)
 func (_ Unimplemented) CreateWorkspaceProject(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetWorkspaceProjectBySlug Read one project by the slug in its address
+// (GET /workspaces/{workspaceId}/projects/by-slug/{projectSlug})
+func (_ Unimplemented) GetWorkspaceProjectBySlug(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectSlug string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -128711,6 +128954,41 @@ func (siw *ServerInterfaceWrapper) CreateWorkspaceProject(w http.ResponseWriter,
 	handler.ServeHTTP(w, r)
 }
 
+// GetWorkspaceProjectBySlug operation middleware
+func (siw *ServerInterfaceWrapper) GetWorkspaceProjectBySlug(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectSlug" -------------
+	var projectSlug string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectSlug", chi.URLParam(r, "projectSlug"), &projectSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectSlug", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetWorkspaceProjectBySlug(w, r, workspaceId, projectSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteWorkspaceProject operation middleware
 func (siw *ServerInterfaceWrapper) DeleteWorkspaceProject(w http.ResponseWriter, r *http.Request) {
 
@@ -134259,6 +134537,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/workspaces/{workspaceId}/projects", wrapper.CreateWorkspaceProject)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/workspaces/{workspaceId}/projects/by-slug/{projectSlug}", wrapper.GetWorkspaceProjectBySlug)
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/workspaces/{workspaceId}/projects/{projectId}", wrapper.DeleteWorkspaceProject)
@@ -161445,7 +161726,7 @@ type ListWorkspaceProjectsResponseObject interface {
 	VisitListWorkspaceProjectsResponse(w http.ResponseWriter) error
 }
 
-type ListWorkspaceProjects200JSONResponse []Project
+type ListWorkspaceProjects200JSONResponse []ProjectSummary
 
 func (response ListWorkspaceProjects200JSONResponse) VisitListWorkspaceProjectsResponse(w http.ResponseWriter) error {
 
@@ -161593,6 +161874,89 @@ func (response CreateWorkspaceProject422ApplicationProblemPlusJSONResponse) Visi
 type CreateWorkspaceProject500ApplicationProblemPlusJSONResponse Problem
 
 func (response CreateWorkspaceProject500ApplicationProblemPlusJSONResponse) VisitCreateWorkspaceProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceProjectBySlugRequestObject struct {
+	WorkspaceId WorkspaceId `json:"workspaceId"`
+	ProjectSlug string      `json:"projectSlug"`
+}
+
+type GetWorkspaceProjectBySlugResponseObject interface {
+	VisitGetWorkspaceProjectBySlugResponse(w http.ResponseWriter) error
+}
+
+type GetWorkspaceProjectBySlug200JSONResponse Project
+
+func (response GetWorkspaceProjectBySlug200JSONResponse) VisitGetWorkspaceProjectBySlugResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceProjectBySlug401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetWorkspaceProjectBySlug401ApplicationProblemPlusJSONResponse) VisitGetWorkspaceProjectBySlugResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceProjectBySlug403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response GetWorkspaceProjectBySlug403ApplicationProblemPlusJSONResponse) VisitGetWorkspaceProjectBySlugResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceProjectBySlug404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetWorkspaceProjectBySlug404ApplicationProblemPlusJSONResponse) VisitGetWorkspaceProjectBySlugResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceProjectBySlug500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetWorkspaceProjectBySlug500ApplicationProblemPlusJSONResponse) VisitGetWorkspaceProjectBySlugResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -174944,6 +175308,9 @@ type StrictServerInterface interface {
 	// CreateWorkspaceProject Start a project
 	// (POST /workspaces/{workspaceId}/projects)
 	CreateWorkspaceProject(ctx context.Context, request CreateWorkspaceProjectRequestObject) (CreateWorkspaceProjectResponseObject, error)
+	// GetWorkspaceProjectBySlug Read one project by the slug in its address
+	// (GET /workspaces/{workspaceId}/projects/by-slug/{projectSlug})
+	GetWorkspaceProjectBySlug(ctx context.Context, request GetWorkspaceProjectBySlugRequestObject) (GetWorkspaceProjectBySlugResponseObject, error)
 	// DeleteWorkspaceProject Delete a project, leaving its issues in place
 	// (DELETE /workspaces/{workspaceId}/projects/{projectId})
 	DeleteWorkspaceProject(ctx context.Context, request DeleteWorkspaceProjectRequestObject) (DeleteWorkspaceProjectResponseObject, error)
@@ -183953,6 +184320,33 @@ func (sh *strictHandler) CreateWorkspaceProject(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateWorkspaceProjectResponseObject); ok {
 		if err := validResponse.VisitCreateWorkspaceProjectResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetWorkspaceProjectBySlug operation middleware
+func (sh *strictHandler) GetWorkspaceProjectBySlug(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectSlug string) {
+	var request GetWorkspaceProjectBySlugRequestObject
+
+	request.WorkspaceId = workspaceId
+	request.ProjectSlug = projectSlug
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetWorkspaceProjectBySlug(ctx, request.(GetWorkspaceProjectBySlugRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetWorkspaceProjectBySlug")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetWorkspaceProjectBySlugResponseObject); ok {
+		if err := validResponse.VisitGetWorkspaceProjectBySlugResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

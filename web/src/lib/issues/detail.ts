@@ -10,7 +10,7 @@ import type { Execution, IssueChangeSet } from "#lib/executions/executions.js";
 import type { DecisionRight } from "#lib/executions/reviews.js";
 import type { Label, LabelGroup } from "#lib/labels/labels.js";
 import type { FollowState } from "#lib/notifications/notifications.js";
-import type { Project } from "#lib/projects/projects.js";
+import type { ProjectSummary } from "#lib/projects/projects.js";
 import type { IssueQuestion } from "#lib/questions/questions.js";
 import type { CodeLink, IssueShipping, MirrorConflict } from "#lib/source-control/source-control.js";
 import type { WorkflowState } from "#lib/team/states.js";
@@ -26,7 +26,7 @@ export type IssueSurroundings = {
 	relations: components["schemas"]["IssueRelationGroup"][];
 	childProgress: components["schemas"]["IssueProgress"];
 	cycles: Cycle[];
-	projects: Project[];
+	projects: ProjectSummary[];
 	comments: CommentThread;
 	follow: FollowState;
 	watchers: string[];

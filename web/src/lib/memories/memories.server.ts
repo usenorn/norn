@@ -1,6 +1,6 @@
 import type { Client } from "openapi-fetch";
 import type { paths } from "#lib/api/dashboard.gen.js";
-import type { Project } from "#lib/projects/projects.js";
+import type { ProjectSummary } from "#lib/projects/projects.js";
 import {
 	memoryDraftOf,
 	memoryListParams,
@@ -149,7 +149,7 @@ export async function readWriteFailure(
 	return data ? { kind: "overtaken", now: data } : failure;
 }
 
-export async function readProjects(api: Client<paths>, workspaceId: string): Promise<Project[]> {
+export async function readProjects(api: Client<paths>, workspaceId: string): Promise<ProjectSummary[]> {
 	const { data } = await api.GET("/workspaces/{workspaceId}/projects", { params: { path: { workspaceId } } });
 
 	return data ?? [];

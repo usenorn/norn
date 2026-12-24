@@ -41,7 +41,7 @@
 		pendingFrom,
 		type PendingFile,
 	} from "./new-issue-attachments";
-	import type { Project } from "#lib/projects/projects.js";
+	import type { ProjectSummary } from "#lib/projects/projects.js";
 	import type { WorkflowState } from "#lib/team/states.js";
 	import type { Team } from "#lib/team/teams.js";
 	import PriorityPicker from "./priority-picker.svelte";
@@ -101,7 +101,7 @@
 		states: Record<string, WorkflowState[]>;
 		members: { accountId: string; displayName?: string; kind?: AccountKind }[];
 		labels: Label[];
-		projects: Project[];
+		projects: ProjectSummary[];
 		today: string;
 		now: string;
 		prefill?: NewIssuePrefill;

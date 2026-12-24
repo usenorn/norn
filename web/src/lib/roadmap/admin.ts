@@ -1,6 +1,6 @@
 import type { components } from "#lib/api/dashboard.gen.js";
 import { documentExcerpt } from "#lib/editor/document.js";
-import type { Project } from "#lib/projects/projects.js";
+import type { Project, ProjectSummary } from "#lib/projects/projects.js";
 import { onCalendarDay } from "#lib/time.js";
 import { workspacePath } from "#lib/workspace/navigation.js";
 import { statusLabels, type PublicRoadmapEntry, type PublicRoadmapItem } from "./public-roadmap";
@@ -26,7 +26,7 @@ export type RoadmapSettingsView =
 	| { kind: "loading" }
 	| { kind: "forbidden" }
 	| { kind: "unavailable" }
-	| { kind: "ready"; roadmap: Roadmap; projects: Project[] | null };
+	| { kind: "ready"; roadmap: Roadmap; projects: ProjectSummary[] | null };
 
 export type RoadmapPreviewView =
 	| { kind: "loading" }

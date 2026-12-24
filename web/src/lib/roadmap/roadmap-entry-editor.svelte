@@ -21,8 +21,7 @@
 	import { Switch } from "#lib/components/ui/switch/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 	import SettingRow from "#lib/settings/setting-row.svelte";
-	import type { Project } from "#lib/projects/projects.js";
-	import { issueSource } from "./issue-source.remote";
+	import { issueSource, projectSource } from "./source.remote";
 	import { statusLabels, timelineLabel } from "./public-roadmap";
 	import {
 		answerOf,
@@ -35,7 +34,6 @@
 		failureMessage,
 		flagEffectLabels,
 		progressCoverageLine,
-		projectSourceText,
 		roadmapFieldMessage,
 		staleStanding,
 		visibilityLabels,
@@ -51,7 +49,6 @@
 		target,
 		standing,
 		roadmap,
-		projects,
 		workspaceId,
 		version = $bindable(),
 		source: shownSource,
@@ -63,7 +60,6 @@
 		target: EntryEditorTarget;
 		standing: EntryEditorStanding;
 		roadmap: Roadmap;
-		projects: Project[] | null;
 		workspaceId: string;
 		version: number;
 		source?: SourceText;
@@ -108,16 +104,20 @@
 	);
 	const readable = $derived(!shownSource && (target.kind === "add" || target.entry.reachable));
 	const asked = $derived(
-		readable && kind === "issue" && issueId ? issueSource({ workspaceId, issueId }) : null
+		!readable
+			? null
+			: kind === "issue" && issueId
+				? issueSource({ workspaceId, issueId })
+				: kind === "project" && projectId
+					? projectSource({ workspaceId, projectId })
+					: null
 	);
 	const sourceText = $derived.by<SourceText>(() => {
 		if (shownSource) return shownSource;
 
 		if (asked) return asked.error ? { kind: "unreadable" } : (asked.current ?? { kind: "loading" });
 
-		const project = readable ? projects?.find((candidate) => candidate.id === projectId) : undefined;
-
-		return project ? projectSourceText(project) : { kind: "unreadable" };
+		return { kind: "unreadable" };
 	});
 
 	// svelte-ignore state_referenced_locally

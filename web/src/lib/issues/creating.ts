@@ -1,5 +1,5 @@
 import type { Label } from "#lib/labels/labels.js";
-import type { Project } from "#lib/projects/projects.js";
+import type { ProjectSummary } from "#lib/projects/projects.js";
 import type { WorkflowState } from "#lib/team/states.js";
 import type { Team } from "#lib/team/teams.js";
 import type { DescribedIssue, Issue } from "./issues";
@@ -16,7 +16,7 @@ export type DraftContext = {
 	team: Team;
 	state: WorkflowState;
 	labels: Label[];
-	projects: Project[];
+	projects: ProjectSummary[];
 	now: string;
 };
 

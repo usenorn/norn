@@ -12,7 +12,7 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import AudienceFields from "#lib/docs/audience-fields.svelte";
 	import { audienceLine, sameAudience, type DocAudience } from "#lib/docs/docs.js";
-	import type { Project } from "#lib/projects/projects.js";
+	import type { ProjectSummary } from "#lib/projects/projects.js";
 	import { showSuccess } from "#lib/toast/toasts.js";
 	import { memoryFailureMessage, readMemoryFailure, type Memory } from "./memories";
 	import { shareMemoryFormId, shareMemorySchema } from "./memory-schema";
@@ -27,7 +27,7 @@
 	}: {
 		open?: boolean;
 		memory: Memory;
-		projects: Project[];
+		projects: ProjectSummary[];
 		workspaceId: string;
 		workspaceName: string;
 	} = $props();

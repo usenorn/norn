@@ -70,7 +70,7 @@
 	import LabelDot from "#lib/labels/label-dot.svelte";
 	import type { Label } from "#lib/labels/labels.js";
 	import { toggleDensity } from "#lib/layout/density.js";
-	import type { Project } from "#lib/projects/projects.js";
+	import type { ProjectSummary } from "#lib/projects/projects.js";
 	import { chordOf, holdShortcuts, useShortcuts } from "#lib/shortcuts/registry.svelte.js";
 	import { isApplePlatform, shortcutOf } from "#lib/shortcuts/shortcuts.js";
 	import type { WorkflowState } from "#lib/team/states.js";
@@ -106,7 +106,7 @@
 		teams: Team[];
 		cycles: TeamCycle[];
 		views: SavedView[];
-		projects: Project[];
+		projects: ProjectSummary[];
 		members: Membership[];
 		labels: Label[];
 		states: WorkflowState[];

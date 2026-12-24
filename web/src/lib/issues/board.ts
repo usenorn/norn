@@ -1,6 +1,6 @@
 import type { components } from "#lib/api/dashboard.gen.js";
 import type { WorkflowState } from "#lib/team/states.js";
-import type { Project } from "#lib/projects/projects.js";
+import type { ProjectSummary } from "#lib/projects/projects.js";
 import type { Issue, IssuePriority } from "./issues";
 import { tabAdmits, tallyOf, tallyTotal, type IssueGroupTally } from "./filter";
 import { priorities } from "./issues";
@@ -129,7 +129,7 @@ export type IssueColumn = {
 export type GroupingContext = {
 	states: WorkflowState[];
 	members: { accountId: string; displayName?: string }[];
-	projects: Project[];
+	projects: ProjectSummary[];
 	tab: IssueTab;
 	backlogStateIds: string[];
 };

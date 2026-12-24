@@ -12,7 +12,7 @@
 	import StatusIcon from "#lib/components/norn/status-icon.svelte";
 	import PropertyPicker, { type PickerOption } from "#lib/issues/property-picker.svelte";
 	import IssuePicker from "#lib/issues/issue-picker.svelte";
-	import type { Project } from "#lib/projects/projects.js";
+	import type { ProjectSummary } from "#lib/projects/projects.js";
 	import { showSuccess } from "#lib/toast/toasts.js";
 	import { workspacePath } from "#lib/workspace/navigation.js";
 	import LinkRow from "./link-row.svelte";
@@ -28,7 +28,7 @@
 	}: {
 		links: DocLinks;
 		workspaceId: string;
-		projects: Project[];
+		projects: ProjectSummary[];
 		workspace: string;
 		editable: boolean;
 		docId: string;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Project } from "#lib/projects/projects.js";
+import type { ProjectSummary } from "#lib/projects/projects.js";
 import {
 	choicesFor,
 	evidenceHealth,
@@ -76,7 +76,7 @@ describe("memory filters", () => {
 	});
 
 	it("names each chosen filter and links to the list without it", () => {
-		const projects = [{ id: "p1", name: "Billing" }] as Project[];
+		const projects = [{ id: "p1", name: "Billing" }] as ProjectSummary[];
 		const chips = memoryFacetChips("acme", { tab: "accepted", scope: "personal", project: "p1" }, projects);
 
 		expect(chips.map((chip) => chip.label)).toEqual(["Shared with: Only me", "Applies to: Billing"]);
@@ -164,7 +164,7 @@ describe("memory failures", () => {
 });
 
 describe("scope line", () => {
-	const projects = [{ id: "p1", name: "Billing" }] as Project[];
+	const projects = [{ id: "p1", name: "Billing" }] as ProjectSummary[];
 
 	it("names the project and component a memory applies to", () => {
 		expect(scopeLine(memory("m1", "accepted"), projects)).toBe("The whole workspace");

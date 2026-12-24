@@ -9,7 +9,7 @@
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
-	import type { Project } from "#lib/projects/projects.js";
+	import type { ProjectSummary } from "#lib/projects/projects.js";
 	import { showSuccess } from "#lib/toast/toasts.js";
 	import AudienceFields from "./audience-fields.svelte";
 	import DocReaders from "./doc-readers.svelte";
@@ -36,7 +36,7 @@
 		open?: boolean;
 		doc: Doc;
 		shownReaders?: Readers;
-		projects: Project[];
+		projects: ProjectSummary[];
 		workspaceId: string;
 		workspaceName: string;
 	} = $props();

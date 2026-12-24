@@ -4,13 +4,13 @@ import type {
 	APIScope,
 	WorkspaceAgentSettings,
 } from "#lib/agents/agents.js";
-import type { Project } from "#lib/projects/projects.js";
+import type { ProjectSummary } from "#lib/projects/projects.js";
 import type { Team } from "#lib/team/teams.js";
 
 export type AgentsPreview = {
 	listing?: AgentListing;
 	teams?: Team[];
-	projects?: Project[];
+	projects?: ProjectSummary[];
 	mayOpenToWorkspace?: boolean;
 	busy?: boolean;
 	failure?: AgentFailure;
@@ -198,7 +198,6 @@ export const agentsPreviewStates: Record<string, AgentsPreview> = import.meta.en
 						workspaceId: "00000000-0000-4000-8000-0000000009a1",
 						slug: "payments",
 						name: "Payments",
-						description: "",
 						state: "active",
 						archived: false,
 						concealedWork: false,

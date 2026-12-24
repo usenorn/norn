@@ -33,15 +33,15 @@ export const load: PageServerLoad = async ({ depends, route, locals, params, url
 		return { detail: { kind: "loading" }, progress: undefined };
 	}
 
-	const projects = await locals.api.GET("/workspaces/{workspaceId}/projects", {
-		params: { path: { workspaceId: workspace.id }, query: { archived: true } },
+	const found = await locals.api.GET("/workspaces/{workspaceId}/projects/by-slug/{projectSlug}", {
+		params: { path: { workspaceId: workspace.id, projectSlug: params.slug } },
 	});
 
-	if (projects.error || !projects.data) return unavailable;
+	if (found.response.status === 404) return { ...unavailable, detail: { kind: "not_found" } };
 
-	const project = projects.data.find((candidate) => candidate.slug === params.slug);
+	if (found.error || !found.data) return unavailable;
 
-	if (!project) return { ...unavailable, detail: { kind: "not_found" } };
+	const project = found.data;
 
 	const path = { workspaceId: workspace.id, projectId: project.id };
 

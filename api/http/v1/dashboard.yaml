@@ -5137,7 +5137,7 @@ paths:
             application/json:
               schema:
                 type: array
-                items: { $ref: '#/components/schemas/Project' }
+                items: { $ref: '#/components/schemas/ProjectSummary' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '500': { $ref: '#/components/responses/Problem' }
@@ -5162,6 +5162,28 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/ProjectConflict' }
         '422': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+
+  /workspaces/{workspaceId}/projects/by-slug/{projectSlug}:
+    get:
+      tags: [projects]
+      operationId: getWorkspaceProjectBySlug
+      summary: Read one project by the slug in its address
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - name: projectSlug
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: The project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Project' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
 
   /workspaces/{workspaceId}/projects/{projectId}:
@@ -12259,22 +12281,14 @@ components:
       type: string
       enum: [on_track, at_risk, off_track]
 
-    Project:
+    ProjectSummary:
       type: object
-      required: [id, workspaceId, slug, name, description, state, archived, concealedWork, createdAt]
+      required: [id, workspaceId, slug, name, state, archived, concealedWork, createdAt]
       properties:
         id: { type: string, format: uuid }
         workspaceId: { type: string, format: uuid }
         slug: { type: string }
         name: { type: string }
-        description: { type: string }
-        agentInstructions:
-          type: string
-          maxLength: 20000
-          description: >-
-            Standing instructions for agents at this level, written the way an AGENTS.md file is.
-            The workspace's, the project's and the agent's own instructions are added together
-            rather than replacing one another, the workspace's carrying the most weight.
         state: { $ref: '#/components/schemas/ProjectState' }
         leadAccountId: { type: string, format: uuid }
         leadName: { type: string }
@@ -12294,6 +12308,21 @@ components:
             True when the project holds issues on teams the caller cannot see. The figures they are
             given cover only their own teams; no count of the concealed work is disclosed.
         createdAt: { type: string, format: date-time }
+
+    Project:
+      allOf:
+        - $ref: '#/components/schemas/ProjectSummary'
+        - type: object
+          required: [description]
+          properties:
+            description: { type: string }
+            agentInstructions:
+              type: string
+              maxLength: 20000
+              description: >-
+                Standing instructions for agents at this level, written the way an AGENTS.md file is.
+                The workspace's, the project's and the agent's own instructions are added together
+                rather than replacing one another, the workspace's carrying the most weight.
 
     CreateProjectRequest:
       type: object
@@ -13987,8 +14016,12 @@ components:
         projectId: { type: string, format: uuid }
         projectName: { type: string }
         projectSlug: { type: string }
-        childProgress: { $ref: '#/components/schemas/IssueProgress' }
-        blocked: { type: boolean }
+        childProgress:
+          allOf: [{ $ref: '#/components/schemas/IssueProgress' }]
+          description: Left out of a list when the issue has no children.
+        blocked:
+          type: boolean
+          description: Left out of a list when nothing blocks the issue.
         state: { $ref: '#/components/schemas/IssueState' }
         labels:
           type: array
