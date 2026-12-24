@@ -192,6 +192,21 @@ func (mr *MockCycleMockRecorder) LockByID(ctx, cycleID any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LockByID", reflect.TypeOf((*MockCycle)(nil).LockByID), ctx, cycleID)
 }
 
+// LockByIDs mocks base method.
+func (m *MockCycle) LockByIDs(ctx context.Context, cycleIDs []uuid.UUID) (map[uuid.UUID]entity.Cycle, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LockByIDs", ctx, cycleIDs)
+	ret0, _ := ret[0].(map[uuid.UUID]entity.Cycle)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// LockByIDs indicates an expected call of LockByIDs.
+func (mr *MockCycleMockRecorder) LockByIDs(ctx, cycleIDs any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LockByIDs", reflect.TypeOf((*MockCycle)(nil).LockByIDs), ctx, cycleIDs)
+}
+
 // NextAfter mocks base method.
 func (m *MockCycle) NextAfter(ctx context.Context, teamID uuid.UUID, endsOn string) (entity.Cycle, error) {
 	m.ctrl.T.Helper()
@@ -386,6 +401,20 @@ func (m *MockCycleScopeChange) Record(ctx context.Context, change entity.CycleSc
 func (mr *MockCycleScopeChangeMockRecorder) Record(ctx, change any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Record", reflect.TypeOf((*MockCycleScopeChange)(nil).Record), ctx, change)
+}
+
+// RecordAll mocks base method.
+func (m *MockCycleScopeChange) RecordAll(ctx context.Context, changes []entity.CycleScopeChange) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "RecordAll", ctx, changes)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// RecordAll indicates an expected call of RecordAll.
+func (mr *MockCycleScopeChangeMockRecorder) RecordAll(ctx, changes any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RecordAll", reflect.TypeOf((*MockCycleScopeChange)(nil).RecordAll), ctx, changes)
 }
 
 // MockCycleResult is a mock of CycleResult interface.

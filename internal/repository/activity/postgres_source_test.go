@@ -1,11 +1,13 @@
 package activity
 
 import (
+	"context"
 	"reflect"
 	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/usenorn/norn/internal/entity"
 	"github.com/usenorn/norn/internal/repository"
 )
 
@@ -20,19 +22,14 @@ func TestTheActivityInsertWritesEveryColumnItNames(t *testing.T) {
 
 	named := strings.Count(columns[1], ",") + 1
 
-	values := regexp.MustCompile(`VALUES \((.*?)\)`).FindStringSubmatch(recordActivityQuery)
-	if values == nil {
-		t.Fatal("could not find the activity insert's VALUES list")
-	}
+	bound := len(activityRow(context.Background(), entity.Activity{}))
 
-	placeholders := strings.Count(values[1], "$")
-
-	if named != placeholders {
+	if named != bound || bound != activityColumnCount {
 		t.Fatalf(
 			"the insert names %d columns but binds %d values. A column added to the table and to "+
 				"the entity but not here is written as its default, so the field silently never "+
 				"persists and nothing fails loudly.",
-			named, placeholders,
+			named, bound,
 		)
 	}
 }

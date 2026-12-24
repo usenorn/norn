@@ -51,8 +51,10 @@ func (s *workflowStatesService) reclassify(
 
 	now := time.Now().UTC()
 
+	entries := make([]entity.Activity, 0, len(held))
+
 	for _, issue := range held {
-		if err := s.activity.Record(ctx, entity.Activity{
+		entries = append(entries, entity.Activity{
 			WorkspaceID:  issue.WorkspaceID,
 			Subject:      entity.IssueSubject(issue.ID),
 			Actor:        decision.ActivityActor(),
@@ -63,12 +65,10 @@ func (s *workflowStatesService) reclassify(
 			ToCategory:   category,
 			Version:      issue.Version,
 			CreatedAt:    now,
-		}); err != nil {
-			return err
-		}
+		})
 	}
 
-	return nil
+	return s.activity.RecordAll(ctx, entries)
 }
 
 func (s *workflowStatesService) rehouse(
@@ -83,8 +83,10 @@ func (s *workflowStatesService) rehouse(
 
 	now := time.Now().UTC()
 
+	entries := make([]entity.Activity, 0, len(held))
+
 	for _, issue := range held {
-		if err := s.activity.Record(ctx, entity.Activity{
+		entries = append(entries, entity.Activity{
 			WorkspaceID:  issue.WorkspaceID,
 			Subject:      entity.IssueSubject(issue.ID),
 			Actor:        decision.ActivityActor(),
@@ -95,12 +97,10 @@ func (s *workflowStatesService) rehouse(
 			ToCategory:   joining.Category,
 			Version:      issue.Version,
 			CreatedAt:    now,
-		}); err != nil {
-			return err
-		}
+		})
 	}
 
-	return nil
+	return s.activity.RecordAll(ctx, entries)
 }
 
 func (s *workflowStatesService) decide(

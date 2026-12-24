@@ -16,6 +16,7 @@ import (
 
 	uuid "github.com/google/uuid"
 	entity "github.com/usenorn/norn/internal/entity"
+	repository "github.com/usenorn/norn/internal/repository"
 	gomock "go.uber.org/mock/gomock"
 )
 
@@ -161,6 +162,21 @@ func (m *MockIssue) ListChildren(ctx context.Context, workspaceID, parentID uuid
 func (mr *MockIssueMockRecorder) ListChildren(ctx, workspaceID, parentID, scope any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListChildren", reflect.TypeOf((*MockIssue)(nil).ListChildren), ctx, workspaceID, parentID, scope)
+}
+
+// ListChildrenOf mocks base method.
+func (m *MockIssue) ListChildrenOf(ctx context.Context, workspaceID uuid.UUID, parentIDs []uuid.UUID, scope entity.TeamScope) ([]entity.Issue, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListChildrenOf", ctx, workspaceID, parentIDs, scope)
+	ret0, _ := ret[0].([]entity.Issue)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListChildrenOf indicates an expected call of ListChildrenOf.
+func (mr *MockIssueMockRecorder) ListChildrenOf(ctx, workspaceID, parentIDs, scope any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListChildrenOf", reflect.TypeOf((*MockIssue)(nil).ListChildrenOf), ctx, workspaceID, parentIDs, scope)
 }
 
 // ListVisible mocks base method.
@@ -442,6 +458,21 @@ func (mr *MockIssueMockRecorder) SetStatus(ctx, issueID, expectedVersion, lifecy
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetStatus", reflect.TypeOf((*MockIssue)(nil).SetStatus), ctx, issueID, expectedVersion, lifecycle, changedAt)
 }
 
+// SetStatusAll mocks base method.
+func (m *MockIssue) SetStatusAll(ctx context.Context, updates []repository.IssueStatusUpdate, changedAt time.Time) ([]uuid.UUID, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SetStatusAll", ctx, updates, changedAt)
+	ret0, _ := ret[0].([]uuid.UUID)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// SetStatusAll indicates an expected call of SetStatusAll.
+func (mr *MockIssueMockRecorder) SetStatusAll(ctx, updates, changedAt any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetStatusAll", reflect.TypeOf((*MockIssue)(nil).SetStatusAll), ctx, updates, changedAt)
+}
+
 // StampLabels mocks base method.
 func (m *MockIssue) StampLabels(ctx context.Context, issueID uuid.UUID, expectedVersion int, changedAt time.Time) error {
 	m.ctrl.T.Helper()
@@ -454,6 +485,21 @@ func (m *MockIssue) StampLabels(ctx context.Context, issueID uuid.UUID, expected
 func (mr *MockIssueMockRecorder) StampLabels(ctx, issueID, expectedVersion, changedAt any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "StampLabels", reflect.TypeOf((*MockIssue)(nil).StampLabels), ctx, issueID, expectedVersion, changedAt)
+}
+
+// StampLabelsAll mocks base method.
+func (m *MockIssue) StampLabelsAll(ctx context.Context, versions []repository.IssueVersion, changedAt time.Time) ([]uuid.UUID, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "StampLabelsAll", ctx, versions, changedAt)
+	ret0, _ := ret[0].([]uuid.UUID)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// StampLabelsAll indicates an expected call of StampLabelsAll.
+func (mr *MockIssueMockRecorder) StampLabelsAll(ctx, versions, changedAt any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "StampLabelsAll", reflect.TypeOf((*MockIssue)(nil).StampLabelsAll), ctx, versions, changedAt)
 }
 
 // SubtreeHeight mocks base method.
@@ -498,6 +544,21 @@ func (m *MockIssue) Update(ctx context.Context, issueID uuid.UUID, expectedVersi
 func (mr *MockIssueMockRecorder) Update(ctx, issueID, expectedVersion, change, timestamps, changedAt any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Update", reflect.TypeOf((*MockIssue)(nil).Update), ctx, issueID, expectedVersion, change, timestamps, changedAt)
+}
+
+// UpdateAll mocks base method.
+func (m *MockIssue) UpdateAll(ctx context.Context, updates []repository.IssueUpdate, change repository.IssueSharedChange, changedAt time.Time) ([]uuid.UUID, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UpdateAll", ctx, updates, change, changedAt)
+	ret0, _ := ret[0].([]uuid.UUID)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// UpdateAll indicates an expected call of UpdateAll.
+func (mr *MockIssueMockRecorder) UpdateAll(ctx, updates, change, changedAt any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateAll", reflect.TypeOf((*MockIssue)(nil).UpdateAll), ctx, updates, change, changedAt)
 }
 
 // VisibleExists mocks base method.

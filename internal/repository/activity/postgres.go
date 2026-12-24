@@ -3,6 +3,9 @@ package activity
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -20,7 +23,12 @@ INSERT INTO workspace_activity (
     from_state_name, to_state_name, from_state_category, to_state_category,
     field, from_value, to_value, version, bulk_action_id, created_at
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)`
+VALUES `
+
+const (
+	activityColumnCount = 22
+	activityBatchSize   = 1000
+)
 
 const stateChangesQuery = `
 SELECT issue_id, from_state_category, to_state_category, created_at
@@ -145,6 +153,37 @@ func subjectPredicate(kind entity.ActivitySubjectKind) string {
 }
 
 func (r *activityRepository) Record(ctx context.Context, activity entity.Activity) error {
+	return r.RecordAll(ctx, []entity.Activity{activity})
+}
+
+func (r *activityRepository) RecordAll(ctx context.Context, activities []entity.Activity) error {
+	for batch := range slices.Chunk(activities, activityBatchSize) {
+		rows := make([]string, 0, len(batch))
+		args := make([]any, 0, len(batch)*activityColumnCount)
+
+		for _, activity := range batch {
+			row := activityRow(ctx, activity)
+			places := make([]string, len(row))
+
+			for i := range row {
+				places[i] = "$" + strconv.Itoa(len(args)+i+1)
+			}
+
+			rows = append(rows, "("+strings.Join(places, ", ")+")")
+			args = append(args, row...)
+		}
+
+		if _, err := r.db.Querier(ctx).ExecContext(
+			ctx, recordActivityQuery+strings.Join(rows, ", "), args...,
+		); err != nil {
+			return fmt.Errorf("record activity: %w", err)
+		}
+	}
+
+	return nil
+}
+
+func activityRow(ctx context.Context, activity entity.Activity) []any {
 	if activity.ID == uuid.Nil {
 		activity.ID = uuid.New()
 	}
@@ -166,9 +205,7 @@ func (r *activityRepository) Record(ctx context.Context, activity entity.Activit
 		issueID, projectID = uuid.Nil, activity.Subject.ID
 	}
 
-	if _, err := r.db.Querier(ctx).ExecContext(
-		ctx,
-		recordActivityQuery,
+	return []any{
 		activity.ID.String(),
 		activity.OperationID.String(),
 		activity.WorkspaceID.String(),
@@ -191,11 +228,7 @@ func (r *activityRepository) Record(ctx context.Context, activity entity.Activit
 		activity.Version,
 		optionalID(activity.BulkActionID),
 		activity.CreatedAt,
-	); err != nil {
-		return fmt.Errorf("record activity: %w", err)
 	}
-
-	return nil
 }
 
 func (r *activityRepository) ListStateChanges(

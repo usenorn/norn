@@ -663,7 +663,7 @@ func (s *cyclesService) Close(
 			wanted = append(wanted, following.ID)
 		}
 
-		locked, err := s.lockCycles(ctx, wanted)
+		locked, err := s.cycles.LockByIDs(ctx, wanted)
 		if err != nil {
 			return err
 		}
@@ -1071,24 +1071,6 @@ func reviewed(input service.CloseCycleInput, open []entity.Issue) error {
 	return nil
 }
 
-func (s *cyclesService) lockCycles(
-	ctx context.Context,
-	cycleIDs []uuid.UUID,
-) (map[uuid.UUID]entity.Cycle, error) {
-	locked := map[uuid.UUID]entity.Cycle{}
-
-	for _, cycleID := range entity.LockOrder(cycleIDs) {
-		cycle, err := s.cycles.LockByID(ctx, cycleID)
-		if err != nil {
-			return nil, err
-		}
-
-		locked[cycleID] = cycle
-	}
-
-	return locked, nil
-}
-
 func (s *cyclesService) roll(
 	ctx context.Context,
 	cycle entity.Cycle,
@@ -1191,19 +1173,23 @@ func (s *cyclesService) mark(
 	decision entity.Decision,
 	now time.Time,
 ) error {
+	if len(issueIDs) == 0 {
+		return nil
+	}
+
+	changes := make([]entity.CycleScopeChange, 0, len(issueIDs))
+
 	for _, issueID := range issueIDs {
-		if err := s.scopeChanges.Record(ctx, entity.CycleScopeChange{
+		changes = append(changes, entity.CycleScopeChange{
 			CycleID:        cycle.ID,
 			IssueID:        issueID,
 			Change:         kind,
 			ActorAccountID: decision.Actor.AccountID,
 			ChangedAt:      now,
-		}); err != nil {
-			return err
-		}
+		})
 	}
 
-	return nil
+	return s.scopeChanges.RecordAll(ctx, changes)
 }
 
 func (s *cyclesService) Generate(ctx context.Context) error {

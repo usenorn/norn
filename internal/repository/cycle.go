@@ -22,6 +22,7 @@ type Cycle interface {
 	ListVisible(ctx context.Context, scope entity.TeamScope, filter CycleFilter) ([]entity.Cycle, error)
 	ListByTeamID(ctx context.Context, teamID uuid.UUID) ([]entity.Cycle, error)
 	LockByID(ctx context.Context, cycleID uuid.UUID) (entity.Cycle, error)
+	LockByIDs(ctx context.Context, cycleIDs []uuid.UUID) (map[uuid.UUID]entity.Cycle, error)
 	Close(ctx context.Context, cycleID uuid.UUID, closedAt time.Time, closedBy *uuid.UUID, rollover entity.CycleRollover) (entity.Cycle, error)
 	SetOwner(ctx context.Context, cycleID uuid.UUID, owner *uuid.UUID) (entity.Cycle, error)
 	NextAfter(ctx context.Context, teamID uuid.UUID, endsOn string) (entity.Cycle, error)
@@ -46,6 +47,7 @@ type CycleCadence interface {
 
 type CycleScopeChange interface {
 	Record(ctx context.Context, change entity.CycleScopeChange) error
+	RecordAll(ctx context.Context, changes []entity.CycleScopeChange) error
 	ListByCycleID(
 		ctx context.Context,
 		cycleID uuid.UUID,

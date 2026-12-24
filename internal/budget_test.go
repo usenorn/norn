@@ -35,6 +35,8 @@ import (
 const (
 	fullScaleIssues = 120_000
 	quietRuns       = 5
+	bulkIssues      = 50
+	spareIssueCount = 1100
 	seedTimeout     = 15 * time.Minute
 )
 
@@ -48,8 +50,10 @@ type budget struct {
 }
 
 var (
-	ordinary = budget{elapsed: 50 * time.Millisecond, statements: 10, bytes: 100 << 10}
-	grouped  = budget{elapsed: 120 * time.Millisecond, statements: 10, bytes: 210 << 10}
+	ordinary    = budget{elapsed: 50 * time.Millisecond, statements: 10, bytes: 100 << 10}
+	grouped     = budget{elapsed: 120 * time.Millisecond, statements: 10, bytes: 210 << 10}
+	changed     = budget{elapsed: 50 * time.Millisecond, statements: 16, bytes: 100 << 10}
+	changedMany = budget{elapsed: 120 * time.Millisecond, statements: 30, bytes: 100 << 10}
 )
 
 var unmeasured = map[string]string{
@@ -176,10 +180,16 @@ func (b *bench) create(t *testing.T, path string, body any) map[string]any {
 func (b *bench) hold(t *testing.T, method, path string, body any, allowed budget, timed bool, refusal int) {
 	t.Helper()
 
+	b.judge(t, func(int) measurement { return b.send(t, method, path, body) }, allowed, timed, refusal)
+}
+
+func (b *bench) judge(t *testing.T, ask func(run int) measurement, allowed budget, timed bool, refusal int) {
+	t.Helper()
+
 	runs := make([]measurement, 0, quietRuns)
 
-	for range quietRuns {
-		runs = append(runs, b.send(t, method, path, body))
+	for run := range quietRuns {
+		runs = append(runs, ask(run))
 	}
 
 	slices.SortFunc(runs, func(one, other measurement) int { return int(one.elapsed - other.elapsed) })
@@ -401,6 +411,10 @@ GROUP BY 1 ORDER BY count(*) DESC LIMIT 1`)
 SELECT project_id::text FROM workspace_issues WHERE workspace_id = $1 AND project_id IS NOT NULL
 GROUP BY 1 ORDER BY count(*) DESC LIMIT 1`)
 	b.look(t, client, "projectSlug", "SELECT slug FROM workspace_projects WHERE workspace_id = $1 LIMIT 1")
+	b.look(t, client, "stateId", `
+SELECT id::text FROM workspace_workflow_states
+WHERE workspace_id = $1 AND team_id = (SELECT id FROM workspace_teams WHERE workspace_id = $1 AND key = 'ENG')
+  AND category = 'complete' LIMIT 1`)
 	b.look(t, client, "labelId", "SELECT id::text FROM workspace_labels WHERE workspace_id = $1 AND name = 'label-3'")
 	b.look(t, client, "executionId", "SELECT id FROM workspace_executions WHERE workspace_id = $1 LIMIT 1")
 	b.look(t, client, "artifactId", `
@@ -622,6 +636,143 @@ func TestTheDashboardStaysWithinItsBudgets(t *testing.T) {
 			b.hold(t, http.MethodPost, within+"/issues/query", asked.body, asked.allowed, timed, 0)
 		})
 	}
+
+	b.change(t, client, timed)
+}
+
+type change struct {
+	method string
+	path   string
+	body   map[string]any
+}
+
+func (b *bench) change(t *testing.T, client *postgres.Client, timed bool) {
+	t.Helper()
+
+	within := "/workspaces/" + b.fixtures["workspaceId"]
+	spare := b.spareIssues(t, client)
+	next := func() string {
+		id := spare[0]
+		spare = spare[1:]
+
+		return id
+	}
+	several := func(count int) []string {
+		ids := spare[:count]
+		spare = spare[count:]
+
+		return ids
+	}
+	edit := func(fields map[string]any) func(int) change {
+		return func(int) change {
+			body := map[string]any{"expectedVersion": 1}
+			for name, value := range fields {
+				body[name] = value
+			}
+
+			return change{http.MethodPatch, within + "/issues/" + next(), body}
+		}
+	}
+	bulk := func(fields map[string]any) func(int) change {
+		return func(int) change {
+			return change{http.MethodPost, within + "/issues/bulk", map[string]any{
+				"change": fields, "issueIds": several(bulkIssues),
+			}}
+		}
+	}
+
+	for _, entry := range []struct {
+		name    string
+		allowed budget
+		make    func(run int) change
+	}{
+		{"create an issue", changed, func(run int) change {
+			return change{http.MethodPost, within + "/issues", map[string]any{
+				"teamId": b.fixtures["teamId"], "title": "Measured " + strconv.Itoa(run),
+			}}
+		}},
+		{"set a priority", changed, edit(map[string]any{"priority": "urgent"})},
+		{"assign", changed, edit(map[string]any{"assigneeId": b.fixtures["accountId"]})},
+		{"move to a state", changed, edit(map[string]any{"stateId": b.fixtures["stateId"]})},
+		{"rename", changed, edit(map[string]any{"title": "Renamed while measuring"})},
+		{"describe", changed, edit(map[string]any{"description": "Written while measuring."})},
+		{"set a due date", changed, edit(map[string]any{"dueOn": "2030-01-01"})},
+		{"reorder", changed, func(int) change {
+			return change{http.MethodPatch, within + "/issues/" + next(), map[string]any{
+				"expectedVersion": 1, "afterIssueId": next(),
+			}}
+		}},
+		{"comment", changed, func(run int) change {
+			return change{http.MethodPost, within + "/issues/" + next() + "/comments", map[string]any{
+				"body": "Measured " + strconv.Itoa(run),
+			}}
+		}},
+		{"follow", changed, func(int) change {
+			return change{http.MethodPut, within + "/issues/" + next() + "/follow", map[string]any{"state": "following"}}
+		}},
+		{"label", changed, func(int) change {
+			return change{http.MethodPut, within + "/issues/" + next() + "/labels", map[string]any{
+				"expectedVersion": 1, "labelIds": []string{b.fixtures["labelId"]},
+			}}
+		}},
+		{"archive", changed, func(int) change {
+			return change{http.MethodPost, within + "/issues/" + next() + "/status", map[string]any{
+				"expectedVersion": 1, "status": "archived",
+			}}
+		}},
+		{"set many priorities", changedMany, bulk(map[string]any{"priority": "low"})},
+		{"move many to a state", changedMany, bulk(map[string]any{"stateId": b.fixtures["stateId"]})},
+		{"label many", changedMany, bulk(map[string]any{"addLabelId": b.fixtures["labelId"]})},
+		{"archive many", changedMany, bulk(map[string]any{"status": "archived"})},
+		{"read everything", changed, func(int) change {
+			return change{http.MethodPost, within + "/notifications/read", nil}
+		}},
+	} {
+		t.Run(entry.name, func(t *testing.T) {
+			b.judge(t, func(run int) measurement {
+				asked := entry.make(run)
+
+				if asked.body == nil {
+					return b.send(t, asked.method, asked.path, nil)
+				}
+
+				return b.send(t, asked.method, asked.path, asked.body)
+			}, entry.allowed, timed, 0)
+		})
+	}
+}
+
+func (b *bench) spareIssues(t *testing.T, client *postgres.Client) []string {
+	t.Helper()
+
+	rows, err := client.QueryContext(t.Context(), `
+SELECT id::text FROM workspace_issues
+WHERE workspace_id = $1 AND team_id = $2 AND version = 1 AND parent_issue_id IS NULL
+  AND status = 'active' AND triage_state IS NULL AND id <> $3
+ORDER BY number DESC LIMIT $4`,
+		b.fixtures["workspaceId"], b.fixtures["teamId"], b.fixtures["issueId"], spareIssueCount)
+	if err != nil {
+		t.Fatalf("finding issues to change failed: %v", err)
+	}
+
+	defer func() { _ = rows.Close() }()
+
+	ids := make([]string, 0, spareIssueCount)
+
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			t.Fatalf("reading an issue to change failed: %v", err)
+		}
+
+		ids = append(ids, id)
+	}
+
+	if err := rows.Err(); err != nil || len(ids) < spareIssueCount {
+		t.Fatalf("found %d issues to change, want %d: %v", len(ids), spareIssueCount, err)
+	}
+
+	return ids
 }
 
 var queries = map[string]string{

@@ -56,6 +56,12 @@ ON CONFLICT (issue_id, label_id) DO NOTHING`
 
 const dropApplicationsQuery = `DELETE FROM workspace_issue_labels WHERE label_id = $1`
 
+const applyLabelQuery = `
+INSERT INTO workspace_issue_labels (workspace_id, issue_id, label_id, label_team_id, label_group_id)
+SELECT $1::uuid, issue_id, $2::uuid, $3::uuid, $4::uuid
+FROM unnest($5::uuid[]) AS issue_id
+ON CONFLICT (issue_id, label_id) DO NOTHING`
+
 const clearOtherApplicationsQuery = `
 DELETE FROM workspace_issue_labels
 WHERE issue_id = $1 AND label_id <> ALL($2::uuid[])`
@@ -411,6 +417,35 @@ func (r *labelRepository) Delete(ctx context.Context, id uuid.UUID) error {
 
 	if deleted == 0 {
 		return entity.ErrLabelNotFound
+	}
+
+	return nil
+}
+
+func (r *labelRepository) Apply(
+	ctx context.Context,
+	workspaceID uuid.UUID,
+	label entity.Label,
+	issueIDs []uuid.UUID,
+) error {
+	if len(issueIDs) == 0 {
+		return nil
+	}
+
+	issues := make([]string, 0, len(issueIDs))
+	for _, issueID := range issueIDs {
+		issues = append(issues, issueID.String())
+	}
+
+	if _, err := r.db.Querier(ctx).ExecContext(
+		ctx, applyLabelQuery,
+		workspaceID.String(), label.ID.String(), optionalID(label.TeamID), optionalID(label.GroupID), issues,
+	); err != nil {
+		if translated := translateWriteError(err); !errors.Is(translated, err) {
+			return translated
+		}
+
+		return fmt.Errorf("apply label to issues: %w", err)
 	}
 
 	return nil

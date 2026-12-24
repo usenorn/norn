@@ -11,6 +11,7 @@ import (
 	"go.uber.org/mock/gomock"
 
 	"github.com/usenorn/norn/internal/entity"
+	"github.com/usenorn/norn/internal/repository"
 	accountrepo "github.com/usenorn/norn/internal/repository/account"
 	activityrepo "github.com/usenorn/norn/internal/repository/activity"
 	agentrepo "github.com/usenorn/norn/internal/repository/agent"
@@ -26,6 +27,7 @@ import (
 	"github.com/usenorn/norn/internal/service"
 	authorizersvc "github.com/usenorn/norn/internal/service/authorizer"
 	bulksvc "github.com/usenorn/norn/internal/service/bulkoperation"
+	eventsvc "github.com/usenorn/norn/internal/service/event"
 )
 
 type harness struct {
@@ -43,6 +45,9 @@ type harness struct {
 	acquired     []string
 	scopeChanges *cyclerepo.MockCycleScopeChange
 	jobs         *jobqueuerepo.MockJobProducer
+	events       *eventsvc.MockEvents
+	published    []entity.Event
+	held         entity.WorkflowState
 	codeLinks    *scmrepo.MockCodeLink
 	authorizer   *authorizersvc.MockAuthorizer
 	actor        entity.Actor
@@ -73,6 +78,7 @@ func newHarness(t *testing.T, scope entity.TeamScope) *harness {
 		cycles:       cyclerepo.NewMockCycle(ctrl),
 		scopeChanges: cyclerepo.NewMockCycleScopeChange(ctrl),
 		jobs:         jobqueuerepo.NewMockJobProducer(ctrl),
+		events:       eventsvc.NewMockEvents(ctrl),
 		codeLinks:    scmrepo.NewMockCodeLink(ctrl),
 		authorizer:   authorizersvc.NewMockAuthorizer(ctrl),
 		actor:        entity.Actor{Kind: entity.ActorKindUser, AccountID: uuid.New()},
@@ -90,11 +96,13 @@ func newHarness(t *testing.T, scope entity.TeamScope) *harness {
 	h.lockedIssues = map[uuid.UUID]entity.Issue{}
 
 	h.cycles.EXPECT().
-		LockByID(gomock.Any(), gomock.Any()).
-		DoAndReturn(func(_ context.Context, cycleID uuid.UUID) (entity.Cycle, error) {
-			h.acquired = append(h.acquired, "cycle "+cycleID.String())
+		LockByIDs(gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, cycleIDs []uuid.UUID) (map[uuid.UUID]entity.Cycle, error) {
+			for _, cycleID := range entity.LockOrder(cycleIDs) {
+				h.acquired = append(h.acquired, "cycle "+cycleID.String())
+			}
 
-			return h.lockedCycles[cycleID], nil
+			return h.lockedCycles, nil
 		}).
 		AnyTimes()
 
@@ -103,7 +111,7 @@ func newHarness(t *testing.T, scope entity.TeamScope) *harness {
 		DoAndReturn(func(_ context.Context, _ []uuid.UUID) ([]entity.WorkflowState, error) {
 			h.acquired = append(h.acquired, "state")
 
-			return nil, nil
+			return []entity.WorkflowState{h.held}, nil
 		}).
 		AnyTimes()
 
@@ -151,8 +159,13 @@ func newHarness(t *testing.T, scope entity.TeamScope) *harness {
 
 	h.service = bulksvc.New(
 		h.actions, h.agents, h.issues, h.states, h.labels, h.activity, h.members, h.accounts,
-		h.cycles, h.scopeChanges, h.jobs, h.authorizer, tx,
+		h.cycles, h.scopeChanges, h.jobs, h.events, h.authorizer, tx,
 	)
+
+	h.events.EXPECT().
+		Publish(gomock.Any(), gomock.Any()).
+		Do(func(_ context.Context, event entity.Event) { h.published = append(h.published, event) }).
+		AnyTimes()
 
 	h.codeLinks.EXPECT().
 		ListByIssue(gomock.Any(), gomock.Any(), gomock.Any()).
@@ -166,6 +179,30 @@ func (h *harness) lock(issues ...entity.Issue) {
 	for _, issue := range issues {
 		h.lockedIssues[issue.ID] = issue
 	}
+}
+
+func (h *harness) update(lost ...uuid.UUID) *[]repository.IssueSharedChange {
+	changes := &[]repository.IssueSharedChange{}
+
+	h.issues.EXPECT().
+		UpdateAll(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		DoAndReturn(func(
+			_ context.Context, updates []repository.IssueUpdate, change repository.IssueSharedChange, _ time.Time,
+		) ([]uuid.UUID, error) {
+			*changes = append(*changes, change)
+
+			var written []uuid.UUID
+
+			for _, update := range updates {
+				if !slices.Contains(lost, update.IssueID) {
+					written = append(written, update.IssueID)
+				}
+			}
+
+			return written, nil
+		})
+
+	return changes
 }
 
 func (h *harness) expectAction(workspaceID uuid.UUID, expected *int) uuid.UUID {
@@ -211,12 +248,9 @@ func TestABatchAppliesWhatItCanAndReportsEachFailureIndividually(t *testing.T) {
 
 	h.lock(ok, stale, hidden)
 
-	h.issues.EXPECT().Update(gomock.Any(), ok.ID, 1, gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
-	h.issues.EXPECT().
-		Update(gomock.Any(), stale.ID, 1, gomock.Any(), gomock.Any(), gomock.Any()).
-		Return(entity.ErrIssueStale)
+	h.update(stale.ID)
 
-	h.activity.EXPECT().Record(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+	h.activity.EXPECT().RecordAll(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 	h.actions.EXPECT().RecordOutcomes(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 	h.actions.EXPECT().Advance(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 	h.actions.EXPECT().Claim(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
@@ -269,8 +303,8 @@ func TestAnIssueOnATeamOutsideTheScopeIsUnreadableNotMerelyRefused(t *testing.T)
 
 	h.expectAction(workspaceID, ptr(2))
 	h.lock(ok, hidden)
-	h.issues.EXPECT().Update(gomock.Any(), ok.ID, 1, gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
-	h.activity.EXPECT().Record(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+	h.update()
+	h.activity.EXPECT().RecordAll(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 	h.actions.EXPECT().RecordOutcomes(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 	h.actions.EXPECT().Advance(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 	h.actions.EXPECT().Claim(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
@@ -321,7 +355,7 @@ func TestABulkAssignmentToAnAgentIsRefused(t *testing.T) {
 	h.accounts.EXPECT().
 		GetByID(gomock.Any(), agentID).
 		Return(entity.Account{ID: agentID, Kind: entity.AccountKindAgent}, nil)
-	h.activity.EXPECT().Record(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+	h.activity.EXPECT().RecordAll(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 	h.actions.EXPECT().RecordOutcomes(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 	h.actions.EXPECT().Advance(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 	h.actions.EXPECT().Claim(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
@@ -430,8 +464,7 @@ func TestEveryChangeAnIssueReceivesIsAttributedToTheOneBulkAction(t *testing.T) 
 	actionID := h.expectAction(workspaceID, ptr(2))
 
 	h.lock(first, second)
-	h.issues.EXPECT().Update(gomock.Any(), gomock.Any(), 1, gomock.Any(), gomock.Any(), gomock.Any()).
-		Return(nil).Times(2)
+	h.update()
 	h.actions.EXPECT().RecordOutcomes(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 	h.actions.EXPECT().Advance(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 	h.actions.EXPECT().Claim(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
@@ -440,13 +473,14 @@ func TestEveryChangeAnIssueReceivesIsAttributedToTheOneBulkAction(t *testing.T) 
 	attributed := map[uuid.UUID]uuid.UUID{}
 
 	h.activity.EXPECT().
-		Record(gomock.Any(), gomock.Any()).
-		DoAndReturn(func(_ context.Context, entry entity.Activity) error {
-			attributed[entry.Subject.ID] = entry.BulkActionID
+		RecordAll(gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, entries []entity.Activity) error {
+			for _, entry := range entries {
+				attributed[entry.Subject.ID] = entry.BulkActionID
+			}
 
 			return nil
-		}).
-		Times(2)
+		})
 
 	urgent := entity.IssuePriorityUrgent
 
@@ -476,33 +510,23 @@ func TestMovingABatchIntoACycleCountsAsScopeAddedToAStartedCycle(t *testing.T) {
 
 	h.expectAction(workspaceID, ptr(1))
 	h.lock(issue)
-	h.cycles.EXPECT().
-		GetVisible(gomock.Any(), workspaceID, cycleID, gomock.Any()).
-		Return(entity.Cycle{
-			ID: cycleID, WorkspaceID: workspaceID, TeamID: teamID, Number: 24, StartsOn: "2020-01-01",
-		}, nil)
+	h.lockedCycles[cycleID] = entity.Cycle{
+		ID: cycleID, WorkspaceID: workspaceID, TeamID: teamID, Number: 24, StartsOn: "2020-01-01",
+	}
 
-	var joined *uuid.UUID
-
-	h.issues.EXPECT().
-		Update(gomock.Any(), issue.ID, 1, gomock.Any(), gomock.Any(), gomock.Any()).
-		DoAndReturn(func(_ context.Context, _ uuid.UUID, _ int, change entity.IssueChange, _ *entity.StateTimestamps, _ time.Time) error {
-			joined = change.CycleID
-
-			return nil
-		})
+	changes := h.update()
 
 	var recorded entity.CycleScopeChange
 
 	h.scopeChanges.EXPECT().
-		Record(gomock.Any(), gomock.Any()).
-		DoAndReturn(func(_ context.Context, change entity.CycleScopeChange) error {
-			recorded = change
+		RecordAll(gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, changes []entity.CycleScopeChange) error {
+			recorded = changes[0]
 
 			return nil
 		})
 
-	h.activity.EXPECT().Record(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+	h.activity.EXPECT().RecordAll(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 	h.actions.EXPECT().RecordOutcomes(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 	h.actions.EXPECT().Advance(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 	h.actions.EXPECT().Claim(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
@@ -515,7 +539,7 @@ func TestMovingABatchIntoACycleCountsAsScopeAddedToAStartedCycle(t *testing.T) {
 		t.Fatalf("Apply: %v", err)
 	}
 
-	if joined == nil || *joined != cycleID {
+	if joined := (*changes)[0].CycleID; joined == nil || *joined != cycleID {
 		t.Fatalf("the issue joined %v, want cycle %v", joined, cycleID)
 	}
 
@@ -539,28 +563,18 @@ func TestTakingABatchOutOfAStartedCycleCountsAsScopeRemoved(t *testing.T) {
 
 	h.expectAction(workspaceID, ptr(1))
 	h.lock(issue)
-	h.cycles.EXPECT().
-		GetVisible(gomock.Any(), workspaceID, cycleID, gomock.Any()).
-		Return(entity.Cycle{
-			ID: cycleID, WorkspaceID: workspaceID, TeamID: teamID, Number: 24, StartsOn: "2020-01-01",
-		}, nil)
+	h.lockedCycles[cycleID] = entity.Cycle{
+		ID: cycleID, WorkspaceID: workspaceID, TeamID: teamID, Number: 24, StartsOn: "2020-01-01",
+	}
 
-	var cleared bool
-
-	h.issues.EXPECT().
-		Update(gomock.Any(), issue.ID, 1, gomock.Any(), gomock.Any(), gomock.Any()).
-		DoAndReturn(func(_ context.Context, _ uuid.UUID, _ int, change entity.IssueChange, _ *entity.StateTimestamps, _ time.Time) error {
-			cleared = change.ClearCycle && change.CycleID == nil
-
-			return nil
-		})
+	changes := h.update()
 
 	var recorded entity.CycleScopeChange
 
 	h.scopeChanges.EXPECT().
-		Record(gomock.Any(), gomock.Any()).
-		DoAndReturn(func(_ context.Context, change entity.CycleScopeChange) error {
-			recorded = change
+		RecordAll(gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, changes []entity.CycleScopeChange) error {
+			recorded = changes[0]
 
 			return nil
 		})
@@ -568,9 +582,9 @@ func TestTakingABatchOutOfAStartedCycleCountsAsScopeRemoved(t *testing.T) {
 	var activity entity.Activity
 
 	h.activity.EXPECT().
-		Record(gomock.Any(), gomock.Any()).
-		DoAndReturn(func(_ context.Context, a entity.Activity) error {
-			activity = a
+		RecordAll(gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, entries []entity.Activity) error {
+			activity = entries[0]
 
 			return nil
 		})
@@ -586,7 +600,7 @@ func TestTakingABatchOutOfAStartedCycleCountsAsScopeRemoved(t *testing.T) {
 		t.Fatalf("Apply: %v", err)
 	}
 
-	if !cleared {
+	if change := (*changes)[0]; !change.ClearCycle || change.CycleID != nil {
 		t.Fatal("the issue kept its cycle, want it moved back to the backlog")
 	}
 
@@ -607,9 +621,7 @@ func TestAnIssueIsRefusedACycleBelongingToAnotherTeamWithoutFailingTheBatch(t *t
 
 	h.expectAction(workspaceID, ptr(1))
 	h.lock(issue)
-	h.cycles.EXPECT().
-		GetVisible(gomock.Any(), workspaceID, cycleID, gomock.Any()).
-		Return(entity.Cycle{ID: cycleID, WorkspaceID: workspaceID, TeamID: theirs, Number: 24}, nil)
+	h.lockedCycles[cycleID] = entity.Cycle{ID: cycleID, WorkspaceID: workspaceID, TeamID: theirs, Number: 24}
 
 	h.actions.EXPECT().RecordOutcomes(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 	h.actions.EXPECT().Advance(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
@@ -913,19 +925,9 @@ func TestABatchLocksEveryCycleItWillTouchBeforeTheFirstIssue(t *testing.T) {
 
 	h.lockedCycles[destination.ID] = destination
 
-	h.cycles.EXPECT().
-		GetVisible(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
-		DoAndReturn(func(_ context.Context, _, cycleID uuid.UUID, _ entity.TeamScope) (entity.Cycle, error) {
-			return h.lockedCycles[cycleID], nil
-		}).
-		AnyTimes()
-
-	h.issues.EXPECT().
-		Update(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
-		Return(nil).
-		AnyTimes()
-	h.scopeChanges.EXPECT().Record(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
-	h.activity.EXPECT().Record(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+	h.update()
+	h.scopeChanges.EXPECT().RecordAll(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+	h.activity.EXPECT().RecordAll(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 	h.actions.EXPECT().RecordOutcomes(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 	h.actions.EXPECT().Advance(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 	h.actions.EXPECT().Claim(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
@@ -970,20 +972,16 @@ func TestAnIssueRefusedAClosedCycleKeepsEverythingElseUnchanged(t *testing.T) {
 
 	h.expectAction(workspaceID, ptr(1))
 	h.lock(issue)
-	h.cycles.EXPECT().
-		GetVisible(gomock.Any(), workspaceID, cycleID, gomock.Any()).
-		Return(entity.Cycle{
-			ID:       cycleID,
-			TeamID:   teamID,
-			StartsOn: "2020-01-01",
-			ClosedAt: &closed,
-		}, nil)
+	h.lockedCycles[cycleID] = entity.Cycle{
+		ID:          cycleID,
+		WorkspaceID: workspaceID,
+		TeamID:      teamID,
+		StartsOn:    "2020-01-01",
+		ClosedAt:    &closed,
+	}
 
-	h.issues.EXPECT().
-		Update(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
-		Times(0)
-	h.scopeChanges.EXPECT().Record(gomock.Any(), gomock.Any()).Times(0)
-	h.activity.EXPECT().Record(gomock.Any(), gomock.Any()).Times(0)
+	h.scopeChanges.EXPECT().RecordAll(gomock.Any(), gomock.Any()).Times(0)
+	h.activity.EXPECT().RecordAll(gomock.Any(), gomock.Any()).Times(0)
 	h.actions.EXPECT().Advance(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 	h.actions.EXPECT().Claim(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
 	h.actions.EXPECT().Settle(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)

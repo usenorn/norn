@@ -33,19 +33,13 @@ func (h *harness) completingBulk(
 	h.actions.EXPECT().GetByID(gomock.Any(), workspaceID, gomock.Any()).
 		Return(entity.BulkAction{WorkspaceID: workspaceID}, nil).AnyTimes()
 
-	h.states.EXPECT().
-		ListByTeamID(gomock.Any(), gomock.Any()).
-		Return([]entity.WorkflowState{done}, nil).
-		AnyTimes()
+	h.held = done
 
 	h.lock(issues...)
 
-	h.issues.EXPECT().
-		Update(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
-		Return(nil).
-		AnyTimes()
+	h.update()
 
-	h.activity.EXPECT().Record(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+	h.activity.EXPECT().RecordAll(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 }
 
 func TestABulkCloseIsRefusedPerIssueAndTheRestStillApply(t *testing.T) {
@@ -83,20 +77,15 @@ func TestABulkCloseIsRefusedPerIssueAndTheRestStillApply(t *testing.T) {
 	h.completingBulk(t, workspaceID, []entity.Issue{blocked, clear}, done)
 
 	h.issues.EXPECT().
-		ListChildren(gomock.Any(), workspaceID, blocked.ID, gomock.Any()).
+		ListChildrenOf(gomock.Any(), workspaceID, gomock.InAnyOrder([]uuid.UUID{blocked.ID, clear.ID}), gomock.Any()).
 		Return([]entity.Issue{{
-			ID:          uuid.New(),
-			WorkspaceID: workspaceID,
-			Status:      entity.IssueStatusActive,
-			Title:       "the retry path still double-charges",
-			State:       entity.IssueState{ID: uuid.New(), Category: entity.StateCategoryActive},
-		}}, nil).
-		AnyTimes()
-
-	h.issues.EXPECT().
-		ListChildren(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).
-		Return(nil, nil).
-		AnyTimes()
+			ID:            uuid.New(),
+			WorkspaceID:   workspaceID,
+			ParentIssueID: blocked.ID,
+			Status:        entity.IssueStatusActive,
+			Title:         "the retry path still double-charges",
+			State:         entity.IssueState{ID: uuid.New(), Category: entity.StateCategoryActive},
+		}}, nil)
 
 	outcomes := map[uuid.UUID]entity.BulkOutcome{}
 

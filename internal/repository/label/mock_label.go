@@ -42,6 +42,20 @@ func (m *MockLabel) EXPECT() *MockLabelMockRecorder {
 	return m.recorder
 }
 
+// Apply mocks base method.
+func (m *MockLabel) Apply(ctx context.Context, workspaceID uuid.UUID, label entity.Label, issueIDs []uuid.UUID) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Apply", ctx, workspaceID, label, issueIDs)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// Apply indicates an expected call of Apply.
+func (mr *MockLabelMockRecorder) Apply(ctx, workspaceID, label, issueIDs any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Apply", reflect.TypeOf((*MockLabel)(nil).Apply), ctx, workspaceID, label, issueIDs)
+}
+
 // Create mocks base method.
 func (m *MockLabel) Create(ctx context.Context, label entity.Label) (entity.Label, error) {
 	m.ctrl.T.Helper()

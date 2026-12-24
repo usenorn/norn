@@ -11,6 +11,30 @@ import (
 
 //go:generate go tool mockgen -source=issue.go -destination=issue/mock_issue.go -package=issue -mock_names=Issue=MockIssue
 
+type IssueVersion struct {
+	IssueID uuid.UUID
+	Version int
+}
+
+type IssueUpdate struct {
+	IssueVersion
+	Timestamps *entity.StateTimestamps
+}
+
+type IssueSharedChange struct {
+	StateID       *uuid.UUID
+	Priority      *entity.IssuePriority
+	Assignee      *uuid.UUID
+	ClearAssignee bool
+	CycleID       *uuid.UUID
+	ClearCycle    bool
+}
+
+type IssueStatusUpdate struct {
+	IssueVersion
+	Lifecycle entity.IssueLifecycle
+}
+
 type Issue interface {
 	SetSCMAutomationSuppressed(ctx context.Context, workspaceID, issueID uuid.UUID, suppressed bool) error
 	Create(ctx context.Context, issue entity.Issue) (entity.Issue, error)
@@ -21,11 +45,14 @@ type Issue interface {
 	ListVisible(ctx context.Context, scope entity.TeamScope, page entity.IssuePage) ([]entity.Issue, error)
 	LockByID(ctx context.Context, workspaceID, issueID uuid.UUID, scope entity.TeamScope) (entity.Issue, error)
 	Update(ctx context.Context, issueID uuid.UUID, expectedVersion int, change entity.IssueChange, timestamps *entity.StateTimestamps, changedAt time.Time) error
+	UpdateAll(ctx context.Context, updates []IssueUpdate, change IssueSharedChange, changedAt time.Time) ([]uuid.UUID, error)
 	MoveToTeam(ctx context.Context, issueID uuid.UUID, expectedVersion int, teamID, stateID uuid.UUID, timestamps entity.StateTimestamps, changedAt time.Time) error
 	SetStatus(ctx context.Context, issueID uuid.UUID, expectedVersion int, lifecycle entity.IssueLifecycle, changedAt time.Time) error
+	SetStatusAll(ctx context.Context, updates []IssueStatusUpdate, changedAt time.Time) ([]uuid.UUID, error)
 	Purge(ctx context.Context, issueID uuid.UUID, due time.Time) error
 	PurgeImported(ctx context.Context, workspaceID uuid.UUID, ids []uuid.UUID) (int, error)
 	StampLabels(ctx context.Context, issueID uuid.UUID, expectedVersion int, changedAt time.Time) error
+	StampLabelsAll(ctx context.Context, versions []IssueVersion, changedAt time.Time) ([]uuid.UUID, error)
 	ReassignState(ctx context.Context, fromStateID, toStateID uuid.UUID) error
 	ListByStateID(ctx context.Context, stateID uuid.UUID) ([]entity.Issue, error)
 	ListVisibleByIDs(ctx context.Context, scope entity.TeamScope, issueIDs []uuid.UUID) ([]entity.Issue, error)
@@ -37,6 +64,7 @@ type Issue interface {
 	SubtreeHeight(ctx context.Context, issueID uuid.UUID) (int, error)
 	SetParent(ctx context.Context, issueID uuid.UUID, expectedVersion int, parentID *uuid.UUID, depth int, changedAt time.Time) error
 	ListChildren(ctx context.Context, workspaceID, parentID uuid.UUID, scope entity.TeamScope) ([]entity.Issue, error)
+	ListChildrenOf(ctx context.Context, workspaceID uuid.UUID, parentIDs []uuid.UUID, scope entity.TeamScope) ([]entity.Issue, error)
 	ProgressByCategory(ctx context.Context, scope entity.TeamScope, teamID *uuid.UUID) (entity.IssueProgress, error)
 	ProgressByCycle(ctx context.Context, scope entity.TeamScope, cycleID uuid.UUID) (entity.IssueProgress, error)
 	ProgressByProject(ctx context.Context, scope entity.TeamScope, projectID uuid.UUID) (entity.ProjectIssueProgress, error)

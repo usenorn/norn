@@ -61,9 +61,9 @@ func newHarness(t *testing.T) *harness {
 		AnyTimes()
 
 	h.activity.EXPECT().
-		Record(gomock.Any(), gomock.Any()).
-		DoAndReturn(func(_ context.Context, activity entity.Activity) error {
-			h.recorded = append(h.recorded, activity)
+		RecordAll(gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, activities []entity.Activity) error {
+			h.recorded = append(h.recorded, activities...)
 
 			return nil
 		}).
