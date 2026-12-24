@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/usenorn/norn/internal/entity"
@@ -52,6 +53,17 @@ var groupKeys = map[entity.IssueGroupBy]string{
 	entity.IssueGroupByProject:       "coalesce(i.project_id::text, '')",
 	entity.IssueGroupByCycle:         "coalesce(i.cycle_id::text, '')",
 	entity.IssueGroupByLabel:         "coalesce(il.label_id::text, '')",
+}
+
+var groupColumns = map[entity.IssueGroupBy]string{
+	entity.IssueGroupByState:         "i.state_id",
+	entity.IssueGroupByStateCategory: "s.category",
+	entity.IssueGroupByPriority:      "i.priority",
+	entity.IssueGroupByAssignee:      "i.assignee_account_id",
+	entity.IssueGroupByTeam:          "i.team_id",
+	entity.IssueGroupByProject:       "i.project_id",
+	entity.IssueGroupByCycle:         "i.cycle_id",
+	entity.IssueGroupByLabel:         "il.label_id",
 }
 
 const groupLabelJoin = `
@@ -427,10 +439,18 @@ func (r *issueRepository) pageStatement(
 		where += " AND (" + keyset + ")"
 	}
 
-	statement := "SELECT" + projected(page) + issueJoins +
-		"\nWHERE " + where +
+	limited := "\nWHERE " + where +
 		"\n" + orderBy(sort) +
 		"\nLIMIT " + b.bind(page.Limit)
+
+	statement := "SELECT" + projected(page) + issueJoins + limited
+
+	if sort[0].Field == entity.IssueSortFieldState {
+		statement = "WITH chosen AS (\nSELECT i.id" + groupSource + limited + "\n)" +
+			"\nSELECT" + projected(page) + issueJoins +
+			"\nJOIN chosen ON chosen.id = i.id" +
+			"\n" + orderBy(sort)
+	}
 
 	return statement, b.args
 }
@@ -505,8 +525,20 @@ func matched(tallies []entity.IssueGroupTally) (int, []string, bool) {
 	return total, keys, ungrouped
 }
 
-func seeksInIndexOrder(sort []entity.IssueSort) bool {
-	return sort[0].Field == entity.IssueSortFieldRank
+var (
+	newestWithin     = []entity.IssueSortField{entity.IssueSortFieldPriority, entity.IssueSortFieldDueOn}
+	heldNewestWithin = []entity.IssueGroupBy{entity.IssueGroupByState, entity.IssueGroupByAssignee}
+)
+
+func seeksInIndexOrder(groupBy entity.IssueGroupBy, sort []entity.IssueSort) bool {
+	if sort[0].Field == entity.IssueSortFieldRank {
+		return true
+	}
+
+	return slices.Contains(heldNewestWithin, groupBy) &&
+		len(sort) == 2 &&
+		slices.Contains(newestWithin, sort[0].Field) && !sort[0].Descending &&
+		sort[1].Field == entity.IssueSortFieldCreatedAt && sort[1].Descending
 }
 
 func (r *issueRepository) groupPageStatement(
@@ -523,7 +555,7 @@ func (r *issueRepository) groupPageStatement(
 	total, keys, ungrouped := matched(tallies)
 	seek, seekable := seekColumns[groupBy]
 
-	if seekable && seeksInIndexOrder(sort) && total > entity.IssueGroupSeekFloor {
+	if seekable && seeksInIndexOrder(groupBy, sort) && total > entity.IssueGroupSeekFloor {
 		return groupSeekStatement(scope, page, sort, seek, keys, ungrouped)
 	}
 
@@ -537,21 +569,27 @@ func groupWindowStatement(
 	groupBy entity.IssueGroupBy,
 ) (string, []any) {
 	b := &builder{}
-	key := groupKeys[groupBy]
+	column := groupColumns[groupBy]
+	terms := sortTerms(sort)
+	where := b.where(scope, page, page.Filter) + b.legacy(page)
 
-	source := groupSource
+	source := tallySource
+	if readsState.MatchString(column + terms + where) {
+		source = groupSource
+	}
+
 	if groupBy == entity.IssueGroupByLabel {
 		source += groupLabelJoin
 	}
 
 	statement := "WITH positioned AS (" +
-		"\nSELECT i.id AS issue_id, " + key + " AS group_key," +
-		"\n       row_number() OVER (PARTITION BY " + key +
-		" ORDER BY " + sortTerms(sort) + ") AS group_position" +
+		"\nSELECT i.id AS issue_id, " + column + " AS held," +
+		"\n       row_number() OVER (PARTITION BY " + column +
+		" ORDER BY " + terms + ") AS group_position" +
 		source +
-		"\nWHERE " + b.where(scope, page, page.Filter) + b.legacy(page) +
+		"\nWHERE " + where +
 		"\n), ranked AS (" +
-		"\nSELECT issue_id, group_key, group_position" +
+		"\nSELECT issue_id, coalesce(held::text, '') AS group_key, group_position" +
 		"\nFROM positioned" +
 		"\nWHERE group_position <= " + b.bind(page.PerGroup) +
 		"\nORDER BY group_position, group_key" +
@@ -646,7 +684,7 @@ func tallyStatement(
 		joins += groupLabelJoin
 	}
 
-	return "SELECT " + key + ", " + tallyExpression + joins + "\nWHERE " + where + "\nGROUP BY 1\nORDER BY 1", b.args
+	return "SELECT " + key + ", " + tallyExpression + joins + "\nWHERE " + where + "\nGROUP BY " + groupColumns[groupBy] + "\nORDER BY 1", b.args
 }
 
 const tallyExpression = "count(*)"

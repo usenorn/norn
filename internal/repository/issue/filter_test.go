@@ -378,7 +378,7 @@ func TestAGroupedPageRanksInsideEachGroupAndNotAcrossThem(t *testing.T) {
 		t.Run(string(group), func(t *testing.T) {
 			statement, args := groupPageOf(group, entity.IssuePage{Limit: 200, PerGroup: 25})
 
-			partition := "row_number() OVER (PARTITION BY " + groupKeys[group] + " ORDER BY "
+			partition := "row_number() OVER (PARTITION BY " + groupColumns[group] + " ORDER BY "
 			if !strings.Contains(statement, partition) {
 				t.Fatalf(
 					"the %s page does not rank within each group:\n%s\nRanking across the whole "+
@@ -461,6 +461,16 @@ func TestOnlyAnOrderAnIndexHoldsIsSoughtGroupByGroup(t *testing.T) {
 				"more than ranking the match once.",
 			statement,
 		)
+	}
+
+	page.Sort = append(page.Sort, entity.IssueSort{Field: entity.IssueSortFieldCreatedAt, Descending: true})
+
+	if statement, _ := soughtPageOf(entity.IssueGroupByState, page); strings.Contains(statement, "PARTITION BY") {
+		t.Fatalf("a board newest-first within each priority ignores the index holding it:\n%s", statement)
+	}
+
+	if statement, _ := soughtPageOf(entity.IssueGroupByProject, page); !strings.Contains(statement, "PARTITION BY") {
+		t.Fatalf("no index holds a project's issues by priority yet the page is sought:\n%s", statement)
 	}
 
 	for _, group := range []entity.IssueGroupBy{entity.IssueGroupByLabel, entity.IssueGroupByStateCategory} {
