@@ -11235,12 +11235,18 @@ export interface components {
             slot: string;
         };
         NotificationUnreadCount: {
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Unread threads, counted no further than 1000. A thousand means at least that many.
+             */
             unread: number;
         };
         NotificationPage: {
             notifications: components["schemas"]["Notification"][];
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Unread threads, counted no further than 1000. A thousand means at least that many.
+             */
             unread: number;
             nextCursor?: string;
         };

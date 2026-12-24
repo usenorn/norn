@@ -4,6 +4,7 @@
 	import PageBar from "#lib/components/norn/page-bar.svelte";
 	import Illustration from "#lib/components/norn/illustration.svelte";
 	import Heading from "#lib/components/norn/heading.svelte";
+	import { countLabel } from "#lib/workspace/navigation.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import Chisel from "#lib/components/norn/chisel.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
@@ -292,7 +293,7 @@
 			<Chisel name="inbox" class="size-icon-toolbar shrink-0 text-muted-foreground" aria-hidden="true" />
 			<Heading as="h1" class="shrink-0">Inbox</Heading>
 			{#if unread}
-				<Metadata size="label" format="number" class="min-w-0 truncate">{unread} unread</Metadata>
+				<Metadata size="label" format="number" class="min-w-0 truncate">{countLabel(unread)} unread</Metadata>
 			{/if}
 			{#if listing.kind !== "caught_up"}
 				<div class="ml-auto flex shrink-0 items-center gap-1">

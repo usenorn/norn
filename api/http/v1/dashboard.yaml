@@ -17540,7 +17540,11 @@ components:
       type: object
       required: [unread]
       properties:
-        unread: { type: integer, format: int32 }
+        unread:
+          type: integer
+          format: int32
+          maximum: 1000
+          description: Unread threads, counted no further than 1000. A thousand means at least that many.
 
     NotificationPage:
       type: object
@@ -17549,7 +17553,11 @@ components:
         notifications:
           type: array
           items: { $ref: '#/components/schemas/Notification' }
-        unread: { type: integer, format: int32 }
+        unread:
+          type: integer
+          format: int32
+          maximum: 1000
+          description: Unread threads, counted no further than 1000. A thousand means at least that many.
         nextCursor: { type: string }
 
     Notification:

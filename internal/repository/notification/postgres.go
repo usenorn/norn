@@ -240,11 +240,14 @@ func inboxQuery(unreadOnly, after bool) string {
 }
 
 const unreadSubjectsQuery = `
-SELECT count(*)` + visibleThreads + readersOwn + subjectVisible + awake + threadHoldsUnread + `
+SELECT count(*) FROM (
+SELECT 1` + visibleThreads + readersOwn + subjectVisible + awake + threadHoldsUnread + `
   AND EXISTS (
     SELECT 1` + threadDeliveries + `
       AND (` + unreadEvents + `)
-  )`
+  )
+LIMIT $3
+) counted`
 
 const digestEntriesQuery = `
 WITH visible AS (` + visibleDeliveries + `
@@ -454,7 +457,7 @@ func (r *notificationRepository) Unread(ctx context.Context, workspaceID, accoun
 	var unread int
 
 	if err := r.db.Querier(ctx).QueryRowContext(
-		ctx, unreadSubjectsQuery, workspaceID.String(), accountID.String(),
+		ctx, unreadSubjectsQuery, workspaceID.String(), accountID.String(), entity.NotificationUnreadCeiling,
 	).Scan(&unread); err != nil {
 		return 0, fmt.Errorf("count unread notifications: %w", err)
 	}

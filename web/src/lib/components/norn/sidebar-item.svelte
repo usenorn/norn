@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { countLabel } from "#lib/workspace/navigation.js";
 	import { navigating } from "$app/state";
 	import ThreadIcon from "./thread-icon.svelte";
 	import type { ThreadIconName } from "./thread-icons.js";
@@ -64,6 +65,6 @@
 	{/if}
 	<span class="min-w-0 flex-1 truncate">{label}</span>
 	{#if count !== undefined}
-		<Metadata format="number">{count}</Metadata>
+		<Metadata format="number">{countLabel(count)}</Metadata>
 	{/if}
 </a>

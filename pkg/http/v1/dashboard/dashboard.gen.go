@@ -9833,7 +9833,9 @@ type NotificationKind string
 type NotificationPage struct {
 	NextCursor    *string        `json:"nextCursor,omitempty"`
 	Notifications []Notification `json:"notifications"`
-	Unread        int32          `json:"unread"`
+
+	// Unread Unread threads, counted no further than 1000. A thousand means at least that many.
+	Unread int32 `json:"unread"`
 }
 
 // NotificationPreferences defines model for NotificationPreferences.
@@ -9862,6 +9864,7 @@ type NotificationSubjectKind string
 
 // NotificationUnreadCount defines model for NotificationUnreadCount.
 type NotificationUnreadCount struct {
+	// Unread Unread threads, counted no further than 1000. A thousand means at least that many.
 	Unread int32 `json:"unread"`
 }
 
