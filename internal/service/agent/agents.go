@@ -319,31 +319,69 @@ func (s *agentsService) List(ctx context.Context, workspaceID uuid.UUID) ([]serv
 		return nil, err
 	}
 
-	owned := make([]service.OwnedAgent, 0, len(agents))
+	agents = slices.DeleteFunc(agents, func(agent entity.Agent) bool {
+		return manageable(agent, decision) != nil
+	})
 
-	for _, agent := range agents {
-		if manageable(agent, decision) != nil {
-			continue
-		}
+	return s.describeAll(ctx, agents)
+}
 
-		described, err := s.owned(ctx, agent)
-		if err != nil {
-			return nil, err
-		}
-
-		described.Authority, err = s.authorityOf(ctx, agent)
-
-		switch {
-		case errors.Is(err, entity.ErrAgentAuthorityMissing):
-			described.AuthorityMissing = true
-		case err != nil:
-			return nil, err
-		}
-
-		owned = append(owned, described)
+func (s *agentsService) describeAll(ctx context.Context, agents []entity.Agent) ([]service.OwnedAgent, error) {
+	if len(agents) == 0 {
+		return []service.OwnedAgent{}, nil
 	}
 
-	return owned, nil
+	ownerIDs := make([]uuid.UUID, 0, len(agents))
+	accountIDs := make([]uuid.UUID, 0, len(agents))
+
+	for _, agent := range agents {
+		accountIDs = append(accountIDs, agent.AccountID)
+
+		if !slices.Contains(ownerIDs, agent.OwnerAccountID) {
+			ownerIDs = append(ownerIDs, agent.OwnerAccountID)
+		}
+	}
+
+	people, err := s.accounts.ListByIDs(ctx, ownerIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	latest, err := s.tokens.ListLatestByOwners(ctx, accountIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	owners := make(map[uuid.UUID]entity.Account, len(people))
+	for _, person := range people {
+		owners[person.ID] = person
+	}
+
+	tokens := make(map[uuid.UUID]entity.APIToken, len(latest))
+	for _, token := range latest {
+		tokens[token.AccountID] = token
+	}
+
+	described := make([]service.OwnedAgent, 0, len(agents))
+
+	for _, agent := range agents {
+		owner, found := owners[agent.OwnerAccountID]
+		if !found {
+			return nil, entity.ErrAccountNotFound
+		}
+
+		authority, err := agentAuthority(tokens[agent.AccountID], agent.WorkspaceID)
+
+		described = append(described, service.OwnedAgent{
+			Agent:            agent,
+			OwnerName:        owner.DisplayName,
+			OwnerEmail:       owner.Email,
+			Authority:        authority,
+			AuthorityMissing: err != nil,
+		})
+	}
+
+	return described, nil
 }
 
 func (s *agentsService) Get(

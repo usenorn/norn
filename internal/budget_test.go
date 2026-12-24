@@ -381,7 +381,9 @@ func (b *bench) furnish(t *testing.T, client *postgres.Client, issues int) {
 	within := "/workspaces/" + b.fixtures["workspaceId"]
 
 	b.look(t, client, "teamId", "SELECT id::text FROM workspace_teams WHERE workspace_id = $1")
-	b.create(t, within+"/agents", map[string]any{"name": "Coder", "scopes": []string{"issue:read"}, "allTeams": true})
+	for _, name := range []string{"Coder", "Reviewer", "Triager", "Writer", "Tester", "Planner"} {
+		b.create(t, within+"/agents", map[string]any{"name": name, "scopes": []string{"issue:read"}, "allTeams": true})
+	}
 	b.look(t, client, "agentId", "SELECT id::text FROM workspace_agents WHERE workspace_id = $1")
 
 	b.look(t, client, "agentAccountId", "SELECT account_id::text FROM workspace_agents WHERE workspace_id = $1")

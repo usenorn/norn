@@ -181,6 +181,33 @@ func (r *apiTokenRepository) GetLatestByOwner(
 	)
 }
 
+func (r *apiTokenRepository) ListLatestByOwners(
+	ctx context.Context,
+	accountIDs []uuid.UUID,
+) ([]entity.APIToken, error) {
+	if len(accountIDs) == 0 {
+		return nil, nil
+	}
+
+	owners := make([]string, 0, len(accountIDs))
+	for _, accountID := range accountIDs {
+		owners = append(owners, accountID.String())
+	}
+
+	return r.many(
+		ctx,
+		`SELECT`+tokenColumns+`
+		FROM unnest($1::uuid[]) AS owner (id)
+		CROSS JOIN LATERAL (
+		    SELECT * FROM api_tokens
+		    WHERE account_id = owner.id
+		    ORDER BY created_at DESC, id DESC
+		    LIMIT 1
+		) t`,
+		owners,
+	)
+}
+
 func (r *apiTokenRepository) ListByOwner(ctx context.Context, accountID uuid.UUID) ([]entity.APIToken, error) {
 	return r.many(
 		ctx,

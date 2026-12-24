@@ -16,6 +16,7 @@ type APIToken interface {
 	GetByTokenHash(ctx context.Context, tokenHash []byte) (entity.APIToken, error)
 	GetByID(ctx context.Context, tokenID uuid.UUID) (entity.APIToken, error)
 	GetLatestByOwner(ctx context.Context, accountID uuid.UUID) (entity.APIToken, error)
+	ListLatestByOwners(ctx context.Context, accountIDs []uuid.UUID) ([]entity.APIToken, error)
 	ListByOwner(ctx context.Context, accountID uuid.UUID) ([]entity.APIToken, error)
 	ListByWorkspaceGrant(ctx context.Context, workspaceID uuid.UUID) ([]entity.APIToken, error)
 	Revoke(ctx context.Context, tokenID uuid.UUID, revokedAt time.Time) error

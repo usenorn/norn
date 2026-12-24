@@ -148,6 +148,21 @@ func (mr *MockAPITokenMockRecorder) ListExpiring(ctx, notAfter any) *gomock.Call
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListExpiring", reflect.TypeOf((*MockAPIToken)(nil).ListExpiring), ctx, notAfter)
 }
 
+// ListLatestByOwners mocks base method.
+func (m *MockAPIToken) ListLatestByOwners(ctx context.Context, accountIDs []uuid.UUID) ([]entity.APIToken, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListLatestByOwners", ctx, accountIDs)
+	ret0, _ := ret[0].([]entity.APIToken)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListLatestByOwners indicates an expected call of ListLatestByOwners.
+func (mr *MockAPITokenMockRecorder) ListLatestByOwners(ctx, accountIDs any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListLatestByOwners", reflect.TypeOf((*MockAPIToken)(nil).ListLatestByOwners), ctx, accountIDs)
+}
+
 // RecordExpiryNotice mocks base method.
 func (m *MockAPIToken) RecordExpiryNotice(ctx context.Context, tokenID uuid.UUID, days int) error {
 	m.ctrl.T.Helper()

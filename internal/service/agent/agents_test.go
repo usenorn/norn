@@ -859,16 +859,17 @@ func TestAMemberIsShownOnlyTheAgentsItActsFor(t *testing.T) {
 		Return([]entity.Agent{mine, theirs}, nil)
 
 	h.accounts.EXPECT().
-		GetByID(gomock.Any(), h.adminID).
-		Return(entity.Account{ID: h.adminID, DisplayName: "Rae"}, nil)
+		ListByIDs(gomock.Any(), []uuid.UUID{h.adminID}).
+		Return([]entity.Account{{ID: h.adminID, DisplayName: "Rae"}}, nil)
 	revokedAt := time.Now().UTC()
 	h.tokens.EXPECT().
-		GetLatestByOwner(gomock.Any(), mine.AccountID).
-		Return(entity.APIToken{
+		ListLatestByOwners(gomock.Any(), []uuid.UUID{mine.AccountID}).
+		Return([]entity.APIToken{{
+			AccountID: mine.AccountID,
 			Scopes:    readScopes(),
 			Grants:    entity.APITokenGrants{{WorkspaceID: h.workspaceID, AllTeams: true}},
 			RevokedAt: &revokedAt,
-		}, nil)
+		}}, nil)
 
 	listed, err := h.service.List(context.Background(), h.workspaceID)
 	if err != nil {
@@ -1601,13 +1602,14 @@ func TestAScopeWithdrawnFromTheCatalogGrantsNothingButKeepsTheAgentListed(t *tes
 	}
 
 	h.agents.EXPECT().ListByWorkspaceID(gomock.Any(), h.workspaceID).Return([]entity.Agent{agent}, nil)
-	h.accounts.EXPECT().GetByID(gomock.Any(), h.adminID).Return(entity.Account{ID: h.adminID}, nil)
+	h.accounts.EXPECT().ListByIDs(gomock.Any(), []uuid.UUID{h.adminID}).Return([]entity.Account{{ID: h.adminID}}, nil)
 	h.tokens.EXPECT().
-		GetLatestByOwner(gomock.Any(), agent.AccountID).
-		Return(entity.APIToken{
-			Scopes: entity.APIScopeSet{"check:manage", "check:read", "issue:read"},
-			Grants: entity.APITokenGrants{{WorkspaceID: h.workspaceID, AllTeams: true}},
-		}, nil)
+		ListLatestByOwners(gomock.Any(), []uuid.UUID{agent.AccountID}).
+		Return([]entity.APIToken{{
+			AccountID: agent.AccountID,
+			Scopes:    entity.APIScopeSet{"check:manage", "check:read", "issue:read"},
+			Grants:    entity.APITokenGrants{{WorkspaceID: h.workspaceID, AllTeams: true}},
+		}}, nil)
 
 	listed, err := h.service.List(context.Background(), h.workspaceID)
 	if err != nil {
@@ -1626,14 +1628,14 @@ func TestAnAgentWithoutAuthorityIsListedMarkedRatherThanHidingTheRoster(t *testi
 	healthy := entity.Agent{ID: uuid.New(), WorkspaceID: h.workspaceID, AccountID: uuid.New(), OwnerAccountID: h.adminID}
 
 	h.agents.EXPECT().ListByWorkspaceID(gomock.Any(), h.workspaceID).Return([]entity.Agent{broken, healthy}, nil)
-	h.accounts.EXPECT().GetByID(gomock.Any(), h.adminID).Return(entity.Account{ID: h.adminID}, nil).Times(2)
-	h.tokens.EXPECT().GetLatestByOwner(gomock.Any(), broken.AccountID).Return(entity.APIToken{}, entity.ErrAPITokenNotFound)
+	h.accounts.EXPECT().ListByIDs(gomock.Any(), []uuid.UUID{h.adminID}).Return([]entity.Account{{ID: h.adminID}}, nil)
 	h.tokens.EXPECT().
-		GetLatestByOwner(gomock.Any(), healthy.AccountID).
-		Return(entity.APIToken{
-			Scopes: readScopes(),
-			Grants: entity.APITokenGrants{{WorkspaceID: h.workspaceID, AllTeams: true}},
-		}, nil)
+		ListLatestByOwners(gomock.Any(), []uuid.UUID{broken.AccountID, healthy.AccountID}).
+		Return([]entity.APIToken{{
+			AccountID: healthy.AccountID,
+			Scopes:    readScopes(),
+			Grants:    entity.APITokenGrants{{WorkspaceID: h.workspaceID, AllTeams: true}},
+		}}, nil)
 
 	listed, err := h.service.List(context.Background(), h.workspaceID)
 	if err != nil {

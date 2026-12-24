@@ -2,6 +2,7 @@ package apitoken
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -198,18 +199,36 @@ func (s *apiTokensService) ListForWorkspace(
 		return nil, err
 	}
 
+	ownerIDs := make([]uuid.UUID, 0, len(tokens))
+
+	for _, token := range tokens {
+		if !slices.Contains(ownerIDs, token.AccountID) {
+			ownerIDs = append(ownerIDs, token.AccountID)
+		}
+	}
+
+	accounts, err := s.accounts.ListByIDs(ctx, ownerIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	owners := make(map[uuid.UUID]entity.Account, len(accounts))
+	for _, account := range accounts {
+		owners[account.ID] = account
+	}
+
 	owned := make([]service.OwnedAPIToken, 0, len(tokens))
 
 	for _, token := range tokens {
-		account, err := s.accounts.GetByID(ctx, token.AccountID)
-		if err != nil {
-			return nil, err
+		owner, found := owners[token.AccountID]
+		if !found {
+			return nil, entity.ErrAccountNotFound
 		}
 
 		owned = append(owned, service.OwnedAPIToken{
 			Token:      token,
-			OwnerName:  account.DisplayName,
-			OwnerEmail: account.Email,
+			OwnerName:  owner.DisplayName,
+			OwnerEmail: owner.Email,
 		})
 	}
 
