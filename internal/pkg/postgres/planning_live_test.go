@@ -24,6 +24,10 @@ func TestEveryConnectionPlansWithTheValuesItWasGiven(t *testing.T) {
 		MaxConnLifetime: time.Hour,
 		MaxConnIdleTime: 30 * time.Minute,
 		ConnectTimeout:  10 * time.Second,
+
+		StatementTimeout:       2 * time.Minute,
+		LockTimeout:            30 * time.Second,
+		IdleTransactionTimeout: time.Minute,
 	})
 	if err != nil {
 		t.Fatalf("connect to postgres: %v", err)
@@ -43,5 +47,22 @@ func TestEveryConnectionPlansWithTheValuesItWasGiven(t *testing.T) {
 				"queries cannot be folded away and an issue read scans the whole workspace",
 			mode,
 		)
+	}
+
+	for setting, want := range map[string]string{
+		"jit": "off", "statement_timeout": "2min", "lock_timeout": "30s",
+		"idle_in_transaction_session_timeout": "1min",
+	} {
+		var held string
+
+		if err := client.QueryRowContext(
+			context.Background(), "SELECT current_setting($1)", setting,
+		).Scan(&held); err != nil {
+			t.Fatalf("read %s: %v", setting, err)
+		}
+
+		if held != want {
+			t.Errorf("%s is %q, want %q", setting, held, want)
+		}
 	}
 }

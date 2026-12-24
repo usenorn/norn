@@ -138,7 +138,7 @@ func documentDatabase(t *testing.T) *postgres.Client {
 		)
 	}
 
-	migrator, err := internal.NewMigrator(client, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	migrator, err := internal.NewMigrator(&postgres.UnboundedClient{Client: client}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatalf("build the migrator: %v", err)
 	}

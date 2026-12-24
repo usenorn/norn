@@ -1130,7 +1130,7 @@ func InitMigrator(cfgFile string) (*Migrator, func(), error) {
 		return nil, nil, err
 	}
 	configPostgres := config.NewPostgres(configConfig)
-	client, cleanup, err := postgres.New(configPostgres)
+	unboundedClient, cleanup, err := postgres.NewUnbounded(configPostgres)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1140,7 +1140,7 @@ func InitMigrator(cfgFile string) (*Migrator, func(), error) {
 		cleanup()
 		return nil, nil, err
 	}
-	migrator, err := NewMigrator(client, logger)
+	migrator, err := NewMigrator(unboundedClient, logger)
 	if err != nil {
 		cleanup()
 		return nil, nil, err

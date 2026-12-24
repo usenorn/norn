@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strconv"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
@@ -16,7 +18,18 @@ import (
 const (
 	planCacheModeParam = "plan_cache_mode"
 	customPlans        = "force_custom_plan"
+	jitParam           = "jit"
+	jitOff             = "off"
+	workMemParam       = "work_mem"
+
+	statementTimeoutParam       = "statement_timeout"
+	lockTimeoutParam            = "lock_timeout"
+	idleTransactionTimeoutParam = "idle_in_transaction_session_timeout"
 )
+
+type UnboundedClient struct {
+	*Client
+}
 
 type Client struct {
 	*sql.DB
@@ -43,6 +56,25 @@ func New(cfg config.Postgres) (*Client, func(), error) {
 	// execution use the index its filters name.
 	poolConfig.ConnConfig.RuntimeParams[planCacheModeParam] = customPlans
 
+	// Every query here is short, and PostgreSQL compiles a plan it expects to be expensive before
+	// running it. A misjudged row count then spends a hundred milliseconds compiling a query that
+	// takes one.
+	poolConfig.ConnConfig.RuntimeParams[jitParam] = jitOff
+
+	if cfg.WorkMem != "" {
+		poolConfig.ConnConfig.RuntimeParams[workMemParam] = cfg.WorkMem
+	}
+
+	for param, limit := range map[string]time.Duration{
+		statementTimeoutParam:       cfg.StatementTimeout,
+		lockTimeoutParam:            cfg.LockTimeout,
+		idleTransactionTimeoutParam: cfg.IdleTransactionTimeout,
+	} {
+		if limit > 0 {
+			poolConfig.ConnConfig.RuntimeParams[param] = strconv.FormatInt(limit.Milliseconds(), 10)
+		}
+	}
+
 	pool, err := pgxpool.NewWithConfig(context.Background(), poolConfig)
 	if err != nil {
 		return nil, nil, fmt.Errorf("create postgres pool: %w", err)
@@ -67,6 +99,19 @@ func New(cfg config.Postgres) (*Client, func(), error) {
 	}
 
 	return client, cleanup, nil
+}
+
+func NewUnbounded(cfg config.Postgres) (*UnboundedClient, func(), error) {
+	cfg.StatementTimeout = 0
+	cfg.LockTimeout = 0
+	cfg.IdleTransactionTimeout = 0
+
+	client, cleanup, err := New(cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return &UnboundedClient{Client: client}, cleanup, nil
 }
 
 func (c *Client) Usage() metrics.PoolUsage {

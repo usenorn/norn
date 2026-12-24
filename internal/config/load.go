@@ -913,11 +913,15 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("http.trusted_proxies", []string{})
 
 	v.SetDefault("postgres.dsn", "postgres://norn:norn@127.0.0.1:5433/norn?sslmode=disable")
-	v.SetDefault("postgres.max_conns", int32(10))
-	v.SetDefault("postgres.min_conns", int32(1))
+	v.SetDefault("postgres.max_conns", int32(20))
+	v.SetDefault("postgres.min_conns", int32(4))
 	v.SetDefault("postgres.max_conn_lifetime", time.Hour)
 	v.SetDefault("postgres.max_conn_idle_time", 30*time.Minute)
 	v.SetDefault("postgres.connect_timeout", 10*time.Second)
+	v.SetDefault("postgres.work_mem", "16MB")
+	v.SetDefault("postgres.statement_timeout", 2*time.Minute)
+	v.SetDefault("postgres.lock_timeout", 30*time.Second)
+	v.SetDefault("postgres.idle_transaction_timeout", time.Minute)
 
 	v.SetDefault("valkey.addr", "127.0.0.1:6381")
 	v.SetDefault("valkey.username", "")

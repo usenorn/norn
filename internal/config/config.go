@@ -271,6 +271,11 @@ type Postgres struct {
 	MaxConnLifetime time.Duration `mapstructure:"max_conn_lifetime"`
 	MaxConnIdleTime time.Duration `mapstructure:"max_conn_idle_time"`
 	ConnectTimeout  time.Duration `mapstructure:"connect_timeout"`
+
+	WorkMem                string        `mapstructure:"work_mem"`
+	StatementTimeout       time.Duration `mapstructure:"statement_timeout"`
+	LockTimeout            time.Duration `mapstructure:"lock_timeout"`
+	IdleTransactionTimeout time.Duration `mapstructure:"idle_transaction_timeout"`
 }
 
 type Valkey struct {

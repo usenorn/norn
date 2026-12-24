@@ -106,7 +106,7 @@ func draftDatabase(t *testing.T) *postgres.Client {
 		t.Fatalf("the connection reached %q, want the scratch database %q", reached, name)
 	}
 
-	migrator, err := internal.NewMigrator(client, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	migrator, err := internal.NewMigrator(&postgres.UnboundedClient{Client: client}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatalf("build the migrator: %v", err)
 	}
