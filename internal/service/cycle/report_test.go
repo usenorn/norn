@@ -2,7 +2,6 @@ package cycle_test
 
 import (
 	"context"
-	"errors"
 	"testing"
 	"time"
 
@@ -266,33 +265,6 @@ func TestWorkOnATeamTheReaderCannotSeeIsAbsentFromEveryPartOfTheReport(t *testin
 		if point.Scope != 0 {
 			t.Fatalf("the chart counts %d on %s, want nothing the reader may not see", point.Scope, point.On)
 		}
-	}
-}
-
-func TestTheReportRefusesRatherThanGuessingTheDayWhenTheWorkspaceCannotBeRead(t *testing.T) {
-	h := newHarness(t)
-	h.allowAnything()
-
-	starts, ends := yesterdayCycle(h)
-	running := h.cycle(9, starts, ends)
-
-	unreachable := errors.New("workspace store is unavailable")
-
-	h.cycles.EXPECT().
-		GetVisible(gomock.Any(), h.workspaceID, running.ID, gomock.Any()).
-		Return(running, nil)
-
-	h.workspaceErr = unreachable
-
-	_, err := h.service.Report(context.Background(), h.workspaceID, running.ID)
-
-	if !errors.Is(err, unreachable) {
-		t.Fatalf(
-			"Report error = %v, want the store's failure. The team's timezone decides where each "+
-				"day of the chart ends, so falling back to UTC would answer confidently with "+
-				"work on the wrong days.",
-			err,
-		)
 	}
 }
 

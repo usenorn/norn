@@ -259,7 +259,6 @@ func liveCyclesEmitting(
 		teammemberrepo.New(client),
 		issuerepo.New(client),
 		teams,
-		workspaces,
 		authorizer,
 		emitter,
 		client,

@@ -24,7 +24,6 @@ type cyclesService struct {
 	members      repository.TeamMember
 	issues       repository.Issue
 	teams        repository.Team
-	workspaces   repository.Workspace
 	authorizer   service.Authorizer
 	emitter      service.WebhookEmitter
 	transactor   repository.Transactor
@@ -40,7 +39,6 @@ func New(
 	members repository.TeamMember,
 	issues repository.Issue,
 	teams repository.Team,
-	workspaces repository.Workspace,
 	authorizer service.Authorizer,
 	emitter service.WebhookEmitter,
 	transactor repository.Transactor,
@@ -55,7 +53,6 @@ func New(
 		members:      members,
 		issues:       issues,
 		teams:        teams,
-		workspaces:   workspaces,
 		authorizer:   authorizer,
 		emitter:      emitter,
 		transactor:   transactor,
@@ -96,15 +93,6 @@ func (s *cyclesService) liveTeam(
 	return team, nil
 }
 
-func (s *cyclesService) today(ctx context.Context, workspaceID uuid.UUID) (string, error) {
-	workspace, err := s.workspaces.GetByID(ctx, workspaceID)
-	if err != nil {
-		return "", err
-	}
-
-	return entity.Today(time.Now().UTC(), workspace.Timezone), nil
-}
-
 func viewsOf(cycles []entity.Cycle, today string) []service.CycleView {
 	views := make([]service.CycleView, 0, len(cycles))
 
@@ -137,10 +125,7 @@ func (s *cyclesService) Cadence(
 		return service.CadenceView{}, err
 	}
 
-	today, err := s.today(ctx, workspaceID)
-	if err != nil {
-		return service.CadenceView{}, err
-	}
+	_, today := clockOf(decision.Workspace)
 
 	return s.cadenceView(ctx, cadence, today)
 }
@@ -188,10 +173,7 @@ func (s *cyclesService) SetCadence(
 		return service.CadenceView{}, err
 	}
 
-	today, err := s.today(ctx, workspaceID)
-	if err != nil {
-		return service.CadenceView{}, err
-	}
+	_, today := clockOf(decision.Workspace)
 
 	var view service.CadenceView
 
@@ -290,10 +272,7 @@ func (s *cyclesService) DisableCadence(ctx context.Context, workspaceID, teamID 
 		return err
 	}
 
-	today, err := s.today(ctx, workspaceID)
-	if err != nil {
-		return err
-	}
+	_, today := clockOf(decision.Workspace)
 
 	return s.transactor.WithTx(ctx, func(ctx context.Context) error {
 		if err := s.cadences.Delete(ctx, teamID); err != nil {
@@ -347,10 +326,7 @@ func (s *cyclesService) Create(
 		number = highest + 1
 	}
 
-	today, err := s.today(ctx, input.WorkspaceID)
-	if err != nil {
-		return service.CycleView{}, err
-	}
+	_, today := clockOf(decision.Workspace)
 
 	created, err := s.cycles.Create(ctx, entity.Cycle{
 		WorkspaceID: input.WorkspaceID,
@@ -389,10 +365,7 @@ func (s *cyclesService) List(
 		return nil, err
 	}
 
-	today, err := s.today(ctx, workspaceID)
-	if err != nil {
-		return nil, err
-	}
+	_, today := clockOf(decision.Workspace)
 
 	views := viewsOf(cycles, today)
 
@@ -425,10 +398,7 @@ func (s *cyclesService) Get(
 		return service.CycleView{}, err
 	}
 
-	today, err := s.today(ctx, workspaceID)
-	if err != nil {
-		return service.CycleView{}, err
-	}
+	_, today := clockOf(decision.Workspace)
 
 	return service.CycleView{Cycle: cycle, Phase: cycle.PhaseOn(today)}, nil
 }
@@ -452,10 +422,7 @@ func (s *cyclesService) Current(
 		return nil, err
 	}
 
-	today, err := s.today(ctx, workspaceID)
-	if err != nil {
-		return nil, err
-	}
+	_, today := clockOf(decision.Workspace)
 
 	current := make([]service.TeamCycle, 0, len(cadences))
 
@@ -671,10 +638,7 @@ func (s *cyclesService) Close(
 		return service.CycleView{}, err
 	}
 
-	today, err := s.today(ctx, workspaceID)
-	if err != nil {
-		return service.CycleView{}, err
-	}
+	_, today := clockOf(decision.Workspace)
 
 	var closed entity.Cycle
 
@@ -782,10 +746,7 @@ func (s *cyclesService) SetOwner(
 		return service.CycleView{}, err
 	}
 
-	today, err := s.today(ctx, workspaceID)
-	if err != nil {
-		return service.CycleView{}, err
-	}
+	_, today := clockOf(decision.Workspace)
 
 	var owned entity.Cycle
 
@@ -837,10 +798,7 @@ func (s *cyclesService) Report(
 		return service.CycleReport{}, err
 	}
 
-	zone, today, err := s.clock(ctx, workspaceID)
-	if err != nil {
-		return service.CycleReport{}, err
-	}
+	zone, today := clockOf(decision.Workspace)
 
 	members, err := s.membership(ctx, cycle, decision.Scope)
 	if err != nil {
@@ -972,21 +930,13 @@ func departedIssues(
 	return departed
 }
 
-func (s *cyclesService) clock(
-	ctx context.Context,
-	workspaceID uuid.UUID,
-) (*time.Location, string, error) {
-	workspace, err := s.workspaces.GetByID(ctx, workspaceID)
-	if err != nil {
-		return nil, "", err
-	}
-
+func clockOf(workspace entity.Workspace) (*time.Location, string) {
 	zone, err := time.LoadLocation(workspace.Timezone)
 	if err != nil {
 		zone = time.UTC
 	}
 
-	return zone, entity.Today(time.Now().UTC(), workspace.Timezone), nil
+	return zone, entity.Today(time.Now().UTC(), workspace.Timezone)
 }
 
 func (s *cyclesService) burndown(

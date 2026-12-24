@@ -18,7 +18,6 @@ import (
 	teammemberrepo "github.com/usenorn/norn/internal/repository/teammember"
 	transactorrepo "github.com/usenorn/norn/internal/repository/transactor"
 	workflowstaterepo "github.com/usenorn/norn/internal/repository/workflowstate"
-	workspacerepo "github.com/usenorn/norn/internal/repository/workspace"
 	"github.com/usenorn/norn/internal/service"
 	authorizersvc "github.com/usenorn/norn/internal/service/authorizer"
 	cyclesvc "github.com/usenorn/norn/internal/service/cycle"
@@ -35,11 +34,9 @@ type harness struct {
 	frozen        []entity.CycleResult
 	lastMoved     map[uuid.UUID]time.Time
 	acquired      []string
-	workspaceErr  error
 	recordingFrom time.Time
 	issues        *issuerepo.MockIssue
 	teams         *teamrepo.MockTeam
-	workspaces    *workspacerepo.MockWorkspace
 	authorizer    *authorizersvc.MockAuthorizer
 	transactor    *transactorrepo.MockTransactor
 	service       service.Cycles
@@ -64,7 +61,6 @@ func newHarness(t *testing.T) *harness {
 		members:     teammemberrepo.NewMockTeamMember(ctrl),
 		issues:      issuerepo.NewMockIssue(ctrl),
 		teams:       teamrepo.NewMockTeam(ctrl),
-		workspaces:  workspacerepo.NewMockWorkspace(ctrl),
 		authorizer:  authorizersvc.NewMockAuthorizer(ctrl),
 		transactor:  transactorrepo.NewMockTransactor(ctrl),
 		workspaceID: uuid.New(),
@@ -111,7 +107,7 @@ func newHarness(t *testing.T) *harness {
 
 	h.service = cyclesvc.New(
 		h.cycles, h.cadences, h.scope, h.results, h.activity, h.states, h.members, h.issues,
-		h.teams, h.workspaces, h.authorizer, silentEmitter(ctrl), h.transactor,
+		h.teams, h.authorizer, silentEmitter(ctrl), h.transactor,
 	)
 
 	return h
@@ -150,11 +146,6 @@ func (h *harness) allowOnlyOwnTeam() {
 			Scope:     entity.TeamScope{WorkspaceID: h.workspaceID, TeamIDs: []uuid.UUID{h.teamID}},
 		}, nil).
 		AnyTimes()
-
-	h.workspaces.EXPECT().
-		GetByID(gomock.Any(), h.workspaceID).
-		Return(entity.Workspace{ID: h.workspaceID, Timezone: "UTC"}, nil).
-		AnyTimes()
 }
 
 func (h *harness) allowAnything() {
@@ -165,17 +156,6 @@ func (h *harness) allowAnything() {
 			Workspace: entity.Workspace{ID: h.workspaceID, Timezone: "UTC"},
 			Scope:     entity.TeamScope{WorkspaceID: h.workspaceID, AllTeams: true},
 		}, nil).
-		AnyTimes()
-
-	h.workspaces.EXPECT().
-		GetByID(gomock.Any(), h.workspaceID).
-		DoAndReturn(func(_ context.Context, _ uuid.UUID) (entity.Workspace, error) {
-			if h.workspaceErr != nil {
-				return entity.Workspace{}, h.workspaceErr
-			}
-
-			return entity.Workspace{ID: h.workspaceID, Timezone: "UTC"}, nil
-		}).
 		AnyTimes()
 
 	h.teams.EXPECT().
