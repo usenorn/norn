@@ -1,6 +1,6 @@
 import { redirect } from "@sveltejs/kit";
 import * as env from "$app/env/public";
-import type { Handle, HandleServerError } from "@sveltejs/kit/hooks";
+import type { Handle, HandleServerError, ResolveOptions } from "@sveltejs/kit/hooks";
 import { actingSlot, signedInAccounts } from "#lib/api/acting.server.js";
 import captureEarlyKeys from "#lib/shortcuts/capture-early-keys.js?raw";
 import { apiForEvent, correlationHeader } from "#lib/api/server.js";
@@ -9,6 +9,11 @@ import { workspacePath } from "#lib/workspace/navigation.js";
 import { workspaceScope } from "#lib/workspace/scope.server.js";
 
 const publicRoadmapHeaders = { "cache-control": "no-store", "x-robots-tag": "noindex" };
+
+const preloadedFont = /\/commissioner-latin\./;
+
+const preload: ResolveOptions["preload"] = ({ type, path }) =>
+	type === "js" || type === "css" || (type === "font" && preloadedFont.test(path));
 
 export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.correlationId =
@@ -24,7 +29,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		event.locals.apiAs = () => event.locals.api;
 		event.locals.scope = workspaceScope(event);
 
-		const response = await resolve(event);
+		const response = await resolve(event, { preload });
 
 		for (const [name, value] of Object.entries(publicRoadmapHeaders)) {
 			response.headers.set(name, value);
@@ -44,6 +49,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.scope = workspaceScope(event);
 
 	return resolve(event, {
+		preload,
 		transformPageChunk: ({ html }) =>
 			event.route.id?.startsWith("/[workspace]")
 				? html.replace("</head>", () => `<script>${captureEarlyKeys}</script></head>`)
