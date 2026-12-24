@@ -461,6 +461,11 @@ func New(db *postgres.Client) repository.Roadmap {
 }
 
 func (r *roadmapRepository) Ensure(ctx context.Context, workspaceID uuid.UUID) (entity.Roadmap, error) {
+	held, err := r.find(ctx, workspaceID)
+	if !errors.Is(err, entity.ErrRoadmapNotFound) {
+		return held, err
+	}
+
 	if _, err := r.db.Querier(ctx).ExecContext(ctx, ensureRoadmapQuery, workspaceID.String()); err != nil {
 		return entity.Roadmap{}, fmt.Errorf("ensure roadmap: %w", err)
 	}
