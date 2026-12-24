@@ -48,6 +48,7 @@ type ImportCursor interface {
 
 type ImportRecord interface {
 	Stage(ctx context.Context, runID uuid.UUID, records []entity.ImportRecord) (int, error)
+	Staged(ctx context.Context, runID uuid.UUID) (map[entity.ImportResource]bool, error)
 	Walk(ctx context.Context, runID uuid.UUID, walk entity.ImportWalk) ([]entity.ImportRecord, error)
 	Settle(ctx context.Context, runID uuid.UUID, resource entity.ImportResource, state entity.ImportRecordState, outcomes []entity.ImportRecord) ([]string, error)
 	Purge(ctx context.Context, before time.Time, limit int) (int, error)

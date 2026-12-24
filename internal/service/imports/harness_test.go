@@ -406,9 +406,10 @@ func (w *world) listMappings() []entity.ImportMapping {
 }
 
 type harness struct {
-	t     *testing.T
-	cfg   config.Imports
-	world *world
+	onTeams []entity.WorkflowState
+	t       *testing.T
+	cfg     config.Imports
+	world   *world
 
 	runs     *importsrepo.MockImportRun
 	cursors  *importsrepo.MockImportCursor
@@ -859,6 +860,30 @@ func (h *harness) backRecords() {
 		}).
 		AnyTimes()
 
+	h.states.EXPECT().
+		ListByTeamIDs(gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, teamIDs []uuid.UUID) ([]entity.WorkflowState, error) {
+			return slices.DeleteFunc(slices.Clone(h.onTeams), func(state entity.WorkflowState) bool {
+				return !slices.Contains(teamIDs, state.TeamID)
+			}), nil
+		}).
+		AnyTimes()
+
+	h.records.EXPECT().
+		Staged(gomock.Any(), gomock.Any()).
+		DoAndReturn(func(context.Context, uuid.UUID) (map[entity.ImportResource]bool, error) {
+			staged := map[entity.ImportResource]bool{}
+
+			for _, record := range h.world.records {
+				if record.State == entity.ImportRecordStaged {
+					staged[record.Resource] = true
+				}
+			}
+
+			return staged, nil
+		}).
+		AnyTimes()
+
 	h.records.EXPECT().
 		Walk(gomock.Any(), gomock.Any(), gomock.Any()).
 		DoAndReturn(func(
@@ -1107,6 +1132,7 @@ func (h *harness) teamsVisible(teams ...entity.Team) *harness {
 
 func (h *harness) statesOn(teamID uuid.UUID, states ...entity.WorkflowState) *harness {
 	h.states.EXPECT().ListByTeamID(gomock.Any(), teamID).Return(states, nil).AnyTimes()
+	h.onTeams = append(h.onTeams, states...)
 
 	return h
 }

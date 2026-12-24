@@ -238,15 +238,8 @@ func (s *importsService) conceptsIn(
 		},
 	}
 
-	for _, resource := range entity.ImportPhases() {
-		read, interesting := readers[resource]
-		if !interesting {
-			continue
-		}
-
-		if err := s.eachRecord(ctx, run.ID, resource, read); err != nil {
-			return nil, err
-		}
+	if err := s.eachRecord(ctx, run.ID, readers); err != nil {
+		return nil, err
 	}
 
 	return found, nil
@@ -370,18 +363,12 @@ func (s *importsService) workspaceStates(
 		return nil, err
 	}
 
-	states := make([]entity.WorkflowState, 0, len(teams))
-
+	teamIDs := make([]uuid.UUID, 0, len(teams))
 	for _, team := range teams {
-		onTeam, err := s.states.ListByTeamID(ctx, team.ID)
-		if err != nil {
-			return nil, err
-		}
-
-		states = append(states, onTeam...)
+		teamIDs = append(teamIDs, team.ID)
 	}
 
-	return states, nil
+	return s.states.ListByTeamIDs(ctx, teamIDs)
 }
 
 func (s *importsService) Map(

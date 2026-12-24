@@ -369,6 +369,21 @@ func (mr *MockImportRecordMockRecorder) Stage(ctx, runID, records any) *gomock.C
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Stage", reflect.TypeOf((*MockImportRecord)(nil).Stage), ctx, runID, records)
 }
 
+// Staged mocks base method.
+func (m *MockImportRecord) Staged(ctx context.Context, runID uuid.UUID) (map[entity.ImportResource]bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Staged", ctx, runID)
+	ret0, _ := ret[0].(map[entity.ImportResource]bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Staged indicates an expected call of Staged.
+func (mr *MockImportRecordMockRecorder) Staged(ctx, runID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Staged", reflect.TypeOf((*MockImportRecord)(nil).Staged), ctx, runID)
+}
+
 // Walk mocks base method.
 func (m *MockImportRecord) Walk(ctx context.Context, runID uuid.UUID, walk entity.ImportWalk) ([]entity.ImportRecord, error) {
 	m.ctrl.T.Helper()

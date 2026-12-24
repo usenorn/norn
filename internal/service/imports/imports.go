@@ -339,23 +339,39 @@ func (s *importsService) fail(ctx context.Context, runID uuid.UUID, cause error)
 func (s *importsService) eachRecord(
 	ctx context.Context,
 	runID uuid.UUID,
+	readers map[entity.ImportResource]func(entity.ImportRecord) error,
+) error {
+	staged, err := s.records.Staged(ctx, runID)
+	if err != nil {
+		return err
+	}
+
+	for _, resource := range entity.ImportPhases() {
+		visit, interesting := readers[resource]
+		if !interesting || !staged[resource] {
+			continue
+		}
+
+		if err := s.eachOf(ctx, runID, resource, visit); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (s *importsService) eachOf(
+	ctx context.Context,
+	runID uuid.UUID,
 	resource entity.ImportResource,
 	visit func(entity.ImportRecord) error,
 ) error {
-	after := int64(0)
+	walk := entity.ImportWalk{Resource: resource, Limit: s.cfg.ChunkSize}.Normalized()
 
 	for {
-		records, err := s.records.Walk(ctx, runID, entity.ImportWalk{
-			Resource: resource,
-			After:    after,
-			Limit:    s.cfg.ChunkSize,
-		})
+		records, err := s.records.Walk(ctx, runID, walk)
 		if err != nil {
 			return err
-		}
-
-		if len(records) == 0 {
-			return nil
 		}
 
 		for _, record := range records {
@@ -364,7 +380,11 @@ func (s *importsService) eachRecord(
 			}
 		}
 
-		after = records[len(records)-1].Seq
+		if len(records) < walk.Limit {
+			return nil
+		}
+
+		walk.After = records[len(records)-1].Seq
 	}
 }
 
