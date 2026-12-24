@@ -585,7 +585,12 @@ func TestTheDashboardStaysWithinItsBudgets(t *testing.T) {
 				t.Fatalf("no fixture for %v", missing)
 			}
 
-			b.hold(t, http.MethodGet, path, nil, ordinary, timed, unconfigured[route])
+			allowed, known := larger[route]
+			if !known {
+				allowed = ordinary
+			}
+
+			b.hold(t, http.MethodGet, path, nil, allowed, timed, unconfigured[route])
 		})
 	}
 
@@ -773,6 +778,10 @@ ORDER BY number DESC LIMIT $4`,
 	}
 
 	return ids
+}
+
+var larger = map[string]budget{
+	"/workspaces/{workspaceId}/docs/outline": {elapsed: 50 * time.Millisecond, statements: 10, bytes: 320 << 10},
 }
 
 var queries = map[string]string{

@@ -56,6 +56,11 @@ type DocList struct {
 	NextCursor string
 }
 
+type DocOutline struct {
+	Docs    []entity.DocSummary
+	Partial bool
+}
+
 type ListDocRevisionsInput struct {
 	Cursor string
 	Limit  int
@@ -70,6 +75,7 @@ type Docs interface {
 	Create(ctx context.Context, workspaceID uuid.UUID, input CreateDocInput) (entity.Doc, error)
 	Get(ctx context.Context, workspaceID, docID uuid.UUID) (entity.Doc, error)
 	List(ctx context.Context, workspaceID uuid.UUID, input ListDocsInput) (DocList, error)
+	Outline(ctx context.Context, workspaceID uuid.UUID) (DocOutline, error)
 	Search(ctx context.Context, workspaceID uuid.UUID, input SearchDocsInput) ([]entity.DocMatch, error)
 	Update(ctx context.Context, workspaceID, docID uuid.UUID, input UpdateDocInput) (entity.Doc, error)
 	Move(ctx context.Context, workspaceID, docID uuid.UUID, input MoveDocInput) (entity.Doc, error)

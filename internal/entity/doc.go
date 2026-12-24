@@ -19,6 +19,7 @@ const (
 
 	DocPageDefaultSize = 50
 	DocPageMaxSize     = 200
+	DocOutlineMaxSize  = 2000
 
 	DocSearchDefaultSize = 10
 	DocSearchMaxSize     = 25

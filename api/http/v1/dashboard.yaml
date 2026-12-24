@@ -5509,6 +5509,23 @@ paths:
         '422': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
 
+  /workspaces/{workspaceId}/docs/outline:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+    get:
+      tags: [docs]
+      operationId: getWorkspaceDocOutline
+      summary: The whole tree of active docs this caller may read, by title and place only
+      responses:
+        '200':
+          description: The docs, most recently changed first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DocOutline' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/Problem' }
+
   /workspaces/{workspaceId}/docs/{docId}:
     parameters:
       - $ref: '#/components/parameters/WorkspaceId'
@@ -12728,6 +12745,26 @@ components:
         version: { type: integer, format: int32 }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+
+    DocOutlineItem:
+      type: object
+      required: [id, title, audience]
+      properties:
+        id: { type: string, format: uuid }
+        parentId: { type: string, format: uuid }
+        title: { type: string }
+        audience: { $ref: '#/components/schemas/DocAudience' }
+
+    DocOutline:
+      type: object
+      required: [docs, partial]
+      properties:
+        docs:
+          type: array
+          items: { $ref: '#/components/schemas/DocOutlineItem' }
+        partial:
+          type: boolean
+          description: There are more docs than an outline carries, and the least recently changed are left out.
 
     DocViewer:
       type: object

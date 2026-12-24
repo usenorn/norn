@@ -3,13 +3,11 @@ import type { paths } from "#lib/api/dashboard.gen.js";
 import type { Agent } from "#lib/agents/agents.js";
 import {
 	docReadersShown,
-	docTreePageSize,
-	docTreePagesMax,
 	type Doc,
 	type DocAudience,
 	type DocLinks,
 	type DocReaders,
-	type DocSummary,
+	type DocOutline,
 	type DocBacklinks,
 } from "./docs";
 
@@ -26,26 +24,12 @@ export async function readDoc(api: Client<paths>, workspaceId: string, docId: st
 	return { kind: "ready", doc: data };
 }
 
-export type DocListing = { docs: DocSummary[]; partial: boolean } | null;
+export async function readOutline(api: Client<paths>, workspaceId: string): Promise<DocOutline | null> {
+	const { data } = await api.GET("/workspaces/{workspaceId}/docs/outline", {
+		params: { path: { workspaceId } },
+	});
 
-export async function listDocs(api: Client<paths>, workspaceId: string): Promise<DocListing> {
-	const docs: DocSummary[] = [];
-	let cursor: string | undefined;
-
-	for (let page = 0; page < docTreePagesMax; page++) {
-		const { data, error } = await api.GET("/workspaces/{workspaceId}/docs", {
-			params: { path: { workspaceId }, query: { limit: docTreePageSize, cursor } },
-		});
-
-		if (error || !data) return docs.length > 0 ? { docs, partial: true } : null;
-
-		docs.push(...data.docs);
-		cursor = data.nextCursor;
-
-		if (!cursor) return { docs, partial: false };
-	}
-
-	return { docs, partial: true };
+	return data ?? null;
 }
 
 export async function readAgents(api: Client<paths>, workspaceId: string): Promise<Agent[]> {

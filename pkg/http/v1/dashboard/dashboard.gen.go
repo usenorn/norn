@@ -7732,6 +7732,22 @@ type DocLinkedProject struct {
 	Slug     string             `json:"slug"`
 }
 
+// DocOutline defines model for DocOutline.
+type DocOutline struct {
+	Docs []DocOutlineItem `json:"docs"`
+
+	// Partial There are more docs than an outline carries, and the least recently changed are left out.
+	Partial bool `json:"partial"`
+}
+
+// DocOutlineItem defines model for DocOutlineItem.
+type DocOutlineItem struct {
+	Audience DocAudience         `json:"audience"`
+	Id       openapi_types.UUID  `json:"id"`
+	ParentId *openapi_types.UUID `json:"parentId,omitempty"`
+	Title    string              `json:"title"`
+}
+
 // DocPage defines model for DocPage.
 type DocPage struct {
 	Docs       []DocSummary `json:"docs"`
@@ -14650,6 +14666,11 @@ type ClientInterface interface {
 	// Corresponds with POST /workspaces/{workspaceId}/docs (the `CreateWorkspaceDoc` operationId).
 	CreateWorkspaceDoc(ctx context.Context, workspaceId WorkspaceId, body CreateWorkspaceDocJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetWorkspaceDocOutline The whole tree of active docs this caller may read, by title and place only
+	//
+	// Corresponds with GET /workspaces/{workspaceId}/docs/outline (the `GetWorkspaceDocOutline` operationId).
+	GetWorkspaceDocOutline(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// DeleteWorkspaceDoc Archive a doc, keeping its history
 	//
 	// Corresponds with DELETE /workspaces/{workspaceId}/docs/{docId} (the `DeleteWorkspaceDoc` operationId).
@@ -20148,6 +20169,21 @@ func (c *Client) CreateWorkspaceDocWithBody(ctx context.Context, workspaceId Wor
 // Corresponds with POST /workspaces/{workspaceId}/docs (the `CreateWorkspaceDoc` operationId).
 func (c *Client) CreateWorkspaceDoc(ctx context.Context, workspaceId WorkspaceId, body CreateWorkspaceDocJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateWorkspaceDocRequest(c.Server, workspaceId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetWorkspaceDocOutline The whole tree of active docs this caller may read, by title and place only
+//
+// Corresponds with GET /workspaces/{workspaceId}/docs/outline (the `GetWorkspaceDocOutline` operationId).
+func (c *Client) GetWorkspaceDocOutline(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetWorkspaceDocOutlineRequest(c.Server, workspaceId)
 	if err != nil {
 		return nil, err
 	}
@@ -32269,6 +32305,40 @@ func NewCreateWorkspaceDocRequestWithBody(server string, workspaceId WorkspaceId
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetWorkspaceDocOutlineRequest constructs an http.Request for the GetWorkspaceDocOutline method
+func NewGetWorkspaceDocOutlineRequest(server string, workspaceId WorkspaceId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "workspaceId", workspaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/workspaces/%s/docs/outline", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -48320,6 +48390,13 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /workspaces/{workspaceId}/docs (the `CreateWorkspaceDoc` operationId).
 	CreateWorkspaceDocWithResponse(ctx context.Context, workspaceId WorkspaceId, body CreateWorkspaceDocJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWorkspaceDocResponse, error)
 
+	// GetWorkspaceDocOutlineWithResponse The whole tree of active docs this caller may read, by title and place only
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /workspaces/{workspaceId}/docs/outline (the `GetWorkspaceDocOutline` operationId).
+	GetWorkspaceDocOutlineWithResponse(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*GetWorkspaceDocOutlineResponse, error)
+
 	// DeleteWorkspaceDocWithResponse Archive a doc, keeping its history
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -60318,6 +60395,68 @@ func (r CreateWorkspaceDocResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CreateWorkspaceDocResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetWorkspaceDocOutlineResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DocOutline
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetWorkspaceDocOutlineResponse) GetJSON200() *DocOutline {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetWorkspaceDocOutlineResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetWorkspaceDocOutlineResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GetWorkspaceDocOutlineResponse) GetApplicationproblemJSON500() *Problem {
+	return r.ApplicationproblemJSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetWorkspaceDocOutlineResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetWorkspaceDocOutlineResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetWorkspaceDocOutlineResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetWorkspaceDocOutlineResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -84685,6 +84824,19 @@ func (c *ClientWithResponses) CreateWorkspaceDocWithResponse(ctx context.Context
 	return ParseCreateWorkspaceDocResponse(rsp)
 }
 
+// GetWorkspaceDocOutlineWithResponse The whole tree of active docs this caller may read, by title and place only
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /workspaces/{workspaceId}/docs/outline (the `GetWorkspaceDocOutline` operationId).
+func (c *ClientWithResponses) GetWorkspaceDocOutlineWithResponse(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*GetWorkspaceDocOutlineResponse, error) {
+	rsp, err := c.GetWorkspaceDocOutline(ctx, workspaceId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetWorkspaceDocOutlineResponse(rsp)
+}
+
 // DeleteWorkspaceDocWithResponse Archive a doc, keeping its history
 //
 // Returns a wrapper object for the known response body format(s).
@@ -97323,6 +97475,53 @@ func ParseCreateWorkspaceDocResponse(rsp *http.Response) (*CreateWorkspaceDocRes
 			return nil, err
 		}
 		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetWorkspaceDocOutlineResponse parses an HTTP response from a GetWorkspaceDocOutlineWithResponse call
+func ParseGetWorkspaceDocOutlineResponse(rsp *http.Response) (*GetWorkspaceDocOutlineResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetWorkspaceDocOutlineResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DocOutline
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest Problem
@@ -115371,6 +115570,9 @@ type ServerInterface interface {
 	// CreateWorkspaceDoc Write a doc for an audience, optionally beneath another doc
 	// (POST /workspaces/{workspaceId}/docs)
 	CreateWorkspaceDoc(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId)
+	// GetWorkspaceDocOutline The whole tree of active docs this caller may read, by title and place only
+	// (GET /workspaces/{workspaceId}/docs/outline)
+	GetWorkspaceDocOutline(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId)
 	// DeleteWorkspaceDoc Archive a doc, keeping its history
 	// (DELETE /workspaces/{workspaceId}/docs/{docId})
 	DeleteWorkspaceDoc(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, docId DocId, params DeleteWorkspaceDocParams)
@@ -117054,6 +117256,12 @@ func (_ Unimplemented) ListWorkspaceDocs(w http.ResponseWriter, r *http.Request,
 // CreateWorkspaceDoc Write a doc for an audience, optionally beneath another doc
 // (POST /workspaces/{workspaceId}/docs)
 func (_ Unimplemented) CreateWorkspaceDoc(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetWorkspaceDocOutline The whole tree of active docs this caller may read, by title and place only
+// (GET /workspaces/{workspaceId}/docs/outline)
+func (_ Unimplemented) GetWorkspaceDocOutline(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -122527,6 +122735,32 @@ func (siw *ServerInterfaceWrapper) CreateWorkspaceDoc(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateWorkspaceDoc(w, r, workspaceId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetWorkspaceDocOutline operation middleware
+func (siw *ServerInterfaceWrapper) GetWorkspaceDocOutline(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetWorkspaceDocOutline(w, r, workspaceId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -134602,6 +134836,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/workspaces/{workspaceId}/docs", wrapper.CreateWorkspaceDoc)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/workspaces/{workspaceId}/docs/outline", wrapper.GetWorkspaceDocOutline)
+	})
+	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/workspaces/{workspaceId}/docs/{docId}", wrapper.DeleteWorkspaceDoc)
 	})
 	r.Group(func(r chi.Router) {
@@ -146311,6 +146548,74 @@ func (response CreateWorkspaceDoc422ApplicationProblemPlusJSONResponse) VisitCre
 type CreateWorkspaceDoc500ApplicationProblemPlusJSONResponse Problem
 
 func (response CreateWorkspaceDoc500ApplicationProblemPlusJSONResponse) VisitCreateWorkspaceDocResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceDocOutlineRequestObject struct {
+	WorkspaceId WorkspaceId `json:"workspaceId"`
+}
+
+type GetWorkspaceDocOutlineResponseObject interface {
+	VisitGetWorkspaceDocOutlineResponse(w http.ResponseWriter) error
+}
+
+type GetWorkspaceDocOutline200JSONResponse DocOutline
+
+func (response GetWorkspaceDocOutline200JSONResponse) VisitGetWorkspaceDocOutlineResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceDocOutline401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetWorkspaceDocOutline401ApplicationProblemPlusJSONResponse) VisitGetWorkspaceDocOutlineResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceDocOutline403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response GetWorkspaceDocOutline403ApplicationProblemPlusJSONResponse) VisitGetWorkspaceDocOutlineResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceDocOutline500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetWorkspaceDocOutline500ApplicationProblemPlusJSONResponse) VisitGetWorkspaceDocOutlineResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -174834,6 +175139,9 @@ type StrictServerInterface interface {
 	// CreateWorkspaceDoc Write a doc for an audience, optionally beneath another doc
 	// (POST /workspaces/{workspaceId}/docs)
 	CreateWorkspaceDoc(ctx context.Context, request CreateWorkspaceDocRequestObject) (CreateWorkspaceDocResponseObject, error)
+	// GetWorkspaceDocOutline The whole tree of active docs this caller may read, by title and place only
+	// (GET /workspaces/{workspaceId}/docs/outline)
+	GetWorkspaceDocOutline(ctx context.Context, request GetWorkspaceDocOutlineRequestObject) (GetWorkspaceDocOutlineResponseObject, error)
 	// DeleteWorkspaceDoc Archive a doc, keeping its history
 	// (DELETE /workspaces/{workspaceId}/docs/{docId})
 	DeleteWorkspaceDoc(ctx context.Context, request DeleteWorkspaceDocRequestObject) (DeleteWorkspaceDocResponseObject, error)
@@ -179468,6 +179776,32 @@ func (sh *strictHandler) CreateWorkspaceDoc(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateWorkspaceDocResponseObject); ok {
 		if err := validResponse.VisitCreateWorkspaceDocResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetWorkspaceDocOutline operation middleware
+func (sh *strictHandler) GetWorkspaceDocOutline(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId) {
+	var request GetWorkspaceDocOutlineRequestObject
+
+	request.WorkspaceId = workspaceId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetWorkspaceDocOutline(ctx, request.(GetWorkspaceDocOutlineRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetWorkspaceDocOutline")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetWorkspaceDocOutlineResponseObject); ok {
+		if err := validResponse.VisitGetWorkspaceDocOutlineResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

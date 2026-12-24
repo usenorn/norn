@@ -5,7 +5,7 @@
 	import SidebarItem from "#lib/components/norn/sidebar-item.svelte";
 	import SidebarSection from "#lib/components/norn/sidebar-section.svelte";
 	import { useRetitledDocs } from "./retitled-docs.svelte.js";
-	import { ancestry, docPath, type DocNode, type DocSection, type DocSummary } from "./docs";
+	import { ancestry, docPath, type DocNode, type DocSection, type DocOutlineItem } from "./docs";
 
 	let {
 		workspace,
@@ -17,7 +17,7 @@
 	}: {
 		workspace: string;
 		sections: DocSection[];
-		docs: DocSummary[];
+		docs: DocOutlineItem[];
 		currentId?: string;
 		size?: "row" | "touch";
 		scope: string;

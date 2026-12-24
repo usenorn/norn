@@ -3,6 +3,7 @@ package doc
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -229,6 +230,35 @@ func (s *docsService) List(
 	}
 
 	return list, nil
+}
+
+func (s *docsService) Outline(ctx context.Context, workspaceID uuid.UUID) (service.DocOutline, error) {
+	decision, err := s.knowledge.Reader(ctx, workspaceID)
+	if err != nil {
+		return service.DocOutline{}, err
+	}
+
+	reader := decision.Reader
+
+	summaries, err := s.docs.List(ctx, workspaceID, repository.DocFilter{
+		AllProjects:      reader.AllProjects,
+		ProjectIDs:       reader.ProjectIDs,
+		PersonalAuthorID: reader.PersonalAuthor(),
+	}, entity.DocPage{Limit: entity.DocOutlineMaxSize}.Lookahead())
+	if err != nil {
+		return service.DocOutline{}, err
+	}
+
+	outline := service.DocOutline{Partial: len(summaries) > entity.DocOutlineMaxSize}
+	if outline.Partial {
+		summaries = summaries[:entity.DocOutlineMaxSize]
+	}
+
+	outline.Docs = slices.DeleteFunc(summaries, func(summary entity.DocSummary) bool {
+		return !reader.Sees(summary.Access())
+	})
+
+	return outline, nil
 }
 
 func (s *docsService) Search(

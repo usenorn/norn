@@ -748,6 +748,38 @@ func TestListingAsksThePermissionModelWhoIsReading(t *testing.T) {
 	}
 }
 
+func TestTheOutlineCarriesOnlyWhatTheReaderMaySeeAndSaysWhenItWasCut(t *testing.T) {
+	h := newHarness(t)
+	h.create(t, "Shared", entity.WorkspaceAudience(), nil)
+	h.create(t, "Mine", entity.PersonalAudience(), nil)
+
+	h.actAs(entity.Actor{Kind: entity.ActorKindUser, AccountID: uuid.New()}, entity.MembershipRoleMember)
+
+	outline, err := h.service.Outline(context.Background(), h.workspaceID)
+	if err != nil {
+		t.Fatalf("outline: %v", err)
+	}
+
+	if len(outline.Docs) != 1 || outline.Docs[0].Title != "Shared" || outline.Partial {
+		t.Fatalf("the outline was %+v, want only the shared doc and nothing left out", outline)
+	}
+
+	for range entity.DocOutlineMaxSize {
+		doc := entity.Doc{DocSummary: outline.Docs[0]}
+		doc.ID = uuid.New()
+		h.stored[doc.ID] = doc
+	}
+
+	outline, err = h.service.Outline(context.Background(), h.workspaceID)
+	if err != nil {
+		t.Fatalf("outline: %v", err)
+	}
+
+	if !outline.Partial {
+		t.Fatal("docs were left out of the outline without saying so")
+	}
+}
+
 func sameID(got, want *uuid.UUID) bool {
 	if got == nil || want == nil {
 		return got == want

@@ -8,19 +8,15 @@ import {
 	revisionAuthor,
 	unlinkedProjects,
 	type DocLink,
-	type DocSummary,
+	type DocOutlineItem,
 } from "./docs";
 
-function summary(id: string, title: string, audience: DocSummary["audience"], parentId?: string): DocSummary {
+function summary(id: string, title: string, audience: DocOutlineItem["audience"], parentId?: string): DocOutlineItem {
 	return {
 		id,
 		title,
 		audience,
 		parentId,
-		status: "active",
-		version: 1,
-		createdAt: "2026-10-01T09:00:00Z",
-		updatedAt: "2026-10-01T09:00:00Z",
 	};
 }
 

@@ -2302,6 +2302,10 @@ func (r problemResponse) VisitDeleteWorkspaceRoadmapEntryResponse(w http.Respons
 	return r.write(w)
 }
 
+func (r problemResponse) VisitGetWorkspaceDocOutlineResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
+
 func (r problemResponse) VisitListWorkspaceDocsResponse(w http.ResponseWriter) error {
 	return r.write(w)
 }

@@ -6,6 +6,8 @@ import { workspacePath } from "#lib/workspace/navigation.js";
 
 export type Doc = components["schemas"]["Doc"];
 export type DocSummary = components["schemas"]["DocSummary"];
+export type DocOutline = components["schemas"]["DocOutline"];
+export type DocOutlineItem = components["schemas"]["DocOutlineItem"];
 export type DocAudience = components["schemas"]["DocAudience"];
 export type DocVisibility = components["schemas"]["DocVisibility"];
 export type DocRevision = components["schemas"]["DocRevision"];
@@ -14,8 +16,6 @@ export type DocRevisionAction = components["schemas"]["DocRevisionAction"];
 export type DocRevisionSource = components["schemas"]["DocRevisionSource"];
 export type DocLink = components["schemas"]["DocLink"];
 
-export const docTreePageSize = 200;
-export const docTreePagesMax = 10;
 export const docRevisionPageSize = 25;
 export const docReadersShown = 8;
 export const docTitleMax = 200;
@@ -58,7 +58,7 @@ export function newDocPath(workspace: string, parentId?: string): string {
 	return parentId ? `${path}?parent=${parentId}` : path;
 }
 
-export type DocNode = { doc: DocSummary; children: DocNode[] };
+export type DocNode = { doc: DocOutlineItem; children: DocNode[] };
 
 export type DocSection = {
 	key: string;
@@ -72,7 +72,7 @@ export type DocTree =
 	| { kind: "loading" }
 	| { kind: "unavailable" }
 	| { kind: "empty" }
-	| { kind: "ready"; sections: DocSection[]; docs: DocSummary[]; partial: boolean };
+	| { kind: "ready"; sections: DocSection[]; docs: DocOutlineItem[]; partial: boolean };
 
 const titleOrder = new Intl.Collator("en", { sensitivity: "base", numeric: true });
 
@@ -88,7 +88,7 @@ function sectionKey(audience: DocAudience): string {
 	return audience.visibility === "project" ? `project:${audience.projectId ?? ""}` : audience.visibility;
 }
 
-export function docTree(docs: DocSummary[], projects: ProjectSummary[], partial = false): DocTree {
+export function docTree(docs: DocOutlineItem[], projects: ProjectSummary[], partial = false): DocTree {
 	if (docs.length === 0) return { kind: "empty" };
 
 	const nodes = new Map(docs.map((doc) => [doc.id, { doc, children: [] as DocNode[] }]));
@@ -146,9 +146,9 @@ export function projectName(audience: DocAudience, projects: ProjectSummary[]): 
 	return projects.find((project) => project.id === audience.projectId)?.name;
 }
 
-export function ancestry(docs: DocSummary[], docId: string): DocSummary[] {
+export function ancestry(docs: DocOutlineItem[], docId: string): DocOutlineItem[] {
 	const byId = new Map(docs.map((doc) => [doc.id, doc]));
-	const trail: DocSummary[] = [];
+	const trail: DocOutlineItem[] = [];
 	const visited = new Set<string>();
 
 	let current = byId.get(docId)?.parentId;
@@ -166,7 +166,7 @@ export function ancestry(docs: DocSummary[], docId: string): DocSummary[] {
 	return trail;
 }
 
-export function descendants(docs: DocSummary[], docId: string): Set<string> {
+export function descendants(docs: DocOutlineItem[], docId: string): Set<string> {
 	const found = new Set<string>();
 	const pending = [docId];
 

@@ -118,6 +118,21 @@ func (mr *MockDocsMockRecorder) Move(ctx, workspaceID, docID, input any) *gomock
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Move", reflect.TypeOf((*MockDocs)(nil).Move), ctx, workspaceID, docID, input)
 }
 
+// Outline mocks base method.
+func (m *MockDocs) Outline(ctx context.Context, workspaceID uuid.UUID) (service.DocOutline, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Outline", ctx, workspaceID)
+	ret0, _ := ret[0].(service.DocOutline)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Outline indicates an expected call of Outline.
+func (mr *MockDocsMockRecorder) Outline(ctx, workspaceID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Outline", reflect.TypeOf((*MockDocs)(nil).Outline), ctx, workspaceID)
+}
+
 // Reshare mocks base method.
 func (m *MockDocs) Reshare(ctx context.Context, workspaceID, docID uuid.UUID, input service.ReshareDocInput) (entity.Doc, error) {
 	m.ctrl.T.Helper()

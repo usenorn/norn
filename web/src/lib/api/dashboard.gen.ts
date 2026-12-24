@@ -3566,6 +3566,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/docs/outline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+            };
+            cookie?: never;
+        };
+        /** The whole tree of active docs this caller may read, by title and place only */
+        get: operations["getWorkspaceDocOutline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/docs/{docId}": {
         parameters: {
             query?: never;
@@ -8178,6 +8197,19 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+        };
+        DocOutlineItem: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            parentId?: string;
+            title: string;
+            audience: components["schemas"]["DocAudience"];
+        };
+        DocOutline: {
+            docs: components["schemas"]["DocOutlineItem"][];
+            /** @description There are more docs than an outline carries, and the least recently changed are left out. */
+            partial: boolean;
         };
         /** @description What the caller may do with this doc under the permission model. */
         DocViewer: {
@@ -19479,6 +19511,31 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             409: components["responses"]["DocConflict"];
             422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceDocOutline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The docs, most recently changed first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocOutline"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Forbidden"];
             500: components["responses"]["Problem"];
         };
     };

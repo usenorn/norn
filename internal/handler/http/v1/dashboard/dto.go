@@ -3575,6 +3575,20 @@ func docPageDTO(list service.DocList) api.DocPage {
 	return api.DocPage{Docs: docs, NextCursor: nilIfEmpty(list.NextCursor)}
 }
 
+func docOutlineDTO(outline service.DocOutline) api.DocOutline {
+	docs := make([]api.DocOutlineItem, 0, len(outline.Docs))
+	for _, summary := range outline.Docs {
+		docs = append(docs, api.DocOutlineItem{
+			Id:       summary.ID,
+			ParentId: summary.ParentID,
+			Title:    summary.Title,
+			Audience: docAudienceDTO(summary.Audience),
+		})
+	}
+
+	return api.DocOutline{Docs: docs, Partial: outline.Partial}
+}
+
 func docRevisionSummaryDTO(summary entity.DocRevisionSummary) api.DocRevisionSummary {
 	return api.DocRevisionSummary{
 		Id:           summary.ID,
