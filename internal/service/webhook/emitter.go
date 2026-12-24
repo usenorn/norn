@@ -26,7 +26,8 @@ func (e *emitter) Emit(ctx context.Context, entry entity.WebhookOutboxEntry) err
 		entry.ID = uuid.New()
 	}
 
-	if err := e.outbox.Record(ctx, entry); err != nil {
+	awaited, err := e.outbox.Record(ctx, entry)
+	if err != nil || !awaited {
 		return err
 	}
 
