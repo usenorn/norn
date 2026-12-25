@@ -53,7 +53,7 @@ const (
 
 	WorkerHealthReadHeaderTimeout = 5 * time.Second
 
-	RecurringTaskLock = 10 * time.Minute
+	RecurringTaskLock = time.Minute
 
 	QueueInteractive = "interactive"
 	QueueDefault     = "default"
