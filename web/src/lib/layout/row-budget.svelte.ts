@@ -1,5 +1,3 @@
-import { onMount } from "svelte";
-
 let hydrated = false;
 
 export function markHydrated() {
@@ -18,31 +16,30 @@ function whenIdle(work: () => void): () => void {
 	return () => cancelIdleCallback(idle);
 }
 
+export type RowBudgetOptions = {
+	first: number;
+	step: number;
+	total: () => number;
+	onlyHydrating?: boolean;
+	visible?: () => boolean;
+};
+
 export class RowBudget {
 	#rows = $state(Infinity);
 
-	constructor(first: number, step: number, total: () => number) {
-		if (hydrated) return;
+	constructor({ first, step, total, onlyHydrating = false, visible = () => true }: RowBudgetOptions) {
+		if (onlyHydrating && hydrated) return;
 
 		this.#rows = first;
 
-		onMount(() => {
-			let cancel = () => {};
+		$effect(() => {
+			const rows = this.#rows;
 
-			const grow = () => {
-				if (this.#rows >= total()) {
-					this.#rows = Infinity;
+			if (rows === Infinity || !visible()) return;
 
-					return;
-				}
-
-				this.#rows += step;
-				cancel = whenIdle(grow);
-			};
-
-			cancel = whenIdle(grow);
-
-			return () => cancel();
+			return whenIdle(() => {
+				this.#rows = rows >= total() ? Infinity : rows + step;
+			});
 		});
 	}
 

@@ -860,7 +860,12 @@
 	const firstRows = 80;
 	const firstCards = 12;
 
-	const budget = new RowBudget(untrack(() => (current ? Infinity : firstRows)), 50, () => flat.length);
+	const budget = new RowBudget({
+		first: untrack(() => (current ? Infinity : firstRows)),
+		step: 50,
+		total: () => flat.length,
+		onlyHydrating: true,
+	});
 
 	const shownColumns = $derived.by(() => {
 		if (budget.whole) return columns.map((column) => ({ column, issues: column.issues }));

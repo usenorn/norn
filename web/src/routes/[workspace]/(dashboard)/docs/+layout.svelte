@@ -1,6 +1,8 @@
 <script lang="ts">
 	import PageBar from "#lib/components/norn/page-bar.svelte";
 	import Chisel from "#lib/components/norn/chisel.svelte";
+	import RepeatedIconSource from "#lib/components/norn/repeated-icon-source.svelte";
+	import { docIcon } from "#lib/docs/doc-icon.svelte";
 	import { afterNavigate } from "$app/navigation";
 	import { invalidate } from "#lib/api/invalidate.js";
 	import { page } from "$app/state";
@@ -28,6 +30,8 @@
 			: undefined) ?? data.tree
 	);
 </script>
+
+<RepeatedIconSource {...docIcon} />
 
 <div class="@container/docs flex min-h-0 min-w-0 flex-1">
 	<aside
