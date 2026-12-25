@@ -74,6 +74,11 @@ test("closing the form with something typed keeps it, and it can be thrown away"
 	await page.getByRole("button", { name: `Throw away ${title}` }).click();
 
 	await expect(offered(page, title)).toHaveCount(0);
+
+	await page.getByRole("dialog").getByRole("button", { name: "Undo" }).click();
+	await expect(offered(page, title)).toBeVisible();
+	await offered(page, title).click();
+	await expect(page.getByRole("textbox", { name: "Issue title" })).toHaveValue(title);
 });
 
 test("a submitted draft stays out of the composer while removal is pending", async ({ page }) => {

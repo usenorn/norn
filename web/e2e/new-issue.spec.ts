@@ -151,3 +151,52 @@ test("statuses are ready the moment the form opens", async ({ page }) => {
 	await expect(page.getByRole("option").nth(2)).toBeVisible();
 	expect(asked).toEqual([]);
 });
+
+test("a second issue can be written and filed while the first is still being created", async ({
+	page,
+}) => {
+	const first = `Slow ${Date.now()}`;
+	const second = `Written meanwhile ${Date.now()}`;
+
+	await page.goto(at("/docs"));
+	await open(page);
+
+	const release = await hold(page, creates);
+
+	await title(page).fill(first);
+	await page.keyboard.press("ControlOrMeta+Enter");
+	await expect(dialog(page)).toBeHidden();
+
+	await open(page);
+	await expect(title(page)).toBeEnabled();
+	await title(page).fill(second);
+	await expect(title(page)).toHaveValue(second);
+
+	release();
+	await expect(page.getByText(/^Created BIL-/)).toBeVisible();
+	await expect(title(page)).toHaveValue(second);
+});
+
+test("files on an unfinished issue are still there when it is resumed", async ({ page }) => {
+	const typed = `With a file ${Date.now()}`;
+
+	await page.goto(at("/docs"));
+	await open(page);
+	await title(page).fill(typed);
+
+	const chooser = page.waitForEvent("filechooser");
+
+	await dialog(page).getByRole("button", { name: /attach/i }).click();
+	await (await chooser).setFiles({
+		name: "plan.txt",
+		mimeType: "text/plain",
+		buffer: Buffer.from("the plan"),
+	});
+	await expect(dialog(page).getByText("plan.txt")).toBeVisible();
+	await dialog(page).getByRole("button", { name: "Cancel" }).click();
+	await expect(page.getByText("Kept in your drafts")).toBeVisible();
+
+	await open(page);
+	await dialog(page).getByRole("button", { name: typed, exact: true }).click();
+	await expect(dialog(page).getByText("plan.txt")).toBeVisible();
+});

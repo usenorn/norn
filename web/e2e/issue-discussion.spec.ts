@@ -64,7 +64,7 @@ test("a comment, a reaction to it and its removal each settle without reloading 
 
 	await refuse(page, "**/reactions/*", "DELETE");
 	await comment.getByRole("button", { name: "Agree (1)" }).click();
-	await expect(page.getByText("Couldn’t update the discussion")).toBeVisible();
+	await expect(comment.getByRole("alert")).toBeVisible();
 	await expect(comment.getByRole("button", { name: "Agree (1)" })).toBeVisible();
 
 	await comment.getByRole("button", { name: "Delete" }).click();
@@ -114,4 +114,61 @@ test("an answer that could not be saved keeps what was written", async ({ page }
 	await page.getByRole("button", { name: "Answer", exact: true }).click();
 	await expect(answer).toHaveCount(0);
 	await expect(page.getByText("The finance ledger, always")).toBeVisible();
+});
+
+test("a file waiting on the main comment survives a reply being posted", async ({ page }) => {
+	const stamp = Date.now();
+
+	await write(page, "post", issuePath(1, "/comments"), { body: `Start of it ${stamp}` });
+	await page.goto(at(`/issues/${fixture().issues[1].reference}`));
+
+	const composer = page
+		.getByRole("group")
+		.filter({ has: page.getByRole("textbox", { name: "Write a comment" }) })
+		.last();
+	const chooser = page.waitForEvent("filechooser");
+
+	await composer.getByRole("textbox", { name: "Write a comment" }).click();
+	await composer.getByRole("button", { name: /attach/i }).click();
+	await (await chooser).setFiles({
+		name: `notes-${stamp}.txt`,
+		mimeType: "text/plain",
+		buffer: Buffer.from("the numbers"),
+	});
+
+	const waiting = composer.getByText(`notes-${stamp}.txt`);
+
+	await expect(waiting).toBeVisible();
+
+	const comment = page.locator("li[id^='comment-']").filter({ hasText: `Start of it ${stamp}` }).first();
+
+	await comment.getByRole("button", { name: "Reply" }).first().click();
+	await page.keyboard.type("Answering first");
+	await comment.getByRole("button", { name: "Reply", exact: true }).last().click();
+	await expect(page.getByText("Answering first")).toBeVisible();
+	await expect(waiting).toBeVisible();
+});
+
+test("a comment that may have gone through is kept with a warning, not an invitation to repeat it", async ({
+	page,
+}) => {
+	const said = `Dropped on the way ${Date.now()}`;
+
+	await page.goto(at(`/issues/${fixture().issues[4].reference}`));
+
+	const composer = page.getByRole("textbox", { name: "Write a comment" });
+
+	await composer.click();
+	await page.keyboard.type(said);
+	await page.route("**/comments", async (route) => {
+		if (route.request().method() !== "POST") return route.fallback();
+
+		await route.fetch();
+		await route.abort();
+	});
+	await page.getByRole("button", { name: "Comment", exact: true }).click();
+
+	await expect(page.getByText(/We could not tell whether this was posted/)).toBeVisible();
+	await expect(composer).toContainText(said);
+	await expect(page.locator("li[id^='comment-']").filter({ hasText: said })).toHaveCount(1);
 });

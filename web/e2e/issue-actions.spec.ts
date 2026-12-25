@@ -155,3 +155,43 @@ test("description history can be asked for again, and an old version is put back
 	await expect(dialog).toBeHidden();
 	await expect(page.getByText("First wording")).toBeVisible();
 });
+
+test("a hidden properties panel comes back when one of its fields is asked for", async ({ page }) => {
+	const issue = await raise(page, `Hidden panel ${Date.now()}`);
+
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.goto(at(`/issues/${issue.reference}`));
+	await page.getByRole("button", { name: "More on this issue" }).click();
+	await page.keyboard.press("Escape");
+
+	const panel = page.getByRole("complementary", { name: "Issue properties" });
+	const handle = page.getByRole("separator", { name: "Issue properties width" });
+	const grip = (await handle.boundingBox())!;
+
+	await page.mouse.move(grip.x + grip.width / 2, grip.y + 200);
+	await page.mouse.down();
+	await page.mouse.move(1438, grip.y + 200, { steps: 8 });
+	await page.mouse.up();
+	await expect(panel).toBeHidden();
+
+	await page.getByRole("button", { name: "More on this issue" }).click();
+	await page.getByRole("menuitem", { name: "Convert to sub-issue" }).click();
+	await expect(panel).toBeVisible();
+	await expect(page.getByPlaceholder(/search|issue/i).last()).toBeVisible();
+});
+
+test("labels that were refused say so beside the field", async ({ page }) => {
+	const issue = await raise(page, `Labelled ${Date.now()}`);
+
+	await page.goto(at(`/issues/${issue.reference}`));
+	await page.getByRole("button", { name: "More on this issue" }).click();
+	await page.keyboard.press("Escape");
+	await refuse(page, /\/labels$/, 403);
+	await page.locator('[data-property="Labels"]:visible').first().click();
+	await page.getByRole("option", { name: "Bug" }).first().click();
+	await page.keyboard.press("Escape");
+
+	await expect(
+		page.getByRole("complementary", { name: "Issue properties" }).getByRole("alert")
+	).toBeInViewport();
+});
