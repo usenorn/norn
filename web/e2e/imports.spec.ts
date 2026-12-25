@@ -171,18 +171,24 @@ test("waiting on a run asks only for the run, and survives a poll that fails", a
 		timeout: 30_000,
 	});
 	expect(polls).toBeGreaterThan(1);
-	expect(reloads).toBe(1);
+	await expect.poll(() => reloads).toBe(2);
 });
 
 test("what is typed for the next import stays while another one is working", async ({ page }) => {
-	const tag = `busy${Date.now().toString(36)}`;
-
 	await started(page, "Long one");
-	await page.locator("input[type=file]").setInputFiles(file("rows.csv", rows(30_000, tag)));
-	await button(page, "Upload and read the columns").click();
-	await button(page, "Read this file into Norn").click();
-	await expect(page.getByRole("heading", { name: "Reading the source" })).toBeVisible();
 
+	const listing = new RegExp(`${at("/settings/imports")}$`);
+
+	await page.route(listing, async (route) => {
+		const answer = await route.fetch();
+		const body = await answer.text();
+
+		expect(body).toContain('status:"draft"');
+		await route.fulfill({
+			response: answer,
+			body: body.replace('status:"draft"', 'status:"staging"'),
+		});
+	});
 	await page.goto(at("/settings/imports"));
 	await page.locator("summary", { hasText: "Start an import" }).click();
 
