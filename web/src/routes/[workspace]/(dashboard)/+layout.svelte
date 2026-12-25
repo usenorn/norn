@@ -10,6 +10,7 @@
 	import AccountSwitcher from "#lib/account/account-switcher.svelte";
 	import { logoSource } from "#lib/workspace/logo.js";
 	import SearchPalette from "#lib/search/search-palette.svelte";
+	import RefreshNotice from "#lib/components/norn/refresh-notice.svelte";
 	import StaleBanner from "#lib/realtime/stale-banner.svelte";
 	import {
 		invalidatedBy,
@@ -502,6 +503,14 @@
 			{#if narrowed}
 				<ProviderRequired workspace={data.workspace} />
 			{:else}
+				{#if data.incomplete}
+					<RefreshNotice
+						title="Part of this workspace did not load"
+						onrefresh={() => invalidate(keys.workspaceScope(data.workspace.id))}
+					>
+						Lists and permissions on this page may be missing something. Nothing was changed.
+					</RefreshNotice>
+				{/if}
 				{@render children()}
 			{/if}
 		</main>

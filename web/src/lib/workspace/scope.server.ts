@@ -27,6 +27,7 @@ export type WorkspaceScopeReader = {
 	reach: () => Promise<WorkspaceReach>;
 	teams: () => Promise<Team[] | null>;
 	narrowed: () => Promise<boolean>;
+	incomplete: () => boolean;
 	states: () => Promise<WorkflowState[]>;
 	members: () => Promise<Membership[]>;
 	projects: () => Promise<ProjectSummary[]>;
@@ -116,32 +117,41 @@ function readerOf(event: RequestEvent): WorkspaceScopeReader {
 	const reach = once(() => reachOf(event));
 	const path = async () => ({ workspaceId: (await reach()).workspace.id });
 	const api = () => event.locals.api;
+	let missed = false;
+
+	function held<T>({ data, response }: { data?: T; response: Response }): T | undefined {
+		if (data === undefined && response.status !== 403) missed = true;
+
+		return data;
+	}
 
 	const teams = once(async () =>
 		api().GET("/workspaces/{workspaceId}/teams", { params: { path: await path() } })
 	);
 
 	const states = once(async () => {
-		const { data } = await api().GET("/workspaces/{workspaceId}/states", {
+		const read = await api().GET("/workspaces/{workspaceId}/states", {
 			params: { path: await path() },
 		});
 
-		return data ?? [];
+		return held(read) ?? [];
 	});
 
 	return {
 		now: new Date().toISOString(),
 		reach,
-		teams: async () => (await teams()).data ?? null,
+		teams: async () => held(await teams()) ?? null,
+		incomplete: () => missed,
 		narrowed: async () => requiresProvider((await teams()).error),
 		states,
 		members: once(async () => {
-			const [{ member }, { data }] = await Promise.all([
+			const [{ member }, read] = await Promise.all([
 				reach(),
 				api().GET("/workspaces/{workspaceId}/members", {
 					params: { path: await path(), query: { limit: sharedMemberLimit } },
 				}),
 			]);
+			const data = held(read);
 			const listed = data?.members ?? [];
 
 			if (!data || listed.some((joined) => joined.accountId === member.id)) return listed;
@@ -153,32 +163,32 @@ function readerOf(event: RequestEvent): WorkspaceScopeReader {
 			return own.data ? [...listed, own.data] : listed;
 		}),
 		projects: once(async () => {
-			const { data } = await api().GET("/workspaces/{workspaceId}/projects", {
+			const read = await api().GET("/workspaces/{workspaceId}/projects", {
 				params: { path: await path(), query: { mine: true } },
 			});
 
-			return data ?? [];
+			return held(read) ?? [];
 		}),
 		views: once(async () => {
-			const { data } = await api().GET("/workspaces/{workspaceId}/saved-views", {
+			const read = await api().GET("/workspaces/{workspaceId}/saved-views", {
 				params: { path: await path() },
 			});
 
-			return data ?? null;
+			return held(read) ?? null;
 		}),
 		labels: once(async () => {
-			const { data } = await api().GET("/workspaces/{workspaceId}/labels", {
+			const read = await api().GET("/workspaces/{workspaceId}/labels", {
 				params: { path: await path() },
 			});
 
-			return data ?? [];
+			return held(read) ?? [];
 		}),
 		cycles: once(async () => {
-			const { data } = await api().GET("/workspaces/{workspaceId}/cycles/current", {
+			const read = await api().GET("/workspaces/{workspaceId}/cycles/current", {
 				params: { path: await path() },
 			});
 
-			return data ?? [];
+			return held(read) ?? [];
 		}),
 	};
 }

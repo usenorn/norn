@@ -29,6 +29,7 @@ export type WorkspaceScope = {
 	labels: Label[];
 	states: WorkflowState[];
 	narrowed: boolean;
+	incomplete: boolean;
 	expanded: string[];
 	panels: PanelSizes;
 };
@@ -74,6 +75,7 @@ export const load: LayoutServerLoad = async ({
 
 	return {
 		narrowed,
+		incomplete: scope.incomplete(),
 		now: scope.now,
 		workspace,
 		workspaces,
