@@ -39,6 +39,30 @@ test("answering one question leaves the others usable and then takes it off the 
 
 	await expect(row(page, first)).toHaveCount(0);
 	await expect(row(page, second)).toBeVisible();
+	await expect
+		.poll(() => page.evaluate(() => document.activeElement?.closest("li") !== null))
+		.toBe(true);
+});
+
+test("answering a second question keeps what was written for the first", async ({ page }) => {
+	const stamp = Date.now();
+	const first = `Which currency first ${stamp}?`;
+	const second = `Which currency second ${stamp}?`;
+
+	await ask(page, first);
+	await ask(page, second);
+	await page.goto(at(`/issues/${fixture().issues[4].reference}`));
+	await page.waitForLoadState("networkidle");
+
+	await row(page, first).getByRole("button", { name: "Answer this" }).click();
+
+	const written = row(page, first).getByRole("textbox", { name: "Your answer" });
+
+	await expect(written).toBeFocused();
+	await written.fill("Euros, and only euros");
+	await row(page, second).getByRole("button", { name: "Answer this" }).click();
+	await expect(row(page, second).getByRole("textbox", { name: "Your answer" })).toBeFocused();
+	await expect(written).toHaveValue("Euros, and only euros");
 });
 
 test("a refused answer says so in its own row, and dismissing asks first", async ({ page }) => {

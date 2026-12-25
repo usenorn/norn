@@ -47,7 +47,7 @@ export type RunView =
 	  };
 
 export const questionsUnreadLine =
-	"This run's questions could not be read, so nothing can be decided until they are.";
+	"This run's questions could not be read, so approval waits until they are.";
 
 export const liveRecheckMs = 30_000;
 
