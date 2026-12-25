@@ -62,3 +62,24 @@ test("a refused withdrawal says so in the question that asked for it", async ({ 
 	await page.getByRole("list", { name: "Changes" }).getByRole("link").last().click();
 	await expect(page.getByText("Version 1", { exact: true })).toBeVisible();
 });
+
+test("a correction whose submission never lands gives its words back", async ({ page }) => {
+	const memory = await record(page, `Deploys freeze on Fridays ${Date.now()}`);
+	const said = page.getByRole("textbox", { name: "What holds" });
+	const editing = new RegExp(`/memories/${memory.id}/edit`);
+
+	await page.goto(at(`/memories/${memory.id}/edit`));
+	await ready(page);
+	await said.fill("Deploys freeze on Thursdays");
+	await page.route(editing, (route) =>
+		route.request().method() === "POST" ? route.abort("connectionfailed") : route.fallback()
+	);
+	await page.getByRole("button", { name: "Save the correction" }).click();
+	await expect(page.getByText("Couldn’t reach the server")).toBeVisible();
+	await expect(said).toBeEnabled();
+	await expect(said).toHaveValue("Deploys freeze on Thursdays");
+
+	await page.unroute(editing);
+	await page.getByRole("button", { name: "Save the correction" }).click();
+	await expect(page).toHaveURL(new RegExp(`/memories/${memory.id}$`));
+});
