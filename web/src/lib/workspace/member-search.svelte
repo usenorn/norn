@@ -87,8 +87,7 @@
 		autocapitalize="none"
 		spellcheck="false"
 		{placeholder}
-		value={query}
-		oninput={(event) => search(event.currentTarget.value)}
+		bind:value={() => query, search}
 	/>
 
 	<div aria-live="polite">

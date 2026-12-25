@@ -31,3 +31,18 @@ test("asking for a new issue before the page is ready still opens the form", asy
 
 	await expect(page.getByRole("dialog").getByRole("textbox", { name: "Issue title" })).toBeFocused();
 });
+
+test("a name typed before the page is ready is still searched for", async ({ page }) => {
+	await page.route("**/_app/immutable/nodes/*.js", async (route) => {
+		await new Promise((wake) => setTimeout(wake, 600));
+		await route.continue();
+	});
+
+	await page.goto(at("/settings/members"), { waitUntil: "commit" });
+	await page.getByRole("searchbox").first().fill("nobodyatallhere");
+	await expect(page).toHaveURL(/nobodyatallhere/);
+
+	await page.goto(at("/projects/billing"), { waitUntil: "commit" });
+	await page.getByRole("search").getByRole("searchbox").fill("nobodyatallhere");
+	await expect(page.getByText(/^Nobody in .+ matches that/)).toBeVisible();
+});

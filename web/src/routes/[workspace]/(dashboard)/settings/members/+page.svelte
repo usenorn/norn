@@ -596,8 +596,7 @@
 						autocapitalize="none"
 						spellcheck="false"
 						placeholder={copy.searchPlaceholder}
-						value={draft}
-						oninput={(event) => type(event.currentTarget.value)}
+						bind:value={() => draft, type}
 						onkeydown={flush}
 					/>
 				</InputGroup.Root>

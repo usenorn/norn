@@ -148,10 +148,9 @@
 			<Input
 				type="search"
 				variant="search"
-				value={typed}
+				bind:value={() => typed, type}
 				placeholder="Search issues, comments, projects, docs, teams and people…"
 				aria-label="Search this workspace"
-				oninput={(event) => type(event.currentTarget.value)}
 				onkeydown={steer}
 			/>
 
