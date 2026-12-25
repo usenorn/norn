@@ -29,6 +29,7 @@ import (
 	"github.com/usenorn/norn/internal/handler/mcpserver"
 	"github.com/usenorn/norn/internal/observability/logging"
 	"github.com/usenorn/norn/internal/observability/metrics"
+	"github.com/usenorn/norn/internal/observability/tracing"
 	"github.com/usenorn/norn/internal/pkg/authz"
 	"github.com/usenorn/norn/internal/pkg/crypter"
 	"github.com/usenorn/norn/internal/pkg/forge"
@@ -238,19 +239,29 @@ func InitApp(cfgFile string) (*App, func(), error) {
 	}
 	http := config.NewHTTP(configConfig)
 	observability := config.NewObservability(configConfig)
+	app := config.NewApp(configConfig)
+	logger, err := logging.New(app)
+	if err != nil {
+		return nil, nil, err
+	}
+	tracer, cleanup, err := tracing.New(observability, app, logger)
+	if err != nil {
+		return nil, nil, err
+	}
 	configSession := config.NewSession(configConfig)
 	attachments := config.NewAttachments(configConfig)
-	app := config.NewApp(configConfig)
 	mcp := config.NewMCP(configConfig)
 	configPostgres := config.NewPostgres(configConfig)
-	client, cleanup, err := postgres.New(configPostgres)
+	client, cleanup2, err := postgres.New(configPostgres)
 	if err != nil {
+		cleanup()
 		return nil, nil, err
 	}
 	registry := metrics.New(client)
 	configValkey := config.NewValkey(configConfig)
-	valkeyClient, cleanup2, err := valkey.New(configValkey)
+	valkeyClient, cleanup3, err := valkey.New(configValkey)
 	if err != nil {
+		cleanup2()
 		cleanup()
 		return nil, nil, err
 	}
@@ -258,8 +269,9 @@ func InitApp(cfgFile string) (*App, func(), error) {
 	repositoryAccount := account.New(client)
 	repositoryMembership := membership.New(client)
 	geoIP := config.NewGeoIP(configConfig)
-	geoipClient, cleanup3, err := geoip.New(geoIP)
+	geoipClient, cleanup4, err := geoip.New(geoIP)
 	if err != nil {
+		cleanup3()
 		cleanup2()
 		cleanup()
 		return nil, nil, err
@@ -268,16 +280,7 @@ func InitApp(cfgFile string) (*App, func(), error) {
 	signInThrottle := signinthrottle.New(valkeyClient)
 	signInChallenge := signinchallenge.New(valkeyClient)
 	configSMTP := config.NewSMTP(configConfig)
-	smtpClient, cleanup4, err := smtp.New(configSMTP)
-	if err != nil {
-		cleanup3()
-		cleanup2()
-		cleanup()
-		return nil, nil, err
-	}
-	repositoryMailer := mailer.New(smtpClient)
-	asynq := config.NewAsynq(configConfig)
-	taskqueueClient, cleanup5, err := taskqueue.NewClient(asynq)
+	smtpClient, cleanup5, err := smtp.New(configSMTP)
 	if err != nil {
 		cleanup4()
 		cleanup3()
@@ -285,8 +288,20 @@ func InitApp(cfgFile string) (*App, func(), error) {
 		cleanup()
 		return nil, nil, err
 	}
-	inspector, cleanup6, err := taskqueue.NewInspector(asynq)
+	repositoryMailer := mailer.New(smtpClient)
+	asynq := config.NewAsynq(configConfig)
+	taskqueueClient, cleanup6, err := taskqueue.NewClient(asynq)
 	if err != nil {
+		cleanup5()
+		cleanup4()
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	inspector, cleanup7, err := taskqueue.NewInspector(asynq)
+	if err != nil {
+		cleanup6()
 		cleanup5()
 		cleanup4()
 		cleanup3()
@@ -298,8 +313,9 @@ func InitApp(cfgFile string) (*App, func(), error) {
 	jobqueueClient := jobqueue.NewClient(taskqueueClient, inspector, asynq, configImports)
 	jobProducer := jobqueue.AsProducer(jobqueueClient)
 	casbin := config.NewCasbin(configConfig)
-	enforcer, cleanup7, err := authz.New(casbin, client, valkeyClient)
+	enforcer, cleanup8, err := authz.New(casbin, client, valkeyClient)
 	if err != nil {
+		cleanup7()
 		cleanup6()
 		cleanup5()
 		cleanup4()
@@ -319,8 +335,9 @@ func InitApp(cfgFile string) (*App, func(), error) {
 	repositoryAgent := agent.New(client)
 	apiTokens := apitoken2.New(apiToken, repositoryAccount, repositoryAgent, repositoryWorkspace, repositoryMailer, serviceAuthorizer, client, app, serviceAudit)
 	repositoryRunner := runner.New(client)
-	readClient, cleanup8, err := eventstream.NewReadClient(configValkey)
+	readClient, cleanup9, err := eventstream.NewReadClient(configValkey)
 	if err != nil {
+		cleanup8()
 		cleanup7()
 		cleanup6()
 		cleanup5()
@@ -349,6 +366,7 @@ func InitApp(cfgFile string) (*App, func(), error) {
 	blobGrant := blobgrant.New(valkeyClient)
 	repositoryBlob, err := blob.New(storage, attachments, blobGrant)
 	if err != nil {
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -367,6 +385,7 @@ func InitApp(cfgFile string) (*App, func(), error) {
 	security := config.NewSecurity(configConfig)
 	crypterCrypter, err := crypter.New(security)
 	if err != nil {
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -388,6 +407,7 @@ func InitApp(cfgFile string) (*App, func(), error) {
 	configLicence := config.NewLicence(configConfig)
 	entityLicence, err := licence.Resolve(configLicence)
 	if err != nil {
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -460,6 +480,7 @@ func InitApp(cfgFile string) (*App, func(), error) {
 	scmAppState := scmappstate.New(valkeyClient, sourceControl)
 	forgeClient, err := forge.New(sourceControl)
 	if err != nil {
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -482,6 +503,7 @@ func InitApp(cfgFile string) (*App, func(), error) {
 	agentTooling := config.NewAgentTooling(configConfig)
 	toolingclientClient, err := toolingclient.New(agentTooling)
 	if err != nil {
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -516,6 +538,7 @@ func InitApp(cfgFile string) (*App, func(), error) {
 	webhooks := config.NewWebhooks(configConfig)
 	outboundClient, err := outbound.New(webhooks)
 	if err != nil {
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -539,6 +562,7 @@ func InitApp(cfgFile string) (*App, func(), error) {
 	openAI := config.NewOpenAI(configConfig)
 	openaiClient, err := openai.New(openAI)
 	if err != nil {
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -626,6 +650,7 @@ func InitApp(cfgFile string) (*App, func(), error) {
 	retrievals := retrieval.New(repositoryKnowledge, repositoryMemory, memoryRevision, repositoryIssue, knowledgeEmbeddings, knowledgeAuthorizer, serviceAuthorizer, configKnowledge)
 	tools, err := mcpserver.NewTools(issues, issueRelations, issueQuestions, agents, issueComments, projects, cycles, teams, workspaces, workflowStates, labels, searches, serviceSourceControl, docs, docLinks, memories, retrievals, app)
 	if err != nil {
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -667,21 +692,10 @@ func InitApp(cfgFile string) (*App, func(), error) {
 	previewGateway := previewgateway.New(client)
 	previewGateways := previewgateway2.New(previewGateway, previewGrant, previews)
 	previewgatewayEdge := previewgateway3.New(servicePreviews, previewGateways, runners)
-	handler := router.New(http, configSession, attachments, app, mcp, registry, sessions, apiTokens, runners, mcpThrottle, strictServerInterface, callback, mcpoauthCallback, ssoSAML, edge, eventsEdge, auditexportEdge, scimEdge, inboundmailEdge, telegramEdge, sourcecontrolEdge, appEdge, mcpserverEdge, runnerchannelEdge, previewgatewayEdge)
-	logger, err := logging.New(app)
-	if err != nil {
-		cleanup8()
-		cleanup7()
-		cleanup6()
-		cleanup5()
-		cleanup4()
-		cleanup3()
-		cleanup2()
-		cleanup()
-		return nil, nil, err
-	}
+	handler := router.New(tracer, http, configSession, attachments, app, mcp, registry, sessions, apiTokens, runners, mcpThrottle, strictServerInterface, callback, mcpoauthCallback, ssoSAML, edge, eventsEdge, auditexportEdge, scimEdge, inboundmailEdge, telegramEdge, sourcecontrolEdge, appEdge, mcpserverEdge, runnerchannelEdge, previewgatewayEdge)
 	internalApp := NewApp(http, observability, handler, registry, serviceLicensing, logger)
 	return internalApp, func() {
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -712,15 +726,13 @@ func InitWorker(cfgFile string) (*Worker, func(), error) {
 	questions := config.NewQuestions(configConfig)
 	configTelegram := config.NewTelegram(configConfig)
 	configKnowledge := config.NewKnowledge(configConfig)
-	asynq := config.NewAsynq(configConfig)
+	observability := config.NewObservability(configConfig)
 	app := config.NewApp(configConfig)
 	logger, err := logging.New(app)
 	if err != nil {
 		return nil, nil, err
 	}
-	server := taskqueue.NewServer(asynq, logger)
-	scheduler := taskqueue.NewScheduler(asynq, logger)
-	inspector, cleanup, err := taskqueue.NewInspector(asynq)
+	tracer, cleanup, err := tracing.New(observability, app, logger)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -767,8 +779,18 @@ func InitWorker(cfgFile string) (*Worker, func(), error) {
 		return nil, nil, err
 	}
 	repositoryMailer := mailer.New(smtpClient)
+	asynq := config.NewAsynq(configConfig)
 	taskqueueClient, cleanup5, err := taskqueue.NewClient(asynq)
 	if err != nil {
+		cleanup4()
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	inspector, cleanup6, err := taskqueue.NewInspector(asynq)
+	if err != nil {
+		cleanup5()
 		cleanup4()
 		cleanup3()
 		cleanup2()
@@ -780,8 +802,9 @@ func InitWorker(cfgFile string) (*Worker, func(), error) {
 	configSession := config.NewSession(configConfig)
 	repositorySession := session.New(valkeyClient, configSession)
 	geoIP := config.NewGeoIP(configConfig)
-	geoipClient, cleanup6, err := geoip.New(geoIP)
+	geoipClient, cleanup7, err := geoip.New(geoIP)
 	if err != nil {
+		cleanup6()
 		cleanup5()
 		cleanup4()
 		cleanup3()
@@ -792,8 +815,9 @@ func InitWorker(cfgFile string) (*Worker, func(), error) {
 	geoLocator := geolocation.New(geoipClient)
 	signInChallenge := signinchallenge.New(valkeyClient)
 	casbin := config.NewCasbin(configConfig)
-	enforcer, cleanup7, err := authz.New(casbin, client, valkeyClient)
+	enforcer, cleanup8, err := authz.New(casbin, client, valkeyClient)
 	if err != nil {
+		cleanup7()
 		cleanup6()
 		cleanup5()
 		cleanup4()
@@ -824,6 +848,7 @@ func InitWorker(cfgFile string) (*Worker, func(), error) {
 	security := config.NewSecurity(configConfig)
 	crypterCrypter, err := crypter.New(security)
 	if err != nil {
+		cleanup8()
 		cleanup7()
 		cleanup6()
 		cleanup5()
@@ -837,8 +862,9 @@ func InitWorker(cfgFile string) (*Worker, func(), error) {
 	ssoIdentity := ssoidentity.New(client)
 	breakGlass := breakglass.New(client)
 	configWorkspace := config.NewWorkspace(configConfig)
-	readClient, cleanup8, err := eventstream.NewReadClient(configValkey)
+	readClient, cleanup9, err := eventstream.NewReadClient(configValkey)
 	if err != nil {
+		cleanup8()
 		cleanup7()
 		cleanup6()
 		cleanup5()
@@ -855,6 +881,7 @@ func InitWorker(cfgFile string) (*Worker, func(), error) {
 	configLicence := config.NewLicence(configConfig)
 	entityLicence, err := licence.Resolve(configLicence)
 	if err != nil {
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -930,6 +957,7 @@ func InitWorker(cfgFile string) (*Worker, func(), error) {
 	webhookFanOut := webhook2.NewFanOut(webhookOutbox, repositoryWebhook, webhookDelivery, repositoryMembership, jobProducer, serviceAuthorizer, client, webhooks)
 	outboundClient, err := outbound.New(webhooks)
 	if err != nil {
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -988,6 +1016,7 @@ func InitWorker(cfgFile string) (*Worker, func(), error) {
 	scmApp := scm.NewSCMApp(client, crypterCrypter)
 	forgeClient, err := forge.New(sourceControl)
 	if err != nil {
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -1026,6 +1055,7 @@ func InitWorker(cfgFile string) (*Worker, func(), error) {
 	agentTooling := config.NewAgentTooling(configConfig)
 	toolingclientClient, err := toolingclient.New(agentTooling)
 	if err != nil {
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -1058,6 +1088,7 @@ func InitWorker(cfgFile string) (*Worker, func(), error) {
 	openAI := config.NewOpenAI(configConfig)
 	openaiClient, err := openai.New(openAI)
 	if err != nil {
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -1088,6 +1119,7 @@ func InitWorker(cfgFile string) (*Worker, func(), error) {
 	retrievals := retrieval.New(repositoryKnowledge, repositoryMemory, memoryRevision, repositoryIssue, knowledgeEmbeddings, knowledgeAuthorizer, serviceAuthorizer, configKnowledge)
 	tools, err := mcpserver.NewTools(issues, issueRelations, issueQuestions, agents, issueComments, projects, serviceCycles, teams, workspaces, workflowStates, labels, searches, serviceSourceControl, docs, docLinks, memories, retrievals, app)
 	if err != nil {
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -1110,9 +1142,12 @@ func InitWorker(cfgFile string) (*Worker, func(), error) {
 	knowledgeSweepHandler := job.NewKnowledgeSweepHandler(knowledgeIndexes)
 	memoryEvidenceCheckHandler := job.NewMemoryEvidenceCheckHandler(memoryEvidenceChecks)
 	memoryEvidenceSweepHandler := job.NewMemoryEvidenceSweepHandler(memoryEvidenceChecks)
-	serveMux := NewServeMux(signUpVerificationHandler, emailChangeConfirmationHandler, signInCodeHandler, passwordResetHandler, passwordResetSSONoticeHandler, invitationHandler, workspacePurgeHandler, issuePurgeHandler, bulkApplyHandler, ssoCertificateSweepHandler, cycleGenerationHandler, attachmentReclaimHandler, notificationFanOutHandler, notificationDigestHandler, apiTokenExpirySweepHandler, auditSweepHandler, webhookFanOutHandler, webhookDeliverHandler, webhookSweepHandler, importStageHandler, importExecuteHandler, importRevertHandler, importRescueHandler, scmDeliveryHandler, scmReconcileHandler, scmBackfillHandler, scmResumeHandler, executionLeaseSweepHandler, questionExpirySweepHandler, intakeDeliveryHandler, telegramUpdateHandler, telegramDecisionHandler, telegramSettlementHandler, telegramSweepHandler, knowledgeRefreshHandler, knowledgeSweepHandler, memoryEvidenceCheckHandler, memoryEvidenceSweepHandler)
-	internalWorker := NewWorker(worker, saml, cycles, attachments, notifications, apiTokens, configAudit, webhooks, configImports, sourceControl, executions, questions, configTelegram, configKnowledge, server, scheduler, inspector, serveMux, logger)
+	serveMux := NewServeMux(tracer, signUpVerificationHandler, emailChangeConfirmationHandler, signInCodeHandler, passwordResetHandler, passwordResetSSONoticeHandler, invitationHandler, workspacePurgeHandler, issuePurgeHandler, bulkApplyHandler, ssoCertificateSweepHandler, cycleGenerationHandler, attachmentReclaimHandler, notificationFanOutHandler, notificationDigestHandler, apiTokenExpirySweepHandler, auditSweepHandler, webhookFanOutHandler, webhookDeliverHandler, webhookSweepHandler, importStageHandler, importExecuteHandler, importRevertHandler, importRescueHandler, scmDeliveryHandler, scmReconcileHandler, scmBackfillHandler, scmResumeHandler, executionLeaseSweepHandler, questionExpirySweepHandler, intakeDeliveryHandler, telegramUpdateHandler, telegramDecisionHandler, telegramSettlementHandler, telegramSweepHandler, knowledgeRefreshHandler, knowledgeSweepHandler, memoryEvidenceCheckHandler, memoryEvidenceSweepHandler)
+	server := taskqueue.NewServer(asynq, logger)
+	scheduler := taskqueue.NewScheduler(asynq, logger)
+	internalWorker := NewWorker(worker, saml, cycles, attachments, notifications, apiTokens, configAudit, webhooks, configImports, sourceControl, executions, questions, configTelegram, configKnowledge, serveMux, server, scheduler, inspector, logger)
 	return internalWorker, func() {
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -1254,32 +1289,39 @@ func InitGatewaysAdmin(cfgFile string) (*GatewaysAdmin, func(), error) {
 	}, nil
 }
 
-func InitGateway(cfgFile string) (*Gateway, error) {
+func InitGateway(cfgFile string) (*Gateway, func(), error) {
 	configConfig, err := config.New(cfgFile)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	gateway := config.NewGateway(configConfig)
 	previews := config.NewPreviews(configConfig)
+	observability := config.NewObservability(configConfig)
+	app := config.NewApp(configConfig)
+	logger, err := logging.New(app)
+	if err != nil {
+		return nil, nil, err
+	}
+	tracer, cleanup, err := tracing.New(observability, app, logger)
+	if err != nil {
+		return nil, nil, err
+	}
 	http := config.NewHTTP(configConfig)
 	norn := nornapi.New(gateway)
 	repositoryTunnel := tunnel.New(gateway)
 	previewProxy := previewproxy.New(norn, repositoryTunnel, gateway)
 	edge := preview3.New(previewProxy, previews, gateway)
 	previewtunnelEdge := previewtunnel.New(previewProxy, gateway)
-	handler := gatewayrouter.New(gateway, http, previews, edge, previewtunnelEdge)
-	app := config.NewApp(configConfig)
-	logger, err := logging.New(app)
-	if err != nil {
-		return nil, err
-	}
+	handler := gatewayrouter.New(tracer, gateway, http, previews, edge, previewtunnelEdge)
 	internalGateway := NewGateway(gateway, previews, handler, previewProxy, logger)
-	return internalGateway, nil
+	return internalGateway, func() {
+		cleanup()
+	}, nil
 }
 
 // wire.go:
 
-var baseSet = wire.NewSet(config.Set, logging.Set, metrics.Set, postgres.Set, valkey.Set, taskqueue.Set, smtp.Set, authz.Set, geoip.Set, pwned.Set, crypter.Set, licence.Set, lineargraph.Set, openai.Set, telegram.Set, toolingclient.Set, forge.Set, outbound.Set, oidcprovider.Set, samlprovider.Set, wire.Bind(new(repository.Transactor), new(*postgres.Client)), wire.Bind(new(metrics.Pool), new(*postgres.Client)), account.Set, emailchange.Set, workspace.Set, membership.Set, session.Set, blob.Set, mailer.Set, jobqueue.Set, geolocation.Set, workspaceauthpolicy.Set, passwordreset.Set, signup.Set, issue.Set, issuedraft.Set, issuecriterion.Set, issuerevision.Set, issuetemplate.Set, requestkey.Set, activity.Set, issuedelegation.Set, issuequestion.Set, runner.Set, codebase.Set, execution.Set, executionplan.Set, executionreview.Set, executionsnapshot.Set, executionservice.Set, executionupload.Set, changeset.Set, preview.Set, previewshare.Set, previewgrant.Set, previewgateway.Set, runnerchannel.Set, runnersession.Set, issuerelation.Set, bulkaction.Set, cycle.Set, project.Set, roadmap.Set, doc.Set, doclink.Set, docrevision.Set, memory.Set, memoryrevision.Set, docpassage.Set, knowledge.Set, attachment.Set, blobgrant.Set, issuecomment.Set, issuefollower.Set, notification2.Set, notificationevent.Set, notificationsetting.Set, savedview.Set, eventstream.Set, search.Set, triage.Set, intake.Set, inboundmail.Set, issuefilterreference.Set, label.Set, labelgroup.Set, workflowstate.Set, agent.Set, agentproposal.Set, agentsetting.Set, workspaceagentsetting.Set, agentthrottle.Set, apitoken.Set, audit.Set, dependency.Set, directory.Set, passwordhistory.Set, signinthrottle.Set, breachcheck.Set, invitation.Set, team.Set, teammember.Set, ssoconnection.Set, ssoidentity.Set, breakglass.Set, samlrequest.Set, samlreplay.Set, oidcstate.Set, signinchallenge.Set, scmappstate.Set, oidcprovider2.Set, aimodel.Set, aiprovider.Set, workspacedomain.Set, domainownership.Set, telegrambot.Set, telegramaudience.Set, telegramconversation.Set, telegramupdate.Set, telegrammessenger.Set, agentskill.Set, agentmcpserver.Set, agentmcpconnection.Set, agentmcpoauthstate.Set, skillsource.Set, mcpregistry.Set, mcpauthorizer.Set, mcpthrottle.Set, webhook.Set, webhooksender.Set, imports.Set, scm.Set, account2.Set, workspace2.Set, invitation2.Set, team2.Set, issue2.Set, delegation.Set, issuerelation2.Set, bulkoperation.Set, cycle2.Set, project2.Set, readiness.Set, roadmap2.Set, doc2.Set, doclink2.Set, memory2.Set, attachment2.Set, issuecomment2.Set, issuedraft2.Set, issuecriterion2.Set, issuetemplate2.Set, issuequestion2.Set, runner2.Set, codebase2.Set, execution2.Set, executionservice2.Set, executionupload2.Set, changeset2.Set, preview2.Set, previewgateway2.Set, previewgateway3.Set, runnerchannel2.Set, notification.Set, savedview2.Set, knowledgeauthorizer.Set, knowledgeembedding.Set, knowledgeindex.Set, memoryevidence.Set, retrieval.Set, event.Set, search2.Set, triage2.Set, intake2.Set, label2.Set, workflowstate2.Set, agent2.Set, agenthold.Set, apitoken2.Set, webhook2.Set, session2.Set, authorizer.Set, jobs.Set, ssoconnection2.Set, signinmethod.Set, workspacedomain2.Set, aiprovider2.Set, hostedagent.Set, telegrambot2.Set, agentcapability.Set, audit2.Set, licensing.Set, directory2.Set, imports2.Set, linear.Set, csvfile.Set, scm2.Set, github.Set, gitea.Set, gitlab.Set, dashboard.Set, sso.Set, mcpoauth.Set, blob2.Set, events.Set, runnerchannel3.Set, auditexport.Set, scim.Set, sourcecontrol.Set, inboundmail2.Set, telegram2.Set, mcpserver.Set, router.Set, job.Set, NewApp,
+var baseSet = wire.NewSet(config.Set, logging.Set, metrics.Set, tracing.Set, postgres.Set, valkey.Set, taskqueue.Set, smtp.Set, authz.Set, geoip.Set, pwned.Set, crypter.Set, licence.Set, lineargraph.Set, openai.Set, telegram.Set, toolingclient.Set, forge.Set, outbound.Set, oidcprovider.Set, samlprovider.Set, wire.Bind(new(repository.Transactor), new(*postgres.Client)), wire.Bind(new(metrics.Pool), new(*postgres.Client)), account.Set, emailchange.Set, workspace.Set, membership.Set, session.Set, blob.Set, mailer.Set, jobqueue.Set, geolocation.Set, workspaceauthpolicy.Set, passwordreset.Set, signup.Set, issue.Set, issuedraft.Set, issuecriterion.Set, issuerevision.Set, issuetemplate.Set, requestkey.Set, activity.Set, issuedelegation.Set, issuequestion.Set, runner.Set, codebase.Set, execution.Set, executionplan.Set, executionreview.Set, executionsnapshot.Set, executionservice.Set, executionupload.Set, changeset.Set, preview.Set, previewshare.Set, previewgrant.Set, previewgateway.Set, runnerchannel.Set, runnersession.Set, issuerelation.Set, bulkaction.Set, cycle.Set, project.Set, roadmap.Set, doc.Set, doclink.Set, docrevision.Set, memory.Set, memoryrevision.Set, docpassage.Set, knowledge.Set, attachment.Set, blobgrant.Set, issuecomment.Set, issuefollower.Set, notification2.Set, notificationevent.Set, notificationsetting.Set, savedview.Set, eventstream.Set, search.Set, triage.Set, intake.Set, inboundmail.Set, issuefilterreference.Set, label.Set, labelgroup.Set, workflowstate.Set, agent.Set, agentproposal.Set, agentsetting.Set, workspaceagentsetting.Set, agentthrottle.Set, apitoken.Set, audit.Set, dependency.Set, directory.Set, passwordhistory.Set, signinthrottle.Set, breachcheck.Set, invitation.Set, team.Set, teammember.Set, ssoconnection.Set, ssoidentity.Set, breakglass.Set, samlrequest.Set, samlreplay.Set, oidcstate.Set, signinchallenge.Set, scmappstate.Set, oidcprovider2.Set, aimodel.Set, aiprovider.Set, workspacedomain.Set, domainownership.Set, telegrambot.Set, telegramaudience.Set, telegramconversation.Set, telegramupdate.Set, telegrammessenger.Set, agentskill.Set, agentmcpserver.Set, agentmcpconnection.Set, agentmcpoauthstate.Set, skillsource.Set, mcpregistry.Set, mcpauthorizer.Set, mcpthrottle.Set, webhook.Set, webhooksender.Set, imports.Set, scm.Set, account2.Set, workspace2.Set, invitation2.Set, team2.Set, issue2.Set, delegation.Set, issuerelation2.Set, bulkoperation.Set, cycle2.Set, project2.Set, readiness.Set, roadmap2.Set, doc2.Set, doclink2.Set, memory2.Set, attachment2.Set, issuecomment2.Set, issuedraft2.Set, issuecriterion2.Set, issuetemplate2.Set, issuequestion2.Set, runner2.Set, codebase2.Set, execution2.Set, executionservice2.Set, executionupload2.Set, changeset2.Set, preview2.Set, previewgateway2.Set, previewgateway3.Set, runnerchannel2.Set, notification.Set, savedview2.Set, knowledgeauthorizer.Set, knowledgeembedding.Set, knowledgeindex.Set, memoryevidence.Set, retrieval.Set, event.Set, search2.Set, triage2.Set, intake2.Set, label2.Set, workflowstate2.Set, agent2.Set, agenthold.Set, apitoken2.Set, webhook2.Set, session2.Set, authorizer.Set, jobs.Set, ssoconnection2.Set, signinmethod.Set, workspacedomain2.Set, aiprovider2.Set, hostedagent.Set, telegrambot2.Set, agentcapability.Set, audit2.Set, licensing.Set, directory2.Set, imports2.Set, linear.Set, csvfile.Set, scm2.Set, github.Set, gitea.Set, gitlab.Set, dashboard.Set, sso.Set, mcpoauth.Set, blob2.Set, events.Set, runnerchannel3.Set, auditexport.Set, scim.Set, sourcecontrol.Set, inboundmail2.Set, telegram2.Set, mcpserver.Set, router.Set, job.Set, NewApp,
 	NewServeMux,
 	NewWorker,
 	NewMigrator,
@@ -1288,4 +1330,4 @@ var baseSet = wire.NewSet(config.Set, logging.Set, metrics.Set, postgres.Set, va
 	NewGatewaysAdmin,
 )
 
-var gatewaySet = wire.NewSet(config.Set, logging.Set, nornapi.Set, tunnel.Set, previewproxy.Set, preview3.Set, previewtunnel.Set, gatewayrouter.Set, NewGateway)
+var gatewaySet = wire.NewSet(config.Set, logging.Set, tracing.Set, nornapi.Set, tunnel.Set, previewproxy.Set, preview3.Set, previewtunnel.Set, gatewayrouter.Set, NewGateway)

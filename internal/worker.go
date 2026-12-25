@@ -14,6 +14,7 @@ import (
 	"github.com/usenorn/norn/internal/entity"
 	"github.com/usenorn/norn/internal/handler/job"
 	"github.com/usenorn/norn/internal/observability/logging"
+	"github.com/usenorn/norn/internal/observability/tracing"
 	"github.com/usenorn/norn/internal/pkg/taskqueue"
 )
 
@@ -40,6 +41,7 @@ type Worker struct {
 }
 
 func NewServeMux(
+	tracer *tracing.Tracer,
 	signUpVerification *job.SignUpVerificationHandler,
 	emailChangeConfirmation *job.EmailChangeConfirmationHandler,
 	signInCode *job.SignInCodeHandler,
@@ -80,6 +82,7 @@ func NewServeMux(
 	memoryEvidenceSweep *job.MemoryEvidenceSweepHandler,
 ) *asynq.ServeMux {
 	mux := asynq.NewServeMux()
+	mux.Use(job.Traced(tracer))
 	mux.Handle(entity.TaskTypeSignUpVerification, signUpVerification)
 	mux.Handle(entity.TaskTypeEmailChangeConfirmation, emailChangeConfirmation)
 	mux.Handle(entity.TaskTypeSignInCode, signInCode)
@@ -137,10 +140,10 @@ func NewWorker(
 	questions config.Questions,
 	telegram config.Telegram,
 	knowledge config.Knowledge,
+	mux *asynq.ServeMux,
 	server *taskqueue.Server,
 	scheduler *taskqueue.Scheduler,
 	inspector *taskqueue.Inspector,
-	mux *asynq.ServeMux,
 	logger *slog.Logger,
 ) *Worker {
 	return &Worker{

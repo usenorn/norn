@@ -11,9 +11,11 @@ import (
 	"github.com/usenorn/norn/internal/handler/http/middleware"
 	"github.com/usenorn/norn/internal/handler/http/preview"
 	"github.com/usenorn/norn/internal/handler/http/previewtunnel"
+	"github.com/usenorn/norn/internal/observability/tracing"
 )
 
 func New(
+	tracer *tracing.Tracer,
 	cfg config.Gateway,
 	httpCfg config.HTTP,
 	previews config.Previews,
@@ -22,6 +24,7 @@ func New(
 ) http.Handler {
 	base := chi.NewRouter()
 	base.Use(
+		middleware.Tracing(tracer),
 		middleware.Recovery,
 		middleware.CorrelationID,
 		middleware.AccessLog,

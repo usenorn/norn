@@ -18,10 +18,11 @@ func newGatewayCommand() *cobra.Command {
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
 
-			gateway, err := internal.InitGateway(cfgFile)
+			gateway, cleanup, err := internal.InitGateway(cfgFile)
 			if err != nil {
 				return err
 			}
+			defer cleanup()
 
 			return gateway.Run(ctx)
 		},

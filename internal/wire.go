@@ -26,6 +26,7 @@ import (
 	mcpserveredge "github.com/usenorn/norn/internal/handler/mcpserver"
 	"github.com/usenorn/norn/internal/observability/logging"
 	"github.com/usenorn/norn/internal/observability/metrics"
+	"github.com/usenorn/norn/internal/observability/tracing"
 	"github.com/usenorn/norn/internal/pkg/authz"
 	"github.com/usenorn/norn/internal/pkg/crypter"
 	"github.com/usenorn/norn/internal/pkg/forge"
@@ -230,6 +231,7 @@ var baseSet = wire.NewSet(
 	config.Set,
 	logging.Set,
 	metrics.Set,
+	tracing.Set,
 
 	postgres.Set,
 	valkey.Set,
@@ -495,6 +497,7 @@ func InitGatewaysAdmin(cfgFile string) (*GatewaysAdmin, func(), error) {
 var gatewaySet = wire.NewSet(
 	config.Set,
 	logging.Set,
+	tracing.Set,
 
 	nornapirepo.Set,
 	tunnelrepo.Set,
@@ -507,8 +510,8 @@ var gatewaySet = wire.NewSet(
 	NewGateway,
 )
 
-func InitGateway(cfgFile string) (*Gateway, error) {
+func InitGateway(cfgFile string) (*Gateway, func(), error) {
 	wire.Build(gatewaySet)
 
-	return nil, nil
+	return nil, nil, nil
 }
