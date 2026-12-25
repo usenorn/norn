@@ -431,6 +431,7 @@ WHERE i.workspace_id = $1
   AND i.triage_state IS DISTINCT FROM 'waiting'`
 
 const surroundingsQuery = `
+SELECT * FROM (
 SELECT il.issue_id::text AS issue_id,
        'label' AS found,
        l.id::text AS label_id,
@@ -462,7 +463,8 @@ WHERE i.workspace_id = $2
   AND i.status = 'active'
   AND i.triage_state IS DISTINCT FROM 'waiting'
 GROUP BY i.parent_issue_id, s.category
-ORDER BY 1, 2, 7, 3`
+) surroundings
+ORDER BY issue_id, found, lower(name), label_id`
 
 const (
 	uniqueViolationCode  = "23505"

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -191,6 +192,10 @@ func (r *workflowStateRepository) ListByTeamIDs(
 	if err != nil {
 		return nil, fmt.Errorf("list workflow states of teams: %w", err)
 	}
+
+	slices.SortStableFunc(models, func(a, b *dbpostgres.WorkspaceWorkflowState) int {
+		return slices.Index(held, a.TeamID) - slices.Index(held, b.TeamID)
+	})
 
 	return toEntities(models)
 }
