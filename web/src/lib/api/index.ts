@@ -3,6 +3,7 @@ import { browser } from "$app/env";
 import { page } from "$app/state";
 import { sessionHeader } from "#lib/account/accounts.js";
 import type { paths } from "./dashboard.gen";
+import { heard, unheard } from "./reachable.js";
 
 export const api = createClient<paths>({ baseUrl: "/v1" });
 
@@ -17,4 +18,6 @@ api.use({
 
 		if (slot) request.headers.set(sessionHeader, slot);
 	},
+	onResponse: () => heard(),
+	onError: () => unheard(),
 });

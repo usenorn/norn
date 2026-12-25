@@ -6,12 +6,15 @@ const held = vi.hoisted(() => ({
 	route: { to: null as unknown },
 }));
 
-vi.mock("$app/navigation", () => ({
+vi.mock("#lib/api/invalidate.js", () => ({
 	invalidate: (key: string) =>
 		new Promise<void>((done) => {
 			held.calls.push(key);
 			held.settle.push(done);
 		}),
+}));
+
+vi.mock("$app/navigation", () => ({
 	refreshAll: () =>
 		new Promise<void>((done) => {
 			held.calls.push("*");
@@ -19,7 +22,7 @@ vi.mock("$app/navigation", () => ({
 		}),
 }));
 
-vi.mock("$app/state", () => ({ navigating: held.route, page: { url: new URL("https://norn.test/") } }));
+vi.mock("$app/state", () => ({ navigating: held.route }));
 
 import { RealtimeConnection, refetchWindowMs } from "./connection.svelte";
 

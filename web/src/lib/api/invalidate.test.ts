@@ -16,9 +16,12 @@ vi.mock("$app/navigation", () => ({
 }));
 vi.mock("$app/state", () => ({ navigating: held.navigating, page: held.page }));
 
-import { invalidate } from "./invalidate.js";
+import { invalidate, owedRetryMs } from "./invalidate.js";
+import { unheard } from "./reachable.js";
 
 beforeEach(() => {
+	unheard();
+	vi.stubGlobal("fetch", async () => new Response("{}"));
 	held.calls.length = 0;
 	held.during = null;
 	held.navigating.to = null;
@@ -40,7 +43,7 @@ describe("invalidating around a navigation", () => {
 
 		const asked = invalidate("views");
 
-		await Promise.resolve();
+		await new Promise((done) => setTimeout(done, 5));
 		expect(held.calls).toEqual([]);
 
 		held.navigating.to = null;
@@ -56,6 +59,25 @@ describe("invalidating around a navigation", () => {
 		await invalidate("views");
 
 		expect(held.calls).toEqual(["views", "views"]);
+	});
+
+	it("leaves the page alone without a connection and catches up once there is one", async () => {
+		vi.useFakeTimers();
+		vi.stubGlobal("fetch", async () => {
+			throw new TypeError("offline");
+		});
+
+		await invalidate("views");
+		await invalidate("views");
+		expect(held.calls).toEqual([]);
+
+		await vi.advanceTimersByTimeAsync(owedRetryMs);
+		expect(held.calls).toEqual([]);
+
+		vi.stubGlobal("fetch", async () => new Response("{}"));
+		await vi.advanceTimersByTimeAsync(owedRetryMs);
+		expect(held.calls).toEqual(["views"]);
+		vi.useRealTimers();
 	});
 
 	it("goes on after a navigation that was given up", async () => {
