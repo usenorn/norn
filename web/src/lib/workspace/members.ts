@@ -157,7 +157,9 @@ export function managesTeams(members: Membership[], accountId: string): boolean 
 	return roleOf(members, accountId) === "admin";
 }
 
-export function memberName(member: Membership): string {
+export function memberName(
+	member: Pick<Membership, "accountId" | "displayName" | "email">
+): string {
 	return member.displayName || member.email || member.accountId;
 }
 

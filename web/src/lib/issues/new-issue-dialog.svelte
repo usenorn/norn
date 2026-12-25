@@ -46,6 +46,7 @@
 	import type { WorkflowState } from "#lib/team/states.js";
 	import type { Team } from "#lib/team/teams.js";
 	import PriorityPicker from "./priority-picker.svelte";
+	import AssigneePicker from "#lib/issues/assignee-picker.svelte";
 	import PropertyPicker, { type PickerOption } from "./property-picker.svelte";
 	import { duePresets } from "./facets";
 	import {
@@ -751,8 +752,12 @@
 
 	const people = $derived(members.filter((member) => assignable(member.kind)));
 
+	let found = $state.raw({ accountId: "", name: "" });
+
 	const assignee = $derived(
-		people.find((member) => member.accountId === $formData.assigneeId)?.displayName ?? ""
+		found.accountId === $formData.assigneeId
+			? found.name
+			: (people.find((member) => member.accountId === $formData.assigneeId)?.displayName ?? "")
 	);
 
 	const project = $derived(projects.find((candidate) => candidate.id === $formData.projectId));
@@ -1147,15 +1152,6 @@
 		}))
 	);
 
-	const assigneeOptions = $derived<PickerOption[]>([
-		...people.map((member) => ({
-			value: member.accountId,
-			label: member.displayName ?? "Someone",
-			checked: member.accountId === $formData.assigneeId,
-		})),
-		{ value: "", label: "Unassigned", checked: $formData.assigneeId === "" },
-	]);
-
 	const projectOptions = $derived<PickerOption[]>([
 		...projects.map((candidate) => ({
 			value: candidate.id,
@@ -1520,10 +1516,14 @@
 						onchange={(priority) => ($formData.priority = priority)}
 					/>
 
-					<PropertyPicker
-						options={assigneeOptions}
-						placeholder="Assign to…"
-						onpick={(value) => ($formData.assigneeId = value)}
+					<AssigneePicker
+						{workspaceId}
+						{people}
+						chosen={$formData.assigneeId}
+						onpick={(accountId, name) => {
+							found = { accountId, name };
+							$formData.assigneeId = accountId;
+						}}
 					>
 						{#snippet trigger(props)}
 							<Button
@@ -1541,14 +1541,7 @@
 								{/if}
 							</Button>
 						{/snippet}
-						{#snippet mark(option)}
-							{#if option.value}
-								<PersonAvatar accountId={option.value} name={option.label} size="xs" />
-							{:else}
-								<UnassignedAvatar />
-							{/if}
-						{/snippet}
-					</PropertyPicker>
+					</AssigneePicker>
 
 					<LabelPicker
 						{workspaceId}

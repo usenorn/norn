@@ -19,7 +19,7 @@
 		onpick,
 	}: {
 		workspaceId: string;
-		people: Member[];
+		people: Pick<Member, "accountId" | "displayName" | "email">[];
 		chosen?: string;
 		open?: boolean;
 		align?: "start" | "center" | "end";

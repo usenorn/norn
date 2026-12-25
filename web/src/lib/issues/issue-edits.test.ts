@@ -1,7 +1,13 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { IssueEdits } from "./issue-edits.svelte.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DescribedIssue } from "./issues.js";
 import { forget } from "./versions.js";
+
+const dismissToast = vi.hoisted(() => vi.fn());
+
+vi.mock("#lib/toast/toasts.js", () => ({ dismissToast }));
+
+const { IssueEdits } = await import("./issue-edits.svelte.js");
+const { offerUndo } = await import("./undo.js");
 
 const read = {
 	id: "one",
@@ -100,5 +106,16 @@ describe("editing an open issue", () => {
 		await turn();
 
 		expect(asked[1].expectedVersion).toBe(4);
+	});
+});
+
+describe("an Undo offered before a newer change", () => {
+	it("is withdrawn, so it cannot put the older value back", async () => {
+		const edits = new IssueEdits(async () => ({ data: read, response: new Response() }));
+
+		offerUndo(read.id, ["priority"], 7);
+		await edits.change(read, { priority: "high" }, { priority: "high" });
+
+		expect(dismissToast).toHaveBeenCalledWith(7);
 	});
 });

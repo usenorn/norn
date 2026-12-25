@@ -1,6 +1,7 @@
 import { attempt, type ApiResult, type Outcome } from "#lib/api/attempt.js";
 import type { components } from "#lib/api/dashboard.gen.js";
 import type { DescribedIssue } from "./issues.js";
+import { withdrawUndo } from "./undo.js";
 import { expectedVersion, remember } from "./versions.js";
 
 export type IssueChange = Omit<components["schemas"]["UpdateIssueRequest"], "expectedVersion">;
@@ -85,6 +86,7 @@ export class IssueEdits {
 	): Promise<Outcome<DescribedIssue | null>> {
 		const id = ++this.#sequence;
 
+		withdrawUndo([issue.id], Object.keys(fields));
 		this.#shown = [...this.#shown, { id, issueId: issue.id, fields }];
 
 		const settled = this.#last.then(async () => {

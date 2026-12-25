@@ -36,7 +36,6 @@
 	import UserRound from "@lucide/svelte/icons/user-round";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import PersonAvatar from "#lib/components/norn/person-avatar.svelte";
-	import UnassignedAvatar from "#lib/components/norn/unassigned-avatar.svelte";
 	import * as Popover from "#lib/components/ui/popover/index.js";
 	import { Calendar } from "#lib/components/ui/calendar/index.js";
 	import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
@@ -200,6 +199,7 @@
 	import { issueActivity } from "#lib/activity/issue-activity.remote.js";
 	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
 	import { expectedVersion, remember } from "#lib/issues/versions.js";
+	import AssigneePicker from "#lib/issues/assignee-picker.svelte";
 	import { bulkFields } from "#lib/issues/pending.js";
 	import type { IssueChange } from "#lib/issues/issue-edits.svelte.js";
 	import { setIssueLabels } from "#lib/labels/set-issue-labels.js";
@@ -612,7 +612,11 @@
 			? [{ id: issue.id, reference: issue.reference, title: issue.title, teamId: issue.teamId }]
 			: [],
 		show: (change, issueIds) => {
-			const fields = bulkFields(change, data.states);
+			const fields = bulkFields(
+				change,
+				data.states,
+				people.find((member) => member.accountId === change.assigneeId)?.displayName
+			);
 
 			if (!fields) return null;
 
@@ -642,9 +646,7 @@
 	]);
 
 	const teams = $derived(data.teams ?? []);
-	const assigneeName = $derived(
-		ready?.members.find((member) => member.accountId === issue?.assigneeAccountId)?.displayName ?? ""
-	);
+	const assigneeName = $derived(issue?.assigneeAccountId ? (issue.assigneeName ?? "") : "");
 	const attachments = $derived<AttachmentPanel>(
 		attachmentPreview?.panel ??
 			(ready ? ready.attachments : ({ kind: "loading" } as AttachmentPanel))
@@ -1105,11 +1107,12 @@
 		await patch({ priority }, { priority });
 	}
 
-	async function setAssignee(accountId: string) {
+	async function setAssignee(accountId: string, name: string) {
 		if (!issue || (issue.assigneeAccountId ?? "") === accountId) return;
 
 		await patch(accountId === "" ? { clear: ["assignee"] } : { assigneeId: accountId }, {
 			assigneeAccountId: accountId || undefined,
+			assigneeName: name || undefined,
 		});
 	}
 
@@ -1660,14 +1663,6 @@
 			hint: index < 6 ? String(index + 1) : undefined,
 		}))
 	);
-	const assigneeOptions = $derived([
-		{ value: "", label: "Unassigned", checked: !issue?.assigneeAccountId },
-		...people.map((member) => ({
-			value: member.accountId,
-			label: member.displayName || member.email || member.accountId,
-			checked: member.accountId === issue?.assigneeAccountId,
-		})),
-	]);
 	let filingUnder = $state.raw<{ id: string; reference: string } | null>(null);
 	let childPrefill = $state<NewIssuePrefill | undefined>(undefined);
 
@@ -2740,13 +2735,18 @@
 				<IssueField
 					label="Assignee"
 					valueText={assigneeName || "Unassigned"}
-					placeholder="Assign to…"
 					editable={canEdit}
-					bind:open={pickingAssignee}
-					options={assigneeOptions}
-					onpick={setAssignee}
-					mark={assigneeMark}
 				>
+					{#snippet picker(trigger)}
+						<AssigneePicker
+							workspaceId={data.workspace.id}
+							{people}
+							chosen={issue?.assigneeAccountId ?? ""}
+							bind:open={pickingAssignee}
+							{trigger}
+							onpick={setAssignee}
+						/>
+					{/snippet}
 					{#snippet glyph()}
 						{#if assigneeName}
 							<PersonAvatar
@@ -2968,10 +2968,10 @@
 									bind:open={stripPriority}
 									onchange={(priority) => setPriority(priority)}
 								/>
-								<PropertyPicker
-									options={assigneeOptions}
-									placeholder="Assign to…"
-									mark={assigneeMark}
+								<AssigneePicker
+									workspaceId={data.workspace.id}
+									{people}
+									chosen={issue.assigneeAccountId ?? ""}
 									bind:open={stripAssignee}
 									onpick={setAssignee}
 								>
@@ -2996,7 +2996,7 @@
 											{/if}
 										</Button>
 									{/snippet}
-								</PropertyPicker>
+								</AssigneePicker>
 							{:else}
 								<span class="inline-flex items-center gap-1.5 text-sm text-ink-900">
 									<StatusIcon category={issue.state.category} decorative />
@@ -3503,14 +3503,6 @@
 					</section>
 				</div>
 			</div>
-
-			{#snippet assigneeMark(option: PickerOption)}
-				{#if option.value}
-					<PersonAvatar accountId={option.value} name={option.label} size="xs" />
-				{:else}
-					<UnassignedAvatar />
-				{/if}
-			{/snippet}
 
 			{#snippet statusMark(option: PickerOption)}
 				{@const state = ready.states.find((each) => each.id === option.value)}
