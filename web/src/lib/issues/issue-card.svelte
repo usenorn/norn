@@ -1,11 +1,13 @@
 <script lang="ts">
 	import IssueCardReference from "./issue-card-reference.svelte";
-	import type { Snippet } from "svelte";
 	import UnassignedAvatar from "#lib/components/norn/unassigned-avatar.svelte";
 	import PersonAvatar from "#lib/components/norn/person-avatar.svelte";
 	import PriorityIcon from "#lib/components/norn/priority-icon.svelte";
 	import StatusIcon from "#lib/components/norn/status-icon.svelte";
 	import LabelChips from "#lib/labels/label-chips.svelte";
+	import RowLabels from "#lib/labels/row-labels.svelte";
+	import RowTrigger from "./row-trigger.svelte";
+	import type { RowEdit } from "./row-editing.js";
 	import { cn } from "#lib/utils.js";
 	import { dueLabel, overdue } from "#lib/time.js";
 	import { finished } from "#lib/team/states.js";
@@ -27,10 +29,7 @@
 		onselect,
 		onarrive,
 		shown = ["labels", "due"],
-		priorityControl,
-		stateControl,
-		labelsControl,
-		assigneeControl,
+		onedit,
 		draggable = false,
 		dragging = false,
 		ondragstart,
@@ -50,10 +49,7 @@
 		onselect?: (extend: boolean) => void;
 		onarrive?: () => void;
 		shown?: RowProperty[];
-		priorityControl?: Snippet<[Issue]>;
-		stateControl?: Snippet<[Issue]>;
-		labelsControl?: Snippet<[Issue, boolean]>;
-		assigneeControl?: Snippet<[Issue]>;
+		onedit?: RowEdit;
 		draggable?: boolean;
 		dragging?: boolean;
 		ondragstart?: (event: DragEvent) => void;
@@ -67,6 +63,19 @@
 	const done = $derived(finished(issue.state.category));
 	const late = $derived(!done && overdue(due, now, timezone));
 </script>
+
+{#snippet person()}
+	{#if assignee}
+		<PersonAvatar
+			accountId={issue.assigneeAccountId ?? ""}
+			name={assignee}
+			size="xs"
+			title={assignee}
+		/>
+	{:else}
+		<UnassignedAvatar />
+	{/if}
+{/snippet}
 
 <div
 	role="listitem"
@@ -90,8 +99,12 @@
 	)}
 >
 	<div class="flex items-center gap-1.5">
-		{#if stateControl}
-			<span class="relative z-1 flex">{@render stateControl(issue)}</span>
+		{#if onedit}
+			<span class="relative z-1 flex">
+				<RowTrigger property="state" reference={issue.reference} disabled={pending} {onedit}>
+					<StatusIcon category={issue.state.category} name={issue.state.name} />
+				</RowTrigger>
+			</span>
 		{:else}
 			<StatusIcon category={issue.state.category} name={issue.state.name} />
 		{/if}
@@ -103,8 +116,12 @@
 			{onselect}
 		/>
 		<span class="flex-1"></span>
-		{#if priorityControl}
-			<span class="relative z-1 flex">{@render priorityControl(issue)}</span>
+		{#if onedit}
+			<span class="relative z-1 flex">
+				<RowTrigger property="priority" reference={issue.reference} disabled={pending} {onedit}>
+					<PriorityIcon priority={issue.priority} class="size-icon-row" />
+				</RowTrigger>
+			</span>
 		{:else}
 			<PriorityIcon priority={issue.priority} class="size-icon-row" />
 		{/if}
@@ -132,8 +149,10 @@
 
 	<div class="flex min-h-5 items-center gap-1.5">
 		<span class="relative z-1 flex min-w-0 items-center gap-1.5 overflow-hidden">
-			{#if labelsControl}
-				{@render labelsControl(issue, true)}
+			{#if onedit}
+				<RowTrigger property="labels" reference={issue.reference} disabled={pending} {onedit}>
+					<RowLabels {labels} place="card" />
+				</RowTrigger>
 			{:else}
 				<LabelChips {labels} place="card" />
 			{/if}
@@ -154,17 +173,12 @@
 			</span>
 		{/if}
 		<span class="relative z-1 flex flex-none">
-			{#if assigneeControl}
-				{@render assigneeControl(issue)}
-			{:else if assignee}
-				<PersonAvatar
-					accountId={issue.assigneeAccountId ?? ""}
-					name={assignee}
-					size="xs"
-					title={assignee}
-				/>
+			{#if onedit}
+				<RowTrigger property="assignee" reference={issue.reference} disabled={pending} {onedit}>
+					{@render person()}
+				</RowTrigger>
 			{:else}
-				<UnassignedAvatar />
+				{@render person()}
 			{/if}
 		</span>
 	</div>

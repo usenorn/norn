@@ -30,7 +30,6 @@
 	import ProgressBar from "#lib/components/norn/progress-bar.svelte";
 	import StatusIcon from "#lib/components/norn/status-icon.svelte";
 	import TeamKey from "#lib/components/norn/team-key.svelte";
-	import LabelPicker from "#lib/labels/label-picker.svelte";
 	import { setIssueLabels } from "#lib/labels/set-issue-labels.js";
 	import type { IssueLabel, Label } from "#lib/labels/labels.js";
 	import BulkBar, { type BulkPicker } from "#lib/issues/bulk-bar.svelte";
@@ -45,8 +44,8 @@
 	import IssueCard from "#lib/issues/issue-card.svelte";
 	import { registerNewIssue, useNewIssue } from "#lib/issues/new-issue.svelte.js";
 	import { registerCommandTargets } from "#lib/command/scope.svelte.js";
-	import PriorityPicker from "#lib/issues/priority-picker.svelte";
-	import PropertyPicker from "#lib/issues/property-picker.svelte";
+	import RowPicker from "#lib/issues/row-picker.svelte";
+	import type { RowEditable } from "#lib/issues/row-editing.js";
 	import DisplayMenu from "#lib/issues/display-menu.svelte";
 	import FilterBar from "#lib/issues/filter-bar.svelte";
 	import {
@@ -836,6 +835,24 @@
 		return back;
 	}
 
+	let picking = $state.raw<{ issueId: string; property: RowEditable; anchor: HTMLElement } | null>(
+		null
+	);
+	let pickerOpen = $state(false);
+
+	const picked = $derived(picking && flat.find((issue) => issue.id === picking?.issueId));
+
+	function pickFor(issueId: string, property: RowEditable, anchor: HTMLElement) {
+		if (pickerOpen && picking?.anchor === anchor) {
+			pickerOpen = false;
+
+			return;
+		}
+
+		picking = { issueId, property, anchor };
+		pickerOpen = true;
+	}
+
 	let saving = $state(false);
 	let selected = $state(new SvelteSet<string>());
 	let anchor = $state<string | null>(null);
@@ -1263,106 +1280,6 @@
 	{/if}
 {/snippet}
 
-{#snippet priorityControl(issue: Issue)}
-	<PriorityPicker
-		chosen={issue.priority}
-		place="row"
-		subject={issue.reference}
-		disabled={draftIDs.has(issue.id)}
-		onchange={(priority) => setPriority(issue, priority)}
-	/>
-{/snippet}
-
-{#snippet stateControl(issue: Issue)}
-	<PropertyPicker
-		options={statesOfTeam(issue.teamId).map((state) => ({
-			value: state.id,
-			label: state.name,
-			checked: state.id === issue.state.id,
-		}))}
-		placeholder="Set status…"
-		onpick={(value) => setState(issue, value)}
-	>
-		{#snippet trigger(props)}
-			<Button
-				{...props}
-				variant="row"
-				size="row"
-				aria-label="Change status on {issue.reference}"
-				disabled={draftIDs.has(issue.id)}
-			>
-				<StatusIcon category={issue.state.category} name={issue.state.name} />
-			</Button>
-		{/snippet}
-		{#snippet mark(option)}
-			{@const state = states.find((candidate) => candidate.id === option.value)}
-			{#if state}
-				<StatusIcon category={state.category} decorative />
-			{/if}
-		{/snippet}
-	</PropertyPicker>
-{/snippet}
-
-{#snippet labelsControl(issue: Issue, always = false)}
-	<LabelPicker
-		workspaceId={data.workspace.id}
-		{labels}
-		chosen={issue.labels}
-		chips={display.shown.includes("labels")}
-		teamId={issue.teamId}
-		place="row"
-		{always}
-		subject={issue.reference}
-		disabled={draftIDs.has(issue.id)}
-		onchange={(labelIds, picked) => changeLabels(issue, labelIds, picked)}
-	/>
-{/snippet}
-
-{#snippet assigneeControl(issue: Issue)}
-	{@const held = names.get(issue.assigneeAccountId ?? "") ?? ""}
-	<PropertyPicker
-		options={[
-			...people.map((member) => ({
-				value: member.accountId,
-				label: member.displayName ?? "Someone",
-				checked: member.accountId === issue.assigneeAccountId,
-			})),
-			{ value: "", label: "Unassigned", checked: !issue.assigneeAccountId },
-		]}
-		placeholder="Assign to…"
-		align="end"
-		onpick={(value) => setAssignee(issue, value)}
-	>
-		{#snippet trigger(props)}
-			<Button
-				{...props}
-				variant="row"
-				size="row"
-				aria-label="Change assignee on {issue.reference}"
-				disabled={draftIDs.has(issue.id)}
-			>
-				{#if held}
-					<PersonAvatar
-						accountId={issue.assigneeAccountId ?? ""}
-						name={held}
-						size="xs"
-						title={held}
-					/>
-				{:else}
-					<UnassignedAvatar />
-				{/if}
-			</Button>
-		{/snippet}
-		{#snippet mark(option)}
-			{#if option.value}
-				<PersonAvatar accountId={option.value} name={option.label} size="xs" />
-			{:else}
-				<UnassignedAvatar />
-			{/if}
-		{/snippet}
-	</PropertyPicker>
-{/snippet}
-
 <div
 	class="issue-register @container/register relative flex min-h-0 min-w-0 flex-1 flex-col"
 	style="--reference-width: {referenceWidth}ch"
@@ -1671,10 +1588,7 @@
 										selected={selected.has(issue.id)}
 										pending={draftIDs.has(issue.id)}
 										onselect={(extend) => toggle(issue.id, extend)}
-										{priorityControl}
-										{stateControl}
-										{labelsControl}
-										{assigneeControl}
+										onedit={(property, anchor) => pickFor(issue.id, property, anchor)}
 										draggable
 										dragging={dragging === issue.id}
 										ondragstart={(event) => onDragStart(event, issue.id)}
@@ -1747,10 +1661,7 @@
 										selected={selected.has(issue.id)}
 										pending={draftIDs.has(issue.id)}
 										onselect={(extend) => toggle(issue.id, extend)}
-										{priorityControl}
-										{stateControl}
-										{labelsControl}
-										{assigneeControl}
+										onedit={(property, anchor) => pickFor(issue.id, property, anchor)}
 										draggable
 										dragging={dragging === issue.id}
 										ondragstart={(event) => onDragStart(event, issue.id)}
@@ -1856,6 +1767,25 @@
 		</ShortcutBar>
 	{/if}
 </div>
+
+{#if picking && picked}
+	{#key picking}
+		<RowPicker
+			property={picking.property}
+			anchor={picking.anchor}
+			issue={picked}
+			workspaceId={data.workspace.id}
+			states={statesOfTeam(picked.teamId)}
+			{people}
+			{labels}
+			bind:open={pickerOpen}
+			onpriority={(priority) => setPriority(picked, priority)}
+			onstate={(stateId) => setState(picked, stateId)}
+			onassignee={(accountId) => setAssignee(picked, accountId)}
+			onlabels={(labelIds, label) => changeLabels(picked, labelIds, label)}
+		/>
+	{/key}
+{/if}
 
 {#if !current && cursor.row && !draftIDs.has(cursor.row.id)}
 	<IssuePreview

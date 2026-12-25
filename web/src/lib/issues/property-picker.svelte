@@ -31,6 +31,7 @@
 		filter = true,
 		onpick,
 		trigger,
+		anchor,
 		mark,
 		shortcut,
 		action,
@@ -46,7 +47,8 @@
 		closeOnPick?: boolean;
 		filter?: boolean;
 		onpick?: (value: string) => void;
-		trigger: Snippet<[Record<string, unknown>]>;
+		trigger?: Snippet<[Record<string, unknown>]>;
+		anchor?: HTMLElement;
 		mark?: Snippet<[PickerOption]>;
 		shortcut?: Snippet;
 		action?: Snippet<[string]>;
@@ -57,16 +59,28 @@
 	$effect(() => {
 		if (!open) search = "";
 	});
+
+	function returnFocus(event: Event) {
+		if (!anchor) return;
+
+		event.preventDefault();
+
+		if (!open) anchor.focus({ preventScroll: true });
+	}
 </script>
 
 <Popover.Root bind:open>
-	<Popover.Trigger>
-		{#snippet child({ props })}
-			{@render trigger(props)}
-		{/snippet}
-	</Popover.Trigger>
+	{#if trigger}
+		<Popover.Trigger>
+			{#snippet child({ props })}
+				{@render trigger(props)}
+			{/snippet}
+		</Popover.Trigger>
+	{/if}
 	<Popover.Content
 		{align}
+		customAnchor={anchor}
+		onCloseAutoFocus={returnFocus}
 		sideOffset={4}
 		collisionPadding={8}
 		class={cn("w-max max-w-[min(20rem,calc(100vw-1rem))] min-w-51.5", className)}
