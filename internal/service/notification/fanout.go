@@ -130,7 +130,9 @@ func (s *notificationsService) fanOut(ctx context.Context, event entity.Notifica
 		return strings.Compare(a.AccountID.String(), b.AccountID.String())
 	})
 
-	if err := s.notifications.Deliver(ctx, event.WorkspaceID, deliveries); err != nil {
+	if err := s.transactor.WithTx(ctx, func(ctx context.Context) error {
+		return s.notifications.Deliver(ctx, event.WorkspaceID, deliveries)
+	}); err != nil {
 		return 0, err
 	}
 

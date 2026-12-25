@@ -18,12 +18,15 @@ import (
 	notificationeventrepo "github.com/usenorn/norn/internal/repository/notificationevent"
 	notificationsettingrepo "github.com/usenorn/norn/internal/repository/notificationsetting"
 	teammemberrepo "github.com/usenorn/norn/internal/repository/teammember"
+	transactorrepo "github.com/usenorn/norn/internal/repository/transactor"
 	workspacerepo "github.com/usenorn/norn/internal/repository/workspace"
 	"github.com/usenorn/norn/internal/service"
 	authorizersvc "github.com/usenorn/norn/internal/service/authorizer"
 	eventsvc "github.com/usenorn/norn/internal/service/event"
 	notificationsvc "github.com/usenorn/norn/internal/service/notification"
 )
+
+type withinTx struct{}
 
 type harness struct {
 	notifications *notificationrepo.MockNotification
@@ -70,9 +73,18 @@ func newHarness(t *testing.T) *harness {
 		readerID:      uuid.New(),
 	}
 
+	transactor := transactorrepo.NewMockTransactor(ctrl)
+	transactor.EXPECT().
+		WithTx(gomock.Any(), gomock.Any()).
+		DoAndReturn(func(ctx context.Context, fn func(context.Context) error) error {
+			return fn(context.WithValue(ctx, withinTx{}, true))
+		}).
+		AnyTimes()
+
 	h.service = notificationsvc.New(
 		h.notifications, h.events, h.followers, h.settings, h.issues, h.comments,
-		h.teamMembers, h.workspaces, h.mailer, h.broadcast, h.authorizer, config.App{BaseURL: "https://norn.test"},
+		h.teamMembers, h.workspaces, h.mailer, h.broadcast, h.authorizer, transactor,
+		config.App{BaseURL: "https://norn.test"},
 	)
 
 	h.broadcast.EXPECT().Publish(gomock.Any(), gomock.Any()).AnyTimes()

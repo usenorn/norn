@@ -24,6 +24,7 @@ type notificationsService struct {
 	mailer        repository.Mailer
 	broadcast     service.Events
 	authorizer    service.Authorizer
+	transactor    repository.Transactor
 	app           config.App
 }
 
@@ -39,6 +40,7 @@ func New(
 	mailer repository.Mailer,
 	broadcast service.Events,
 	authorizer service.Authorizer,
+	transactor repository.Transactor,
 	app config.App,
 ) service.Notifications {
 	return &notificationsService{
@@ -53,6 +55,7 @@ func New(
 		mailer:        mailer,
 		broadcast:     broadcast,
 		authorizer:    authorizer,
+		transactor:    transactor,
 		app:           app,
 	}
 }
