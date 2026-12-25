@@ -7,6 +7,8 @@
 	import * as Form from "#lib/components/ui/form/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { api } from "#lib/api/index.js";
+	import UnsavedGuard from "#lib/settings/unsaved-guard.svelte";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import MappingRow from "./mapping-row.svelte";
 	import StepFailure from "./step-failure.svelte";
 	import { step } from "./steps";
@@ -17,6 +19,7 @@
 		grouped,
 		mappingKindHeading,
 		mappingKindNote,
+		targetsFor,
 		undecided,
 		type ImportDecision,
 		type ImportFailure,
@@ -98,14 +101,31 @@
 	});
 	const { form: formData, enhance, submitting } = form;
 
+	const planned = $derived(
+		plan.mappings.map(
+			(mapping): Row => ({
+				kind: mapping.kind,
+				sourceKey: mapping.sourceKey,
+				decision: mapping.decision ?? "",
+				targetId: mapping.targetId ?? "",
+				targetValue: mapping.targetValue ?? "",
+			})
+		)
+	);
+	const unsaved = $derived(
+		$formData.decisions.some((row, index) => {
+			const held = planned[index];
+
+			return (
+				row.decision !== held?.decision ||
+				row.targetId !== held.targetId ||
+				row.targetValue !== held.targetValue
+			);
+		})
+	);
+
 	$effect(() => {
-		const rows: Row[] = plan.mappings.map((mapping) => ({
-			kind: mapping.kind,
-			sourceKey: mapping.sourceKey,
-			decision: mapping.decision ?? "",
-			targetId: mapping.targetId ?? "",
-			targetValue: mapping.targetValue ?? "",
-		}));
+		const rows = planned;
 
 		formData.update((entered) => ({ ...entered, decisions: rows }), { taint: false });
 	});
@@ -182,6 +202,11 @@
 
 </script>
 
+<UnsavedGuard
+	dirty={unsaved}
+	description="The decisions you made here are not saved. Leaving now throws them away."
+/>
+
 <form method="POST" id={formId} use:enhance class="flex flex-col gap-6">
 	<div class="flex flex-col gap-1">
 		<Heading>What becomes what</Heading>
@@ -214,6 +239,10 @@
 							{mappingKindNote(group.kind)}
 						</SupportingText>
 					</div>
+
+					{#if targetsFor(group.kind, targets) === null}
+						<LoadFailure resource="what these could become" retry />
+					{/if}
 
 					{#if left > 0}
 						<div class="flex flex-wrap gap-2">

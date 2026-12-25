@@ -9,7 +9,7 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
-	import { csvShapeSchema } from "./import-schema";
+	import { csvShapeSchema, type CsvShapeInput } from "./import-schema";
 	import StepFailure from "./step-failure.svelte";
 	import { configure, stage } from "./steps";
 	import {
@@ -95,23 +95,26 @@
 	});
 	const { form: formData, enhance, submitting } = form;
 
-	$effect(() => {
+	const busy = $derived($submitting || rereading);
+	const read = $derived.by(() => {
 		const decided = new Map(held.columns.map((column) => [column.index, column.target]));
 
-		formData.update(
-			(entered) => ({
-				...entered,
-				delimiter: held.delimiter,
-				header: held.header,
-				teamKey: held.teamKey || defaultTeamKey,
-				teamName: held.teamName || defaultTeamName,
-				columns: catalogue.columns.map((column) => ({
-					index: column.index,
-					target: decided.get(column.index) ?? column.proposed ?? "ignore",
-				})),
-			}),
-			{ taint: false }
-		);
+		return JSON.stringify({
+			delimiter: held.delimiter,
+			header: held.header,
+			teamKey: held.teamKey || defaultTeamKey,
+			teamName: held.teamName || defaultTeamName,
+			columns: catalogue.columns.map((column) => ({
+				index: column.index,
+				target: decided.get(column.index) ?? column.proposed ?? "ignore",
+			})),
+		} satisfies CsvShapeInput);
+	});
+
+	$effect(() => {
+		const shape: CsvShapeInput = JSON.parse(read);
+
+		formData.set(shape, { taint: false });
 	});
 
 	function retarget(index: number, target: string) {
@@ -164,7 +167,7 @@
 				<Select.Root
 					type="single"
 					value={$formData.delimiter}
-					disabled={$submitting}
+					disabled={busy}
 					onValueChange={(value) => ($formData.delimiter = value)}
 				>
 					<Select.Trigger {...props}>{delimiter.label}</Select.Trigger>
@@ -188,7 +191,7 @@
 				<div class="flex items-start gap-2">
 					<Checkbox
 						{...props}
-						disabled={$submitting}
+						disabled={busy}
 						checked={$formData.header}
 						onCheckedChange={(checked) => ($formData.header = checked === true)}
 					/>
@@ -222,7 +225,7 @@
 					<Select.Root
 						type="single"
 						value={targetAt(column.index)}
-						disabled={$submitting}
+						disabled={busy}
 						onValueChange={(value) => retarget(column.index, value)}
 					>
 						<Select.Trigger class="w-56" aria-label="What column {column.index + 1} holds">
@@ -268,7 +271,7 @@
 					<Input
 						{...props}
 						bind:value={$formData.teamKey}
-						disabled={$submitting}
+						disabled={busy}
 						autocapitalize="characters"
 						autocomplete="off"
 						spellcheck="false"
@@ -285,7 +288,7 @@
 					<Input
 						{...props}
 						bind:value={$formData.teamName}
-						disabled={$submitting}
+						disabled={busy}
 						autocomplete="off"
 					/>
 				{/snippet}
@@ -297,7 +300,7 @@
 	<StepFailure failure={own ?? failure} />
 
 	<div class="flex flex-wrap gap-2">
-		<Form.Button loading={$submitting && intent === "stage"} disabled={$submitting || rereading} onclick={() => submitAs("stage")}>
+		<Form.Button loading={$submitting && intent === "stage"} disabled={busy} onclick={() => submitAs("stage")}>
 			{$submitting && intent === "stage" ? "Starting the read…" : "Read this file into Norn"}
 		</Form.Button>
 		<Button
@@ -305,7 +308,7 @@
 			form={formId}
 			variant="secondary"
 			loading={rereading || ($submitting && intent === "reread")}
-			disabled={$submitting || rereading}
+			disabled={busy}
 			onclick={() => submitAs("reread")}
 		>
 			{rereading || ($submitting && intent === "reread") ? "Re-reading…" : "Re-read the columns"}

@@ -36,7 +36,8 @@
 	} = $props();
 
 	const name = $derived(mappingLabel(mapping));
-	const options = $derived(targetsFor(mapping.kind, targets));
+	const reachable = $derived(targetsFor(mapping.kind, targets));
+	const options = $derived(reachable ?? []);
 	const colors = $derived(new Map(options.map((option) => [option.id, option.color])));
 	const priority = $derived(priorities.find((held) => held.value === row.targetValue));
 </script>
@@ -121,9 +122,9 @@
 						checked: option.id === row.targetId,
 					}))}
 					label={options.find((option) => option.id === row.targetId)?.name ??
-						"Choose what it becomes"}
+						(row.targetId && !reachable ? "Already chosen" : "Choose what it becomes")}
 					placeholder="Search"
-					{disabled}
+					disabled={disabled || reachable === null}
 					mark={mapping.kind === "label" ? dot : undefined}
 					aria-label="What {name} becomes"
 					onpick={(targetId) => onchange({ targetId })}

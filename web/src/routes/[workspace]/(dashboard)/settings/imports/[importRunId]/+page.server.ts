@@ -20,33 +20,35 @@ async function targetsFor(
 	scope: WorkspaceScopeReader,
 	workspaceId: string
 ): Promise<ImportTargets> {
+	const params = { path: { workspaceId } };
 	const [teams, members, labels, states, projects] = await Promise.all([
 		scope.teams(),
 		scope.members(),
-		scope.labels(),
-		scope.states(),
-		api.GET("/workspaces/{workspaceId}/projects", { params: { path: { workspaceId } } }),
+		api.GET("/workspaces/{workspaceId}/labels", { params }),
+		api.GET("/workspaces/{workspaceId}/states", { params }),
+		api.GET("/workspaces/{workspaceId}/projects", { params }),
 	]);
-	const active = (teams ?? []).filter((team) => team.status === "active");
-	const keyOf = new Map(active.map((team) => [team.id, team.key]));
+	const active = teams?.filter((team) => team.status === "active") ?? null;
+	const keyOf = new Map(active?.map((team) => [team.id, team.key]));
 
 	return {
-		members: members
+		members: (members ?? [])
 			.filter((member) => !member.deactivatedAt)
 			.map((member) => ({
 				id: member.accountId,
 				name: memberName(member),
 				detail: member.email,
 			})),
-		teams: active.map((team) => ({ id: team.id, name: team.name, detail: team.key })),
-		projects: (projects.data ?? []).map((project) => ({
-			id: project.id,
-			name: project.name,
-		})),
-		labels: labels.map((label) => ({ id: label.id, name: label.name, color: label.color })),
-		states: states
-			.filter((state) => keyOf.has(state.teamId))
-			.map((state) => ({ id: state.id, name: state.name, detail: keyOf.get(state.teamId) })),
+		teams: active?.map((team) => ({ id: team.id, name: team.name, detail: team.key })) ?? null,
+		projects: projects.data?.map((project) => ({ id: project.id, name: project.name })) ?? null,
+		labels:
+			labels.data?.map((label) => ({ id: label.id, name: label.name, color: label.color })) ?? null,
+		states:
+			(active &&
+				states.data
+					?.filter((state) => keyOf.has(state.teamId))
+					.map((state) => ({ id: state.id, name: state.name, detail: keyOf.get(state.teamId) }))) ??
+			null,
 	};
 }
 

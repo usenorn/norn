@@ -47,10 +47,10 @@ export type ImportTargetOption = {
 
 export type ImportTargets = {
 	members: ImportTargetOption[];
-	teams: ImportTargetOption[];
-	projects: ImportTargetOption[];
-	labels: ImportTargetOption[];
-	states: ImportTargetOption[];
+	teams: ImportTargetOption[] | null;
+	projects: ImportTargetOption[] | null;
+	labels: ImportTargetOption[] | null;
+	states: ImportTargetOption[] | null;
 };
 
 export const noTargets: ImportTargets = {
@@ -388,7 +388,10 @@ export function decisionLabel(decision: ImportDecision): string {
 	return decisionLabels[decision] ?? decision;
 }
 
-export function targetsFor(kind: ImportMappingKind, targets: ImportTargets): ImportTargetOption[] {
+export function targetsFor(
+	kind: ImportMappingKind,
+	targets: ImportTargets
+): ImportTargetOption[] | null {
 	switch (kind) {
 		case "user":
 			return targets.members;
