@@ -4,7 +4,8 @@
 	import { statesByTeam } from "#lib/team/states.js";
 	import { provideCounts } from "#lib/workspace/counts.svelte.js";
 	import { page } from "$app/state";
-	import { goto, invalidate } from "$app/navigation";
+	import { goto } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { keys } from "#lib/api/keys.js";
 	import AccountSwitcher from "#lib/account/account-switcher.svelte";
 	import { logoSource } from "#lib/workspace/logo.js";
@@ -215,6 +216,7 @@
 		return () => released.forEach((release) => release());
 	});
 
+	const dayCheckMs = 60_000;
 	const counts = provideCounts(() => data.counts);
 	const nav = $derived(primaryNav(slug, counts.shown.waiting, counts.shown.unread));
 	const views = $derived(viewEntries(slug, data.views ?? []));
@@ -234,6 +236,21 @@
 		return nav.find((entry) => current(entry.href))?.label;
 	});
 	const today = $derived(calendarDate(data.now, data.workspace.timezone));
+
+	$effect(() => {
+		const { id, timezone } = data.workspace;
+		const dated = () => calendarDate(new Date().toISOString(), timezone);
+		let day = dated();
+		const watching = setInterval(() => {
+			if (dated() === day) return;
+
+			day = dated();
+			void invalidate(keys.workspaceScope(id));
+			void invalidate(keys.issues(id));
+		}, dayCheckMs);
+
+		return () => clearInterval(watching);
+	});
 	const cycleFor = $derived((teamId: string) => data.cycles.find((entry) => entry.teamId === teamId));
 
 	$effect(() => {

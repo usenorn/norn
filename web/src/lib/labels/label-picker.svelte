@@ -54,7 +54,7 @@
 	import PropertyPicker, { type PickerOption } from "#lib/issues/property-picker.svelte";
 	import LabelChips from "./label-chips.svelte";
 	import LabelDot from "./label-dot.svelte";
-	import { invalidate } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { keys } from "#lib/api/keys.js";
 	import { createLabel } from "./create-label";
 	import {

@@ -1,5 +1,6 @@
 import { getContext, setContext } from "svelte";
-import { invalidate, refreshAll } from "$app/navigation";
+import { refreshAll } from "$app/navigation";
+import { invalidate } from "#lib/api/invalidate.js";
 import { navigating } from "$app/state";
 import { keys } from "#lib/api/keys.js";
 import { sessionParam } from "#lib/account/accounts.js";

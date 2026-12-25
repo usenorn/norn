@@ -9,7 +9,8 @@
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { tick } from "svelte";
 	import type { Snippet } from "svelte";
-	import { afterNavigate, goto, invalidate, onNavigate, preloadData } from "$app/navigation";
+	import { afterNavigate, goto, onNavigate, preloadData } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { page } from "$app/state";
 	import Archive from "@lucide/svelte/icons/archive";
 	import BellOff from "@lucide/svelte/icons/bell-off";
@@ -373,6 +374,9 @@
 	});
 
 	const realtime = useRealtime();
+	const loadedDescription = $derived(
+		data.opened.kind === "ready" ? data.opened.issue.description : undefined
+	);
 
 	$effect(() => {
 		if (!realtime || !issue) return;
@@ -383,7 +387,11 @@
 			if (event.issueId !== openIssue) return;
 
 			if (event.kind === "issue.updated") {
-				pushed = { source: data.opened, issue: event.payload as Issue };
+				const arrived = event.payload as Partial<Issue>;
+
+				if (arrived.version) pushed = { source: data.opened, issue: arrived as Issue };
+
+				if (arrived.description !== loadedDescription) realtime.refetch(keys.issue(openIssue));
 			}
 
 			if (event.kind === "comment.posted" || event.kind === "comment.edited") {

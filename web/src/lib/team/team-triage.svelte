@@ -4,7 +4,7 @@
 	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import { invalidate } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { page } from "$app/state";
 	import { keys } from "#lib/api/keys.js";
 	import { Button } from "#lib/components/ui/button/index.js";

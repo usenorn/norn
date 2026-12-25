@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Plug from "@lucide/svelte/icons/plug";
-	import { invalidate } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import type { WorkspaceAPIToken } from "#lib/account/tokens.js";
 	import { api } from "#lib/api/index.js";
 	import { attempt, outcomeLine, retryLine } from "#lib/api/attempt.js";

@@ -7,7 +7,7 @@
 	import PageBar from "#lib/components/norn/page-bar.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { page } from "$app/state";
-	import { invalidate } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import ArrowLeft from "@lucide/svelte/icons/arrow-left";
 	import CircleAlert from "@lucide/svelte/icons/circle-alert";
 	import FolderTree from "@lucide/svelte/icons/folder-tree";

@@ -5,7 +5,8 @@
 	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import Notice from "#lib/components/norn/notice.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import { goto, invalidate } from "$app/navigation";
+	import { goto } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { navigating, page } from "$app/state";
 	import Gauge from "@lucide/svelte/icons/gauge";
 	import Power from "@lucide/svelte/icons/power";
@@ -175,6 +176,7 @@
 
 		apply({ ...agent, agent: next });
 		void invalidate(keys.agent(workspace.id, next.id));
+		void invalidate(keys.members(workspace.id));
 	}
 
 	async function save(

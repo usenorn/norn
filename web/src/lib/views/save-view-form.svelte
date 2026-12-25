@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { defaults, setMessage, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
-	import { invalidate } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { api } from "#lib/api/index.js";
 	import { attempt, outcomeLine } from "#lib/api/attempt.js";
 	import { keys } from "#lib/api/keys.js";

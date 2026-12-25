@@ -10,7 +10,8 @@
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import Notice from "#lib/components/norn/notice.svelte";
 	import * as Empty from "#lib/components/ui/empty/index.js";
-	import { goto, invalidate } from "$app/navigation";
+	import { goto } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { keys } from "#lib/api/keys.js";
 	import { page } from "$app/state";
 	import Bot from "@lucide/svelte/icons/bot";

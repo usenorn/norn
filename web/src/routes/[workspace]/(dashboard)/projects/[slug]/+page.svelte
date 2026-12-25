@@ -14,7 +14,8 @@
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import ActivityFeedView from "#lib/activity/activity-feed.svelte";
 	import type { ActivityEvent, ActivityFeed } from "#lib/activity/activity.js";
-	import { goto, invalidate } from "$app/navigation";
+	import { goto } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { keys } from "#lib/api/keys.js";
 	import { page } from "$app/state";
 	import CircleCheck from "@lucide/svelte/icons/circle-check";

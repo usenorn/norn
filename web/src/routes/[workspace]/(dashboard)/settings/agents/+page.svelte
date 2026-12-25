@@ -6,7 +6,8 @@
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import Notice from "#lib/components/norn/notice.svelte";
-	import { goto, invalidate } from "$app/navigation";
+	import { goto } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { page } from "$app/state";
 	import RotateCw from "@lucide/svelte/icons/rotate-cw";
 	import ShieldCheck from "@lucide/svelte/icons/shield-check";
@@ -148,6 +149,7 @@
 	function registered(agent: Agent, value: string) {
 		issued = { agent, value };
 		void invalidate(keys.agents(workspace.id));
+		void invalidate(keys.members(workspace.id));
 	}
 
 	function formatted(instant: string): string {

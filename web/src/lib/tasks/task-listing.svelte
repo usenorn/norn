@@ -17,7 +17,8 @@
 	import TaskRow from "#lib/components/norn/task-row.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { untrack } from "svelte";
-	import { goto, invalidate } from "$app/navigation";
+	import { goto } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { navigating, page } from "$app/state";
 	import { keys } from "#lib/api/keys.js";
 	import { attempt } from "#lib/api/attempt.js";

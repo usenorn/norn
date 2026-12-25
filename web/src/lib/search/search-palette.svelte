@@ -3,7 +3,8 @@
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import Notice from "#lib/components/norn/notice.svelte";
 	import { untrack } from "svelte";
-	import { goto, invalidate } from "$app/navigation";
+	import { goto } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { page } from "$app/state";
 	import ChevronLeft from "@lucide/svelte/icons/chevron-left";
 	import CircleAlert from "@lucide/svelte/icons/circle-alert";

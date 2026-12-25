@@ -11,7 +11,8 @@
 	import { Tentative } from "#lib/api/tentative.svelte.js";
 	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import { showFailure, showSuccess } from "#lib/toast/toasts.js";
-	import { goto, invalidate } from "$app/navigation";
+	import { goto } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { listCursor } from "#lib/shortcuts/list-cursor.svelte.js";
 	import ShortcutBar from "#lib/shortcuts/shortcut-bar.svelte";
 	import { workspacePath } from "#lib/workspace/navigation.js";

@@ -9,7 +9,8 @@
 	import Archive from "@lucide/svelte/icons/archive";
 	import FolderInput from "@lucide/svelte/icons/folder-input";
 	import History from "@lucide/svelte/icons/history";
-	import { afterNavigate, invalidate } from "$app/navigation";
+	import { afterNavigate } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { page } from "$app/state";
 	import { superForm } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";

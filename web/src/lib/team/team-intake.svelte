@@ -7,7 +7,7 @@
 	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import { invalidate } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { page } from "$app/state";
 	import Copy from "@lucide/svelte/icons/copy";
 	import { api } from "#lib/api/index.js";

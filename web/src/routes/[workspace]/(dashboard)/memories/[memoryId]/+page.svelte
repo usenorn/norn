@@ -15,7 +15,8 @@
 	import Replace from "@lucide/svelte/icons/replace";
 	import Share2 from "@lucide/svelte/icons/share-2";
 	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
-	import { afterNavigate, invalidate } from "$app/navigation";
+	import { afterNavigate } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { page } from "$app/state";
 	import { api } from "#lib/api/index.js";
 	import { attempt, unknownLine } from "#lib/api/attempt.js";

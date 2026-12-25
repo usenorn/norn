@@ -4,7 +4,7 @@
 	import Retry from "#lib/components/norn/retry.svelte";
 	import Notice from "#lib/components/norn/notice.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import { invalidate } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { page } from "$app/state";
 	import Server from "@lucide/svelte/icons/server";
 	import * as Empty from "#lib/components/ui/empty/index.js";

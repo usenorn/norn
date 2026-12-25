@@ -19,7 +19,7 @@ vi.mock("$app/navigation", () => ({
 		}),
 }));
 
-vi.mock("$app/state", () => ({ navigating: held.route }));
+vi.mock("$app/state", () => ({ navigating: held.route, page: { url: new URL("https://norn.test/") } }));
 
 import { RealtimeConnection, refetchWindowMs } from "./connection.svelte";
 

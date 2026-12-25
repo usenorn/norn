@@ -7,7 +7,7 @@
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import Notice from "#lib/components/norn/notice.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import { invalidate } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import Stitch from "#lib/components/norn/stitch.svelte";
 	import { superForm, type Infer, type SuperValidated } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";

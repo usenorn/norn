@@ -2,7 +2,7 @@
 	import Heading from "#lib/components/norn/heading.svelte";
 	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import { invalidate } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { page } from "$app/state";
 	import { api } from "#lib/api/index.js";
 	import { SettingEdits } from "#lib/api/setting-edits.svelte.js";

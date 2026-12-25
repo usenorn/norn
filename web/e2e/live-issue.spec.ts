@@ -50,3 +50,25 @@ test("somebody else's edit and comment reach an open issue without reloading it"
 
 	await context.close();
 });
+
+test("a change made to many issues at once reaches one that is open", async ({ page, browser }) => {
+	const issue = await writeAs<Filed>(page, "post", "/issues", {
+		teamId: fixture().teamId,
+		title: `Watched among many ${Date.now()}`,
+	});
+	const context = await browser.newContext({ storageState: ordinaryStatePath, baseURL: origin });
+	const other = await context.newPage();
+	const live = page.waitForResponse((answer) => answer.url().includes("/events?") && answer.ok());
+
+	await page.goto(at(`/issues/${issue.reference}`));
+	await live;
+	await writeAs(other, "post", "/issues/bulk", {
+		issueIds: [issue.id],
+		change: { priority: "urgent" },
+	});
+	await expect(page.locator('button[data-property="Priority"]').first()).toHaveAccessibleName(
+		"Priority: Urgent"
+	);
+
+	await context.close();
+});

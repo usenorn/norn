@@ -2,7 +2,8 @@
 	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import LoadingStack from "#lib/components/norn/loading-stack.svelte";
 	import { tick, untrack } from "svelte";
-	import { goto, invalidate } from "$app/navigation";
+	import { goto } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { page } from "$app/state";
 	import CircleAlert from "@lucide/svelte/icons/circle-alert";
 	import MapIcon from "@lucide/svelte/icons/map";

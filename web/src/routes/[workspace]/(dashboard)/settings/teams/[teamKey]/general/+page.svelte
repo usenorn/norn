@@ -5,7 +5,7 @@
 	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
 	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import { invalidate } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { page } from "$app/state";
 	import { superForm } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";

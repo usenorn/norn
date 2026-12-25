@@ -12,7 +12,7 @@
 	import Heading from "#lib/components/norn/heading.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { untrack } from "svelte";
-	import { invalidate } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { page } from "$app/state";
 	import { superForm } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";

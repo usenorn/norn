@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { invalidate } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { page } from "$app/state";
 	import { keys } from "#lib/api/keys.js";
 	import { Button } from "#lib/components/ui/button/index.js";

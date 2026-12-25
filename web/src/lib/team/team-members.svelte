@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { invalidate } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { page } from "$app/state";
 	import X from "@lucide/svelte/icons/x";
 	import Chisel from "#lib/components/norn/chisel.svelte";
@@ -72,6 +72,7 @@
 		if (outcome.kind === "done") {
 			changes.settle(id, roster);
 			void invalidate(keys.page(page.route.id));
+			void invalidate(keys.teams(workspace.id));
 
 			return true;
 		}

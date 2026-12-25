@@ -8,7 +8,7 @@
 	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import Retry from "#lib/components/norn/retry.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import { invalidate } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { settingsControlsReady } from "#lib/settings/controls.svelte.js";
 	import { keys } from "#lib/api/keys.js";
 	import { page } from "$app/state";

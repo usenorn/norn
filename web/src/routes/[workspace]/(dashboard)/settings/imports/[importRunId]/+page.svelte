@@ -5,7 +5,7 @@
 	import Heading from "#lib/components/norn/heading.svelte";
 	import Notice from "#lib/components/norn/notice.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import { invalidate } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { page } from "$app/state";
 	import CircleAlert from "@lucide/svelte/icons/circle-alert";
 	import * as Alert from "#lib/components/ui/alert/index.js";
@@ -174,6 +174,10 @@
 		if (!underway || preview) return;
 
 		return pollWhileVisible(look, every);
+	});
+
+	$effect(() => {
+		if (underway && !preview) return () => void invalidate(keys.workspaceScope(workspace.id));
 	});
 </script>
 

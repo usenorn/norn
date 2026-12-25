@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Notice from "#lib/components/norn/notice.svelte";
-	import { afterNavigate, beforeNavigate, invalidate, type BeforeNavigate } from "$app/navigation";
+	import { afterNavigate, beforeNavigate, type BeforeNavigate } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { defaults, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
 	import { api } from "#lib/api/index.js";

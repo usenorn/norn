@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { afterNavigate, goto, invalidate } from "$app/navigation";
+	import { afterNavigate, goto } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { page } from "$app/state";
 	import type { Infer, SuperValidated } from "sveltekit-superforms";
 	import { api } from "#lib/api/index.js";

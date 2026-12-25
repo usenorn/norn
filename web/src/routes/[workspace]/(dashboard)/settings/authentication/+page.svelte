@@ -6,7 +6,8 @@
 	import Heading from "#lib/components/norn/heading.svelte";
 	import Notice from "#lib/components/norn/notice.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import { afterNavigate, goto, invalidate } from "$app/navigation";
+	import { afterNavigate, goto } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { keys } from "#lib/api/keys.js";
 	import { page } from "$app/state";
 	import { defaultValues, superForm } from "sveltekit-superforms";

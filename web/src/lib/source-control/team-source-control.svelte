@@ -5,7 +5,7 @@
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 
-	import { invalidate } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { page } from "$app/state";
 	import { api } from "#lib/api/index.js";
 	import { keys } from "#lib/api/keys.js";

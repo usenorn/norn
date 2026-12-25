@@ -7,7 +7,8 @@
 	import RowGroup from "#lib/components/norn/row-group.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { z } from "zod";
-	import { goto, invalidate } from "$app/navigation";
+	import { goto } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { navigating, page } from "$app/state";
 	import UserRound from "@lucide/svelte/icons/user-round";
 	import Ascending from "@lucide/svelte/icons/arrow-down-az";

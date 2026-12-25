@@ -6,7 +6,7 @@
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import PageBar from "#lib/components/norn/page-bar.svelte";
 	import { page } from "$app/state";
-	import { invalidate } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import { api } from "#lib/api/index.js";
 	import { attempt, outcomeLine, type ApiResult } from "#lib/api/attempt.js";

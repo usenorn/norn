@@ -1,7 +1,8 @@
 <script lang="ts">
 	import PageBar from "#lib/components/norn/page-bar.svelte";
 	import Chisel from "#lib/components/norn/chisel.svelte";
-	import { afterNavigate, invalidate } from "$app/navigation";
+	import { afterNavigate } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { page } from "$app/state";
 	import { keys } from "#lib/api/keys.js";
 	import { Button } from "#lib/components/ui/button/index.js";
