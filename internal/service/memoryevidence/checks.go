@@ -15,14 +15,14 @@ import (
 
 type checks struct {
 	memories   repository.Memory
-	notify     repository.NotificationEvent
+	notify     service.NotificationEmitter
 	jobs       repository.JobProducer
 	transactor repository.Transactor
 }
 
 func New(
 	memories repository.Memory,
-	notify repository.NotificationEvent,
+	notify service.NotificationEmitter,
 	jobs repository.JobProducer,
 	transactor repository.Transactor,
 ) service.MemoryEvidenceChecks {

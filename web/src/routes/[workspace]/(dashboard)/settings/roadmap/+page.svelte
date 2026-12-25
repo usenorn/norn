@@ -2,7 +2,8 @@
 	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import LoadingStack from "#lib/components/norn/loading-stack.svelte";
 	import { tick, untrack } from "svelte";
-	import { invalidate } from "$app/navigation";
+	import { goto } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { page } from "$app/state";
 	import CircleAlert from "@lucide/svelte/icons/circle-alert";
 	import MapIcon from "@lucide/svelte/icons/map";
@@ -11,6 +12,8 @@
 	import { zod4Client } from "sveltekit-superforms/adapters";
 	import { api } from "#lib/api/index.js";
 	import { keys } from "#lib/api/keys.js";
+	import { Pending } from "#lib/api/pending.svelte.js";
+	import { Turns } from "#lib/api/turns.js";
 	import { deploymentPreview } from "#lib/auth/preview.js";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Form from "#lib/components/ui/form/index.js";
@@ -37,15 +40,20 @@
 	import RoadmapUnpublishDialog from "#lib/roadmap/roadmap-unpublish-dialog.svelte";
 	import {
 		answerOf,
+		changeFailureLine,
 		failureMessage,
+		freezeReview,
 		intendedPreset,
+		latestRoadmap,
 		newEntryContent,
 		presetConflicts,
 		presetKinds,
 		presetOf,
 		presetVisibility,
 		publicationOf,
+		publishFailureDialog,
 		roadmapSettingsFields,
+		roadmapSettingsPath,
 		selectedSources,
 		settingsDraftAfter,
 		settingsInputOf,
@@ -53,6 +61,7 @@
 		type ChosenPreset,
 		type EntryEditor,
 		type EntrySource,
+		type FrozenReview,
 		type ReviewDialog,
 		type Roadmap,
 		type RoadmapActivity,
@@ -61,9 +70,11 @@
 		type RoadmapFailure,
 		type RoadmapPreset,
 		type RoadmapSettingsView,
+		type SettledRoadmap,
 		type VisibilityField,
 	} from "#lib/roadmap/admin.js";
 	import { roadmapSettingsSchema, type RoadmapSettingsInput } from "#lib/roadmap/roadmap-settings-schema.js";
+	import DroppedSubmission, { Dropped } from "#lib/auth/dropped-submission.svelte";
 	import { roadmapSettingsPreviewStates } from "./preview";
 	import type { PageProps } from "./$types";
 
@@ -93,25 +104,28 @@
 		import.meta.env.DEV ? roadmapSettingsPreviewStates[page.url.searchParams.get("state") ?? ""] : undefined
 	);
 
-	let liveActivity = $state.raw<RoadmapActivity>({ kind: "idle" });
-	let liveFailure = $state.raw<RoadmapFailure | null>(null);
+	const turns = new Turns();
+	const pending = new Pending();
+
+	let settled = $state.raw<SettledRoadmap | null>(null);
+	let choosing = $state<ChosenPreset | undefined>();
+	let presetFailure = $state.raw<RoadmapFailure | null>(null);
+	let rowFailures = $state.raw<Record<string, string>>({});
 	let chosen = $state<ChosenPreset | undefined>();
-	const reviewLinked = $derived(page.url.searchParams.get("review") === "1");
+	let editorVersion = $state(0);
 
 	let editor = $derived<EntryEditor>(preview?.editor ?? { kind: "closed" });
-	let review = $derived<ReviewDialog>(
-		preview?.review ?? (reviewLinked && !preview ? { kind: "loading" } : { kind: "closed" })
-	);
 	let removalId = $derived(preview?.confirm?.kind === "remove" ? preview.confirm.entryId : undefined);
 	let confirmingUnpublish = $derived(preview?.confirm?.kind === "unpublish");
 	let titleInput = $state<HTMLElement | null>(null);
 	let baseline: RoadmapSettingsInput | undefined;
 
 	const view = $derived<RoadmapSettingsView>(preview?.view ?? data.view);
-	const roadmap = $derived<Roadmap | undefined>(view.kind === "ready" ? view.roadmap : undefined);
-	const projects = $derived(view.kind === "ready" ? view.projects : []);
-	const activity = $derived<RoadmapActivity>(preview?.activity ?? liveActivity);
-	const failure = $derived<RoadmapFailure | null>(preview?.failure ?? liveFailure);
+	const read = $derived(view.kind === "ready" ? view.roadmap : undefined);
+	const roadmap = $derived(read && latestRoadmap(read, settled));
+	const projects = $derived(view.kind === "ready" ? view.projects : null);
+	let review = $derived.by<ReviewDialog>(() => preview?.review ?? untrack(linkedReview));
+	const activity = $derived<RoadmapActivity>(preview?.activity ?? { kind: "idle" });
 	const selfHosted = $derived(deploymentPreview(page.url)?.selfHosted ?? data.selfHosted);
 	const timezone = $derived(page.data.session?.account?.timezone ?? "UTC");
 	const workspace = $derived(data.workspace);
@@ -123,7 +137,8 @@
 	const kinds = $derived(presetKinds(intended ?? preset));
 	const selected = $derived(roadmap ? selectedSources(roadmap) : new Set<string>());
 	const removal = $derived(roadmap?.entries.find((entry) => entry.id === removalId));
-	const busy = $derived(activity.kind !== "idle");
+
+	const dropped = new Dropped();
 
 	// svelte-ignore state_referenced_locally
 	const form = superForm(data.form, {
@@ -132,19 +147,20 @@
 		resetForm: false,
 		invalidateAll: false,
 		applyAction: "never",
-		onUpdated: async ({ form: updated }) => {
+		...dropped.events,
+		onUpdated: ({ form: updated }) => {
 			const outcome = updated.message;
 
 			if (outcome?.kind === "saved") {
 				baseline = updated.data;
 				reset({ data: updated.data });
-				await invalidate(keys.roadmap(workspace.id));
+				take(outcome.roadmap);
 				showSuccess("Saved");
 
 				return;
 			}
 
-			if (outcome?.kind === "failed" && outcome.failure.kind === "stale") await invalidate(keys.roadmap(workspace.id));
+			if (outcome?.kind === "failed" && outcome.failure.kind === "stale") void invalidate(keys.roadmap(workspace.id));
 		},
 	});
 	const { form: formData, enhance, submitting, message, tainted, isTainted, reset } = form;
@@ -157,6 +173,14 @@
 				? $message.failure
 				: undefined
 	);
+	const barFailure = $derived.by(() => {
+		if (dropped.current) return "Check your connection and try again.";
+		if (!settingsFailure) return null;
+
+		return settingsFailure.kind === "stale"
+			? "Someone else changed the roadmap. Choose at the top of the page which version to keep."
+			: failureMessage(settingsFailure);
+	});
 	const bar = $derived(saveBarOf(isTainted($tainted) || preview?.saving === true, saving, false));
 
 	$effect(() => {
@@ -183,97 +207,174 @@
 		});
 	});
 
-	async function run(next: RoadmapActivity, call: () => Promise<RoadmapAnswer>): Promise<boolean> {
-		liveActivity = next;
-		liveFailure = null;
+	function linkedReview(): ReviewDialog {
+		return roadmap && page.url.searchParams.get("review") === "1"
+			? { kind: "ready", frozen: freezeReview(roadmap) }
+			: { kind: "closed" };
+	}
 
-		const answer = await call();
+	function take(next: Roadmap) {
+		if (read && next.version >= (roadmap?.version ?? 0)) settled = { over: read, roadmap: next };
+	}
 
-		await invalidate(keys.roadmap(workspace.id));
-		liveActivity = { kind: "idle" };
+	const reread = () => invalidate(keys.roadmap(workspace.id));
 
-		if (answer.kind === "refused") {
-			liveFailure = answer.failure;
+	function change(call: (current: Roadmap) => Promise<RoadmapAnswer>): Promise<RoadmapFailure | null> {
+		return turns.take("roadmap", async () => {
+			if (!roadmap) return { kind: "unavailable" };
 
-			return false;
-		}
+			const before = roadmap.version;
+			const answer = await call(roadmap);
 
-		return true;
+			if (answer.kind === "refused") {
+				if (["stale", "gone", "review_changed"].includes(answer.failure.kind)) void reread();
+
+				return answer.failure;
+			}
+
+			if (editorVersion === before) editorVersion = answer.roadmap.version;
+			take(answer.roadmap);
+
+			return null;
+		});
 	}
 
 	async function choosePreset(next: ChosenPreset) {
-		if (!roadmap) return;
+		choosing = next;
+		presetFailure = null;
 
-		chosen = next;
+		const failure = await change(async (current) => {
+			const visibility = presetVisibility(current.visibility, next);
 
-		const visibility = presetVisibility(roadmap.visibility, next);
+			if (visibility.issueLists === current.visibility.issueLists) return { kind: "done", roadmap: current };
 
-		if (visibility.issueLists === roadmap.visibility.issueLists) return;
+			const { version, title, description } = current;
 
-		const { version, title, description } = roadmap;
-
-		await run({ kind: "choosing_preset", preset: next }, () =>
-			answerOf(
+			return answerOf(
 				api.PATCH("/workspaces/{workspaceId}/roadmap", {
 					params: { path: { workspaceId: workspace.id } },
 					body: { expectedVersion: version, title, description, visibility },
 				})
-			)
-		);
+			);
+		});
+
+		if (choosing !== next) return;
+
+		choosing = undefined;
+		presetFailure = failure;
+		if (!failure) chosen = next;
 	}
 
 	async function refresh(entry: RoadmapEntry) {
-		if (!roadmap) return;
+		const { [entry.id]: _, ...others } = rowFailures;
 
-		const expectedVersion = roadmap.version;
+		rowFailures = others;
 
-		const refreshed = await run({ kind: "refreshing", entryId: entry.id }, () =>
-			answerOf(
-				api.POST("/workspaces/{workspaceId}/roadmap/entries/{entryId}/refresh", {
-					params: { path: { workspaceId: workspace.id, entryId: entry.id } },
-					body: { expectedVersion },
-				})
-			)
-		);
+		await pending.once(entry.id, async () => {
+			const failure = await change((current) =>
+				answerOf(
+					api.POST("/workspaces/{workspaceId}/roadmap/entries/{entryId}/refresh", {
+						params: { path: { workspaceId: workspace.id, entryId: entry.id } },
+						body: { expectedVersion: current.version },
+					})
+				)
+			);
 
-		if (refreshed) showSuccess("Status and date refreshed in the draft");
+			if (failure) rowFailures = { ...rowFailures, [entry.id]: changeFailureLine(failure) };
+			else showSuccess("Status and date refreshed in the draft");
+		});
 	}
 
-	async function remove(entry: RoadmapEntry) {
-		if (!roadmap) return;
-
-		const expectedVersion = roadmap.version;
-
-		const removed = await run({ kind: "removing", entryId: entry.id }, () =>
+	async function remove(entry: RoadmapEntry): Promise<string | null> {
+		const failure = await change((current) =>
 			answerOf(
 				api.DELETE("/workspaces/{workspaceId}/roadmap/entries/{entryId}", {
-					params: { path: { workspaceId: workspace.id, entryId: entry.id }, query: { expectedVersion } },
+					params: {
+						path: { workspaceId: workspace.id, entryId: entry.id },
+						query: { expectedVersion: current.version },
+					},
 				})
 			)
 		);
 
-		removalId = undefined;
+		if (failure) return changeFailureLine(failure);
 
-		if (removed) showSuccess(entry.published ? "Removed from the roadmap and the public page" : "Removed from the roadmap");
+		showSuccess(entry.published ? "Removed from the roadmap and the public page" : "Removed from the roadmap");
+
+		return null;
 	}
 
-	async function unpublish() {
-		const unpublished = await run({ kind: "unpublishing" }, () =>
+	async function unpublish(): Promise<string | null> {
+		const failure = await change(() =>
 			answerOf(api.POST("/workspaces/{workspaceId}/roadmap/unpublish", { params: { path: { workspaceId: workspace.id } } }))
 		);
 
-		confirmingUnpublish = false;
+		if (failure) return changeFailureLine(failure);
 
-		if (unpublished) showSuccess("The public roadmap is down");
+		showSuccess("The public roadmap is down");
+
+		return null;
+	}
+
+	async function publish(frozen: FrozenReview) {
+		review = { kind: "publishing", frozen };
+
+		const failure = await change(() =>
+			answerOf(
+				api.POST("/workspaces/{workspaceId}/roadmap/publish", {
+					params: { path: { workspaceId: workspace.id } },
+					body: { expectedVersion: frozen.version, expectedDigest: frozen.review.digest },
+				})
+			)
+		);
+
+		if (failure) {
+			review = publishFailureDialog(frozen, failure);
+
+			return;
+		}
+
+		closeReview();
+		showSuccess("Published");
+	}
+
+	function openReview() {
+		if (roadmap) review = { kind: "ready", frozen: freezeReview(roadmap) };
+	}
+
+	async function reviewAgain() {
+		review = { kind: "loading" };
+
+		await reread();
+
+		if (review.kind === "loading") openReview();
+	}
+
+	function closeReview() {
+		review = { kind: "closed" };
+
+		if (page.url.searchParams.has("review")) {
+			void goto(roadmapSettingsPath(workspace.slug), { shallow: true, replace: true, reset: false });
+		}
+	}
+
+	async function latestAfterConflict(): Promise<Roadmap | undefined> {
+		const before = roadmap?.version;
+
+		await reread();
+
+		return roadmap?.version === before ? undefined : roadmap;
 	}
 
 	function edit(entry: RoadmapEntry) {
+		editorVersion = roadmap?.version ?? 0;
 		editor = { kind: "open", target: { kind: "edit", entry }, standing: { kind: "editing" } };
 	}
 
 	function add(source: EntrySource) {
 		if (!roadmap) return;
 
+		editorVersion = roadmap.version;
 		editor = {
 			kind: "open",
 			target: { kind: "add", source, content: newEntryContent(roadmap.entries) },
@@ -284,13 +385,13 @@
 	function editFromReview(entryId: string) {
 		const entry = roadmap?.entries.find((candidate) => candidate.id === entryId);
 
-		review = { kind: "closed" };
+		closeReview();
 
 		if (entry) edit(entry);
 	}
 
 	async function editTitleFromReview() {
-		review = { kind: "closed" };
+		closeReview();
 
 		await tick();
 		titleInput?.focus();
@@ -312,6 +413,7 @@
 		baseline = settingsInputOf(roadmap);
 		reset({ data: baseline });
 		message.set(undefined);
+		dropped.current = false;
 	}
 </script>
 
@@ -324,7 +426,7 @@
 >
 	{#snippet saveBar()}
 		{#if roadmap}
-			<SaveBar {bar} {formId} ondiscard={discardMine} />
+			<SaveBar {bar} {formId} failure={barFailure} ondiscard={discardMine} />
 		{/if}
 	{/snippet}
 
@@ -349,38 +451,20 @@
 	{:else if roadmap && publication}
 		<RoadmapPublicationHeader
 			{publication}
-			{activity}
 			{selfHosted}
 			members={data.members}
 			{timezone}
 			workspace={workspace.slug}
-			onreview={() => (review = { kind: "loading" })}
+			onreview={openReview}
 			onunpublish={() => (confirmingUnpublish = true)}
 		/>
-
-		<div aria-live="polite" class="flex flex-col gap-3 empty:hidden">
-			{#if failure}
-				<Alert.Root variant={failure.kind === "stale" ? "warning" : "destructive"}>
-					{#if failure.kind === "stale"}
-						<TriangleAlert aria-hidden="true" />
-					{:else}
-						<CircleAlert aria-hidden="true" />
-					{/if}
-					<Alert.Title>{failure.kind === "stale" ? "The roadmap changed" : "Couldn’t update the roadmap"}</Alert.Title>
-					<Alert.Description>
-						{failure.kind === "stale"
-							? "Someone else changed the roadmap at the same moment. It now shows their version; try again if you still want the change."
-							: failureMessage(failure)}
-					</Alert.Description>
-				</Alert.Root>
-			{/if}
-		</div>
 
 		<RoadmapPresetChooser
 			{preset}
 			{intended}
 			{conflicts}
-			{activity}
+			choosing={activity.kind === "choosing_preset" ? activity.preset : choosing}
+			failure={preview?.failure ?? presetFailure}
 			onchoose={choosePreset}
 			onremove={(entry) => (removalId = entry.id)}
 		/>
@@ -396,7 +480,6 @@
 					{selected}
 					workspaceId={workspace.id}
 					workspace={workspace.slug}
-					disabled={busy}
 					opened={preview?.picker?.opened}
 					outcome={preview?.picker?.outcome}
 					onpick={add}
@@ -406,7 +489,9 @@
 			<RoadmapEntryList
 				entries={roadmap.entries}
 				visibility={roadmap.visibility}
-				{activity}
+				refreshing={(entry) =>
+					pending.busy(entry.id) || (activity.kind === "refreshing" && activity.entryId === entry.id)}
+				failures={rowFailures}
 				onedit={edit}
 				onrefresh={refresh}
 				onremove={(entry) => (removalId = entry.id)}
@@ -447,6 +532,8 @@
 					</Alert.Description>
 				</Alert.Root>
 			{/if}
+
+			<DroppedSubmission {dropped} />
 
 			<Form.Field {form} name="title">
 				<Form.Control>
@@ -499,14 +586,17 @@
 					standing={editor.standing}
 					{roadmap}
 					workspaceId={workspace.id}
+					bind:version={editorVersion}
 					source={preview?.source}
+					onstale={latestAfterConflict}
 					onstanding={(standing) => {
 						if (editor.kind === "open") editor = { ...editor, standing };
 					}}
 					onclose={() => (editor = { kind: "closed" })}
-					onsaved={() => {
+					onsaved={(saved) => {
 						const added = editor.kind === "open" && editor.target.kind === "add";
 
+						take(saved);
 						editor = { kind: "closed" };
 						showSuccess(added ? "Added to the draft" : "Saved in the draft");
 					}}
@@ -519,14 +609,10 @@
 				dialog={review}
 				entries={roadmap.entries}
 				published={roadmap.publication !== undefined}
-				workspaceId={workspace.id}
 				workspace={workspace.slug}
-				live={!preview}
-				onchange={(next) => (review = next)}
-				onpublished={() => {
-					review = { kind: "closed" };
-					showSuccess("Published");
-				}}
+				onclose={closeReview}
+				onreread={reviewAgain}
+				onpublish={publish}
 				oneditentry={editFromReview}
 				oneditroadmap={editTitleFromReview}
 			/>

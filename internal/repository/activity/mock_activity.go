@@ -116,3 +116,17 @@ func (mr *MockActivityMockRecorder) Record(ctx, activity any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Record", reflect.TypeOf((*MockActivity)(nil).Record), ctx, activity)
 }
+
+// RecordAll mocks base method.
+func (m *MockActivity) RecordAll(ctx context.Context, activities []entity.Activity) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "RecordAll", ctx, activities)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// RecordAll indicates an expected call of RecordAll.
+func (mr *MockActivityMockRecorder) RecordAll(ctx, activities any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RecordAll", reflect.TypeOf((*MockActivity)(nil).RecordAll), ctx, activities)
+}

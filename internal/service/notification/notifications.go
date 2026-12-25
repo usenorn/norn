@@ -24,6 +24,7 @@ type notificationsService struct {
 	mailer        repository.Mailer
 	broadcast     service.Events
 	authorizer    service.Authorizer
+	transactor    repository.Transactor
 	app           config.App
 }
 
@@ -39,6 +40,7 @@ func New(
 	mailer repository.Mailer,
 	broadcast service.Events,
 	authorizer service.Authorizer,
+	transactor repository.Transactor,
 	app config.App,
 ) service.Notifications {
 	return &notificationsService{
@@ -53,6 +55,7 @@ func New(
 		mailer:        mailer,
 		broadcast:     broadcast,
 		authorizer:    authorizer,
+		transactor:    transactor,
 		app:           app,
 	}
 }
@@ -169,6 +172,23 @@ func (s *notificationsService) Snooze(
 	}
 
 	return s.notifications.Snooze(ctx, workspaceID, decision.Actor.AccountID, subject, until)
+}
+
+func (s *notificationsService) Wake(
+	ctx context.Context,
+	workspaceID uuid.UUID,
+	subject entity.NotificationSubject,
+) error {
+	decision, err := s.decide(ctx, workspaceID, entity.ActionManage)
+	if err != nil {
+		return err
+	}
+
+	if !subject.Kind.Valid() {
+		return entity.ErrNotificationNotFound
+	}
+
+	return s.notifications.Wake(ctx, workspaceID, decision.Actor.AccountID, subject)
 }
 
 func (s *notificationsService) Following(

@@ -1,4 +1,4 @@
-import { retryLine } from "#lib/api/attempt.js";
+import { retryLine, unknownLine, type Outcome } from "#lib/api/attempt.js";
 import Bookmark from "@lucide/svelte/icons/bookmark";
 import Globe from "@lucide/svelte/icons/globe";
 import Users from "@lucide/svelte/icons/users";
@@ -21,6 +21,7 @@ export type ViewFailure =
 	| { kind: "team_required" }
 	| { kind: "gone" }
 	| { kind: "forbidden" }
+	| { kind: "uncertain" }
 	| { kind: "unavailable" };
 
 export const sharings: SavedViewSharing[] = ["personal", "team", "workspace"];
@@ -48,11 +49,16 @@ const failureMessages: Record<ViewFailure["kind"], string> = {
 	team_required: "Choose the team to share it with.",
 	gone: "That view has already been removed.",
 	forbidden: "Only whoever saved this view, or a workspace administrator, can change it.",
+	uncertain: unknownLine,
 	unavailable: retryLine,
 };
 
 export function viewFailureMessage(failure: ViewFailure): string {
 	return failureMessages[failure.kind];
+}
+
+export function viewFailureOf(outcome: Exclude<Outcome<unknown>, { kind: "done" }>): ViewFailure {
+	return outcome.kind === "refused" ? readViewFailure(outcome.problem) : { kind: "uncertain" };
 }
 
 export function readViewFailure(problem: unknown): ViewFailure {
@@ -137,6 +143,12 @@ export function viewEntries(workspace: string, views: SavedView[]) {
 		href: viewPath(workspace, view),
 		...sharingIcons[view.sharing],
 	}));
+}
+
+export function arranged(views: SavedView[], ids: string[]): SavedView[] {
+	const place = new Map(ids.map((id, index) => [id, index]));
+
+	return [...views].sort((a, b) => (place.get(a.id) ?? ids.length) - (place.get(b.id) ?? ids.length));
 }
 
 export function reordered(views: SavedView[], id: string, delta: number): string[] {

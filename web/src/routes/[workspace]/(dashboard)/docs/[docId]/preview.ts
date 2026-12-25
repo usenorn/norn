@@ -1,6 +1,6 @@
-import type { DocDetail } from "#lib/docs/docs.js";
+import type { DocDetail, DocReaders } from "#lib/docs/docs.js";
 
-export type DocPreview = { detail: DocDetail };
+export type DocPreview = { detail: DocDetail; readers?: DocReaders };
 
 export const docPreviewStates: Record<string, DocPreview> = import.meta.env.DEV
 	? {
@@ -37,19 +37,6 @@ export const docPreviewStates: Record<string, DocPreview> = import.meta.env.DEV
 							},
 						],
 					},
-					candidates: [
-						{
-							id: "00000000-0000-4000-8000-000000000e02",
-							reference: "OPS-219",
-							title: "Write the escalation policy down",
-							state: {
-								id: "00000000-0000-4000-8000-000000000f01",
-								name: "Todo",
-								category: "not_started",
-								position: 1,
-							},
-						},
-					],
 					doc: {
 						id: "00000000-0000-4000-8000-000000000a01",
 						title: "On-call runbook",
@@ -77,21 +64,20 @@ export const docPreviewStates: Record<string, DocPreview> = import.meta.env.DEV
 						createdAt: "2026-10-20T09:00:00Z",
 					},
 					agents: [],
-					readers: {
-						kind: "people",
-						people: [
-							{ accountId: "00000000-0000-4000-8000-000000000201", name: "Rae Okafor" },
-							{ accountId: "00000000-0000-4000-8000-000000000202", name: "Tomas Lind" },
-						],
-						more: true,
-					},
+				},
+				readers: {
+					kind: "people",
+					people: [
+						{ accountId: "00000000-0000-4000-8000-000000000201", name: "Rae Okafor" },
+						{ accountId: "00000000-0000-4000-8000-000000000202", name: "Tomas Lind" },
+					],
+					more: true,
 				},
 			},
 			read_only: {
 				detail: {
 					kind: "ready",
 					links: { kind: "ready", links: [] },
-					candidates: [],
 					doc: {
 						id: "00000000-0000-4000-8000-000000000a01",
 						title: "On-call runbook",
@@ -108,14 +94,13 @@ export const docPreviewStates: Record<string, DocPreview> = import.meta.env.DEV
 						viewer: { canEdit: false, canShare: false },
 					},
 					agents: [],
-					readers: { kind: "unavailable" },
 				},
+				readers: { kind: "unavailable" },
 			},
 			links_unavailable: {
 				detail: {
 					kind: "ready",
 					links: { kind: "unavailable" },
-					candidates: [],
 					doc: {
 						id: "00000000-0000-4000-8000-000000000a01",
 						title: "On-call runbook",
@@ -132,14 +117,13 @@ export const docPreviewStates: Record<string, DocPreview> = import.meta.env.DEV
 						viewer: { canEdit: true, canShare: true },
 					},
 					agents: [],
-					readers: { kind: "unavailable" },
 				},
+				readers: { kind: "unavailable" },
 			},
 			agent_edited: {
 				detail: {
 					kind: "ready",
 					links: { kind: "ready", links: [] },
-					candidates: [],
 					doc: {
 						id: "00000000-0000-4000-8000-000000000a03",
 						title: "Checkout rebuild decisions",
@@ -182,18 +166,17 @@ export const docPreviewStates: Record<string, DocPreview> = import.meta.env.DEV
 							createdAt: "2026-08-01T09:00:00Z",
 						},
 					],
-					readers: {
-						kind: "people",
-						people: [{ accountId: "00000000-0000-4000-8000-000000000201", name: "Rae Okafor" }],
-						more: false,
-					},
+				},
+				readers: {
+					kind: "people",
+					people: [{ accountId: "00000000-0000-4000-8000-000000000201", name: "Rae Okafor" }],
+					more: false,
 				},
 			},
 			personal: {
 				detail: {
 					kind: "ready",
 					links: { kind: "ready", links: [] },
-					candidates: [],
 					doc: {
 						id: "00000000-0000-4000-8000-000000000a04",
 						title: "Interview notes",
@@ -210,14 +193,13 @@ export const docPreviewStates: Record<string, DocPreview> = import.meta.env.DEV
 						viewer: { canEdit: true, canShare: true },
 					},
 					agents: [],
-					readers: { kind: "author", accountId: "00000000-0000-4000-8000-000000000201", name: "Rae Okafor" },
 				},
+				readers: { kind: "author", accountId: "00000000-0000-4000-8000-000000000201", name: "Rae Okafor" },
 			},
 			archived: {
 				detail: {
 					kind: "ready",
 					links: { kind: "ready", links: [] },
-					candidates: [],
 					doc: {
 						id: "00000000-0000-4000-8000-000000000a05",
 						title: "Old deploy checklist",
@@ -235,8 +217,8 @@ export const docPreviewStates: Record<string, DocPreview> = import.meta.env.DEV
 						viewer: { canEdit: true, canShare: true },
 					},
 					agents: [],
-					readers: { kind: "unavailable" },
 				},
+				readers: { kind: "unavailable" },
 			},
 		}
 	: {};

@@ -4,11 +4,13 @@
 
 <script lang="ts">
 	import Chisel from "#lib/components/norn/chisel.svelte";
+	import Retry from "#lib/components/norn/retry.svelte";
+	import { keys } from "#lib/api/keys.js";
 	import ActionGroup from "#lib/components/norn/action-group.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import PropertyPicker, { type PickerOption } from "#lib/issues/property-picker.svelte";
 	import { findIssues, type Suggestion, type SuggestionOutcome } from "#lib/editor/search.js";
-	import type { Project } from "#lib/projects/projects.js";
+	import type { ProjectSummary } from "#lib/projects/projects.js";
 	import { issueSearchDelayMs, type EntrySource, type RoadmapEntryKind } from "./admin";
 
 	type IssueSearch = SuggestionOutcome | { state: "searching" };
@@ -19,17 +21,15 @@
 		selected,
 		workspaceId,
 		workspace,
-		disabled,
 		opened = "none",
 		outcome,
 		onpick,
 	}: {
 		kinds: RoadmapEntryKind[];
-		projects: Project[];
+		projects: ProjectSummary[] | null;
 		selected: Set<string>;
 		workspaceId: string;
 		workspace: string;
-		disabled: boolean;
 		opened?: SourcePickerOpen;
 		outcome?: SuggestionOutcome;
 		onpick: (source: EntrySource) => void;
@@ -45,13 +45,19 @@
 	const search = $derived<IssueSearch>(outcome ?? found);
 
 	const projectOptions = $derived<PickerOption[]>(
-		projects.map((project) => ({
+		(projects ?? []).map((project) => ({
 			value: project.id,
 			label: project.name,
 			disabled: selected.has(project.id),
 			hint: selected.has(project.id) ? "Added" : undefined,
 		}))
 	);
+
+	const projectsEmpty = $derived.by(() => {
+		if (projects === null) return "The projects could not be loaded";
+
+		return projects.length === 0 ? "This workspace has no projects yet" : "No project matches";
+	});
 
 	const issues = $derived<Suggestion[]>(
 		search.state === "ready" ? search.groups.flatMap((group) => group.items.filter((item) => item.kind === "issue")) : []
@@ -121,7 +127,7 @@
 	}
 
 	function pickProject(id: string) {
-		const project = projects.find((candidate) => candidate.id === id);
+		const project = projects?.find((candidate) => candidate.id === id);
 
 		if (project) onpick({ id: project.id, kind: "project", label: project.name });
 	}
@@ -133,19 +139,24 @@
 	}
 </script>
 
+{#snippet reload()}
+	<div class="flex justify-center p-2"><Retry source={keys.roadmap(workspaceId)} /></div>
+{/snippet}
+
 <ActionGroup>
 	{#if kinds.includes("project")}
 		<PropertyPicker
 			options={projectOptions}
 			placeholder="Find a project"
-			empty={projects.length === 0 ? "This workspace has no projects yet" : "No project matches"}
+			empty={projectsEmpty}
+			footer={projects === null ? reload : undefined}
 			bind:open={projectOpen}
 			onpick={pickProject}
 			align="end"
 			class="w-72"
 		>
 			{#snippet trigger(props)}
-				<Button {...props} size="sm" variant="secondary" {disabled}>
+				<Button {...props} size="sm" variant="secondary">
 					<Chisel name="add" />
 					Add project
 				</Button>
@@ -166,7 +177,7 @@
 			class="w-72"
 		>
 			{#snippet trigger(props)}
-				<Button {...props} size="sm" variant="secondary" {disabled}>
+				<Button {...props} size="sm" variant="secondary">
 					<Chisel name="add" />
 					Add issue
 				</Button>

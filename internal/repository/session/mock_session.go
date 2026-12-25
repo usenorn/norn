@@ -43,6 +43,21 @@ func (m *MockSession) EXPECT() *MockSessionMockRecorder {
 	return m.recorder
 }
 
+// ClaimRefresh mocks base method.
+func (m *MockSession) ClaimRefresh(ctx context.Context, tokenHash string, within time.Duration) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ClaimRefresh", ctx, tokenHash, within)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ClaimRefresh indicates an expected call of ClaimRefresh.
+func (mr *MockSessionMockRecorder) ClaimRefresh(ctx, tokenHash, within any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ClaimRefresh", reflect.TypeOf((*MockSession)(nil).ClaimRefresh), ctx, tokenHash, within)
+}
+
 // Create mocks base method.
 func (m *MockSession) Create(ctx context.Context, session entity.Session) error {
 	m.ctrl.T.Helper()

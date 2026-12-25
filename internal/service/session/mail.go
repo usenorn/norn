@@ -74,7 +74,7 @@ func (s *sessionsService) SendSignInCode(ctx context.Context, challengeID, code 
 		return err
 	}
 
-	if challenge.ExpiredAt(time.Now().UTC()) {
+	if challenge.ExpiredAt(time.Now().UTC()) || !challenge.Answers(code) {
 		return nil
 	}
 

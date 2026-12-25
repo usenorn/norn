@@ -2,11 +2,8 @@
 	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import LoadingStack from "#lib/components/norn/loading-stack.svelte";
 	import SaveBar from "#lib/settings/save-bar.svelte";
-	import Notice from "#lib/components/norn/notice.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { browser } from "$app/env";
-	import { invalidate } from "$app/navigation";
-	import { keys } from "#lib/api/keys.js";
 	import { page } from "$app/state";
 	import DirectoryGroup from "#lib/settings/directory-group.svelte";
 	import DirectoryRow from "#lib/settings/directory-row.svelte";
@@ -16,6 +13,9 @@
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import SettingsPage from "#lib/settings/settings-page.svelte";
 	import { api } from "#lib/api/index.js";
+	import { attempt, outcomeLine, retryLine } from "#lib/api/attempt.js";
+	import { Pending } from "#lib/api/pending.svelte.js";
+	import type { NotificationSettingsPanel } from "./+page.server";
 	import PreferenceGrid from "#lib/notifications/preference-grid.svelte";
 	import TelegramLinks from "#lib/agents/telegram-links.svelte";
 	import DecisionChannelForm from "#lib/notifications/decision-channel-form.svelte";
@@ -36,10 +36,12 @@
 	);
 
 	let draft = $state.raw<NotificationPreferences | null>(null);
-	let saving = $state(false);
-	let failed = $state(false);
+	let failure = $state<string | null>(null);
+	let kept = $state.raw<{ over: NotificationSettingsPanel; panel: NotificationSettingsPanel } | null>(null);
 
-	const panel = $derived(preview?.panel ?? data.panel);
+	const pending = new Pending();
+	const saving = $derived(pending.busy("save"));
+	const panel = $derived(preview?.panel ?? (kept?.over === data.panel ? kept.panel : data.panel));
 	const telegram = $derived(preview?.telegram ?? data.telegram);
 	const selfHosted = $derived(deploymentPreview(page.url)?.selfHosted ?? data.selfHosted);
 	const slug = $derived(data.workspace.slug);
@@ -51,32 +53,37 @@
 	const preferences = $derived(draft ?? stored);
 	const dirty = $derived(draft !== null && JSON.stringify(draft) !== JSON.stringify(stored));
 
-	async function save() {
-		if (!draft) return;
+	function save() {
+		return pending.once("save", async () => {
+			const wanted = draft;
 
-		saving = true;
-		failed = false;
+			if (!wanted) return;
 
-		try {
-			const { error } = await api.PUT("/workspaces/{workspaceId}/notification-settings", {
-				params: { path: { workspaceId: data.workspace.id } },
-				body: draft,
+			failure = null;
+
+			const outcome = await attempt({
+				run: () =>
+					api.PUT("/workspaces/{workspaceId}/notification-settings", {
+						params: { path: { workspaceId: data.workspace.id } },
+						body: wanted,
+					}),
 			});
 
-			if (error) {
-				failed = true;
+			if (outcome.kind !== "done") {
+				failure = outcomeLine(outcome, retryLine);
 
 				return;
 			}
 
-			showSuccess("Your notification settings are saved.");
-			await invalidate(keys.page(page.route.id));
+			kept = { over: data.panel, panel: { kind: "ready", settings: outcome.value } };
 			draft = null;
-		} catch {
-			failed = true;
-		} finally {
-			saving = false;
-		}
+			showSuccess("Your notification settings are saved.");
+		});
+	}
+
+	function discard() {
+		draft = null;
+		failure = null;
 	}
 </script>
 
@@ -87,17 +94,9 @@
 	description="Your delivery preferences for this workspace"
 >
 	{#snippet saveBar()}
-		{#if !connections}
-			<SaveBar bar={saveBarOf(dirty, saving, false)} onsave={save} ondiscard={() => (draft = null)} />
-		{/if}
+		<SaveBar bar={saveBarOf(dirty, saving, false)} {failure} onsave={save} ondiscard={discard} />
 	{/snippet}
 	{#if !connections}
-		{#if failed}
-			<Notice variant="destructive" title="Couldn’t save notifications">
-				Try again in a moment.
-			</Notice>
-		{/if}
-
 		{#if panel.kind === "loading"}
 			<LoadingStack label="Loading notification settings">
 				<Skeleton class="h-7 w-48" />
@@ -143,11 +142,16 @@
 	{/if}
 
 	<div hidden={!connections}>
-		<DecisionChannelForm
-			data={data.decisionForm}
-			workspaceId={data.workspace.id}
-			telegramReady={telegramLinked(telegram)}
-		/>
+		{#if data.decisionForm}
+			<DecisionChannelForm
+				data={data.decisionForm}
+				workspaceId={data.workspace.id}
+				telegramReady={telegramLinked(telegram)}
+				guarding={!dirty}
+			/>
+		{:else}
+			<LoadFailure resource="where decision requests reach you" retry />
+		{/if}
 	</div>
 
 	<div hidden={!connections}>

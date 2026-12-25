@@ -1,7 +1,6 @@
 import { keys } from "#lib/api/keys.js";
 import { readDecisionRight } from "#lib/executions/decision.server.js";
-import { readDiff } from "#lib/executions/diff.server.js";
-import type { ReviewView } from "#lib/executions/review.js";
+import { askedRevision, type ReviewView } from "#lib/executions/review.js";
 import { reviewPreviewStates } from "./preview";
 import type { PageServerLoad } from "./$types";
 
@@ -12,12 +11,13 @@ export const load: PageServerLoad = async ({
 	route,
 	locals,
 	params,
-	parent,
 	url,
 }): Promise<ReviewPageData> => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace } = await parent();
+	const { workspace } = await scope.reach();
 
 	if (import.meta.env.DEV && reviewPreviewStates[url.searchParams.get("state") ?? ""]) {
 		return { review: { kind: "loading" } };
@@ -26,8 +26,7 @@ export const load: PageServerLoad = async ({
 	depends(keys.execution(params.executionId), keys.executionReview(params.executionId));
 
 	const path = { workspaceId: workspace.id, executionId: params.executionId };
-	const requested = Number(url.searchParams.get("revision"));
-	const revision = Number.isInteger(requested) && requested >= 1 ? requested : undefined;
+	const revision = askedRevision(url.searchParams.get("revision"));
 
 	const [detail, review, questions] = await Promise.all([
 		locals.api.GET("/workspaces/{workspaceId}/executions/{executionId}", { params: { path } }),
@@ -47,12 +46,7 @@ export const load: PageServerLoad = async ({
 
 	const repositories = review.data.repositories;
 
-	const [right, ...diffs] = await Promise.all([
-		readDecisionRight(locals.api, workspace.id, detail.data.execution.issueId),
-		...repositories.map((held) =>
-			readDiff(locals.api, workspace.id, params.executionId, held.diffArtifactId)
-		),
-	]);
+	const right = await readDecisionRight(locals.api, workspace.id, detail.data.execution.issueId);
 
 	return {
 		review: {
@@ -60,8 +54,9 @@ export const load: PageServerLoad = async ({
 			execution: detail.data.execution,
 			review: review.data,
 			questions: questions.data?.questions ?? [],
+			questionsReach: questions.data ? "loaded" : "unavailable",
 			right,
-			repositories: repositories.map((held, index) => ({
+			repositories: repositories.map((held) => ({
 				repository: held.repository,
 				branch: held.branch || undefined,
 				baseSha: held.baseSha,
@@ -70,7 +65,7 @@ export const load: PageServerLoad = async ({
 				additions: held.additions,
 				deletions: held.deletions,
 				artifactId: held.diffArtifactId,
-				diff: diffs[index],
+				diff: held.diffArtifactId ? { kind: "loading" } : { kind: "absent" },
 			})),
 		},
 	};

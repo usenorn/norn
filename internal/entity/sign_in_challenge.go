@@ -17,12 +17,14 @@ const (
 	SignInChallengeTTL         = 10 * time.Minute
 	SignInChallengeMaxAttempts = 5
 	SignInCodeDigits           = 6
+	SignInCodeResendWait       = 30 * time.Second
 )
 
 var (
 	ErrSignInChallengeNotFound = errors.New("that sign-in has expired or was already finished")
 	ErrSignInCodeIncorrect     = errors.New("that code is not the one we sent")
 	ErrSignInCodeExhausted     = errors.New("that code was guessed at too many times")
+	ErrSignInCodeJustSent      = errors.New("a code was sent a moment ago, wait before asking for another")
 )
 
 type SignInChallenge struct {
@@ -32,6 +34,7 @@ type SignInChallenge struct {
 	CodeHash    []byte
 	Attempts    int
 	IssuedAt    time.Time
+	SentAt      time.Time
 	ExpiresAt   time.Time
 	Client      SessionClient
 }
@@ -52,6 +55,10 @@ func (c SignInChallenge) AttemptsLeft() int {
 	}
 
 	return left
+}
+
+func (c SignInChallenge) ResendableAt() time.Time {
+	return c.SentAt.Add(SignInCodeResendWait)
 }
 
 func (c SignInChallenge) Answers(code string) bool {

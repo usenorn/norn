@@ -15,6 +15,20 @@
 		},
 	});
 
+	export const progressTrackVariants = tv({
+		base: "relative flex w-full items-center overflow-x-hidden",
+		variants: {
+			surface: {
+				inline: "h-1 rounded-track bg-paper-3",
+				page: "h-0.5 bg-transparent animate-arrive",
+			},
+		},
+		defaultVariants: {
+			surface: "inline",
+		},
+	});
+
+	export type ProgressSurface = VariantProps<typeof progressTrackVariants>["surface"];
 	export type ProgressTone = VariantProps<typeof progressIndicatorVariants>["tone"];
 </script>
 
@@ -28,10 +42,12 @@
 		max = 100,
 		value,
 		tone = "default",
+		surface = "inline",
 		indeterminate = false,
 		...restProps
 	}: WithoutChildrenOrChild<ProgressPrimitive.RootProps> & {
 		tone?: ProgressTone;
+		surface?: ProgressSurface;
 		indeterminate?: boolean;
 	} = $props();
 </script>
@@ -39,10 +55,7 @@
 <ProgressPrimitive.Root
 	bind:ref
 	data-slot="progress"
-	class={cn(
-		"relative flex h-1 w-full items-center overflow-x-hidden rounded-track bg-paper-3",
-		className
-	)}
+	class={cn(progressTrackVariants({ surface }), className)}
 	value={indeterminate ? null : value}
 	{max}
 	{...restProps}

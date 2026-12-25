@@ -1,10 +1,11 @@
 import { retryLine, unknownLine } from "#lib/api/attempt.js";
 import type { components } from "#lib/api/dashboard.gen.js";
-import type { Issue } from "#lib/issues/issues.js";
+import type { DescribedIssue, IssueCandidate } from "#lib/issues/issues.js";
 import type { Team } from "#lib/team/teams.js";
 
 export type TriageQueue = components["schemas"]["TriageQueue"];
 export type TriageSettings = components["schemas"]["TriageSettings"];
+export type TriageRoutes = Omit<TriageSettings, "teamId">;
 export type TriageSource = components["schemas"]["TriageSource"];
 export type TriageState = components["schemas"]["TriageState"];
 
@@ -14,7 +15,7 @@ export type TriageListing =
 	| { kind: "ready"; groups: TriageGroup[]; nextCursor?: string }
 	| { kind: "unavailable" };
 
-export type TriageGroup = { team: Team | null; issues: Issue[]; waiting: number };
+export type TriageGroup = { team: Team | null; issues: DescribedIssue[]; waiting: number };
 
 export type TriageSetting =
 	| { kind: "loading" }
@@ -34,7 +35,31 @@ export type TriageFailure =
 
 export type TriageDeclineReason = components["schemas"]["TriageDeclineReason"];
 
-export type TriageFlow = "accept" | "decline" | "merge";
+export type TriageFlow = "accept" | "decline" | "merge" | "send";
+
+export type TriageDraft = {
+	issueId: string;
+	flow: TriageFlow;
+	reason: TriageDeclineReason | null;
+	note: string;
+	duplicateOf: IssueCandidate | null;
+	teamId: string;
+	losingLabels: boolean;
+	failure: TriageFailure | null;
+};
+
+export function draftFor(issueId: string, flow: TriageFlow): TriageDraft {
+	return {
+		issueId,
+		flow,
+		reason: null,
+		note: "",
+		duplicateOf: null,
+		teamId: "",
+		losingLabels: false,
+		failure: null,
+	};
+}
 
 export type TriageSourceSlot =
 	| { kind: "live"; value: "all" | TriageSource; label: string }
@@ -82,7 +107,7 @@ export const declineReasonLabels: Record<TriageDeclineReason, string> = Object.f
 	declineReasons.map((reason) => [reason.value, reason.label])
 ) as Record<TriageDeclineReason, string>;
 
-export function queued(listing: TriageListing): Issue[] {
+export function queued(listing: TriageListing): DescribedIssue[] {
 	if (listing.kind !== "ready") return [];
 
 	return listing.groups

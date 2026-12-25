@@ -61,8 +61,20 @@
 
 	const { form: formData, enhance, submitting } = form;
 
+	const elapsedWorthShowing = 3;
+
+	let request: AbortController | null = null;
+	let elapsed = $state(0);
+
 	const asking = $derived(conversation.kind === "asking" || $submitting);
 	const full = $derived(conversationFull(conversation.exchanges));
+	const spoken = $derived.by(() => {
+		if (conversation.kind === "asking") return "The agent is working on an answer.";
+
+		const reply = conversation.kind === "idle" ? conversation.exchanges.at(-1)?.reply : undefined;
+
+		return reply ? `The agent answered. ${reply.text || (stopNote(reply.stop) ?? "")}` : "";
+	});
 	const fixable = $derived(
 		conversation.kind === "failed" &&
 			administrator &&
@@ -70,8 +82,23 @@
 				(conversation.failure.kind === "provider" && !transientFailures.includes(conversation.failure.code)))
 	);
 
+	$effect(() => {
+		if (conversation.kind !== "asking") return;
+
+		elapsed = 0;
+
+		const ticking = setInterval(() => (elapsed += 1), 1000);
+
+		return () => clearInterval(ticking);
+	});
+
+	$effect(() => () => request?.abort());
+
 	async function ask(question: string): Promise<boolean> {
 		const exchanges = conversation.exchanges;
+		const asked = new AbortController();
+
+		request = asked;
 
 		conversation = { kind: "asking", exchanges, question };
 
@@ -81,6 +108,7 @@
 				{
 					params: { path: { workspaceId: workspace.id, agentId } },
 					body: { turns: conversationTurns(exchanges, question) },
+					signal: asked.signal,
 				}
 			);
 
@@ -99,6 +127,12 @@
 
 			return true;
 		} catch {
+			if (asked.signal.aborted) {
+				conversation = { kind: "idle", exchanges };
+
+				return false;
+			}
+
 			conversation = { kind: "failed", exchanges, question, failure: { kind: "unavailable" } };
 
 			return false;
@@ -108,7 +142,9 @@
 	async function retry() {
 		if (conversation.kind !== "failed") return;
 
-		if (await ask(conversation.question)) form.reset();
+		const { question } = conversation;
+
+		if ((await ask(question)) && $formData.question.trim() === question.trim()) form.reset();
 	}
 
 	function clear() {
@@ -125,6 +161,8 @@
 			nothing here is kept once you leave the page.
 		</p>
 	</div>
+
+	<p class="sr-only" role="status">{spoken}</p>
 
 	{#if conversation.exchanges.length > 0 || conversation.kind !== "idle"}
 		<ol class="flex flex-col gap-4" aria-label="Conversation">
@@ -164,10 +202,15 @@
 						{conversation.question}
 					</p>
 					{#if conversation.kind === "asking"}
-						<div class="flex flex-col gap-2 rounded-lg bg-card p-3 wrap-anywhere" role="status" aria-busy="true">
-							<span class="sr-only">The agent is working on an answer.</span>
+						<div class="flex flex-col gap-2 rounded-lg bg-card p-3 wrap-anywhere">
 							<Skeleton class="h-3 w-full max-w-96" />
 							<Skeleton class="h-3 w-64 max-w-full" />
+							<div class="flex items-center justify-between gap-3">
+								<SupportingText size="caption" aria-hidden="true">
+									Working on an answer{elapsed >= elapsedWorthShowing ? ` · ${elapsed} s` : ""}
+								</SupportingText>
+								<Button variant="ghost" size="sm" onclick={() => request?.abort()}>Stop</Button>
+							</div>
 						</div>
 					{/if}
 				</li>

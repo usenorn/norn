@@ -6,11 +6,13 @@ import type { PageServerLoad } from "./$types";
 export const load: PageServerLoad = async ({
 	depends,
 	locals,
-	parent,
 	route,
 	url,
+	params,
 }): Promise<{ view: RoadmapPreviewView }> => {
-	const { workspace } = await parent();
+	const scope = locals.scope({ params, url });
+
+	const { workspace } = await scope.reach();
 
 	depends(keys.page(route.id), keys.roadmap(workspace.id));
 

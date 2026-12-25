@@ -259,11 +259,12 @@ func (mr *MockWebhookOutboxMockRecorder) ClaimPending(ctx, limit any) *gomock.Ca
 }
 
 // Record mocks base method.
-func (m *MockWebhookOutbox) Record(ctx context.Context, entry entity.WebhookOutboxEntry) error {
+func (m *MockWebhookOutbox) Record(ctx context.Context, entry entity.WebhookOutboxEntry) (bool, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Record", ctx, entry)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // Record indicates an expected call of Record.

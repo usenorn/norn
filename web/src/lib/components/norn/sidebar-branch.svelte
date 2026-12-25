@@ -39,7 +39,7 @@
 	data-slot="sidebar-row"
 	data-active={active}
 	class={cn(
-		"group/branch relative isolate flex items-center gap-0.5 pr-1 motion-control hover:bg-sidebar-accent data-[active=true]:bg-surface-selected",
+		"group/branch relative isolate flex items-center gap-0.5 pr-1 motion-control hover:bg-sidebar-accent data-[active=true]:bg-surface-selected has-[[data-opening=true]]:bg-sidebar-accent",
 		size === "touch" ? "h-11 rounded-sm" : "h-control-md rounded-row",
 		className
 	)}

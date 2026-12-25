@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Heading from "#lib/components/norn/heading.svelte";
 	import Chisel from "#lib/components/norn/chisel.svelte";
+	import SsoLink from "#lib/auth/sso-link.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 
@@ -37,7 +38,7 @@
 		</div>
 
 		<div class="flex flex-wrap gap-2">
-			<Button href="/sso?workspace={workspace.slug}">Continue with single sign-on</Button>
+			<SsoLink workspace={workspace.slug}>Continue with single sign-on</SsoLink>
 			<Button href="/" variant="secondary">Go to another workspace</Button>
 		</div>
 	</div>

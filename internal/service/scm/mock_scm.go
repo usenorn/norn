@@ -912,6 +912,21 @@ func (mr *MockSourceControlMockRecorder) GetConnection(ctx, workspaceID, connect
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetConnection", reflect.TypeOf((*MockSourceControl)(nil).GetConnection), ctx, workspaceID, connectionID)
 }
 
+// GetRepository mocks base method.
+func (m *MockSourceControl) GetRepository(ctx context.Context, workspaceID, repositoryID uuid.UUID) (entity.SCMRepository, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetRepository", ctx, workspaceID, repositoryID)
+	ret0, _ := ret[0].(entity.SCMRepository)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetRepository indicates an expected call of GetRepository.
+func (mr *MockSourceControlMockRecorder) GetRepository(ctx, workspaceID, repositoryID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetRepository", reflect.TypeOf((*MockSourceControl)(nil).GetRepository), ctx, workspaceID, repositoryID)
+}
+
 // Identities mocks base method.
 func (m *MockSourceControl) Identities(ctx context.Context, workspaceID uuid.UUID) (entity.SCMIdentities, error) {
 	m.ctrl.T.Helper()

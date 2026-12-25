@@ -16,7 +16,7 @@ const recordScopeChangeQuery = `
 INSERT INTO workspace_cycle_scope_changes (
     id, cycle_id, issue_id, change, actor_account_id, changed_at
 )
-VALUES ($1, $2, $3, $4, $5, $6)`
+SELECT * FROM unnest($1::uuid[], $2::uuid[], $3::uuid[], $4::text[], $5::uuid[], $6::timestamptz[])`
 
 const scopeChangesForCycleQuery = `
 SELECT s.id,
@@ -42,31 +42,51 @@ func NewScopeChange(db *postgres.Client) repository.CycleScopeChange {
 }
 
 func (r *scopeChangeRepository) Record(ctx context.Context, change entity.CycleScopeChange) error {
-	if change.ID == uuid.Nil {
-		change.ID = uuid.New()
+	return r.RecordAll(ctx, []entity.CycleScopeChange{change})
+}
+
+func (r *scopeChangeRepository) RecordAll(ctx context.Context, changes []entity.CycleScopeChange) error {
+	if len(changes) == 0 {
+		return nil
 	}
 
-	if change.ChangedAt.IsZero() {
-		change.ChangedAt = time.Now().UTC()
-	}
+	var (
+		ids     = make([]string, 0, len(changes))
+		cycles  = make([]string, 0, len(changes))
+		issues  = make([]string, 0, len(changes))
+		kinds   = make([]string, 0, len(changes))
+		actors  = make([]*string, 0, len(changes))
+		changed = make([]time.Time, 0, len(changes))
+	)
 
-	var actor any
+	for _, change := range changes {
+		if change.ID == uuid.Nil {
+			change.ID = uuid.New()
+		}
 
-	if change.ActorAccountID != uuid.Nil {
-		actor = change.ActorAccountID.String()
+		if change.ChangedAt.IsZero() {
+			change.ChangedAt = time.Now().UTC()
+		}
+
+		var actor *string
+
+		if change.ActorAccountID != uuid.Nil {
+			id := change.ActorAccountID.String()
+			actor = &id
+		}
+
+		ids = append(ids, change.ID.String())
+		cycles = append(cycles, change.CycleID.String())
+		issues = append(issues, change.IssueID.String())
+		kinds = append(kinds, string(change.Change))
+		actors = append(actors, actor)
+		changed = append(changed, change.ChangedAt)
 	}
 
 	if _, err := r.db.Querier(ctx).ExecContext(
-		ctx,
-		recordScopeChangeQuery,
-		change.ID.String(),
-		change.CycleID.String(),
-		change.IssueID.String(),
-		string(change.Change),
-		actor,
-		change.ChangedAt,
+		ctx, recordScopeChangeQuery, ids, cycles, issues, kinds, actors, changed,
 	); err != nil {
-		return fmt.Errorf("record cycle scope change: %w", err)
+		return fmt.Errorf("record cycle scope changes: %w", err)
 	}
 
 	return nil

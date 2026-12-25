@@ -1,5 +1,6 @@
 import { redirect } from "@sveltejs/kit";
 import { keys } from "#lib/api/keys.js";
+import { signInFor } from "#lib/auth/return-to.js";
 import type { SignedInAccount } from "#lib/account/accounts.js";
 import type { components } from "#lib/api/dashboard.gen.js";
 import type { LayoutServerLoad } from "./$types";
@@ -21,7 +22,7 @@ export const load: LayoutServerLoad = async ({ depends, parent, url }): Promise<
 		: undefined;
 
 	if (!acting || !signedIn) {
-		redirect(307, `/sign-in?return=${encodeURIComponent(url.pathname + url.search)}`);
+		redirect(307, signInFor(url));
 	}
 
 	depends(keys.account(signedIn.account.id));

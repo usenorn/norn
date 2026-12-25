@@ -9,12 +9,14 @@ export const load: PageServerLoad = async ({
 	depends,
 	route,
 	locals,
-	parent,
 	url,
+	params,
 }): Promise<ReviewsPageData> => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace } = await parent();
+	const { workspace } = await scope.reach();
 
 	if (import.meta.env.DEV && reviewPreviewStates[url.searchParams.get("state") ?? ""]) {
 		return { queue: { kind: "loading" } };

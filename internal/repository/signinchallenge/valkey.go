@@ -25,6 +25,7 @@ type storedChallenge struct {
 	CodeHash    []byte    `json:"code_hash"`
 	Attempts    int       `json:"attempts"`
 	IssuedAt    time.Time `json:"issued_at"`
+	SentAt      time.Time `json:"sent_at"`
 	ExpiresAt   time.Time `json:"expires_at"`
 	UserAgent   string    `json:"user_agent"`
 	IP          string    `json:"ip"`
@@ -54,6 +55,7 @@ func (r *challengeRepository) Put(
 		CodeHash:    challenge.CodeHash,
 		Attempts:    challenge.Attempts,
 		IssuedAt:    challenge.IssuedAt,
+		SentAt:      challenge.SentAt,
 		ExpiresAt:   challenge.ExpiresAt,
 		UserAgent:   challenge.Client.UserAgent,
 		CountryCode: challenge.Client.Location.CountryCode,
@@ -103,6 +105,7 @@ func (r *challengeRepository) Get(ctx context.Context, id string) (entity.SignIn
 		CodeHash:    stored.CodeHash,
 		Attempts:    stored.Attempts,
 		IssuedAt:    stored.IssuedAt,
+		SentAt:      stored.SentAt,
 		ExpiresAt:   stored.ExpiresAt,
 		Client: entity.SessionClient{
 			UserAgent: stored.UserAgent,

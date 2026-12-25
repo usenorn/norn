@@ -96,6 +96,7 @@ var TableNames = struct {
 	WorkspaceNotificationEvents            string
 	WorkspaceNotificationReads             string
 	WorkspaceNotificationSettings          string
+	WorkspaceNotificationThreads           string
 	WorkspaceOidcConnections               string
 	WorkspaceProjectLinks                  string
 	WorkspaceProjectMembers                string
@@ -233,6 +234,7 @@ var TableNames = struct {
 	WorkspaceNotificationEvents:            "workspace_notification_events",
 	WorkspaceNotificationReads:             "workspace_notification_reads",
 	WorkspaceNotificationSettings:          "workspace_notification_settings",
+	WorkspaceNotificationThreads:           "workspace_notification_threads",
 	WorkspaceOidcConnections:               "workspace_oidc_connections",
 	WorkspaceProjectLinks:                  "workspace_project_links",
 	WorkspaceProjectMembers:                "workspace_project_members",

@@ -1,14 +1,20 @@
 <script lang="ts">
 	import LoadingStack from "#lib/components/norn/loading-stack.svelte";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import Notice from "#lib/components/norn/notice.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import { invalidate } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { page } from "$app/state";
 	import Server from "@lucide/svelte/icons/server";
 	import * as Empty from "#lib/components/ui/empty/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import { LastGood } from "#lib/settings/last-good.js";
+	import StaleNotice from "#lib/settings/stale-notice.svelte";
 	import SettingsPage from "#lib/settings/settings-page.svelte";
+	import { attempt } from "#lib/api/attempt.js";
+	import { pollWhileVisible } from "#lib/api/polling.js";
+	import { SettingEdits } from "#lib/api/setting-edits.svelte.js";
 	import { api } from "#lib/api/index.js";
 	import { keys } from "#lib/api/keys.js";
 	import { agentsPath } from "#lib/agents/agents.js";
@@ -16,12 +22,14 @@
 	import ConnectDialog from "#lib/runners/connect-dialog.svelte";
 	import {
 		failureMessage,
+		awaitedRefreshMs,
 		liveRefreshMs,
 		machineFailure,
 		type Codebase,
 		type Runner,
-		type RunnerFailure,
 		type RunnersView,
+		withFolder,
+		withMachine,
 	} from "#lib/runners/runners.js";
 	import { runnersPreviewStates } from "./preview";
 	import type { PageProps } from "./$types";
@@ -34,96 +42,101 @@
 			: undefined
 	);
 
-	let failure = $state.raw<RunnerFailure | null>(null);
-	let busyMachine = $state("");
-	let busyCodebase = $state("");
-	let copied = $state("");
 	let connecting = $state(false);
+	let tokens = $state.raw<Record<string, string>>({});
+
+	const lastGood = new LastGood<RunnersView>();
 
 	const workspace = $derived(page.data.workspace);
-	const view = $derived<RunnersView>(preview?.view ?? data.view);
-	const shown = $derived(preview?.failure ?? failure);
+	const refresh = () => invalidate(keys.page(page.route.id));
+	const edits = new SettingEdits<RunnersView>(refresh);
+	const reading = $derived(lastGood.read(workspace.id, preview?.view ?? data.view));
+	const loaded = $derived(reading.view);
+	const view = $derived(edits.over(loaded));
 	const groups = $derived(view.kind === "ready" || view.kind === "empty" ? view.groups : []);
 	const agents = $derived(preview?.agents ?? data.agents);
+	const machines = $derived(groups.flatMap((group) => group.machines));
+	const tokenShown = $derived(connecting && Object.keys(tokens).length > 0);
 
 	$effect(() => {
-		if (view.kind !== "ready") return;
+		if (preview || view.kind === "forbidden" || view.kind === "no_agents") return;
 
-		const timer = setInterval(() => {
-			void invalidate(keys.page(page.route.id));
-		}, liveRefreshMs);
-
-		return () => clearInterval(timer);
+		return pollWhileVisible(
+			tokenShown ? lookForArrival : refresh,
+			connecting ? awaitedRefreshMs : liveRefreshMs
+		);
 	});
 
-	async function copy(text: string) {
-		try {
-			await navigator.clipboard.writeText(text);
-			copied = text;
-		} catch {
-			copied = "";
-		}
+	async function lookForArrival() {
+		const seen = await attempt({
+			run: () =>
+				api.GET("/workspaces/{workspaceId}/runners", {
+					params: { path: { workspaceId: workspace.id } },
+				}),
+		});
+
+		if (seen.kind !== "done") return;
+		if (seen.value.some((runner) => !machines.some((held) => held.id === runner.id))) await refresh();
 	}
 
-	async function settle(work: () => Promise<{ error?: unknown }>, machineId: string, codebaseId: string) {
-		busyMachine = machineId;
-		busyCodebase = codebaseId;
-		failure = null;
-
-		try {
-			const { error } = await work();
-
-			if (error) {
-				failure = machineFailure(error as { status?: number });
-
-				return;
-			}
-
-			await invalidate(keys.page(page.route.id));
-		} catch {
-			failure = { kind: "unavailable" };
-		} finally {
-			busyMachine = "";
-			busyCodebase = "";
-		}
-	}
+	const refused = (problem: unknown) =>
+		failureMessage(machineFailure(problem as { status?: number }));
 
 	function pause(machine: Runner) {
-		void settle(
-			() =>
+		void edits.perform({
+			control: machine.id,
+			loaded: () => loaded,
+			change: withMachine(machine.id, (held) => ({ ...held, pausedAt: new Date().toISOString() })),
+			run: () =>
 				api.POST("/workspaces/{workspaceId}/runners/{runnerId}/pause", {
 					params: { path: { workspaceId: workspace.id, runnerId: machine.id } },
 				}),
-			machine.id,
-			""
-		);
+			confirmed: answered,
+			refused,
+		});
 	}
 
 	function resume(machine: Runner) {
-		void settle(
-			() =>
+		void edits.perform({
+			control: machine.id,
+			loaded: () => loaded,
+			change: withMachine(machine.id, (held) => ({ ...held, pausedAt: undefined })),
+			run: () =>
 				api.POST("/workspaces/{workspaceId}/runners/{runnerId}/resume", {
 					params: { path: { workspaceId: workspace.id, runnerId: machine.id } },
 				}),
-			machine.id,
-			""
-		);
+			confirmed: answered,
+			refused,
+		});
+	}
+
+	function answered(answer: Runner) {
+		return withMachine(answer.id, (held) => ({ ...answer, load: answer.load ?? held.load }));
 	}
 
 	function revoke(machine: Runner) {
-		void settle(
-			() =>
+		return edits.perform({
+			control: `revoke:${machine.id}`,
+			loaded: () => loaded,
+			run: () =>
 				api.DELETE("/workspaces/{workspaceId}/runners/{runnerId}", {
 					params: { path: { workspaceId: workspace.id, runnerId: machine.id } },
 				}),
-			machine.id,
-			""
-		);
+			confirmed: () =>
+				withMachine(machine.id, (held) => ({
+					...held,
+					status: "revoked",
+					revokedAt: new Date().toISOString(),
+				})),
+			refused,
+		});
 	}
 
 	function disconnect(codebase: Codebase) {
-		void settle(
-			() =>
+		return edits.perform({
+			control: codebase.id,
+			loaded: () => loaded,
+			run: () =>
 				api.DELETE("/workspaces/{workspaceId}/agents/{agentId}/codebases/{codebaseId}", {
 					params: {
 						path: {
@@ -133,9 +146,9 @@
 						},
 					},
 				}),
-			"",
-			codebase.id
-		);
+			confirmed: withFolder,
+			refused,
+		});
 	}
 </script>
 
@@ -159,10 +172,12 @@
 				own.
 			</SupportingText>
 
-			{#if shown}
+			{#if preview?.failure}
 				<Notice variant="destructive" title="Couldn’t update the runner">
-					{failureMessage(shown)}
+					{failureMessage(preview.failure)}
 				</Notice>
+			{:else if reading.missed}
+				<StaleNotice />
 			{/if}
 
 			{#if view.kind === "loading"}
@@ -176,9 +191,7 @@
 					every machine. Ask one of them if a machine you expected is missing.
 				</Notice>
 			{:else if view.kind === "unavailable"}
-				<Notice variant="destructive" title="Could not load the machines">
-					Check your connection and reload.
-				</Notice>
+				<LoadFailure resource="the machines" retry />
 			{:else if view.kind === "no_agents"}
 				<Empty.Root>
 					<Empty.Media variant="icon"><Server aria-hidden="true" /></Empty.Media>
@@ -200,12 +213,10 @@
 					<AgentGroup
 						{group}
 						workspaceSlug={workspace.slug}
-						now={page.data.now}
+						now={data.now}
 						timezone={workspace.timezone}
-						{busyMachine}
-						{busyCodebase}
-						{copied}
-						oncopy={copy}
+						saving={(id) => edits.saving(id)}
+						failureOf={(id) => edits.failure(id)}
 						onconnect={() => (connecting = true)}
 						onpause={pause}
 						onresume={resume}
@@ -220,6 +231,6 @@
 	bind:open={connecting}
 	workspaceId={workspace.id}
 	{agents}
-	{copied}
-	oncopy={copy}
+	{machines}
+	bind:tokens
 />

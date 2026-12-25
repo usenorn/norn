@@ -8,6 +8,10 @@ export type AgentRecord =
 	| { kind: "authority_missing" }
 	| { kind: "unavailable" };
 
+export const agentActivityPage = 50;
+
+export type AgentSaveRefusal = { line: string; onField?: boolean };
+
 export type AgentLifecycleAction = "rotate" | "disable" | "enable";
 
 export type AgentLifecycleFailure =
@@ -17,6 +21,25 @@ export type AgentLifecycleFailure =
 	| { kind: "active" }
 	| { kind: "authority_missing" }
 	| { kind: "unavailable" };
+
+export function agentLifecycleFailure(problem: unknown, status: number): AgentLifecycleFailure {
+	if (status === 403) return { kind: "forbidden" };
+
+	const { code } = (problem ?? {}) as { code?: string };
+
+	switch (code) {
+		case "agent_owner_invalid":
+			return { kind: "owner_invalid" };
+		case "agent_disabled":
+			return { kind: "disabled" };
+		case "agent_active":
+			return { kind: "active" };
+		case "agent_authority_missing":
+			return { kind: "authority_missing" };
+		default:
+			return { kind: "unavailable" };
+	}
+}
 
 export function agentLifecycleFailureMessage(failure: AgentLifecycleFailure): string {
 	switch (failure.kind) {
@@ -40,6 +63,26 @@ export type AgentAuthorityFailure =
 	| { kind: "scope_exceeds"; scopes: APIScope[] }
 	| { kind: "scope_invalid" }
 	| { kind: "grant_invalid" };
+
+export function agentAuthorityFailure(
+	problem: unknown,
+	status: number,
+	beyond: APIScope[]
+): AgentAuthorityFailure {
+	const { code } = (problem ?? {}) as { code?: string };
+
+	switch (code) {
+		case "token_scope_exceeds":
+			return { kind: "scope_exceeds", scopes: beyond };
+		case "token_scope_invalid":
+			return { kind: "scope_invalid" };
+		case "token_grant_invalid":
+		case "token_grant_missing":
+			return { kind: "grant_invalid" };
+		default:
+			return agentLifecycleFailure(problem, status);
+	}
+}
 
 export function agentAuthorityFailureMessage(failure: AgentAuthorityFailure): string {
 	switch (failure.kind) {

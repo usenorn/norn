@@ -66,24 +66,39 @@ func TestEverySessionPointingAtAMissingAccountIsRefused(t *testing.T) {
 	}
 }
 
-func TestAWorkspaceReachedByTwoSessionsIsReadOnce(t *testing.T) {
+func TestEveryReachedWorkspacesPolicyIsReadTogetherAndOnce(t *testing.T) {
 	h := newHarness(t)
 
-	accountID := uuid.New()
-	workspaceID := uuid.New()
+	accountID, open, enforced := uuid.New(), uuid.New(), uuid.New()
 
 	h.accounts.EXPECT().GetByID(gomock.Any(), accountID).Return(activeAccount(accountID), nil)
 	h.workspaces.EXPECT().
 		ListByAccountID(gomock.Any(), accountID).
-		Return([]entity.Workspace{{ID: workspaceID, Slug: "alpha"}}, nil)
+		Return([]entity.Workspace{{ID: open, Slug: "alpha"}, {ID: enforced, Slug: "beta"}}, nil)
 	h.authPolicies.EXPECT().
-		Get(gomock.Any(), workspaceID).
-		Return(entity.WorkspaceAuthPolicy{WorkspaceID: workspaceID}, nil).
+		ListByWorkspaceIDs(gomock.Any(), []uuid.UUID{open, enforced}).
+		Return(map[uuid.UUID]entity.WorkspaceAuthPolicy{
+			open:     {WorkspaceID: open, Enforcement: entity.AuthEnforcementAny},
+			enforced: {WorkspaceID: enforced, Enforcement: entity.AuthEnforcementSSO},
+		}, nil).
 		Times(1)
 
-	ctx := signedInAs(sessionFor(accountID, "first"), sessionFor(accountID, "second"))
-
-	if _, err := h.service.SignedIn(ctx); err != nil {
+	accounts, err := h.service.SignedIn(
+		signedInAs(sessionFor(accountID, "first"), sessionFor(accountID, "second")),
+	)
+	if err != nil {
 		t.Fatalf("SignedIn returned %v", err)
+	}
+
+	if len(accounts) != 1 || len(accounts[0].Workspaces) != 2 {
+		t.Fatalf("SignedIn returned %+v, want one account in two workspaces", accounts)
+	}
+
+	if !accounts[0].Workspaces[0].Reachable {
+		t.Error("a password session cannot reach a workspace that accepts any sign-in")
+	}
+
+	if accounts[0].Workspaces[1].Reachable {
+		t.Error("a password session reaches a workspace that requires single sign-on")
 	}
 }

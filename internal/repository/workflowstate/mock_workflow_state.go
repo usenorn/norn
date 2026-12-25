@@ -116,6 +116,21 @@ func (mr *MockWorkflowStateMockRecorder) ListByTeamID(ctx, teamID any) *gomock.C
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListByTeamID", reflect.TypeOf((*MockWorkflowState)(nil).ListByTeamID), ctx, teamID)
 }
 
+// ListByTeamIDs mocks base method.
+func (m *MockWorkflowState) ListByTeamIDs(ctx context.Context, teamIDs []uuid.UUID) ([]entity.WorkflowState, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListByTeamIDs", ctx, teamIDs)
+	ret0, _ := ret[0].([]entity.WorkflowState)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListByTeamIDs indicates an expected call of ListByTeamIDs.
+func (mr *MockWorkflowStateMockRecorder) ListByTeamIDs(ctx, teamIDs any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListByTeamIDs", reflect.TypeOf((*MockWorkflowState)(nil).ListByTeamIDs), ctx, teamIDs)
+}
+
 // LockByTeamID mocks base method.
 func (m *MockWorkflowState) LockByTeamID(ctx context.Context, teamID uuid.UUID) ([]entity.WorkflowState, error) {
 	m.ctrl.T.Helper()

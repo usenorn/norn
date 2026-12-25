@@ -58,6 +58,24 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Health' }
 
+  /ready:
+    get:
+      tags: [health]
+      operationId: getReadiness
+      summary: Report whether the service can reach its stores
+      security: []
+      responses:
+        '200':
+          description: The service can take traffic
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Readiness' }
+        '503':
+          description: A store the service depends on is out of reach
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Readiness' }
+
   /instance:
     get:
       tags: [instance]
@@ -157,6 +175,30 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/IssuedSession' }
         '401': { $ref: '#/components/responses/SignInCodeRejected' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/TooManyAttempts' }
+        '500': { $ref: '#/components/responses/Problem' }
+
+  /auth/login/resend:
+    post:
+      tags: [auth]
+      operationId: resendSignInCode
+      summary: Replace the code of a sign-in that is still open and send the new one
+      description: >-
+        The code sent before stops working. Wrong answers already given still count, so asking again
+        buys time and not guesses.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResendSignInCodeRequest' }
+      responses:
+        '202':
+          description: A new code is on its way
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignInChallenge' }
         '409': { $ref: '#/components/responses/Problem' }
         '429': { $ref: '#/components/responses/TooManyAttempts' }
         '500': { $ref: '#/components/responses/Problem' }
@@ -1196,6 +1238,20 @@ paths:
     parameters:
       - $ref: '#/components/parameters/WorkspaceId'
       - $ref: '#/components/parameters/AccountId'
+    get:
+      tags: [workspaces]
+      operationId: getWorkspaceMember
+      summary: Find one member of the workspace
+      responses:
+        '200':
+          description: The membership
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Membership' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
     patch:
       tags: [workspaces]
       operationId: changeWorkspaceMemberRole
@@ -2740,6 +2796,25 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
 
+  /workspaces/{workspaceId}/states:
+    get:
+      tags: [states]
+      operationId: listWorkspaceWorkflowStates
+      summary: List the workflow states of every team the caller can see
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+      responses:
+        '200':
+          description: The states of each visible team, ordered within their team
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/WorkflowState' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
   /workspaces/{workspaceId}/teams/{teamId}/states:
     get:
       tags: [states]
@@ -4347,7 +4422,7 @@ paths:
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/Problem' }
-        '409': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/IssueTemplateConflict' }
         '422': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
 
@@ -4933,20 +5008,20 @@ paths:
         '422': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
 
-  /workspaces/{workspaceId}/cycles/{cycleId}/scope:
+  /workspaces/{workspaceId}/cycles/{cycleId}/outcome:
     get:
       tags: [cycles]
-      operationId: getWorkspaceCycleScope
-      summary: Separate the cycle's original scope from what changed after it started
+      operationId: getWorkspaceCycleOutcome
+      summary: Read what a cycle achieved, without the work it held
       parameters:
         - $ref: '#/components/parameters/WorkspaceId'
         - $ref: '#/components/parameters/CycleId'
       responses:
         '200':
-          description: The cycle's scope and its changes
+          description: The cycle's outcome
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CycleScope' }
+              schema: { $ref: '#/components/schemas/CycleOutcome' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/Problem' }
@@ -5062,7 +5137,7 @@ paths:
             application/json:
               schema:
                 type: array
-                items: { $ref: '#/components/schemas/Project' }
+                items: { $ref: '#/components/schemas/ProjectSummary' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '500': { $ref: '#/components/responses/Problem' }
@@ -5087,6 +5162,28 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/ProjectConflict' }
         '422': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+
+  /workspaces/{workspaceId}/projects/by-slug/{projectSlug}:
+    get:
+      tags: [projects]
+      operationId: getWorkspaceProjectBySlug
+      summary: Read one project and what its page shows, by the slug in its address
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - name: projectSlug
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: The project with its people, links, updates, progress and latest activity
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectHome' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
 
   /workspaces/{workspaceId}/projects/{projectId}:
@@ -5410,6 +5507,23 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/DocConflict' }
         '422': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+
+  /workspaces/{workspaceId}/docs/outline:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+    get:
+      tags: [docs]
+      operationId: getWorkspaceDocOutline
+      summary: The whole tree of active docs this caller may read, by title and place only
+      responses:
+        '200':
+          description: The docs, most recently changed first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DocOutline' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '500': { $ref: '#/components/responses/Problem' }
 
   /workspaces/{workspaceId}/docs/{docId}:
@@ -6366,7 +6480,7 @@ paths:
               schema: { type: string }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/PublicRoadmapItem' }
+              schema: { $ref: '#/components/schemas/PublicRoadmapEntry' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/Problem' }
@@ -6409,7 +6523,7 @@ paths:
               schema: { type: string }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/PublicRoadmapItem' }
+              schema: { $ref: '#/components/schemas/PublicRoadmapEntry' }
         '404': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
 
@@ -6438,6 +6552,23 @@ paths:
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+
+  /workspaces/{workspaceId}/notifications/unread-count:
+    get:
+      tags: [notifications]
+      operationId: countUnreadWorkspaceNotifications
+      summary: Count the inbox entries you have not read
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+      responses:
+        '200':
+          description: The number of unread entries in your inbox
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationUnreadCount' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '500': { $ref: '#/components/responses/Problem' }
 
   /workspaces/{workspaceId}/notifications/read:
@@ -6492,6 +6623,21 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [notifications]
+      operationId: wakeWorkspaceNotification
+      summary: Bring a hidden thread back before its time
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/NotificationSubjectKind'
+        - $ref: '#/components/parameters/NotificationSubjectId'
+      responses:
+        '204':
+          description: The thread is back in the inbox
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
 
   /workspaces/{workspaceId}/issues/{issueId}/follow:
@@ -7257,6 +7403,20 @@ paths:
     parameters:
       - $ref: '#/components/parameters/WorkspaceId'
       - $ref: '#/components/parameters/SourceControlRepositoryId'
+    get:
+      tags: [source-control]
+      operationId: getWorkspaceSourceControlRepository
+      summary: Read one connected repository
+      responses:
+        '200':
+          description: The repository
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SourceControlRepository' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
     patch:
       tags: [source-control]
       operationId: updateWorkspaceSourceControlRepository
@@ -9582,6 +9742,12 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/WorkflowStateConflictProblem' }
 
+    IssueTemplateConflict:
+      description: The team already keeps a template with that name, or as many as it can
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/IssueTemplateConflictProblem' }
+
     StorageRefused:
       description: The file is too big, or the workspace has no room for it
       content:
@@ -10087,7 +10253,7 @@ components:
       properties:
         issues:
           type: array
-          items: { $ref: '#/components/schemas/Issue' }
+          items: { $ref: '#/components/schemas/IssueSummary' }
         progress: { $ref: '#/components/schemas/IssueProgress' }
 
     IssueQuestionList:
@@ -10457,6 +10623,18 @@ components:
                 - state_last_in_category
                 - state_is_default
                 - state_is_completion
+
+    IssueTemplateConflictProblem:
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required: [code]
+          properties:
+            code:
+              type: string
+              enum:
+                - template_name_taken
+                - template_limit_reached
 
     IssuePriority:
       type: string
@@ -12083,7 +12261,7 @@ components:
               items: { $ref: '#/components/schemas/Label' }
             children:
               type: array
-              items: { $ref: '#/components/schemas/Issue' }
+              items: { $ref: '#/components/schemas/IssueSummary' }
             relation: { $ref: '#/components/schemas/IssueRelation' }
 
     CycleConflictProblem:
@@ -12134,22 +12312,14 @@ components:
       type: string
       enum: [on_track, at_risk, off_track]
 
-    Project:
+    ProjectSummary:
       type: object
-      required: [id, workspaceId, slug, name, description, state, archived, concealedWork, createdAt]
+      required: [id, workspaceId, slug, name, state, archived, concealedWork, createdAt]
       properties:
         id: { type: string, format: uuid }
         workspaceId: { type: string, format: uuid }
         slug: { type: string }
         name: { type: string }
-        description: { type: string }
-        agentInstructions:
-          type: string
-          maxLength: 20000
-          description: >-
-            Standing instructions for agents at this level, written the way an AGENTS.md file is.
-            The workspace's, the project's and the agent's own instructions are added together
-            rather than replacing one another, the workspace's carrying the most weight.
         state: { $ref: '#/components/schemas/ProjectState' }
         leadAccountId: { type: string, format: uuid }
         leadName: { type: string }
@@ -12169,6 +12339,38 @@ components:
             True when the project holds issues on teams the caller cannot see. The figures they are
             given cover only their own teams; no count of the concealed work is disclosed.
         createdAt: { type: string, format: date-time }
+
+    Project:
+      allOf:
+        - $ref: '#/components/schemas/ProjectSummary'
+        - type: object
+          required: [description]
+          properties:
+            description: { type: string }
+            agentInstructions:
+              type: string
+              maxLength: 20000
+              description: >-
+                Standing instructions for agents at this level, written the way an AGENTS.md file is.
+                The workspace's, the project's and the agent's own instructions are added together
+                rather than replacing one another, the workspace's carrying the most weight.
+
+    ProjectHome:
+      type: object
+      required: [project, members, links, updates, progress, activity]
+      properties:
+        project: { $ref: '#/components/schemas/Project' }
+        members:
+          type: array
+          items: { $ref: '#/components/schemas/ProjectMember' }
+        links:
+          type: array
+          items: { $ref: '#/components/schemas/ProjectLink' }
+        updates:
+          type: array
+          items: { $ref: '#/components/schemas/ProjectStatusUpdate' }
+        progress: { $ref: '#/components/schemas/IssueProgress' }
+        activity: { $ref: '#/components/schemas/ActivityPage' }
 
     CreateProjectRequest:
       type: object
@@ -12574,6 +12776,26 @@ components:
         version: { type: integer, format: int32 }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+
+    DocOutlineItem:
+      type: object
+      required: [id, title, audience]
+      properties:
+        id: { type: string, format: uuid }
+        parentId: { type: string, format: uuid }
+        title: { type: string }
+        audience: { $ref: '#/components/schemas/DocAudience' }
+
+    DocOutline:
+      type: object
+      required: [docs, partial]
+      properties:
+        docs:
+          type: array
+          items: { $ref: '#/components/schemas/DocOutlineItem' }
+        partial:
+          type: boolean
+          description: There are more docs than an outline carries, and the least recently changed are left out.
 
     DocViewer:
       type: object
@@ -13268,6 +13490,13 @@ components:
           type: array
           items: { $ref: '#/components/schemas/PublicRoadmapItem' }
 
+    PublicRoadmapEntry:
+      type: object
+      required: [roadmapTitle, item]
+      properties:
+        roadmapTitle: { type: string }
+        item: { $ref: '#/components/schemas/PublicRoadmapItem' }
+
     PublicRoadmapItem:
       type: object
       required: [id, kind, title]
@@ -13400,13 +13629,14 @@ components:
 
     CycleReport:
       type: object
-      required: [cycle, phase, issues, results, burndown, stale, frozen]
+      required: [cycle, phase, issues, scope, results, burndown, stale, frozen]
       properties:
         cycle: { $ref: '#/components/schemas/Cycle' }
         phase: { $ref: '#/components/schemas/CyclePhase' }
         issues:
           type: array
-          items: { $ref: '#/components/schemas/Issue' }
+          items: { $ref: '#/components/schemas/IssueSummary' }
+        scope: { $ref: '#/components/schemas/CycleScope' }
         results:
           type: array
           items: { $ref: '#/components/schemas/CycleResult' }
@@ -13437,17 +13667,28 @@ components:
 
     CycleScope:
       type: object
-      required: [original, added, changes]
+      required: [addedIssueIds, changes]
       properties:
-        original:
+        addedIssueIds:
           type: array
-          items: { $ref: '#/components/schemas/Issue' }
-        added:
-          type: array
-          items: { $ref: '#/components/schemas/Issue' }
+          description: The issues the cycle holds that joined after it started.
+          items: { type: string, format: uuid }
         changes:
           type: array
           items: { $ref: '#/components/schemas/CycleScopeChange' }
+
+    CycleOutcome:
+      type: object
+      required: [frozen, complete, carriedOn]
+      properties:
+        frozen:
+          type: boolean
+          description: Whether this cycle's results were recorded when it closed. The counts mean nothing otherwise.
+        complete: { type: integer, format: int32 }
+        carriedOn:
+          type: integer
+          format: int32
+          description: How many unfinished issues went to the next cycle.
 
     CloseCycleRequest:
       type: object
@@ -13814,9 +14055,18 @@ components:
           items: { $ref: '#/components/schemas/ActivityEvent' }
         nextCursor: { type: string }
 
-    Issue:
+    IssueLabel:
       type: object
-      required: [id, workspaceId, teamId, teamKey, referenceKey, number, reference, title, description, priority, status, state, labels, version, stateEnteredAt, createdAt]
+      required: [id, name, color]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        color: { $ref: '#/components/schemas/LabelColor' }
+        groupId: { type: string, format: uuid }
+
+    IssueSummary:
+      type: object
+      required: [id, workspaceId, teamId, teamKey, referenceKey, number, reference, title, priority, status, state, labels, version, stateEnteredAt, createdAt]
       properties:
         id: { type: string, format: uuid }
         workspaceId: { type: string, format: uuid }
@@ -13824,12 +14074,9 @@ components:
         teamKey: { type: string }
         referenceKey: { type: string }
         version: { type: integer, format: int32 }
-        description:
-          type: string
-          description: The text as markdown, rendered from `descriptionDoc`.
-        descriptionDoc: { $ref: '#/components/schemas/Document' }
         priority: { $ref: '#/components/schemas/IssuePriority' }
         assigneeAccountId: { type: string, format: uuid }
+        assigneeName: { type: string }
         estimate: { type: integer, format: int32 }
         dueOn: { type: string, format: date }
         stateEnteredAt: { type: string, format: date-time }
@@ -13838,18 +14085,28 @@ components:
         archivedAt: { type: string, format: date-time }
         parentId: { type: string, format: uuid }
         parentReference: { type: string }
-        depth: { type: integer, format: int32 }
+        automationPaused:
+          type: boolean
+          description: True when source control no longer moves this issue
+        depth:
+          type: integer
+          format: int32
+          description: Left out of a list when the issue has no parent.
         cycleId: { type: string, format: uuid }
         cycleNumber: { type: integer, format: int32 }
         projectId: { type: string, format: uuid }
         projectName: { type: string }
         projectSlug: { type: string }
-        childProgress: { $ref: '#/components/schemas/IssueProgress' }
-        blocked: { type: boolean }
+        childProgress:
+          allOf: [{ $ref: '#/components/schemas/IssueProgress' }]
+          description: Left out of a list when the issue has no children.
+        blocked:
+          type: boolean
+          description: Left out of a list when nothing blocks the issue.
         state: { $ref: '#/components/schemas/IssueState' }
         labels:
           type: array
-          items: { $ref: '#/components/schemas/Label' }
+          items: { $ref: '#/components/schemas/IssueLabel' }
         number: { type: integer, format: int32 }
         reference: { type: string }
         title: { type: string }
@@ -13860,6 +14117,17 @@ components:
         triageDecidedByName: { type: string }
         triageDecidedAt: { type: string, format: date-time }
         createdAt: { type: string, format: date-time }
+
+    Issue:
+      allOf:
+        - $ref: '#/components/schemas/IssueSummary'
+        - type: object
+          required: [description]
+          properties:
+            description:
+              type: string
+              description: The text as markdown, rendered from `descriptionDoc`.
+            descriptionDoc: { $ref: '#/components/schemas/Document' }
 
     IssueState:
       type: object
@@ -13886,6 +14154,7 @@ components:
       properties:
         issues:
           type: array
+          description: Each carries its description as markdown only, without `descriptionDoc`.
           items: { $ref: '#/components/schemas/Issue' }
         nextCursor: { type: string }
         teams:
@@ -14192,7 +14461,7 @@ components:
       properties:
         issues:
           type: array
-          items: { $ref: '#/components/schemas/Issue' }
+          items: { $ref: '#/components/schemas/IssueSummary' }
         nextCursor:
           type: string
           description: Absent when `perGroup` was asked for, since each group carries its own.
@@ -14212,7 +14481,7 @@ components:
       properties:
         issues:
           type: array
-          items: { $ref: '#/components/schemas/Issue' }
+          items: { $ref: '#/components/schemas/IssueSummary' }
         nextCursor: { type: string }
 
     CreateIssueRequest:
@@ -14240,6 +14509,10 @@ components:
           type: string
           format: uuid
           description: A cycle on the same team; the issue is filed into it as it is raised
+        parentId:
+          type: string
+          format: uuid
+          description: An active issue this one is filed under as it is raised
         labelIds:
           type: array
           items: { type: string, format: uuid }
@@ -15969,6 +16242,10 @@ components:
         nextAttemptAt: { type: string, format: date-time }
         settledAt: { type: string, format: date-time }
         createdAt: { type: string, format: date-time }
+        lastAttempt:
+          description: The latest attempt, without its response excerpt; read the delivery for that
+          allOf:
+            - $ref: '#/components/schemas/WebhookAttempt'
 
     WebhookAttempt:
       type: object
@@ -16057,9 +16334,13 @@ components:
 
     ImportSource:
       type: object
-      required: [kind]
+      required: [kind, maxFileBytes]
       properties:
         kind: { type: string }
+        maxFileBytes:
+          type: integer
+          format: int64
+          description: The largest file this instance takes for an import
 
     ImportRun:
       type: object
@@ -16520,6 +16801,12 @@ components:
       properties:
         token: { type: string }
         password: { type: string }
+
+    Readiness:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [ready, unavailable] }
 
     Health:
       type: object
@@ -17096,7 +17383,7 @@ components:
 
     SignInChallenge:
       type: object
-      required: [challengeId, email, expiresAt]
+      required: [challengeId, email, expiresAt, resendableAt]
       properties:
         challengeId:
           type: string
@@ -17105,6 +17392,16 @@ components:
           type: string
           description: The address the code went to.
         expiresAt: { type: string, format: date-time }
+        resendableAt:
+          type: string
+          format: date-time
+          description: Asking for another code is refused before this moment.
+
+    ResendSignInCodeRequest:
+      type: object
+      required: [challengeId]
+      properties:
+        challengeId: { type: string }
 
     VerifySignInCodeRequest:
       type: object
@@ -17321,6 +17618,16 @@ components:
           description: >-
             The session this call issued. Name it to act as the account the link created.
 
+    NotificationUnreadCount:
+      type: object
+      required: [unread]
+      properties:
+        unread:
+          type: integer
+          format: int32
+          maximum: 1000
+          description: Unread threads, counted no further than 1000. A thousand means at least that many.
+
     NotificationPage:
       type: object
       required: [notifications, unread]
@@ -17328,7 +17635,11 @@ components:
         notifications:
           type: array
           items: { $ref: '#/components/schemas/Notification' }
-        unread: { type: integer, format: int32 }
+        unread:
+          type: integer
+          format: int32
+          maximum: 1000
+          description: Unread threads, counted no further than 1000. A thousand means at least that many.
         nextCursor: { type: string }
 
     Notification:

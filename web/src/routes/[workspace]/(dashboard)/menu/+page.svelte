@@ -10,6 +10,7 @@
 	import { teamIssuesPath } from "#lib/issues/listing.js";
 	import { teamProjectsPath } from "#lib/projects/projects.js";
 	import { teamPath, teamSettingsPath } from "#lib/team/teams.js";
+	import { useCounts } from "#lib/workspace/counts.svelte.js";
 	import { viewEntries, viewsPath } from "#lib/views/views.js";
 	import { isCurrent, isExactly, primaryNav, workspacePath } from "#lib/workspace/navigation.js";
 	import type { PageProps } from "./$types";
@@ -27,7 +28,8 @@
 	const current = $derived((href: string) => isCurrent(pathname, search, href));
 	const exactly = $derived((href: string) => isExactly(pathname, href));
 
-	const nav = $derived(primaryNav(slug, data.waiting, data.unread));
+	const counts = useCounts();
+	const nav = $derived(primaryNav(slug, counts.shown.waiting, counts.shown.unread));
 	const views = $derived(viewEntries(slug, data.views ?? []));
 	const teams = $derived((data.teams ?? []).filter((team) => team.status === "active"));
 	const cycleFor = $derived((teamId: string) => data.cycles.find((entry) => entry.teamId === teamId));

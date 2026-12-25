@@ -6,9 +6,10 @@
 	import Heading from "#lib/components/norn/heading.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
+	import { untrack } from "svelte";
 	import { page } from "$app/state";
-	import { defaults, superForm } from "sveltekit-superforms";
-	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
+	import { superForm } from "sveltekit-superforms";
+	import { zod4Client } from "sveltekit-superforms/adapters";
 	import Check from "@lucide/svelte/icons/check";
 	import CircleCheck from "@lucide/svelte/icons/circle-check";
 	import CircleDashed from "@lucide/svelte/icons/circle-dashed";
@@ -24,13 +25,21 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Progress } from "#lib/components/ui/progress/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
+	import { withSlot } from "#lib/account/accounts.js";
+	import { attempt } from "#lib/api/attempt.js";
+	import { inParallel } from "#lib/api/in-parallel.js";
 	import { api } from "#lib/api/index.js";
+	import { Pending } from "#lib/api/pending.svelte.js";
+	import { pollWhileVisible } from "#lib/api/polling.js";
+	import DroppedSubmission, { Dropped } from "#lib/auth/dropped-submission.svelte";
+	import { invitationDeliveries } from "#lib/workspace/deliveries.remote.js";
+	import { workspacePath } from "#lib/workspace/navigation.js";
 	import { inviteSchema } from "#lib/workspace/invite-schema.js";
 	import {
 		counted,
-		inviteFromResult,
 		isEmailAddress,
 		parseAddresses,
+		withDeliveries,
 		type Invite,
 		type InviteStatus,
 	} from "#lib/workspace/invites.js";
@@ -39,8 +48,8 @@
 	import type { PageProps } from "./$types";
 
 	const formId = "invite-form";
-	const settleIntervalMs = 1500;
-	const settleAttempts = 8;
+	const deliveryCheckMs = 1500;
+	const resendsAtOnce = 5;
 
 	let { data }: PageProps = $props();
 
@@ -50,151 +59,143 @@
 
 	let roles = $state<Record<string, MembershipRole>>({});
 	let teamIds = $state<Record<string, string[]>>({});
-	let removed = $state<string[]>([]);
-	let sent = $state<Invite[] | null>(null);
-	let settling = $state(false);
-	let unavailable = $state(false);
+	let removed = $state.raw<string[]>([]);
+	let held = $state.raw<Invite[] | null>(null);
+	let notes = $state.raw<Record<string, string>>({});
 
+	const pending = new Pending();
+	const dropped = new Dropped();
 	const workspace = $derived(data.target.name);
+	const destination = $derived(
+		withSlot(workspacePath(data.target.slug, "/my-tasks"), data.acting?.slot ?? null)
+	);
 
-	const form = superForm(defaults(zod4(inviteSchema)), {
-		id: formId,
-		SPA: true,
+	// svelte-ignore state_referenced_locally
+	const form = superForm(data.form, {
 		validators: zod4Client(inviteSchema),
 		resetForm: false,
-		onUpdate: async ({ form: submitted }) => {
-			if (!submitted.valid) return;
-
-			unavailable = false;
-
-			const requested = rows.map((row) => ({
-				email: row.email,
-				role: row.role,
-				teamIds: row.teamIds,
-			}));
-
-			try {
-				const { data: batch, error } = await api.POST(
-					"/workspaces/{workspaceId}/invitations",
-					{
-						params: { path: { workspaceId: data.target.id } },
-						body: { invitations: requested },
-					}
-				);
-
-				if (error || !batch) {
-					unavailable = true;
-
-					return;
-				}
-
-				sent = batch.results.map((result, i) =>
-					inviteFromResult(result, requested[i].role, requested[i].teamIds)
-				);
-
-				await settle();
-			} catch {
-				unavailable = true;
-			}
+		invalidateAll: false,
+		...dropped.events,
+		onSubmit() {
+			dropped.events.onSubmit();
+			held = null;
 		},
 	});
-	const { form: formData, enhance, submitting } = form;
+	const { form: formData, enhance, submitting, message } = form;
 
 	$effect(() => {
 		const seed = preview?.text;
 		if (seed !== undefined) formData.update((current) => ({ ...current, addresses: seed }), { taint: false });
 	});
 
-	async function settle() {
-		if (!sent?.some((row) => row.status === "pending")) return;
+	const answered = $derived($message?.kind === "results" ? $message.rows : []);
+	const results = $derived(held ?? (answered.some((row) => row.invitationId) ? answered : null));
+	const delivering = $derived(
+		!preview && Boolean(results?.some((row) => row.invitationId && row.status === "pending"))
+	);
+	const deliveries = $derived(
+		delivering ? invitationDeliveries({ workspaceId: data.target.id }) : null
+	);
 
-		settling = true;
+	$effect(() => {
+		const watched = deliveries;
 
-		for (let attempt = 0; attempt < settleAttempts; attempt++) {
-			await new Promise((resolve) => setTimeout(resolve, settleIntervalMs));
+		return watched ? pollWhileVisible(() => watched.refresh(), deliveryCheckMs) : undefined;
+	});
 
-			const { data: listed } = await api.GET("/workspaces/{workspaceId}/invitations", {
-				params: { path: { workspaceId: data.target.id } },
-			});
+	$effect(() => {
+		const outstanding = deliveries?.current;
 
-			if (!listed) break;
+		if (!outstanding) return;
 
-			const delivery = new Map(listed.map((invitation) => [invitation.id, invitation.delivery]));
+		untrack(() => {
+			if (results) held = withDeliveries(results, outstanding);
+		});
+	});
 
-			sent =
-				sent?.map((row) => {
-					const state = row.invitationId ? delivery.get(row.invitationId) : undefined;
-					return state && state !== "pending" ? { ...row, status: state as InviteStatus } : row;
-				}) ?? null;
+	function note(email: string, line: string | null) {
+		const { [email]: _, ...rest } = notes;
 
-			if (!sent?.some((row) => row.status === "pending")) break;
+		notes = line ? { ...rest, [email]: line } : rest;
+	}
+
+	async function resend(row: Invite) {
+		if (!row.invitationId) return;
+
+		const { email, invitationId } = row;
+
+		note(email, null);
+
+		const outcome = await pending.once(email, () =>
+			attempt({
+				run: () =>
+					api.POST("/workspaces/{workspaceId}/invitations/{invitationId}/resend", {
+						params: { path: { workspaceId: data.target.id, invitationId } },
+					}),
+			})
+		);
+
+		if (outcome?.kind === "done") {
+			const { delivery } = outcome.value.invitation;
+
+			held =
+				results?.map((current) =>
+					current.invitationId === invitationId ? { ...current, status: delivery } : current
+				) ?? null;
+		} else if (outcome) {
+			note(email, outcome.kind === "refused" ? "could not be resent" : "no answer, try again");
 		}
-
-		settling = false;
 	}
 
 	async function retryFailed() {
-		const failed = rows.filter((row) => row.status === "failed" && row.invitationId);
-		if (failed.length === 0) return;
-
-		settling = true;
-
-		for (const row of failed) {
-			const { data: issued } = await api.POST(
-				"/workspaces/{workspaceId}/invitations/{invitationId}/resend",
-				{
-					params: {
-						path: { workspaceId: data.target.id, invitationId: row.invitationId! },
-					},
-				}
-			);
-
-			if (!issued) continue;
-
-			sent =
-				sent?.map((current) =>
-					current.invitationId === row.invitationId
-						? { ...current, status: issued.invitation.delivery as InviteStatus }
-						: current
-				) ?? null;
-		}
-
-		settling = false;
-
-		await settle();
+		await inParallel(
+			rows.filter((row) => row.status === "failed"),
+			resendsAtOnce,
+			resend
+		);
 	}
 
 	function inviteMore() {
-		sent = null;
+		held = null;
 		removed = [];
+		notes = {};
+		message.set(undefined);
 		formData.update((current) => ({ ...current, addresses: "" }), { taint: false });
 	}
 
 	async function remove(row: Invite) {
-		if (!row.invitationId) {
-			removed = [...removed, row.email];
+		const { email, invitationId } = row;
+
+		note(email, null);
+
+		if (!invitationId) {
+			removed = [...removed, email];
 
 			return;
 		}
 
-		settling = true;
+		const outcome = await pending.once(email, () =>
+			attempt({
+				run: () =>
+					api.DELETE("/workspaces/{workspaceId}/invitations/{invitationId}", {
+						params: { path: { workspaceId: data.target.id, invitationId } },
+					}),
+			})
+		);
 
-		const { error } = await api.DELETE("/workspaces/{workspaceId}/invitations/{invitationId}", {
-			params: { path: { workspaceId: data.target.id, invitationId: row.invitationId } },
-		});
+		if (!outcome) return;
 
-		settling = false;
-
-		if (error) {
-			unavailable = true;
-
-			return;
+		if (outcome.kind === "done" || (outcome.kind === "refused" && outcome.status === 404)) {
+			removed = [...removed, email];
+		} else {
+			note(email, outcome.kind === "refused" ? "could not be withdrawn" : "no answer, try again");
 		}
-
-		removed = [...removed, row.email];
 	}
 
 	function statusOf(email: string): InviteStatus {
+		const refused = answered.find((row) => row.email === email && !row.invitationId);
+
+		if (refused) return refused.status;
 		if (!isEmailAddress(email)) return "invalid";
 
 		return data.members.includes(email.toLowerCase()) ? "existing_member" : "pending";
@@ -214,7 +215,7 @@
 	);
 
 	const rows = $derived<Invite[]>(
-		(preview?.rows ?? sent ?? composed)
+		(preview?.rows ?? results ?? composed)
 			.filter((row) => !removed.includes(row.email))
 			.map((row) => ({
 				...row,
@@ -232,24 +233,32 @@
 		).length,
 		sent: rows.filter((row) => row.status === "sent").length,
 		failed: rows.filter((row) => row.status === "failed").length,
+		closed: rows.filter((row) => row.status === "closed").length,
 	});
 
-	const working = $derived($submitting || settling);
-	const sending = $derived(preview?.sending ?? (working && counts.total > 0));
-	const busy = $derived(working || sending);
+	const choices = $derived(
+		JSON.stringify(
+			Object.fromEntries(composed.map(({ email, role, teamIds }) => [email, { role, teamIds }]))
+		)
+	);
+	const issued = $derived(rows.filter((row) => row.invitationId).length || counts.total);
+
+	const sending = $derived(preview?.sending ?? $submitting);
+	const progressing = $derived(sending || delivering);
+	const busy = $derived(sending);
 
 	const allSent = $derived(
-		counts.sent > 0 && counts.sendable === 0 && counts.failed === 0
+		counts.sent + counts.closed > 0 && counts.sendable === 0 && counts.failed === 0
 	);
-	const composing = $derived(!sending && counts.sent === 0 && counts.failed === 0);
+	const composing = $derived(!progressing && counts.sent + counts.failed + counts.closed === 0);
 
 	authStep(() => allSent ? "invited" : composing ? "compose" : "delivery");
 
 	const title = $derived(
-		allSent ? `Invited ${counted(counts.sent, "person", "people")} to ${workspace}` : "Invite your team"
+		allSent && counts.sent > 0 ? `Invited ${counted(counts.sent, "person", "people")} to ${workspace}` : "Invite your team"
 	);
 	const lede = $derived(
-		allSent
+		allSent && counts.sent > 0
 			? "Each one gets a link that's good for seven days."
 			: counts.total === 0
 				? "Paste a list of addresses. Roles are easy to change later."
@@ -257,15 +266,15 @@
 	);
 
 	const rowsLabel = $derived.by(() => {
-		if (sending) return "Sending";
 		if (counts.failed > 0) return "Results";
+		if (progressing) return "Sending";
 		if (allSent) return "Invited";
 		if (counts.attention > 0) return counted(counts.total, "address", "addresses");
 		return counted(counts.total, "person", "people");
 	});
 
 	const rowsRight = $derived.by(() => {
-		if (sending) return { text: `${counts.sent} of ${counts.total} sent`, tone: "text-muted-foreground" };
+		if (progressing) return { text: `${counts.sent} of ${issued} sent`, tone: "text-muted-foreground" };
 		if (counts.failed > 0) return { text: `${counts.failed} failed`, tone: "text-destructive" };
 		if (allSent) return { text: `${counts.sent} sent`, tone: "text-muted-foreground" };
 		if (counts.attention > 0)
@@ -284,7 +293,15 @@
 	});
 
 	const notice = $derived.by(() => {
-		if (unavailable) {
+		if ($message?.kind === "forbidden") {
+			return {
+				variant: "destructive" as const,
+				icon: CircleX,
+				title: "You cannot invite people to this workspace",
+				body: "Nothing was sent. An administrator can do it from Settings → Members.",
+			};
+		}
+		if ($message?.kind === "unavailable") {
 			return {
 				variant: "destructive" as const,
 				icon: CircleX,
@@ -306,12 +323,12 @@
 	const cta = $derived.by(() => {
 		if (sending) return "Sending";
 		if (counts.failed > 0) return `Retry the ${counts.failed} that failed`;
-		if (allSent) return "Continue";
+		if (allSent || delivering) return "Continue";
 		if (counts.sendable > 0) return `Send ${counted(counts.sendable, "invitation", "invitations")}`;
 		return "Send invitations";
 	});
 
-	const secondary = $derived(sending ? null : allSent ? "Invite more" : "Skip for now");
+	const secondary = $derived(progressing ? null : allSent ? "Invite more" : "Skip for now");
 
 	const footer = $derived(
 		counts.invalid > 0
@@ -327,6 +344,7 @@
 		existing_member: CircleCheck,
 		sent: Check,
 		failed: TriangleAlert,
+		closed: X,
 	};
 	const rowGlyphTone = {
 		pending: "text-muted-foreground",
@@ -334,6 +352,7 @@
 		existing_member: "text-muted-foreground",
 		sent: "text-success",
 		failed: "text-warning",
+		closed: "text-muted-foreground",
 	};
 	const rowTone = {
 		pending: "text-ink-900",
@@ -341,6 +360,7 @@
 		existing_member: "text-muted-foreground",
 		sent: "text-ink-600",
 		failed: "text-ink-900",
+		closed: "text-muted-foreground",
 	};
 	const rowNote: Record<InviteStatus, string | null> = {
 		pending: null,
@@ -348,6 +368,7 @@
 		existing_member: "already a member",
 		sent: "sent",
 		failed: "mailbox not found",
+		closed: "no longer waiting",
 	};
 	const rowNoteTone = {
 		pending: "text-muted-foreground",
@@ -355,6 +376,7 @@
 		existing_member: "text-muted-foreground",
 		sent: "text-muted-foreground",
 		failed: "text-warning",
+		closed: "text-muted-foreground",
 	};
 
 	const pendable = (status: InviteStatus) => status === "pending";
@@ -376,6 +398,8 @@
 			<SupportingText size="body">{lede}</SupportingText>
 		</div>
 
+		<DroppedSubmission {dropped} />
+
 		{#if notice}
 			{@const NoticeIcon = notice.icon}
 			<Alert.Root variant={notice.variant}>
@@ -385,8 +409,11 @@
 			</Alert.Root>
 		{/if}
 
-		{#if composing}
-			<form id={formId} data-auth-long method="POST" use:enhance>
+		{#if composing || $submitting}
+			<form id={formId} data-auth-long method="POST" use:enhance class:hidden={$submitting}>
+				<input type="hidden" name="workspaceId" value={data.target.id} />
+				<input type="hidden" name="defaultTeamId" value={data.target.defaultTeamId ?? ""} />
+				<input type="hidden" name="choices" value={choices} />
 				<Form.Field {form} name="addresses">
 					<Form.Control>
 						{#snippet children({ props })}
@@ -423,6 +450,8 @@
 				<ul>
 					{#each rows as row (row.email)}
 						{@const RowGlyph = rowGlyph[row.status]}
+						{@const failed = notes[row.email]}
+						{@const working = pending.busy(row.email)}
 						<li
 							class="relative flex min-h-8.5 flex-wrap items-center gap-2 border-b border-line-default py-2.5 pr-2 pl-2.5 last:border-b-0 sm:flex-nowrap sm:py-1"
 						>
@@ -435,7 +464,11 @@
 							>
 								{row.email}
 							</span>
-							{#if rowNote[row.status]}
+							{#if failed}
+								<span class="shrink-0 text-sm whitespace-nowrap text-destructive" role="alert">
+									{failed}
+								</span>
+							{:else if rowNote[row.status]}
 								<span class="shrink-0 text-sm whitespace-nowrap {rowNoteTone[row.status]}">
 									{rowNote[row.status]}
 								</span>
@@ -493,10 +526,11 @@
 											aria-label={row.invitationId
 												? `Revoke the invitation for ${row.email}`
 												: `Remove ${row.email}`}
+											loading={working}
 											disabled={busy}
 											onclick={() => remove(row)}
 										>
-											<X aria-hidden="true" />
+											{#if !working}<X aria-hidden="true" />{/if}
 										</Button>
 									{/if}
 								</span>
@@ -507,27 +541,27 @@
 			</div>
 		{/if}
 
-		{#if sending}
+		{#if progressing}
 			<div class="flex items-center gap-2.5" aria-live="polite">
 				<Progress
 					value={counts.sent}
-					max={counts.total}
+					max={issued}
 					aria-label="Sending invitations"
 					class="flex-1"
 				/>
 				<Metadata format="number">
-					{counts.sent} of {counts.total}
+					{counts.sent} of {issued}
 				</Metadata>
 			</div>
 		{/if}
 
 		<ActionGroup>
-			{#if allSent}
-				<Button size="access" href={`/${data.target.slug}`}>{cta}</Button>
-			{:else if counts.failed > 0}
-				<Button size="access" disabled={busy} onclick={retryFailed}>{cta}</Button>
+			{#if counts.failed > 0}
+				<Button size="access" loading={pending.any} onclick={retryFailed}>{cta}</Button>
+			{:else if allSent || delivering}
+				<Button size="access" href={destination}>{cta}</Button>
 			{:else}
-				<Button size="access" type="submit" form={formId} disabled={busy || counts.sendable === 0}>
+				<Button size="access" type="submit" form={formId} loading={sending} disabled={counts.sendable === 0}>
 					{cta}
 				</Button>
 			{/if}
@@ -535,7 +569,7 @@
 				{#if allSent}
 					<Button size="access" variant="ghost" onclick={inviteMore}>{secondary}</Button>
 				{:else}
-					<Button size="access" variant="ghost" href={`/${data.target.slug}`}>{secondary}</Button>
+					<Button size="access" variant="ghost" href={destination}>{secondary}</Button>
 				{/if}
 			{/if}
 		</ActionGroup>

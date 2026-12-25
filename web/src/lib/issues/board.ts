@@ -1,6 +1,6 @@
 import type { components } from "#lib/api/dashboard.gen.js";
 import type { WorkflowState } from "#lib/team/states.js";
-import type { Project } from "#lib/projects/projects.js";
+import type { ProjectSummary } from "#lib/projects/projects.js";
 import type { Issue, IssuePriority } from "./issues";
 import { tabAdmits, tallyOf, tallyTotal, type IssueGroupTally } from "./filter";
 import { priorities } from "./issues";
@@ -129,7 +129,7 @@ export type IssueColumn = {
 export type GroupingContext = {
 	states: WorkflowState[];
 	members: { accountId: string; displayName?: string }[];
-	projects: Project[];
+	projects: ProjectSummary[];
 	tab: IssueTab;
 	backlogStateIds: string[];
 };
@@ -211,6 +211,12 @@ function slotFrom(grouping: Grouping, key: string, issue: Issue | undefined): Co
 				name: issue.projectName || unknownNames[grouping],
 				mark: { kind: "project" },
 			};
+		case "assignee":
+			return {
+				key,
+				name: issue.assigneeName || unknownNames[grouping],
+				mark: { kind: "assignee", accountId: key, name: issue.assigneeName ?? "" },
+			};
 		case "state":
 			return { key, name: issue.state.name, mark: { kind: "state", state: statedBy(issue) } };
 		default:
@@ -233,7 +239,8 @@ function slotted(
 		if (!first.has(key)) first.set(key, issue);
 	}
 
-	const missing = [...new Set([...(tallies ?? []).map((tally) => tally.key), ...first.keys()])]
+	const counted = grouping === "none" ? [] : (tallies ?? []).map((tally) => tally.key);
+	const missing = [...new Set([...counted, ...first.keys()])]
 		.filter((key) => !known.has(key))
 		.map((key) => slotFrom(grouping, key, first.get(key)));
 
@@ -265,7 +272,11 @@ export function columnsFor(
 		const held = edited(issue, edits);
 		const key = keyOf(grouping, held);
 
-		loaded.set(key, [...(loaded.get(key) ?? []), held]);
+		const column = loaded.get(key);
+
+		if (column) column.push(held);
+		else loaded.set(key, [held]);
+
 		known.set(held.id, held);
 		pristine.set(issue.id, issue);
 	};

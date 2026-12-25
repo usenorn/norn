@@ -18,6 +18,7 @@ import {
 	publicationOf,
 	publishFailureDialog,
 	readRoadmapPreview,
+	latestRoadmap,
 	readRoadmapPreviewEntry,
 	reviewSections,
 	reviewToPublish,
@@ -478,7 +479,7 @@ describe("reading the draft preview", () => {
 	});
 
 	it("titles an entry with the draft roadmap's public title", () => {
-		expect(readRoadmapPreviewEntry(answer(draft, 200), answer(item, 200))).toEqual({
+		expect(readRoadmapPreviewEntry(answer({ roadmapTitle: "Northwind roadmap", item }, 200))).toEqual({
 			kind: "ready",
 			roadmapTitle: "Northwind roadmap",
 			item,
@@ -486,9 +487,9 @@ describe("reading the draft preview", () => {
 	});
 
 	it("reads an entry the draft does not show as not found, not as a failure", () => {
-		expect(readRoadmapPreviewEntry(answer(draft, 200), answer(undefined, 404)).kind).toBe("not_found");
-		expect(readRoadmapPreviewEntry(answer(undefined, 403), answer(undefined, 403)).kind).toBe("forbidden");
-		expect(readRoadmapPreviewEntry(answer(undefined, 500), answer(item, 200)).kind).toBe("unavailable");
+		expect(readRoadmapPreviewEntry(answer(undefined, 404)).kind).toBe("not_found");
+		expect(readRoadmapPreviewEntry(answer(undefined, 403)).kind).toBe("forbidden");
+		expect(readRoadmapPreviewEntry(answer(undefined, 500)).kind).toBe("unavailable");
 	});
 });
 
@@ -507,5 +508,25 @@ describe("copying an issue description into the public copy", () => {
 		const text = issueSourceText(issue);
 
 		expect(text.kind === "ready" && text.description.length).toBe(roadmapDescriptionMaxLength);
+	});
+});
+
+describe("which roadmap is the latest", () => {
+	const read = { ...roadmap(), version: 4 };
+	const answered = { ...roadmap(), version: 5 };
+
+	it("is the answer to a change made over what was read, even at the same version", () => {
+		expect(latestRoadmap(read, { over: read, roadmap: answered })).toBe(answered);
+		expect(latestRoadmap(read, { over: read, roadmap: { ...answered, version: 4 } }).version).toBe(4);
+	});
+
+	it("stays the answer when a slower read from before it arrives", () => {
+		expect(latestRoadmap({ ...read }, { over: read, roadmap: answered })).toBe(answered);
+	});
+
+	it("is a later read once it caught up", () => {
+		const reread = { ...answered };
+
+		expect(latestRoadmap(reread, { over: read, roadmap: answered })).toBe(reread);
 	});
 });

@@ -77,6 +77,21 @@ func toModel(team entity.Team) *dbpostgres.WorkspaceTeam {
 	return model
 }
 
+func toEntities(models dbpostgres.WorkspaceTeamSlice) ([]entity.Team, error) {
+	teams := make([]entity.Team, 0, len(models))
+
+	for _, model := range models {
+		team, err := toEntity(model)
+		if err != nil {
+			return nil, err
+		}
+
+		teams = append(teams, team)
+	}
+
+	return teams, nil
+}
+
 type teamRepository struct {
 	db *postgres.Client
 }
@@ -121,6 +136,26 @@ func (r *teamRepository) GetByID(ctx context.Context, id uuid.UUID) (entity.Team
 	return toEntity(model)
 }
 
+func (r *teamRepository) ListByIDs(ctx context.Context, ids []uuid.UUID) ([]entity.Team, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+
+	wanted := make([]string, 0, len(ids))
+	for _, id := range ids {
+		wanted = append(wanted, id.String())
+	}
+
+	models, err := dbpostgres.WorkspaceTeams(
+		dbpostgres.WorkspaceTeamWhere.ID.IN(wanted),
+	).All(ctx, r.db.Querier(ctx))
+	if err != nil {
+		return nil, fmt.Errorf("find teams by id: %w", err)
+	}
+
+	return toEntities(models)
+}
+
 func (r *teamRepository) ListVisibleTo(
 	ctx context.Context,
 	workspaceID, accountID uuid.UUID,
@@ -150,18 +185,7 @@ func (r *teamRepository) ListVisibleTo(
 		return nil, fmt.Errorf("list teams visible to account: %w", err)
 	}
 
-	teams := make([]entity.Team, 0, len(models))
-
-	for _, model := range models {
-		team, err := toEntity(model)
-		if err != nil {
-			return nil, err
-		}
-
-		teams = append(teams, team)
-	}
-
-	return teams, nil
+	return toEntities(models)
 }
 
 func (r *teamRepository) ListByWorkspaceMember(ctx context.Context, workspaceID, accountID uuid.UUID) ([]entity.Team, error) {
@@ -177,18 +201,7 @@ func (r *teamRepository) ListByWorkspaceMember(ctx context.Context, workspaceID,
 		return nil, fmt.Errorf("list teams by workspace member: %w", err)
 	}
 
-	teams := make([]entity.Team, 0, len(models))
-
-	for _, model := range models {
-		team, err := toEntity(model)
-		if err != nil {
-			return nil, err
-		}
-
-		teams = append(teams, team)
-	}
-
-	return teams, nil
+	return toEntities(models)
 }
 
 func (r *teamRepository) UpdateSettings(

@@ -123,6 +123,7 @@
 	--animate-dismiss: dismiss var(--duration-fast) var(--ease-exit) both;
 	--animate-flash: flash var(--duration-slow) var(--ease-exit) both;
 	--animate-breathe: breathe 1.6s var(--ease-in-out) infinite;
+	--animate-arrive: scrim var(--duration-fast) var(--ease-out) 80ms both;
 	--animate-sweep: sweep 1.1s var(--ease-in-out) infinite;
 }
 
@@ -146,6 +147,15 @@
 
 	[data-slot='button']:enabled:active:not([aria-haspopup], [role='tab']) {
 		scale: 0.98;
+	}
+}
+
+@utility motion-stale {
+	transition: opacity var(--duration-base) var(--ease-out);
+
+	&[aria-busy='true'] {
+		opacity: 0.55;
+		transition-delay: 120ms;
 	}
 }
 

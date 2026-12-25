@@ -28,6 +28,8 @@ func NewAudit(cfg Config) Audit { return cfg.Audit }
 
 func NewHTTP(cfg Config) HTTP { return cfg.HTTP }
 
+func NewObservability(cfg Config) Observability { return cfg.Observability }
+
 func NewPostgres(cfg Config) Postgres { return cfg.Postgres }
 
 func NewValkey(cfg Config) Valkey { return cfg.Valkey }

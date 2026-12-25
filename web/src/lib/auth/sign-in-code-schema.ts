@@ -17,3 +17,5 @@ export const signInCodeSchema = z.object({
 });
 
 export type SignInCodeInput = z.infer<typeof signInCodeSchema>;
+
+export const resendCodeSchema = z.object({ challengeId: z.string().min(1) });

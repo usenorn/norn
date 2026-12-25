@@ -225,7 +225,7 @@ func (s *relationsService) close(
 		duplicate.State.Category, target.Category, duplicate.StateEnteredAt, now,
 	)
 
-	if err := s.issues.Update(
+	if _, err := s.issues.Update(
 		ctx,
 		duplicate.ID,
 		duplicate.Version,
@@ -328,7 +328,7 @@ func (s *relationsService) List(
 		return nil, err
 	}
 
-	if _, err := s.issues.GetVisible(ctx, workspaceID, issueID, decision.Scope); err != nil {
+	if err := s.issues.VisibleExists(ctx, workspaceID, issueID, decision.Scope); err != nil {
 		return nil, err
 	}
 

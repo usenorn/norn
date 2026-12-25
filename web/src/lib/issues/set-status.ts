@@ -4,9 +4,10 @@ import { expectedVersion, remember } from "./versions";
 import type { WorkflowState } from "#lib/team/states.js";
 import type { Issue } from "./issues";
 
+type TargetState = Issue["state"];
+
 export type StatusOutcome =
-	| { kind: "changed"; state: WorkflowState }
-	| { kind: "unchanged" }
+	| { kind: "changed"; state: TargetState }
 	| { kind: "stale" }
 	| { kind: "uncertain" }
 	| { kind: "unavailable" };
@@ -25,13 +26,11 @@ export function statusIndexOf(binding: string): number {
 	return Number(binding) - 1;
 }
 
-export async function setStatus(
+export async function sendStatus(
 	workspaceId: string,
-	issue: Issue,
-	state: WorkflowState
+	issue: Pick<Issue, "id" | "version">,
+	state: TargetState
 ): Promise<StatusOutcome> {
-	if (issue.state.id === state.id) return { kind: "unchanged" };
-
 	const outcome = await attempt({
 		run: () =>
 			api.PATCH("/workspaces/{workspaceId}/issues/{issueId}", {
@@ -60,7 +59,5 @@ export function statusMessage(outcome: StatusOutcome, reference: string): string
 			return unknownLine;
 		case "unavailable":
 			return `${reference} did not move. Nothing changed — try again in a moment.`;
-		case "unchanged":
-			return "";
 	}
 }

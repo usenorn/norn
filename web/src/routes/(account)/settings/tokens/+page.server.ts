@@ -31,10 +31,10 @@ export const load: PageServerLoad = async ({ depends, route, locals, parent }) =
 		),
 	]);
 
-	const teams: Record<string, Team[]> = {};
+	const teams: Record<string, Team[] | null> = {};
 
 	workspaces.forEach((workspace, index) => {
-		teams[workspace.id] = rosters[index]?.data ?? [];
+		teams[workspace.id] = rosters[index]?.data ?? null;
 	});
 
 	const form = await superValidate<MintTokenForm, MintOutcome>(zod4(mintTokenSchema));

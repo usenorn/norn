@@ -1,86 +1,36 @@
 import { redirect } from "@sveltejs/kit";
+import type { Client } from "openapi-fetch";
 import { keys } from "#lib/api/keys.js";
-import type { components } from "#lib/api/dashboard.gen.js";
-import type { CriteriaPanel } from "#lib/issues/criteria.js";
-import type { Cycle } from "#lib/cycles/cycles.js";
-import type { Project } from "#lib/projects/projects.js";
-import { candidateOf, type Issue, type IssueCandidate } from "#lib/issues/issues.js";
-import type { Label, LabelGroup } from "#lib/labels/labels.js";
-import type { CommentThread } from "#lib/comments/comments.js";
-import type { FollowState } from "#lib/notifications/notifications.js";
-import type { Agent } from "#lib/agents/agents.js";
-import { currentDelegation, type DelegationPanel } from "#lib/agents/delegation.js";
-import type { Execution, IssueChangeSet } from "#lib/executions/executions.js";
-import type { IssueQuestion } from "#lib/questions/questions.js";
-import { readDecisionRight } from "#lib/executions/decision.server.js";
-import type { DecisionRight } from "#lib/executions/reviews.js";
+import type { components, paths } from "#lib/api/dashboard.gen.js";
+import { readActivity } from "#lib/activity/activity.server.js";
+import { currentDelegation } from "#lib/agents/delegation.js";
 import type { AttachmentPanel } from "#lib/attachments/attachments.js";
-import type {
-	CodeLink,
-	IssueShipping,
-	MirrorConflict,
-} from "#lib/source-control/source-control.js";
-import type { WorkflowState } from "#lib/team/states.js";
+import type { CommentThread } from "#lib/comments/comments.js";
 import { readIssueDocs } from "#lib/docs/docs.server.js";
-import type { DocBacklinks } from "#lib/docs/docs.js";
+import { readDecisionRight } from "#lib/executions/decision.server.js";
+import type { CriteriaPanel } from "#lib/issues/criteria.js";
+import type { IssueAround, IssueOpened, IssuePart } from "#lib/issues/detail.js";
+import type { DescribedIssue } from "#lib/issues/issues.js";
 import type { PageServerLoad } from "./$types";
-
-export type Member = components["schemas"]["Membership"];
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const candidateLimit = 200;
 
-import type { ActivityFeed } from "#lib/activity/activity.js";
-
-export type IssueDetail =
-	| { kind: "loading" }
-	| { kind: "not_found" }
-	| {
-			kind: "ready";
-			issue: Issue;
-			states: WorkflowState[];
-			labels: Label[];
-			groups: LabelGroup[];
-			activity: ActivityFeed;
-			members: Member[];
-			children: Issue[];
-			relations: components["schemas"]["IssueRelationGroup"][];
-			childProgress: components["schemas"]["IssueProgress"];
-			candidates: IssueCandidate[];
-			cycles: Cycle[];
-			projects: Project[];
-			comments: CommentThread;
-			follow: FollowState;
-			watchers: string[];
-			attachments: AttachmentPanel;
-			codeLinks: CodeLink[];
-			delegation: DelegationPanel;
-			agents: Agent[];
-			runs: Execution[];
-			changeset?: IssueChangeSet;
-			questions: IssueQuestion[];
-			right: DecisionRight;
-			mirrorConflicts: MirrorConflict[];
-			shipping: IssueShipping;
-			docs: DocBacklinks;
-			criteria: CriteriaPanel;
-	  }
-	| { kind: "unavailable" };
-
-export type IssuePageData = { detail: IssueDetail };
+export type IssuePageData = { opened: IssueOpened; around: IssueAround | Promise<IssueAround> | null };
 
 export const load: PageServerLoad = async ({
 	depends,
 	route,
 	locals,
 	params,
-	parent,
 	url,
+	isDataRequest,
 }): Promise<IssuePageData> => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace } = await parent();
+	const { workspace } = await scope.reach();
 	const identifier = params.reference;
 
 	const issue = uuid.test(identifier)
@@ -91,9 +41,9 @@ export const load: PageServerLoad = async ({
 				params: { path: { workspaceId: workspace.id, reference: identifier } },
 			});
 
-	if (issue.error?.status === 404) return { detail: { kind: "not_found" } };
-	if (issue.error?.status === 422) return { detail: { kind: "not_found" } };
-	if (!issue.data) return { detail: { kind: "unavailable" } };
+	if (issue.error?.status === 404) return { opened: { kind: "not_found" }, around: null };
+	if (issue.error?.status === 422) return { opened: { kind: "not_found" }, around: null };
+	if (!issue.data) return { opened: { kind: "unavailable" }, around: null };
 
 	if (issue.data.reference !== identifier) {
 		redirect(308, `/${params.workspace}/issues/${issue.data.reference}${url.search}`);
@@ -101,19 +51,32 @@ export const load: PageServerLoad = async ({
 
 	depends(keys.issue(issue.data.id));
 
-	const path = { workspaceId: workspace.id, issueId: issue.data.id };
+	const issueId = issue.data.id;
+	const around = surroundingsOf(
+		locals.api,
+		workspace.id,
+		issue.data,
+		url.searchParams.get("comment")
+	).catch((): IssueAround => ({ kind: "unavailable", issueId }));
+
+	return {
+		opened: { kind: "ready", issue: issue.data },
+		around: isDataRequest ? around : await around,
+	};
+};
+
+async function surroundingsOf(
+	api: Client<paths>,
+	workspaceId: string,
+	issue: DescribedIssue,
+	comment: string | null
+): Promise<IssueAround> {
+	const path = { workspaceId, issueId: issue.id };
 
 	const [
-		states,
-		labels,
-		groups,
 		activity,
-		members,
 		children,
-		candidates,
 		relations,
-		cycles,
-		projects,
 		comments,
 		attachments,
 		follow,
@@ -122,7 +85,6 @@ export const load: PageServerLoad = async ({
 		mirrorConflicts,
 		shipping,
 		delegations,
-		delegatable,
 		questions,
 		runs,
 		changeset,
@@ -130,82 +92,49 @@ export const load: PageServerLoad = async ({
 		docs,
 		criteria,
 	] = await Promise.all([
-		locals.api.GET("/workspaces/{workspaceId}/teams/{teamId}/states", {
-			params: { path: { workspaceId: workspace.id, teamId: issue.data.teamId } },
-		}),
-		locals.api.GET("/workspaces/{workspaceId}/labels", {
-			params: { path: { workspaceId: workspace.id } },
-		}),
-		locals.api.GET("/workspaces/{workspaceId}/label-groups", {
-			params: { path: { workspaceId: workspace.id } },
-		}),
-		locals.api.GET("/workspaces/{workspaceId}/issues/{issueId}/activity", {
+		api.GET("/workspaces/{workspaceId}/issues/{issueId}/activity", {
 			params: { path },
 		}),
-		locals.api.GET("/workspaces/{workspaceId}/members", {
-			params: { path: { workspaceId: workspace.id } },
+		api.GET("/workspaces/{workspaceId}/issues/{issueId}/children", { params: { path } }),
+		api.GET("/workspaces/{workspaceId}/issues/{issueId}/relations", { params: { path } }),
+		api.GET("/workspaces/{workspaceId}/issues/{issueId}/comments", {
+			params: { path, query: comment ? { around: comment } : {} },
 		}),
-		locals.api.GET("/workspaces/{workspaceId}/issues/{issueId}/children", { params: { path } }),
-		locals.api.GET("/workspaces/{workspaceId}/issues", {
-			params: { path: { workspaceId: workspace.id }, query: { limit: candidateLimit } },
-		}),
-		locals.api.GET("/workspaces/{workspaceId}/issues/{issueId}/relations", { params: { path } }),
-		locals.api.GET("/workspaces/{workspaceId}/cycles", {
-			params: { path: { workspaceId: workspace.id }, query: { teamId: issue.data.teamId } },
-		}),
-		locals.api.GET("/workspaces/{workspaceId}/projects", {
-			params: { path: { workspaceId: workspace.id } },
-		}),
-		locals.api.GET("/workspaces/{workspaceId}/issues/{issueId}/comments", {
-			params: { path, query: around(url) },
-		}),
-		locals.api.GET("/workspaces/{workspaceId}/issues/{issueId}/attachments", { params: { path } }),
-		locals.api.GET("/workspaces/{workspaceId}/issues/{issueId}/follow", { params: { path } }),
-		locals.api.GET("/workspaces/{workspaceId}/issues/{issueId}/followers", { params: { path } }),
-		locals.api.GET("/workspaces/{workspaceId}/issues/{issueId}/code-links", { params: { path } }),
-		locals.api.GET("/workspaces/{workspaceId}/issues/{issueId}/mirror-conflicts", {
+		api.GET("/workspaces/{workspaceId}/issues/{issueId}/attachments", { params: { path } }),
+		api.GET("/workspaces/{workspaceId}/issues/{issueId}/follow", { params: { path } }),
+		api.GET("/workspaces/{workspaceId}/issues/{issueId}/followers", { params: { path } }),
+		api.GET("/workspaces/{workspaceId}/issues/{issueId}/code-links", { params: { path } }),
+		api.GET("/workspaces/{workspaceId}/issues/{issueId}/mirror-conflicts", {
 			params: { path },
 		}),
-		locals.api.GET("/workspaces/{workspaceId}/issues/{issueId}/shipping", { params: { path } }),
-		locals.api.GET("/workspaces/{workspaceId}/issues/{issueId}/delegation", { params: { path } }),
-		locals.api.GET("/workspaces/{workspaceId}/issues/{issueId}/delegation/agents", {
-			params: { path },
-		}),
-		locals.api.GET("/workspaces/{workspaceId}/issues/{issueId}/questions", { params: { path } }),
-		locals.api.GET("/workspaces/{workspaceId}/issues/{issueId}/executions", { params: { path } }),
-		locals.api.GET("/workspaces/{workspaceId}/issues/{issueId}/changeset", { params: { path } }),
-		readDecisionRight(locals.api, workspace.id, path.issueId),
-		readIssueDocs(locals.api, workspace.id, path.issueId),
-		locals.api.GET("/workspaces/{workspaceId}/issues/{issueId}/criteria", { params: { path } }),
+		api.GET("/workspaces/{workspaceId}/issues/{issueId}/shipping", { params: { path } }),
+		api.GET("/workspaces/{workspaceId}/issues/{issueId}/delegation", { params: { path } }),
+		api.GET("/workspaces/{workspaceId}/issues/{issueId}/questions", { params: { path } }),
+		api.GET("/workspaces/{workspaceId}/issues/{issueId}/executions", { params: { path } }),
+		api.GET("/workspaces/{workspaceId}/issues/{issueId}/changeset", { params: { path } }),
+		readDecisionRight(api, workspaceId, path.issueId),
+		readIssueDocs(api, workspaceId, path.issueId),
+		api.GET("/workspaces/{workspaceId}/issues/{issueId}/criteria", { params: { path } }),
 	]);
 
-	if (
-		!states.data ||
-		!labels.data ||
-		!groups.data ||
-		!activity.data ||
-		!members.data ||
-		!children.data ||
-		!relations.data
-	) {
-		return { detail: { kind: "unavailable" } };
+	if (!activity.data || !children.data || !relations.data) {
+		return { kind: "unavailable", issueId: issue.id };
 	}
 
 	return {
-		detail: {
-			kind: "ready",
-			issue: issue.data,
-			states: states.data,
-			labels: labels.data,
-			groups: groups.data,
+		kind: "ready",
+		issueId: issue.id,
+		around: {
+			unread: unreadParts({
+				watching: [follow, watchers],
+				changes: [codeLinks, mirrorConflicts, shipping],
+				runs: [runs, changeset],
+				questions: [questions],
+			}),
 			activity: readActivity(activity.data),
-			members: members.data.members,
 			children: children.data.issues,
 			childProgress: children.data.progress,
-			candidates: (candidates.data?.issues ?? []).map(candidateOf),
 			relations: relations.data.groups,
-			cycles: (cycles.data ?? []).filter((cycle) => cycle.phase !== "closed"),
-			projects: (projects.data ?? []).filter((project) => !project.archived),
 			comments: readThread(comments.data),
 			attachments: readAttachments(attachments.data),
 			follow: follow.data?.state ?? "muted",
@@ -214,7 +143,6 @@ export const load: PageServerLoad = async ({
 			delegation: delegations.data
 				? currentDelegation(delegations.data)
 				: { kind: "unavailable" },
-			agents: delegatable.data ?? [],
 			runs: runs.data ?? [],
 			changeset: changeset.data,
 			questions: questions.data?.questions ?? [],
@@ -225,12 +153,16 @@ export const load: PageServerLoad = async ({
 			criteria: readCriteria(criteria.data),
 		},
 	};
-};
+}
 
-function around(url: URL): { around?: string } {
-	const comment = url.searchParams.get("comment");
+function unreadParts(answers: Record<IssuePart, { response: Response }[]>): IssuePart[] {
+	const parts = Object.entries(answers) as [IssuePart, { response: Response }[]][];
 
-	return comment ? { around: comment } : {};
+	return parts
+		.filter(([, asked]) =>
+			asked.some(({ response }) => response.status === 429 || response.status >= 500)
+		)
+		.map(([part]) => part);
 }
 
 function readCriteria(page: components["schemas"]["AcceptanceCriterionList"] | undefined): CriteriaPanel {
@@ -254,11 +186,4 @@ function readAttachments(
 	if (page.attachments.length === 0) return { kind: "empty" };
 
 	return { kind: "ready", attachments: page.attachments };
-}
-
-function readActivity(page: components["schemas"]["ActivityPage"] | undefined): ActivityFeed {
-	if (!page) return { kind: "unavailable" };
-	if (page.events.length === 0) return { kind: "empty" };
-
-	return { kind: "ready", events: page.events, nextCursor: page.nextCursor };
 }

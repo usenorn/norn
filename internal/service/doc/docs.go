@@ -3,6 +3,7 @@ package doc
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -170,6 +171,32 @@ func (s *docsService) Get(ctx context.Context, workspaceID, docID uuid.UUID) (en
 	return doc.ViewedBy(decision.Reader), nil
 }
 
+func (s *docsService) ListByIDs(
+	ctx context.Context,
+	workspaceID uuid.UUID,
+	docIDs []uuid.UUID,
+) ([]entity.Doc, error) {
+	decision, err := s.knowledge.Reader(ctx, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+
+	docs, err := s.docs.ListByIDs(ctx, workspaceID, docIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	visible := make([]entity.Doc, 0, len(docs))
+
+	for _, doc := range docs {
+		if decision.Reader.Sees(doc.Access()) {
+			visible = append(visible, doc.ViewedBy(decision.Reader))
+		}
+	}
+
+	return visible, nil
+}
+
 func (s *docsService) List(
 	ctx context.Context,
 	workspaceID uuid.UUID,
@@ -229,6 +256,35 @@ func (s *docsService) List(
 	}
 
 	return list, nil
+}
+
+func (s *docsService) Outline(ctx context.Context, workspaceID uuid.UUID) (service.DocOutline, error) {
+	decision, err := s.knowledge.Reader(ctx, workspaceID)
+	if err != nil {
+		return service.DocOutline{}, err
+	}
+
+	reader := decision.Reader
+
+	summaries, err := s.docs.List(ctx, workspaceID, repository.DocFilter{
+		AllProjects:      reader.AllProjects,
+		ProjectIDs:       reader.ProjectIDs,
+		PersonalAuthorID: reader.PersonalAuthor(),
+	}, entity.DocPage{Limit: entity.DocOutlineMaxSize}.Lookahead())
+	if err != nil {
+		return service.DocOutline{}, err
+	}
+
+	outline := service.DocOutline{Partial: len(summaries) > entity.DocOutlineMaxSize}
+	if outline.Partial {
+		summaries = summaries[:entity.DocOutlineMaxSize]
+	}
+
+	outline.Docs = slices.DeleteFunc(summaries, func(summary entity.DocSummary) bool {
+		return !reader.Sees(summary.Access())
+	})
+
+	return outline, nil
 }
 
 func (s *docsService) Search(

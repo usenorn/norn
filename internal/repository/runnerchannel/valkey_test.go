@@ -3,6 +3,7 @@ package runnerchannel_test
 import (
 	"context"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -17,7 +18,7 @@ import (
 	"github.com/usenorn/norn/internal/repository/runnerchannel"
 )
 
-func newChannel(t *testing.T) (repository.RunnerChannel, uuid.UUID) {
+func reachable(t *testing.T) config.Valkey {
 	t.Helper()
 
 	addr := strings.TrimSpace(os.Getenv("NORN_VALKEY_ADDR"))
@@ -25,11 +26,22 @@ func newChannel(t *testing.T) (repository.RunnerChannel, uuid.UUID) {
 		t.Skip("NORN_VALKEY_ADDR is unset, so there is no valkey to spool against")
 	}
 
-	cfg := config.Valkey{Addr: addr, PoolSize: 4, DialTimeout: 2 * time.Second, WriteTimeout: 2 * time.Second, ReadTimeout: 2 * time.Second}
+	db, _ := strconv.Atoi(os.Getenv("NORN_VALKEY_DB"))
+
+	return config.Valkey{
+		Addr: addr, DB: db, PoolSize: 4,
+		DialTimeout: 2 * time.Second, WriteTimeout: 2 * time.Second, ReadTimeout: 2 * time.Second,
+	}
+}
+
+func newChannel(t *testing.T) (repository.RunnerChannel, uuid.UUID) {
+	t.Helper()
+
+	cfg := reachable(t)
 
 	writer, closeWriter, err := valkey.New(cfg)
 	if err != nil {
-		t.Skipf("no valkey at %s: %v", addr, err)
+		t.Skipf("no valkey at %s: %v", cfg.Addr, err)
 	}
 
 	t.Cleanup(closeWriter)
@@ -137,12 +149,7 @@ func TestAnUnreadRunnerSpoolDoesNotLiveForever(t *testing.T) {
 		t.Fatalf("append: %v", err)
 	}
 
-	addr := strings.TrimSpace(os.Getenv("NORN_VALKEY_ADDR"))
-
-	client, closeClient, err := valkey.New(config.Valkey{
-		Addr: addr, PoolSize: 2, DialTimeout: 2 * time.Second,
-		WriteTimeout: 2 * time.Second, ReadTimeout: 2 * time.Second,
-	})
+	client, closeClient, err := valkey.New(reachable(t))
 	if err != nil {
 		t.Fatalf("open valkey: %v", err)
 	}
@@ -196,6 +203,43 @@ func TestTheNewestConnectionHoldsTheChannel(t *testing.T) {
 
 	if !held.Live() || held.Epoch != "second" {
 		t.Fatalf("presence reports %+v, want the second connection holding it", held)
+	}
+}
+
+func TestPresencesAreReadTogetherExactlyAsTheyAreAlone(t *testing.T) {
+	channel, busy := newChannel(t)
+	ctx := context.Background()
+	idle, absent := uuid.New(), uuid.New()
+	now := time.Now().UTC()
+
+	for _, attached := range []uuid.UUID{busy, idle} {
+		if err := channel.Attach(ctx, attached, attached.String(), now); err != nil {
+			t.Fatalf("attach: %v", err)
+		}
+	}
+
+	if err := channel.Renew(ctx, busy, busy.String(), entity.RunnerLoad{Capacity: 4, Used: 3}, now); err != nil {
+		t.Fatalf("renew: %v", err)
+	}
+
+	presences, err := channel.Presences(ctx, []uuid.UUID{absent, busy, idle})
+	if err != nil {
+		t.Fatalf("presences: %v", err)
+	}
+
+	if len(presences) != 3 || !presences[busy].Live() || presences[busy].Load.Used != 3 || presences[absent].Live() {
+		t.Fatalf("presences report %+v, want two live runners and an absent one", presences)
+	}
+
+	for _, runnerID := range []uuid.UUID{absent, busy, idle} {
+		alone, err := channel.Presence(ctx, runnerID)
+		if err != nil {
+			t.Fatalf("presence: %v", err)
+		}
+
+		if presences[runnerID] != alone {
+			t.Errorf("together %+v, alone %+v", presences[runnerID], alone)
+		}
 	}
 }
 

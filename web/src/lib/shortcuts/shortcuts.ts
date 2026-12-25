@@ -111,7 +111,8 @@ const declared = [
 
 	{ id: "triage-accept", keys: ["a"], label: "Accept", group: "triage" },
 	{ id: "triage-decline", keys: ["d"], label: "Decline", group: "triage" },
-	{ id: "triage-move", keys: ["m"], label: "Move to a team", group: "triage" },
+	{ id: "triage-duplicate", keys: ["m"], label: "Mark as a duplicate", group: "triage" },
+	{ id: "triage-send", keys: ["t"], label: "Send to a team", group: "triage" },
 	{
 		id: "triage-close",
 		keys: ["escape"],

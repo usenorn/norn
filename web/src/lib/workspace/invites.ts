@@ -6,7 +6,8 @@ export type InviteStatus =
 	| "invalid"
 	| "existing_member"
 	| "sent"
-	| "failed";
+	| "failed"
+	| "closed";
 
 export type Invite = {
 	email: string;
@@ -17,8 +18,8 @@ export type Invite = {
 };
 
 export type InviteBatch =
-	| { kind: "composing" }
 	| { kind: "results"; rows: Invite[] }
+	| { kind: "forbidden" }
 	| { kind: "unavailable" };
 
 type InvitationResult = components["schemas"]["InvitationResult"];
@@ -50,6 +51,21 @@ export function inviteFromResult(
 		status: result.invitation ? deliveryStatus[result.invitation.delivery] : "pending",
 		invitationId: result.invitation?.id,
 	};
+}
+
+export function withDeliveries(
+	rows: Invite[],
+	outstanding: { id: string; delivery: InvitationDelivery }[]
+): Invite[] {
+	const deliveries = new Map(outstanding.map(({ id, delivery }) => [id, delivery]));
+
+	return rows.map((row) => {
+		if (!row.invitationId || row.status !== "pending") return row;
+
+		const delivery = deliveries.get(row.invitationId);
+
+		return { ...row, status: delivery ? deliveryStatus[delivery] : "closed" };
+	});
 }
 
 export function counted(count: number, singular: string, plural: string): string {

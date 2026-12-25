@@ -107,10 +107,6 @@ const languagesByExtension: Record<string, BundledLanguage> = {
 
 const languageOfName: Record<string, BundledLanguage> = { Dockerfile: "dockerfile" };
 
-export const highlightedLanguages: BundledLanguage[] = [
-	...new Set([...Object.values(languagesByExtension), ...Object.values(languageOfName)]),
-];
-
 export function languageOf(path: string): BundledLanguage | undefined {
 	const name = path.split("/").at(-1) ?? "";
 
@@ -341,10 +337,6 @@ export function anchorOf(line: DiffLine): DiffAnchor {
 	if (line.kind === "remove") return { side: "old", line: line.oldLine ?? 0 };
 
 	return { side: "new", line: line.newLine ?? 0 };
-}
-
-export function sameAnchor(left: DiffAnchor, right: DiffAnchor): boolean {
-	return left.side === right.side && left.line === right.line;
 }
 
 export function lineKey(line: DiffLine): string {

@@ -51,8 +51,10 @@ func (s *workflowStatesService) reclassify(
 
 	now := time.Now().UTC()
 
+	entries := make([]entity.Activity, 0, len(held))
+
 	for _, issue := range held {
-		if err := s.activity.Record(ctx, entity.Activity{
+		entries = append(entries, entity.Activity{
 			WorkspaceID:  issue.WorkspaceID,
 			Subject:      entity.IssueSubject(issue.ID),
 			Actor:        decision.ActivityActor(),
@@ -63,12 +65,10 @@ func (s *workflowStatesService) reclassify(
 			ToCategory:   category,
 			Version:      issue.Version,
 			CreatedAt:    now,
-		}); err != nil {
-			return err
-		}
+		})
 	}
 
-	return nil
+	return s.activity.RecordAll(ctx, entries)
 }
 
 func (s *workflowStatesService) rehouse(
@@ -83,8 +83,10 @@ func (s *workflowStatesService) rehouse(
 
 	now := time.Now().UTC()
 
+	entries := make([]entity.Activity, 0, len(held))
+
 	for _, issue := range held {
-		if err := s.activity.Record(ctx, entity.Activity{
+		entries = append(entries, entity.Activity{
 			WorkspaceID:  issue.WorkspaceID,
 			Subject:      entity.IssueSubject(issue.ID),
 			Actor:        decision.ActivityActor(),
@@ -95,12 +97,10 @@ func (s *workflowStatesService) rehouse(
 			ToCategory:   joining.Category,
 			Version:      issue.Version,
 			CreatedAt:    now,
-		}); err != nil {
-			return err
-		}
+		})
 	}
 
-	return nil
+	return s.activity.RecordAll(ctx, entries)
 }
 
 func (s *workflowStatesService) decide(
@@ -191,6 +191,37 @@ func (s *workflowStatesService) List(
 	}
 
 	return s.states.ListByTeamID(ctx, teamID)
+}
+
+func (s *workflowStatesService) ListAcrossTeams(
+	ctx context.Context,
+	workspaceID uuid.UUID,
+) ([]entity.WorkflowState, error) {
+	decision, err := s.decide(ctx, workspaceID, entity.ActionRead)
+	if err != nil {
+		return nil, err
+	}
+
+	teams, err := s.teams.ListVisibleTo(
+		ctx,
+		workspaceID,
+		decision.Actor.AccountID,
+		"",
+		decision.Scope.IncludePrivate,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	covered := make([]uuid.UUID, 0, len(teams))
+
+	for _, team := range teams {
+		if decision.Scope.Covers(team.ID) {
+			covered = append(covered, team.ID)
+		}
+	}
+
+	return s.states.ListByTeamIDs(ctx, covered)
 }
 
 func (s *workflowStatesService) Create(

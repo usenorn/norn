@@ -14,8 +14,6 @@
 		states = [],
 		now,
 		timezone,
-		nameOf,
-		working = false,
 		onstate,
 	}: {
 		children: Issue[];
@@ -23,8 +21,6 @@
 		states?: WorkflowState[];
 		now: string;
 		timezone: string;
-		nameOf: (accountId: string | undefined) => string;
-		working?: boolean;
 		onstate?: (child: Issue, stateId: string) => void;
 	} = $props();
 
@@ -53,7 +49,6 @@
 									{...props}
 									variant="row"
 									size="row"
-									disabled={working}
 									aria-label="Change status on {child.reference}"
 								>
 									<StatusIcon category={child.state.category} name={child.state.name} />
@@ -90,10 +85,10 @@
 							{onDayMonth(child.dueOn, now, timezone)}
 						</span>
 					{/if}
-					{#if nameOf(child.assigneeAccountId)}
+					{#if child.assigneeName}
 						<PersonAvatar
 							accountId={child.assigneeAccountId ?? ""}
-							name={nameOf(child.assigneeAccountId)}
+							name={child.assigneeName}
 							size="xs"
 							class="relative z-1"
 						/>

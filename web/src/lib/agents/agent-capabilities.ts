@@ -55,11 +55,6 @@ export type McpConnectOutcome =
 	| { kind: "removed" }
 	| { kind: "failed"; reference?: string };
 
-export type CapabilityMutation =
-	| { kind: "idle" }
-	| { kind: "working"; id: string }
-	| { kind: "failed"; failure: AgentCapabilityFailure };
-
 const conflictMessages: Record<ConflictCode, string> = {
 	skill_name_taken: "This agent already has a skill with that name. Rename one in its SKILL.md.",
 	mcp_server_name_taken: "This agent already has an MCP server with that name.",
@@ -213,7 +208,45 @@ export type CapabilityRows =
 	| { kind: "loading" }
 	| { kind: "forbidden" }
 	| { kind: "unavailable" }
-	| { kind: "listed"; skills: SkillEntry[]; servers: McpServerEntry[] };
+	| { kind: "listed"; library: boolean; skills: SkillEntry[]; servers: McpServerEntry[] };
+
+export type ListedRows = Extract<CapabilityRows, { kind: "listed" }>;
+
+export function withSkill(rows: ListedRows, skill: AgentSkill): ListedRows {
+	const listed = rows.skills.some((entry) => entry.skill.id === skill.id);
+
+	return {
+		...rows,
+		skills: listed
+			? rows.skills.map((entry) => (entry.skill.id === skill.id ? { ...entry, skill } : entry))
+			: [...rows.skills, { skill, shared: false, usedBy: rows.library ? [] : undefined }],
+	};
+}
+
+export function withServer(rows: ListedRows, server: AgentMcpServer): ListedRows {
+	const listed = rows.servers.some((entry) => entry.server.id === server.id);
+
+	return {
+		...rows,
+		servers: listed
+			? rows.servers.map((entry) => (entry.server.id === server.id ? { ...entry, server } : entry))
+			: [...rows.servers, { server, shared: false, usedBy: rows.library ? [] : undefined }],
+	};
+}
+
+export function withoutCapability(rows: ListedRows, id: string): ListedRows {
+	return {
+		...rows,
+		skills: rows.skills.filter((entry) => entry.skill.id !== id),
+		servers: rows.servers.filter((entry) => entry.server.id !== id),
+	};
+}
+
+export function pulledLine(before: AgentSkill, after: AgentSkill): string {
+	return before.contentHash === after.contentHash
+		? `${after.name} is already up to date.`
+		: `${after.name} is updated from its source.`;
+}
 
 export function agentRows(capabilities: AgentCapabilities): CapabilityRows {
 	switch (capabilities.kind) {
@@ -222,10 +255,11 @@ export function agentRows(capabilities: AgentCapabilities): CapabilityRows {
 		case "unavailable":
 			return capabilities;
 		case "empty":
-			return { kind: "listed", skills: [], servers: [] };
+			return { kind: "listed", library: false, skills: [], servers: [] };
 		case "ready":
 			return {
 				kind: "listed",
+				library: false,
 				skills: capabilities.skills.map((skill) => ({ skill, shared: skill.library })),
 				servers: capabilities.mcpServers.map((server) => ({ server, shared: server.library })),
 			};
@@ -239,10 +273,11 @@ export function libraryRows(listing: AgentLibraryListing, agentName: (id: string
 		case "unavailable":
 			return listing;
 		case "empty":
-			return { kind: "listed", skills: [], servers: [] };
+			return { kind: "listed", library: true, skills: [], servers: [] };
 		case "ready":
 			return {
 				kind: "listed",
+				library: true,
 				skills: listing.library.skills.map((entry) => ({
 					skill: entry.skill,
 					shared: false,

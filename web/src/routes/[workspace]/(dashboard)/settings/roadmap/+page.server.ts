@@ -43,11 +43,13 @@ async function readView(api: Client<paths>, workspaceId: string): Promise<Roadma
 	if (roadmap.response.status === 403) return { kind: "forbidden" };
 	if (!roadmap.data) return { kind: "unavailable" };
 
-	return { kind: "ready", roadmap: roadmap.data, projects: projects.data ?? [] };
+	return { kind: "ready", roadmap: roadmap.data, projects: projects.data ?? null };
 }
 
-export const load: PageServerLoad = async ({ depends, route, locals, parent, url }) => {
-	const { workspace } = await parent();
+export const load: PageServerLoad = async ({ depends, route, locals, url, params }) => {
+	const scope = locals.scope({ params, url });
+
+	const { workspace } = await scope.reach();
 
 	depends(keys.page(route.id), keys.roadmap(workspace.id));
 
@@ -88,19 +90,22 @@ export const actions: Actions = {
 		if (data) {
 			form.data = settingsInputOf(data);
 
-			return message(form, { kind: "saved" });
+			return message(form, { kind: "saved", roadmap: data });
 		}
 
 		const failure = roadmapFailure(error, response.status);
 
 		if (failure.kind === "invalid") {
+			let placed = 0;
+
 			for (const field of failure.errors) {
 				if (field.field === "title" || field.field === "description") {
 					setError(form, field.field, roadmapFieldMessage(field));
+					placed += 1;
 				}
 			}
 
-			return fail(400, { form });
+			if (placed === failure.errors.length) return fail(400, { form });
 		}
 
 		return message(form, { kind: "failed", failure }, { status: failureStatus[failure.kind] });

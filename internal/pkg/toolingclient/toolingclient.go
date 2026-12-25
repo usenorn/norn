@@ -12,6 +12,7 @@ import (
 	"syscall"
 
 	"github.com/usenorn/norn/internal/config"
+	"github.com/usenorn/norn/internal/observability/tracing"
 	"github.com/usenorn/norn/internal/pkg/outbound"
 )
 
@@ -58,13 +59,13 @@ func guarded(cfg config.AgentTooling, control func(string, string, syscall.RawCo
 
 	return &http.Client{
 		Timeout: cfg.RequestTimeout,
-		Transport: &http.Transport{
+		Transport: &tracing.Transport{Inner: &http.Transport{
 			Proxy:                 http.ProxyFromEnvironment,
 			DialContext:           dialer.DialContext,
 			TLSHandshakeTimeout:   cfg.DialTimeout,
 			ResponseHeaderTimeout: cfg.RequestTimeout,
 			ForceAttemptHTTP2:     true,
-		},
+		}},
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		},

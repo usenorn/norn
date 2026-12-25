@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Raised } from "#lib/toast/toasts.js";
-import type { Issue } from "./issues";
+import type { DescribedIssue } from "./issues";
 import { announceCreated } from "./created-toast";
 
 const raised: { message: string; options: Raised }[] = [];
@@ -18,8 +18,8 @@ vi.mock("#lib/clipboard.js", () => ({
 	},
 }));
 
-function filed(descriptionDoc?: Issue["descriptionDoc"]): Issue {
-	return { reference: "NORN-9", description: "", descriptionDoc } as Issue;
+function filed(descriptionDoc?: DescribedIssue["descriptionDoc"]): DescribedIssue {
+	return { reference: "NORN-9", description: "", descriptionDoc } as DescribedIssue;
 }
 
 describe("the toast for a freshly created issue", () => {

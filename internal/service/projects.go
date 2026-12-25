@@ -22,6 +22,15 @@ type ProjectView struct {
 	LatestStatus  *entity.ProjectStatusUpdate
 }
 
+type ProjectHome struct {
+	ProjectView
+	Members  []ProjectMemberView
+	Links    []entity.ProjectLink
+	Updates  []entity.ProjectStatusUpdate
+	Progress entity.ProjectIssueProgress
+	Activity ActivityPage
+}
+
 type CreateProjectInput struct {
 	WorkspaceID   uuid.UUID
 	Slug          string
@@ -64,6 +73,7 @@ type Projects interface {
 	Create(ctx context.Context, input CreateProjectInput) (ProjectView, error)
 	Get(ctx context.Context, workspaceID, projectID uuid.UUID) (ProjectView, error)
 	GetBySlug(ctx context.Context, workspaceID uuid.UUID, slug string) (ProjectView, error)
+	Home(ctx context.Context, workspaceID uuid.UUID, slug string) (ProjectHome, error)
 	List(ctx context.Context, workspaceID uuid.UUID, input ListProjectsInput) ([]ProjectView, error)
 	Update(ctx context.Context, workspaceID, projectID uuid.UUID, input UpdateProjectInput) (ProjectView, error)
 	SetState(ctx context.Context, workspaceID, projectID uuid.UUID, state entity.ProjectState) (ProjectView, error)

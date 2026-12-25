@@ -14,6 +14,7 @@ import (
 	reflect "reflect"
 
 	uuid "github.com/google/uuid"
+	entity "github.com/usenorn/norn/internal/entity"
 	service "github.com/usenorn/norn/internal/service"
 	gomock "go.uber.org/mock/gomock"
 )
@@ -158,6 +159,21 @@ func (m *MockCycles) List(ctx context.Context, workspaceID uuid.UUID, input serv
 func (mr *MockCyclesMockRecorder) List(ctx, workspaceID, input any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "List", reflect.TypeOf((*MockCycles)(nil).List), ctx, workspaceID, input)
+}
+
+// Outcome mocks base method.
+func (m *MockCycles) Outcome(ctx context.Context, workspaceID, cycleID uuid.UUID) (entity.CycleOutcome, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Outcome", ctx, workspaceID, cycleID)
+	ret0, _ := ret[0].(entity.CycleOutcome)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Outcome indicates an expected call of Outcome.
+func (mr *MockCyclesMockRecorder) Outcome(ctx, workspaceID, cycleID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Outcome", reflect.TypeOf((*MockCycles)(nil).Outcome), ctx, workspaceID, cycleID)
 }
 
 // Report mocks base method.

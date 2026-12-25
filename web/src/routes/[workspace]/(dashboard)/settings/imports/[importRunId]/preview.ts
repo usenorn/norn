@@ -49,6 +49,26 @@ export const importRunPreviewStates: Record<string, ImportRunPreview> = import.m
 				},
 			},
 
+			asking: {
+				view: {
+					kind: "asking",
+					run: {
+						id: "00000000-0000-4000-8000-0000000d2099",
+						sourceKind: "csv",
+						sourceLabel: "Support backlog",
+						status: "draft",
+						acknowledgeTriage: false,
+						unknownReferences: "skip",
+						sourceSecretSet: false,
+						attempt: 0,
+						staged: 0,
+						processed: 0,
+						createdAt: "2026-08-06T09:02:00Z",
+						updatedAt: "2026-08-06T09:02:00Z",
+					},
+				},
+			},
+
 			catalogue: {
 				view: {
 					kind: "catalogue",

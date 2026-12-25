@@ -15,5 +15,6 @@
 	rules={data.rules}
 	settings={data.sourceControlSettings}
 	states={statesOf(data.states)}
+	statesUnavailable={data.states.kind === "unavailable"}
 	locked={scope.archived || scope.readOnly}
 />

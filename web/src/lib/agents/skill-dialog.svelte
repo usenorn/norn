@@ -43,6 +43,7 @@
 
 	let tab = $state<"import" | "write">("import");
 	let discovery = $state.raw<Discovery>({ kind: "idle" });
+	let started: SkillDialogMode | null = null;
 	let failure = $state<AgentCapabilityFailure | null>(null);
 
 	const importForm = superForm(defaults(zod4(skillSourceSchema)), {
@@ -50,6 +51,7 @@
 		SPA: true,
 		validators: zod4Client(skillSourceSchema),
 		resetForm: false,
+		invalidateAll: false,
 		onUpdate: async ({ form: entered }) => {
 			if (!entered.valid) return;
 
@@ -72,6 +74,7 @@
 		SPA: true,
 		validators: zod4Client(skillWriteSchema),
 		resetForm: false,
+		invalidateAll: false,
 		onUpdate: async ({ form: entered }) => {
 			if (!entered.valid) return;
 
@@ -107,8 +110,9 @@
 	const stale = $derived(discovery.kind === "resolved" && discovery.source !== $importData.source.trim());
 
 	$effect(() => {
-		if (!open) return;
+		if (!open || started === mode) return;
 
+		started = mode;
 		failure = null;
 		discovery = { kind: "idle" };
 		tab = mode.kind === "rewrite" ? "write" : "import";
@@ -175,6 +179,7 @@
 			}
 
 			onsaved(data);
+			started = null;
 			open = false;
 		} catch {
 			failure = { kind: "unavailable" };
@@ -201,7 +206,12 @@
 	}
 </script>
 
-<Dialog.Root bind:open>
+<Dialog.Root
+	{open}
+	onOpenChange={(next) => {
+		if (!busy) open = next;
+	}}
+>
 	<Dialog.Content variant="scrollable" class="sm:max-w-140">
 		<Dialog.Header>
 			<Dialog.Title>{mode.kind === "rewrite" ? `Edit ${mode.skill.name}` : "Add a skill"}</Dialog.Title>
@@ -354,7 +364,7 @@
 					<Dialog.Footer>
 						<Button type="button" variant="secondary" disabled={busy} onclick={() => (open = false)}>Cancel</Button>
 						<Form.Button loading={$writing} disabled={busy}>
-							{$writing ? "Saving…" : mode.kind === "rewrite" ? "Save skill" : "Add skill"}
+							{$writing ? ($writeData.archive ? "Uploading…" : "Saving…") : mode.kind === "rewrite" ? "Save skill" : "Add skill"}
 						</Form.Button>
 					</Dialog.Footer>
 				</form>

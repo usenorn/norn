@@ -1,22 +1,30 @@
 <script lang="ts">
 	import ThreadIcon from "#lib/components/norn/thread-icon.svelte";
 	import Chisel from "#lib/components/norn/chisel.svelte";
+	import { statesByTeam } from "#lib/team/states.js";
+	import { provideCounts } from "#lib/workspace/counts.svelte.js";
 	import { page } from "$app/state";
-	import { goto, invalidate } from "$app/navigation";
+	import { goto } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { keys } from "#lib/api/keys.js";
 	import AccountSwitcher from "#lib/account/account-switcher.svelte";
 	import { logoSource } from "#lib/workspace/logo.js";
 	import SearchPalette from "#lib/search/search-palette.svelte";
+	import RefreshNotice from "#lib/components/norn/refresh-notice.svelte";
 	import StaleBanner from "#lib/realtime/stale-banner.svelte";
-	import { invalidatedBy, provideRealtime } from "#lib/realtime/connection.svelte.js";
+	import {
+		invalidatedBy,
+		pollWhileDegradedMs,
+		polledKeys,
+		provideRealtime,
+	} from "#lib/realtime/connection.svelte.js";
 	import ProviderRequired from "#lib/workspace/provider-required.svelte";
 	import Kbd from "#lib/components/norn/kbd.svelte";
 	import { canCreateLabels } from "#lib/labels/create-label.js";
+	import NewIssueDialog from "#lib/issues/deferred-new-issue-dialog.svelte";
 	import { provideNewIssue } from "#lib/issues/new-issue.svelte.js";
 	import { provideCommandTargets } from "#lib/command/scope.svelte.js";
-	import { applyDensity, readDensity } from "#lib/layout/density.js";
-	import { showToast } from "#lib/toast/toasts.js";
-	import { announceCreated } from "#lib/issues/created-toast.js";
+	import { announceCreated, answerRefusal } from "#lib/issues/created-toast.js";
 	import type { CreationOutcome } from "#lib/issues/creating.js";
 	import { calendarDate } from "#lib/time.js";
 	import ShortcutHelp from "#lib/shortcuts/shortcut-help.svelte";
@@ -73,7 +81,7 @@
 	const pathname = $derived(page.url.pathname);
 	const contextUrl = $derived.by(() => {
 		const from = page.params.reference && listReturn(page.url, slug, "");
-		return from ? new URL(from, page.url.href) : page.url;
+		return from ? new URL(from, page.url.href) : (page.shallow?.url ?? page.url);
 	});
 	const search = $derived(contextUrl.searchParams);
 	const current = $derived((href: string) => isCurrent(contextUrl.pathname, contextUrl.searchParams, href));
@@ -119,6 +127,18 @@
 	});
 
 	$effect(() => {
+		if (!realtime.degraded) return;
+
+		const opened = workspaceId;
+		const timer = setInterval(
+			() => realtime.refetch(...polledKeys(opened)),
+			pollWhileDegradedMs
+		);
+
+		return () => clearInterval(timer);
+	});
+
+	$effect(() => {
 		const wake = () => {
 			if (document.visibilityState === "visible") void realtime.flush();
 		};
@@ -132,41 +152,14 @@
 	const shortcuts = provideShortcuts();
 	const searchKeys = keycap(shortcutOf("search"), isApplePlatform());
 
-	$effect(() => {
-		drainEarlyKeys((event) => shortcuts.handle(event));
-	});
-
 	let helping = $state(false);
 
 	bindRoam(provideRoam());
 
 	const raising = provideNewIssue();
-
-	let newIssueDialog = $state<Promise<typeof import("#lib/issues/new-issue-dialog.svelte")>>();
-
-	function loadNewIssueDialog() {
-		newIssueDialog ??= import("#lib/issues/new-issue-dialog.svelte");
-	}
-
-	$effect(() => {
-		if (raising.open) loadNewIssueDialog();
-	});
-
-	$effect(() => {
-		if (typeof requestIdleCallback !== "function") {
-			const timer = setTimeout(loadNewIssueDialog, 1500);
-
-			return () => clearTimeout(timer);
-		}
-
-		const idle = requestIdleCallback(loadNewIssueDialog, { timeout: 4000 });
-
-		return () => cancelIdleCallback(idle);
-	});
+	const states = $derived(statesByTeam(data.states));
 
 	provideCommandTargets();
-
-	$effect(() => applyDensity(readDensity()));
 
 	holdShortcuts(() => raising.open);
 
@@ -196,9 +189,7 @@
 
 	async function settled(outcome: CreationOutcome, where: string, workspaceId: string) {
 		if (outcome.kind === "refused") {
-			showToast(outcome.failure);
-
-			if (outcome.input && !raising.open) raising.raise(outcome.input);
+			answerRefusal(outcome, (input) => raising.raise(input));
 
 			return;
 		}
@@ -209,7 +200,10 @@
 			page.url.origin
 		);
 
-		await invalidate(keys.issues(workspaceId));
+		await Promise.all([
+			invalidate(keys.issues(workspaceId)),
+			...(outcome.issue.triageState === "waiting" ? [invalidate(keys.triage(workspaceId))] : []),
+		]);
 	}
 
 	$effect(() => {
@@ -220,7 +214,9 @@
 		return () => released.forEach((release) => release());
 	});
 
-	const nav = $derived(primaryNav(slug, data.waiting, data.unread));
+	const dayCheckMs = 60_000;
+	const counts = provideCounts(() => data.counts);
+	const nav = $derived(primaryNav(slug, counts.shown.waiting, counts.shown.unread));
 	const views = $derived(viewEntries(slug, data.views ?? []));
 	const tabs = $derived(mobileNav(slug));
 
@@ -238,8 +234,26 @@
 		return nav.find((entry) => current(entry.href))?.label;
 	});
 	const today = $derived(calendarDate(data.now, data.workspace.timezone));
+
+	$effect(() => {
+		const { id, timezone } = data.workspace;
+		const dated = () => calendarDate(new Date().toISOString(), timezone);
+		let day = dated();
+		const watching = setInterval(() => {
+			if (dated() === day) return;
+
+			day = dated();
+			void invalidate(keys.workspaceScope(id));
+			void invalidate(keys.issues(id));
+		}, dayCheckMs);
+
+		return () => clearInterval(watching);
+	});
 	const cycleFor = $derived((teamId: string) => data.cycles.find((entry) => entry.teamId === teamId));
 
+	$effect(() => {
+		drainEarlyKeys((event) => shortcuts.handle(event));
+	});
 </script>
 
 <div class="thread-frame relative flex h-dvh bg-background" style="--sidebar-width: {panels.width('sidebar')}px">
@@ -486,6 +500,14 @@
 			{#if narrowed}
 				<ProviderRequired workspace={data.workspace} />
 			{:else}
+				{#if data.incomplete}
+					<RefreshNotice
+						title="Part of this workspace did not load"
+						onrefresh={() => invalidate(keys.workspaceScope(data.workspace.id))}
+					>
+						Lists and permissions on this page may be missing something. Nothing was changed.
+					</RefreshNotice>
+				{/if}
 				{@render children()}
 			{/if}
 		</main>
@@ -508,7 +530,7 @@
 					aria-current={current(entry.href) ? "page" : undefined}
 					class="relative flex flex-1 flex-col items-center justify-center gap-0.5 text-2xs font-medium text-muted-foreground data-[active=true]:text-ink-900 data-[active=true]:before:absolute data-[active=true]:before:-top-px data-[active=true]:before:right-4 data-[active=true]:before:left-4 data-[active=true]:before:h-0.5 data-[active=true]:before:bg-thread"
 				>
-					<ThreadIcon name={entry.thread} active={current(entry.href)} board={search.get("layout") === "board"} unread={data.unread > 0} />
+					<ThreadIcon name={entry.thread} active={current(entry.href)} board={search.get("layout") === "board"} unread={counts.shown.unread > 0} />
 					{entry.label}
 				</a>
 			{/each}
@@ -520,27 +542,25 @@
 
 <ShortcutHelp bind:open={helping} />
 
-{#if teams.length > 0 && newIssueDialog}
-	{#await newIssueDialog then { default: NewIssueDialog }}
-		<NewIssueDialog
-			bind:open={raising.open}
-			workspaceId={data.workspace.id}
-			workspace={data.workspace.slug}
-			{teams}
-			states={{}}
-			members={data.members}
-			labels={data.labels}
-			projects={data.projects}
-			{today}
-			now={data.now}
-			prefill={raising.prefill}
-			canCreateLabel={canCreateLabels(
-				data.members.find((member) => member.accountId === data.member.id)?.role
-			)}
-			onraising={raising.onraising}
-			onsettled={settlement}
-		/>
-	{/await}
+{#if teams.length > 0}
+	<NewIssueDialog
+		bind:open={raising.open}
+		workspaceId={data.workspace.id}
+		workspace={data.workspace.slug}
+		{teams}
+		{states}
+		members={data.members}
+		labels={data.labels}
+		projects={data.projects}
+		{today}
+		now={data.now}
+		prefill={raising.prefill}
+		canCreateLabel={canCreateLabels(
+			data.members.find((member) => member.accountId === data.member.id)?.role
+		)}
+		onraising={raising.onraising}
+		onsettled={settlement}
+	/>
 {/if}
 
 <SearchPalette

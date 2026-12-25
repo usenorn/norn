@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const repository = z
+export const repositoryNameSchema = z
 	.string()
 	.trim()
 	.min(1, "Name the repository, as owner/name.")
@@ -35,7 +35,7 @@ export const connectSourceControlSchema = z
 
 export const addRepositorySchema = z.object({
 	connectionId: z.string().min(1, "Choose a connection."),
-	fullName: repository,
+	fullName: repositoryNameSchema,
 	mirrorLabel: z
 		.string()
 		.trim()
@@ -49,16 +49,17 @@ export const addRepositorySchema = z.object({
 		.optional(),
 });
 
+export const repositoriesAtOnce = 50;
+
+export const connectRepositoriesFormId = "connect-repositories";
+
 export const connectRepositoriesSchema = z.object({
 	connectionId: z.string().min(1, "Choose a connection."),
-	// Several at once: an application installed across an account grants many, and connecting
-	// them one at a time is how somebody gives up half way.
 	fullNames: z
-		.array(repository)
+		.array(repositoryNameSchema)
 		.min(1, "Choose at least one repository, or type one below.")
-		.max(50, "Connect at most 50 at a time."),
+		.max(repositoriesAtOnce, `Connect at most ${repositoriesAtOnce} at a time.`),
 	mirrorLabel: z.string().trim().max(80, "Keep the label under 80 characters.").optional(),
-	// Optional on purpose: routes only narrow, and a repository with none reaches every team.
 	teamId: z.union([z.literal(""), z.uuid("Choose a team.")]).optional(),
 	pathPrefix: z.string().trim().max(200, "Keep the path under 200 characters.").optional(),
 });
@@ -121,9 +122,23 @@ export const mirrorIssueSchema = z.object({
 
 export type ConnectSourceControlInput = z.infer<typeof connectSourceControlSchema>;
 export type AddRepositoryInput = z.infer<typeof addRepositorySchema>;
+export type ConnectRepositoriesInput = z.infer<typeof connectRepositoriesSchema>;
 export type AddRouteInput = z.infer<typeof addRouteSchema>;
 export type MapIdentityInput = z.infer<typeof mapIdentitySchema>;
 export type SetTransitionRuleInput = z.infer<typeof setTransitionRuleSchema>;
 export type ReplaceTokenInput = z.infer<typeof replaceTokenSchema>;
 export type LinkCodeInput = z.infer<typeof linkCodeSchema>;
 export type MirrorIssueInput = z.infer<typeof mirrorIssueSchema>;
+
+export const branchTemplateLimit = 200;
+
+export const branchTemplateSchema = z.object({
+	branchTemplate: z
+		.string()
+		.trim()
+		.max(branchTemplateLimit, `Keep the template under ${branchTemplateLimit} characters.`)
+		.refine(
+			(template) => template === "" || template.includes("{reference}"),
+			"A template has to contain {reference}, or the branch names no issue."
+		),
+});

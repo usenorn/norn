@@ -316,10 +316,10 @@ func TestClosingADuplicateMovesOnlyTheDuplicate(t *testing.T) {
 		Update(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
 		DoAndReturn(func(
 			_ context.Context, id uuid.UUID, _ int, change entity.IssueChange, _ any, _ any,
-		) error {
+		) (entity.Issue, error) {
 			moved[id] = *change.StateID
 
-			return nil
+			return entity.Issue{}, nil
 		})
 
 	h.activity.EXPECT().Record(gomock.Any(), gomock.Any()).Return(nil).Times(3)
@@ -409,7 +409,7 @@ func TestADuplicateIsClosedFromTheCategoryReadUnderTheWorkflowGate(t *testing.T)
 	h.states.EXPECT().ShareByTeamID(gomock.Any(), teamID).Return([]entity.WorkflowState{canceled}, nil)
 	h.issues.EXPECT().
 		Update(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
-		Return(nil)
+		Return(entity.Issue{}, nil)
 
 	var from entity.StateCategory
 

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
+	import { untrack } from "svelte";
 	import { referenceColumns } from "#lib/components/norn/work-row.js";
 	import ScopeBar from "#lib/projects/scope-bar.svelte";
 	import LoadFailure from "#lib/components/norn/load-failure.svelte";
@@ -9,7 +11,8 @@
 	import Heading from "#lib/components/norn/heading.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import { goto, invalidate } from "$app/navigation";
+	import { goto } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { keys } from "#lib/api/keys.js";
 	import { page } from "$app/state";
 	import ChevronDown from "@lucide/svelte/icons/chevron-down";
@@ -31,7 +34,7 @@
 	import { api } from "#lib/api/index.js";
 	import { listCursor } from "#lib/shortcuts/list-cursor.svelte.js";
 	import { bindShortcuts, holdShortcuts } from "#lib/shortcuts/registry.svelte.js";
-	import { nthState, setStatus, statusIndexOf, statusMessage } from "#lib/issues/set-status.js";
+	import { nthState, statusIndexOf } from "#lib/issues/set-status.js";
 	import { showFailure, showSuccess } from "#lib/toast/toasts.js";
 	import ShortcutBar from "#lib/shortcuts/shortcut-bar.svelte";
 	import { registerNewIssue, useNewIssue } from "#lib/issues/new-issue.svelte.js";
@@ -59,6 +62,7 @@
 		stateNameOf,
 		teamCyclesPath,
 		unfinishedIssues,
+		type CycleDetail,
 		type CycleFailure,
 		type CycleRiskKind,
 		type CycleRollover,
@@ -69,7 +73,14 @@
 	import { workspacePath } from "#lib/workspace/navigation.js";
 	import { cyclePreviewStates } from "./preview";
 	import type { PageProps } from "./$types";
-	import { attempt } from "#lib/api/attempt.js";
+	import { attempt, outcomeLine } from "#lib/api/attempt.js";
+	import { Tentative } from "#lib/api/tentative.svelte.js";
+	import { Turns } from "#lib/api/turns.js";
+	import { applyChange } from "#lib/command/apply.js";
+	import IssuePicker from "#lib/issues/issue-picker.svelte";
+	import type { IssueCandidate } from "#lib/issues/issues.js";
+	import { StatusMoves } from "#lib/issues/status-moves.svelte.js";
+	import { useRealtime } from "#lib/realtime/connection.svelte.js";
 
 	let { data }: PageProps = $props();
 
@@ -80,8 +91,26 @@
 	);
 	const now = $derived(preview?.now ?? data.now);
 	const today = $derived(calendarDate(now, zone));
-	const detail = $derived(preview?.detail ?? data.detail);
-	const progress = $derived(preview?.progress ?? data.progress);
+	const base = $derived(preview?.detail ?? data.detail);
+	const realtime = useRealtime();
+	const owners = new Tentative<string>();
+	const moves = new StatusMoves(() => ({
+		workspaceId: data.workspace.id,
+		loaded: base,
+		hrefOf: (issue) => workspacePath(slug, `/issues/${issue.reference}`),
+		catchUp,
+	}));
+	const detail = $derived.by((): CycleDetail => {
+		if (base.kind !== "ready") return base;
+
+		const owner = owners.over(base).at(-1);
+
+		return {
+			...base,
+			cycle: owner === undefined ? base.cycle : { ...base.cycle, ownerAccountId: owner || undefined },
+			report: { ...base.report, issues: moves.over(base.report.issues) },
+		};
+	});
 	const states = $derived(preview?.states ?? data.states);
 	const teamRoster = $derived(rosterFor(preview?.teamMembers ?? data.teamMembers));
 	const roster = $derived(membersOf(teamRoster));
@@ -96,18 +125,24 @@
 
 	const ready = $derived(detail.kind === "ready" ? detail : undefined);
 	const cycle = $derived(ready?.cycle);
-	const scope = $derived(ready?.scope);
+	const scope = $derived(ready?.report.scope);
 	const standing = $derived(cycle ? cycleStanding(cycle, today) : undefined);
 	const readOnly = $derived(standing?.kind === "closed");
 
 	const results = $derived(ready ? cycleResults(ready.report) : undefined);
 	const counts = $derived(results ? cycleCounts(results) : undefined);
+	const progress = $derived({
+		complete: counts?.done ?? 0,
+		active: counts?.inFlight ?? 0,
+		notStarted: counts?.notStarted ?? 0,
+		abandoned: counts?.dropped ?? 0,
+	});
 	const groups = $derived(results ? cycleGroups(results) : []);
 	const risks = $derived(results ? cycleRisks(results) : []);
 	const unfinished = $derived(results ? unfinishedIssues(results) : []);
 	const burndown = $derived(ready?.report.burndown);
 
-	const addedIds = $derived(new Set((scope?.added ?? []).map((issue) => issue.id)));
+	const addedIds = $derived(new Set(scope?.addedIssueIds ?? []));
 	const joined = $derived(scope ? scopeChangesOf(scope, "added") : []);
 	const removed = $derived(scope ? scopeChangesOf(scope, "removed") : []);
 	const movedOn = $derived(
@@ -115,14 +150,10 @@
 	);
 
 	const previousDone = $derived(
-		ready?.previous?.frozen
-			? ready.previous.results.filter((result) => result.category === "complete").length
-			: null
+		ready?.previous?.frozen ? ready.previous.complete : null
 	);
 	const carriedIn = $derived(
-		ready?.previous?.frozen
-			? ready.previous.results.filter((result) => result.decision === "next").length
-			: null
+		ready?.previous?.frozen ? ready.previous.carriedOn : null
 	);
 
 	const rows = $derived(groups.flatMap((group) => group.issues));
@@ -143,38 +174,27 @@
 	holdShortcuts(() => canClose);
 
 	bindShortcuts({
-		"status-set": (binding) => void moveStatus(statusIndexOf(binding)),
+		"status-set": (binding) => moveStatus(statusIndexOf(binding)),
 	});
 
-	async function moveStatus(nth: number) {
+	function moveStatus(nth: number) {
 		if (readOnly) return;
 
 		const issue = cursor.row;
-		const state = issue && nthState(states ?? [], issue.teamId, nth);
+		const state = issue && nthState(states, issue.teamId, nth);
 
-		if (!issue || !state) return;
+		if (issue && state) void moves.move(issue, state);
+	}
 
-		const outcome = await setStatus(data.workspace.id, issue, state);
-		const href = workspacePath(slug, `/issues/${issue.reference}`);
-
-		if (outcome.kind === "changed") {
-			showSuccess(statusMessage(outcome, issue.reference), { href });
-
-			await Promise.all([
-				invalidate(keys.page(page.route.id)),
-				invalidate(keys.issues(data.workspace.id)),
-			]);
-
-			return;
-		}
-
-		if (outcome.kind !== "unchanged") {
-			showFailure(statusMessage(outcome, issue.reference), { href });
-		}
+	function catchUp() {
+		if (realtime?.connected) realtime.refetch(keys.issues(data.workspace.id));
+		else void invalidate(keys.issues(data.workspace.id));
 	}
 
 	let failure = $state<CycleFailure | null>(null);
-	let owning = $state(false);
+	const ownerTurns = new Turns();
+	let ownerFailure = $state<string | null>(null);
+	let adding = $state(false);
 
 	const hasNext = $derived(ready !== undefined && ready.nextNumber !== null);
 	const rollovers: CycleRollover[] = ["next", "backlog", "keep"];
@@ -223,7 +243,8 @@
 				return;
 			}
 
-			await invalidate(keys.page(page.route.id));
+			showSuccess(`Closed ${ready.cycle.name}`);
+			await refreshClosed();
 		},
 	});
 
@@ -241,12 +262,24 @@
 
 		if (at === "") return;
 
-		if (at !== formedFor) {
+		const changed = at !== untrack(() => formedFor);
+
+		if (changed) {
 			formedFor = at;
 			failure = null;
 		}
 
-		decided.set({ reviewedIssueIds: reviewing, decisions: {} });
+		decided.update(
+			(entered) => ({
+				reviewedIssueIds: reviewing,
+				decisions: Object.fromEntries(
+					Object.entries(changed ? {} : entered.decisions).filter(([issueId]) =>
+						reviewing.includes(issueId)
+					)
+				),
+			}),
+			{ taint: false }
+		);
 	});
 
 	const chart = $derived(cycle && burndown ? burndownSeries(cycle, burndown) : null);
@@ -412,7 +445,7 @@
 
 		if (standing === "closed") {
 			failure = null;
-			await invalidate(keys.page(page.route.id));
+			await refreshClosed();
 
 			return;
 		}
@@ -422,7 +455,7 @@
 
 	async function closedNow(cycleId: string): Promise<"closed" | "open" | "unreadable"> {
 		try {
-			const report = await api.GET("/workspaces/{workspaceId}/cycles/{cycleId}/report", {
+			const report = await api.GET("/workspaces/{workspaceId}/cycles/{cycleId}", {
 				params: { path: { workspaceId: data.workspace.id, cycleId } },
 			});
 
@@ -441,35 +474,60 @@
 		}));
 	}
 
+	async function refreshClosed() {
+		await Promise.all([
+			invalidate(keys.cycles(data.workspace.id)),
+			invalidate(keys.issues(data.workspace.id)),
+		]);
+	}
+
 	async function setOwner(accountId: string) {
 		if (!ready) return;
 
-		owning = true;
-		failure = null;
+		const cycleId = ready.cycle.id;
+		const id = owners.begin(accountId);
 
-		const outcome = await attempt({
-			run: () =>
-				api.PUT("/workspaces/{workspaceId}/cycles/{cycleId}/owner", {
-					params: { path: { workspaceId: data.workspace.id, cycleId: ready.cycle.id } },
-					body: { ownerAccountId: accountId || null },
-				}),
-		});
+		ownerFailure = null;
 
-		owning = false;
+		const outcome = await ownerTurns.take("owner", () =>
+			attempt({
+				run: () =>
+					api.PUT("/workspaces/{workspaceId}/cycles/{cycleId}/owner", {
+						params: { path: { workspaceId: data.workspace.id, cycleId } },
+						body: { ownerAccountId: accountId || null },
+					}),
+			})
+		);
 
-		if (outcome.kind === "refused") {
-			failure = readCycleFailure(outcome.problem);
-
-			return;
-		}
-
-		if (outcome.kind === "unknown") {
-			failure = { kind: "uncertain" };
+		if (outcome.kind === "done") {
+			owners.settle(id, base);
+			void invalidate(keys.page(page.route.id));
 
 			return;
 		}
 
-		await invalidate(keys.page(page.route.id));
+		owners.drop(id);
+		ownerFailure = outcomeLine(
+			outcome,
+			outcome.kind === "refused" ? cycleFailureMessage(readCycleFailure(outcome.problem)) : ""
+		);
+	}
+
+	async function addIssue(issue: IssueCandidate) {
+		if (!cycle || adding) return;
+
+		adding = true;
+
+		const outcome = await applyChange(data.workspace.id, [issue.id], { cycleId: cycle.id });
+
+		if (outcome.kind === "applied") {
+			showSuccess(`Added ${issue.reference} to ${cycle.name}`);
+			await invalidate(keys.issues(data.workspace.id));
+		} else {
+			showFailure(`Couldn’t add ${issue.reference} to ${cycle.name}`, { detail: outcome.detail });
+		}
+
+		adding = false;
 	}
 
 	const ownerName = $derived.by(() => {
@@ -538,7 +596,7 @@
 				</Metadata>
 
 				<div class="ml-auto flex items-center gap-2">
-					{#if progress && results?.kind === "live"}
+					{#if results?.kind === "live"}
 						<ProgressBar {progress} class="hidden lg:inline-flex" />
 					{/if}
 					{#if ready}
@@ -757,8 +815,8 @@
 									{settled} of {unfinished.length} decided
 								</span>
 								<div class="ml-auto flex gap-2">
-									<Button type="submit" disabled={working || undecided}>
-										{working ? "Closing" : `Close ${cycle.name}`}
+									<Button type="submit" loading={working} disabled={undecided}>
+										Close {cycle.name}
 									</Button>
 								</div>
 							</ActionGroup>
@@ -827,7 +885,7 @@
 							<Metadata>Scope</Metadata>
 							<ScopeBar
 								class="flex-1"
-								progress={{ complete: counts.done, active: counts.inFlight, notStarted: counts.notStarted, abandoned: counts.dropped }}
+								{progress}
 								label="{counts.done}/{counts.scope} done{results.kind === 'unrecorded' ? ' today' : ''}"
 							/>
 						</div>
@@ -842,14 +900,23 @@
 								Add issues from the list, or start one here. Scope is easiest to judge on day one.
 							</SupportingText>
 							<div>
-								<Button
-									variant="secondary"
-									size="sm"
-									href={workspacePath(slug, "/issues")}
-									disabled={readOnly}
+								<IssuePicker
+									workspaceId={data.workspace.id}
+									teamId={cycle.teamId}
+									onpick={addIssue}
 								>
-									Add issues from the list
-								</Button>
+									{#snippet trigger(props)}
+										<Button
+											{...props}
+											variant="secondary"
+											size="sm"
+											loading={adding}
+											disabled={readOnly}
+										>
+											Add issues from the list
+										</Button>
+									{/snippet}
+								</IssuePicker>
 							</div>
 						</div>
 					{:else}
@@ -870,7 +937,6 @@
 													showCycle={false}
 													nested
 													issue={issueAsRecorded(results, issue)}
-													assignee={names.get(issue.assigneeAccountId ?? "") ?? ""}
 													href={workspacePath(slug, `/issues/${issue.reference}`)}
 													now={now}
 													timezone={zone}
@@ -959,10 +1025,10 @@
 											name={stateNameOf(results, risk.issue)}
 											decorative
 										/>
-										{#if names.get(risk.issue.assigneeAccountId ?? "")}
+										{#if risk.issue.assigneeName}
 											<PersonAvatar
 												accountId={risk.issue.assigneeAccountId ?? ""}
-												name={names.get(risk.issue.assigneeAccountId ?? "") ?? ""}
+												name={risk.issue.assigneeName}
 												size="xs"
 												class="ml-auto"
 											/>
@@ -1006,7 +1072,6 @@
 									type="single"
 									value={cycle.ownerAccountId ?? ""}
 									onValueChange={(value) => void setOwner(value)}
-									disabled={owning}
 								>
 									<Select.Trigger aria-labelledby="owner-label">
 										{ownerName}
@@ -1018,6 +1083,7 @@
 										{/each}
 									</Select.Content>
 								</Select.Root>
+								<ControlFailure line={ownerFailure} />
 							{/if}
 						</div>
 					</section>

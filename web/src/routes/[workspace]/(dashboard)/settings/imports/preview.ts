@@ -12,14 +12,14 @@ export const importsPreviewStates: Record<string, ImportsPreview> = import.meta.
 			sources: {
 				view: {
 					kind: "sources",
-					sources: [{ kind: "linear" }, { kind: "csv" }],
+					sources: [{ kind: "linear", maxFileBytes: 4194304 }, { kind: "csv", maxFileBytes: 4194304 }],
 					runs: [],
 				},
 			},
 			sources_history: {
 				view: {
 					kind: "sources",
-					sources: [{ kind: "linear" }, { kind: "csv" }],
+					sources: [{ kind: "linear", maxFileBytes: 4194304 }, { kind: "csv", maxFileBytes: 4194304 }],
 					runs: [
 						{
 							id: "00000000-0000-4000-8000-0000000d1001",
@@ -95,7 +95,7 @@ export const importsPreviewStates: Record<string, ImportsPreview> = import.meta.
 			starting: {
 				view: {
 					kind: "sources",
-					sources: [{ kind: "linear" }, { kind: "csv" }],
+					sources: [{ kind: "linear", maxFileBytes: 4194304 }, { kind: "csv", maxFileBytes: 4194304 }],
 					runs: [],
 				},
 				busy: true,
@@ -105,7 +105,7 @@ export const importsPreviewStates: Record<string, ImportsPreview> = import.meta.
 			encryption_unavailable: {
 				view: {
 					kind: "sources",
-					sources: [{ kind: "linear" }, { kind: "csv" }],
+					sources: [{ kind: "linear", maxFileBytes: 4194304 }, { kind: "csv", maxFileBytes: 4194304 }],
 					runs: [],
 				},
 				failure: { kind: "encryption_unavailable" },

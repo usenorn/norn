@@ -40,12 +40,24 @@ export const slashCommands: SlashCommand[] = [
 	},
 ];
 
-export function matchingCommands(query: string): SlashCommand[] {
+export type SlashReach = { files: boolean; subissues: boolean };
+
+const everything: SlashReach = { files: true, subissues: true };
+
+function reachable(command: SlashCommand, reach: SlashReach): boolean {
+	if (command.key === "image" || command.key === "file") return reach.files;
+	if (command.key === "subissue") return reach.subissues;
+
+	return true;
+}
+
+export function matchingCommands(query: string, reach: SlashReach = everything): SlashCommand[] {
 	const asked = query.trim().toLowerCase();
+	const offered = slashCommands.filter((command) => reachable(command, reach));
 
-	if (asked === "") return slashCommands;
+	if (asked === "") return offered;
 
-	const scored = slashCommands
+	const scored = offered
 		.map((command) => ({ command, rank: rankOf(command, asked) }))
 		.filter((held) => held.rank > 0)
 		.sort((one, other) => other.rank - one.rank);

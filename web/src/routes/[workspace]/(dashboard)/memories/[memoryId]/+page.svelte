@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import { indexBody } from "#lib/components/norn/index-body.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
@@ -14,13 +15,14 @@
 	import Replace from "@lucide/svelte/icons/replace";
 	import Share2 from "@lucide/svelte/icons/share-2";
 	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
-	import { afterNavigate, invalidate } from "$app/navigation";
+	import { afterNavigate } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { page } from "$app/state";
 	import { api } from "#lib/api/index.js";
 	import { attempt, unknownLine } from "#lib/api/attempt.js";
 	import { keys } from "#lib/api/keys.js";
 	import * as Alert from "#lib/components/ui/alert/index.js";
-	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import Pill from "#lib/components/norn/pill.svelte";
 	import RowGroup from "#lib/components/norn/row-group.svelte";
@@ -62,14 +64,14 @@
 	} from "#lib/memories/memories.js";
 	import { refreshMemory, withdrawMemory } from "#lib/memories/memory-writes.js";
 	import { onCalendarDay, onDateAndTime } from "#lib/time.js";
-	import { showFailure, showSuccess } from "#lib/toast/toasts.js";
+	import { showSuccess } from "#lib/toast/toasts.js";
 	import { cn } from "#lib/utils.js";
 	import { memoryPreviewStates } from "./preview";
 	import type { PageProps } from "./$types";
 
 	let { data }: PageProps = $props();
 
-	type Confirming = { resolution: "supersede" | "no_change"; target?: Memory } | { resolution: "withdraw" };
+	type Confirming = { resolution: "update" | "supersede" | "no_change"; target?: Memory } | { resolution: "withdraw" };
 
 	const slug = $derived(data.workspace.slug);
 	const timezone = $derived(data.workspace.timezone);
@@ -88,22 +90,27 @@
 	const rejection = $derived(ready?.recent.find((revision) => revision.action === "rejected"));
 	const health = $derived(evidenceHealth(memory?.evidence ?? []));
 
-	let working = $state<MemoryResolution | "withdraw" | null>(null);
+	let keeping = $state(false);
+	let keepFailure = $state<string | null>(null);
 	let confirming = $state<Confirming | null>(null);
+	let confirmOpen = $state(false);
 	let withdrawFailure = $state<MemoryFailure | "unknown" | null>(null);
 	const failure = $derived(preview?.failure ?? withdrawFailure);
 	let rejectOpen = $state(false);
 	let shareOpen = $state(false);
 
 	afterNavigate(() => {
-		confirming = null;
+		confirmOpen = false;
+		keepFailure = null;
 		withdrawFailure = null;
 	});
 
-	async function reconcile(resolution: MemoryResolution, target?: Memory) {
-		if (!memory || working) return;
+	function failureLine(refused: MemoryFailure | "unknown"): string {
+		return refused === "unknown" ? unknownLine : memoryFailureMessage(refused);
+	}
 
-		working = resolution;
+	async function reconcile(resolution: MemoryResolution, target?: Memory): Promise<string | null> {
+		if (!memory) return null;
 
 		const settled = memory;
 		const outcome = await attempt({
@@ -118,45 +125,53 @@
 				}),
 		});
 
-		working = null;
-		confirming = null;
-
-		if (outcome.kind === "done") {
-			showSuccess(reconciledLines[resolution], {
-				href: memoryPath(slug, resolution === "update" && target ? target.id : settled.id),
-			});
-			await Promise.all([
-				invalidate(keys.memory(settled.id)),
-				invalidate(keys.memories(data.workspace.id)),
-				...(target ? [invalidate(keys.memory(target.id))] : []),
-			]);
-
-			return;
+		if (outcome.kind !== "done") {
+			return failureLine(outcome.kind === "unknown" ? "unknown" : readMemoryFailure(outcome.problem));
 		}
 
-		showFailure(outcome.kind === "unknown" ? unknownLine : memoryFailureMessage(readMemoryFailure(outcome.problem)));
+		showSuccess(reconciledLines[resolution], {
+			href: memoryPath(slug, resolution === "update" && target ? target.id : settled.id),
+		});
+		await Promise.all([
+			invalidate(keys.memory(settled.id)),
+			invalidate(keys.memories(data.workspace.id)),
+			...(target ? [invalidate(keys.memory(target.id))] : []),
+		]);
+
+		return null;
 	}
 
-	async function withdraw() {
-		if (!memory || working) return;
+	async function keep() {
+		if (keeping) return;
 
-		working = "withdraw";
+		keeping = true;
+		keepFailure = null;
+
+		try {
+			keepFailure = await reconcile("independent");
+		} finally {
+			keeping = false;
+		}
+	}
+
+	async function withdraw(): Promise<string | null> {
+		if (!memory) return null;
+
 		withdrawFailure = null;
 
 		const withdrawn = memory;
 		const outcome = await withdrawMemory(data.workspace.id, withdrawn);
 
-		working = null;
-		confirming = null;
-
 		if (outcome.kind === "done") {
 			showSuccess("The memory is withdrawn", { detail: "Agents no longer recall it. Its history is kept." });
 			await refreshMemory(data.workspace.id, withdrawn.id);
 
-			return;
+			return null;
 		}
 
 		withdrawFailure = outcome.kind === "unknown" ? "unknown" : readMemoryFailure(outcome.problem);
+
+		return failureLine(withdrawFailure);
 	}
 
 	async function reload() {
@@ -167,25 +182,57 @@
 	}
 
 	function choose(resolution: MemoryResolution, target?: Memory) {
-		if (resolution === "supersede" || resolution === "no_change") {
-			confirming = { resolution, target };
+		if (resolution === "independent") {
+			void keep();
 
 			return;
 		}
 
-		void reconcile(resolution, target);
+		confirming = { resolution, target };
+		confirmOpen = true;
 	}
 
-	function confirm() {
-		if (!confirming) return;
-		if (confirming.resolution === "withdraw") {
-			void withdraw();
+	function confirm(): Promise<string | null> {
+		if (!confirming) return Promise.resolve(null);
+		if (confirming.resolution === "withdraw") return withdraw();
 
-			return;
+		return reconcile(confirming.resolution, confirming.target);
+	}
+
+	const question = $derived.by(() => {
+		const about = confirming && "target" in confirming ? (confirming.target?.statement ?? "") : "";
+
+		switch (confirming?.resolution) {
+			case "update":
+				return {
+					title: `Fold this into “${about}”?`,
+					description:
+						"That memory takes on what this one says, and this one is withdrawn. Both keep their history.",
+					action: "Update it",
+				};
+			case "supersede":
+				return {
+					title: `Supersede “${about}”?`,
+					description:
+						"This memory is accepted in its place. The earlier one stays readable as superseded, and the two stay linked.",
+					action: "Supersede",
+				};
+			case "no_change":
+				return {
+					title: "Drop this memory?",
+					description:
+						"It is withdrawn and the related memories stay as they are. Its history is kept.",
+					action: "Drop it",
+				};
+			default:
+				return {
+					title: "Withdraw this memory?",
+					description:
+						"Agents stop recalling it. It is kept with its history, and what an agent already read cannot be called back.",
+					action: "Withdraw",
+				};
 		}
-
-		void reconcile(confirming.resolution, confirming.target);
-	}
+	});
 </script>
 
 <svelte:head>
@@ -230,7 +277,7 @@
 					{:else}
 						<CircleX aria-hidden="true" />
 						<Alert.Title>It was not withdrawn</Alert.Title>
-						<Alert.Description>{failure === "unknown" ? unknownLine : memoryFailureMessage(failure)}</Alert.Description>
+						<Alert.Description>{failureLine(failure)}</Alert.Description>
 					{/if}
 				</Alert.Root>
 			{/if}
@@ -351,18 +398,19 @@
 					</SupportingText>
 					<div class="flex flex-wrap gap-1.5">
 						{#if offers(ready.choices, "independent")}
-							<Button size="sm" disabled={working !== null} onclick={() => choose("independent")}>
+							<Button size="sm" loading={keeping} onclick={() => choose("independent")}>
 								<CircleCheck aria-hidden="true" />
-								{working === "independent" ? "Keeping" : "Keep as its own memory"}
+								Keep as its own memory
 							</Button>
 						{/if}
 						{#if offers(ready.choices, "no_change")}
-							<Button variant="outline" size="sm" disabled={working !== null} onclick={() => choose("no_change")}>
+							<Button variant="outline" size="sm" disabled={keeping} onclick={() => choose("no_change")}>
 								<Chisel name="delete" />
 								Drop this one
 							</Button>
 						{/if}
 					</div>
+					<ControlFailure line={keepFailure} />
 				</MemorySection>
 			{/if}
 
@@ -376,7 +424,7 @@
 									workspace={slug}
 									projects={data.projects}
 									offered={settling ? choicesFor(ready.choices, related.memory.id) : []}
-									working={working !== null}
+									working={keeping}
 									onchoose={(resolution) => choose(resolution, related.memory)}
 								/>
 							</li>
@@ -389,7 +437,7 @@
 				<MemorySection title="Change it">
 					<div class="flex flex-wrap gap-1.5">
 						{#if memory.viewer.canEdit}
-							<Button variant="secondary" size="sm" href={memoryEditPath(slug, memory.id)} aria-disabled={working !== null}>
+							<Button variant="secondary" size="sm" href={memoryEditPath(slug, memory.id)} aria-disabled={keeping}>
 								<Chisel name="edit" />
 								Correct
 							</Button>
@@ -398,7 +446,7 @@
 									variant="secondary"
 									size="sm"
 									href={memorySupersedePath(slug, memory.id)}
-									aria-disabled={working !== null}
+									aria-disabled={keeping}
 								>
 									<Replace aria-hidden="true" />
 									Supersede
@@ -406,7 +454,7 @@
 							{/if}
 						{/if}
 						{#if memory.viewer.canShare}
-							<Button variant="secondary" size="sm" disabled={working !== null} onclick={() => (shareOpen = true)}>
+							<Button variant="secondary" size="sm" disabled={keeping} onclick={() => (shareOpen = true)}>
 								<Share2 aria-hidden="true" />
 								Share differently
 							</Button>
@@ -415,11 +463,14 @@
 							<Button
 								variant="outline"
 								size="sm"
-								disabled={working !== null}
-								onclick={() => (confirming = { resolution: "withdraw" })}
+								disabled={keeping}
+								onclick={() => {
+									confirming = { resolution: "withdraw" };
+									confirmOpen = true;
+								}}
 							>
 								<Chisel name="delete" />
-								{working === "withdraw" ? "Withdrawing" : "Withdraw"}
+								Withdraw
 							</Button>
 						{/if}
 					</div>
@@ -501,51 +552,14 @@
 </div>
 
 {#if memory}
-	<AlertDialog.Root open={confirming !== null} onOpenChange={(open) => !open && (confirming = null)}>
-		<AlertDialog.Content size="sm">
-			{#if confirming?.resolution === "supersede" && confirming.target}
-				<AlertDialog.Header>
-					<AlertDialog.Title>Supersede “{confirming.target.statement}”?</AlertDialog.Title>
-					<AlertDialog.Description>
-						This memory is accepted in its place. The earlier one stays readable as superseded, and
-						the two stay linked.
-					</AlertDialog.Description>
-				</AlertDialog.Header>
-			{:else if confirming?.resolution === "withdraw"}
-				<AlertDialog.Header>
-					<AlertDialog.Title>Withdraw this memory?</AlertDialog.Title>
-					<AlertDialog.Description>
-						Agents stop recalling it. It is kept with its history, and what an agent already read
-						cannot be called back.
-					</AlertDialog.Description>
-				</AlertDialog.Header>
-			{:else}
-				<AlertDialog.Header>
-					<AlertDialog.Title>Drop this memory?</AlertDialog.Title>
-					<AlertDialog.Description>
-						It is withdrawn and the related memories stay as they are. Its history is kept.
-					</AlertDialog.Description>
-				</AlertDialog.Header>
-			{/if}
-			<AlertDialog.Footer>
-				<AlertDialog.Cancel type="button" disabled={working !== null}>Cancel</AlertDialog.Cancel>
-				<Button
-					type="button"
-					variant={confirming?.resolution === "supersede" ? "default" : "destructive"}
-					disabled={working !== null}
-					onclick={confirm}
-				>
-					{#if confirming?.resolution === "supersede"}
-						{working ? "Superseding" : "Supersede"}
-					{:else if confirming?.resolution === "withdraw"}
-						{working ? "Withdrawing" : "Withdraw"}
-					{:else}
-						{working ? "Dropping" : "Drop it"}
-					{/if}
-				</Button>
-			</AlertDialog.Footer>
-		</AlertDialog.Content>
-	</AlertDialog.Root>
+	<ConfirmDialog
+		bind:open={confirmOpen}
+		title={question.title}
+		description={question.description}
+		action={question.action}
+		destructive={confirming?.resolution === "withdraw" || confirming?.resolution === "no_change"}
+		onconfirm={confirm}
+	/>
 
 	<RejectMemoryDialog bind:open={rejectOpen} {memory} workspaceId={data.workspace.id} />
 	<ShareMemoryDialog

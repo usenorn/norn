@@ -7,6 +7,18 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 
+	let trying = $state(false);
+
+	async function tryAgain() {
+		trying = true;
+
+		try {
+			await refreshAll();
+		} finally {
+			trying = false;
+		}
+	}
+
 	const title = $derived(page.status === 404 ? "Not found" : "Couldn’t open this page");
 </script>
 
@@ -24,7 +36,7 @@
 			</SupportingText>
 		</div>
 
-		<Button variant="outline" size="sm" onclick={() => refreshAll()}>Try again</Button>
+		<Button variant="outline" size="sm" loading={trying} onclick={tryAgain}>Try again</Button>
 
 		{#if page.error?.reference}
 			<p class="font-mono text-xs break-all text-muted-foreground">

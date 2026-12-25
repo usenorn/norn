@@ -5,7 +5,6 @@ import {
 	readDisplay,
 	sortFor,
 	surfaceDefaults,
-	writeDisplay,
 	type Display,
 } from "#lib/issues/display.js";
 import { facetCount, facetFilters, readFacets, type Facets } from "#lib/issues/facets.js";
@@ -27,7 +26,7 @@ export type MyTasksPageData = {
 };
 
 type TaskRequest = Pick<ListingRequest,
-	"api" | "workspaceId" | "memberId" | "now" | "timezone" | "url" | "cookies" | "rememberDisplay"
+	"api" | "workspaceId" | "memberId" | "now" | "timezone" | "url" | "cookies"
 > & { memberName: string };
 
 export async function taskListing(request: TaskRequest): Promise<MyTasksPageData> {
@@ -39,15 +38,6 @@ export async function taskListing(request: TaskRequest): Promise<MyTasksPageData
 	const facets = readFacets(q);
 	const display = readDisplay(chosen, surfaceDefaults.tasks);
 	const today = calendarDate(now, timezone);
-
-	if (request.rememberDisplay !== false && carriesDisplay(q)) {
-		cookies.set(remembered, writeDisplay(display).toString(), {
-			path: "/",
-			httpOnly: true,
-			sameSite: "lax",
-			maxAge: 60 * 60 * 24 * 365,
-		});
-	}
 
 	const mine: IssueFilter[] = [
 		{ field: "assignee", op: "is", values: [memberId] },

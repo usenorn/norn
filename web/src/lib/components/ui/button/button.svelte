@@ -3,10 +3,10 @@
 	import type { HTMLAnchorAttributes, HTMLButtonAttributes } from "svelte/elements";
 
 	export const buttonVariants = tv({
-		base: "group/button relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md border border-transparent font-medium whitespace-nowrap motion-control touch-manipulation select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-icon-row pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:top-1/2 pointer-coarse:after:min-h-11 pointer-coarse:after:-translate-y-1/2",
+		base: "group/button button-base",
 		variants: {
 			variant: {
-				default: "bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-active disabled:aria-busy:bg-primary disabled:aria-busy:text-primary-foreground",
+				default: "bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-active aria-disabled:aria-busy:bg-primary aria-disabled:aria-busy:text-primary-foreground",
 				outline: "border-input bg-card text-foreground hover:border-primary hover:bg-accent active:bg-surface-active aria-pressed:bg-accent",
 				secondary: "border-line-default bg-card text-foreground hover:bg-accent active:bg-surface-active",
 				subtle: "bg-surface-hover text-foreground hover:bg-surface-active active:bg-surface-selected",
@@ -14,8 +14,8 @@
 				console: "bg-transparent font-semibold text-primary-foreground hover:bg-primary-foreground/10 active:bg-primary-foreground/20 aria-expanded:bg-primary-foreground aria-expanded:text-primary focus-visible:outline-primary-foreground",
 				inverse: "border-line-inverse bg-transparent text-primary-foreground hover:bg-primary-foreground/10 active:bg-primary-foreground/20 focus-visible:outline-primary-foreground",
 				segment: "text-muted-foreground hover:text-foreground aria-[current=true]:border-line-default aria-[current=true]:bg-popover aria-[current=true]:text-foreground aria-[current=true]:shadow-sm",
-				board: "border-dashed border-line-strong text-muted-foreground opacity-0 group-hover/column:opacity-100 focus-visible:opacity-100 hover:bg-accent hover:text-foreground pointer-coarse:opacity-100",
-				row: "hover:bg-surface-hover aria-expanded:bg-surface-active aria-pressed:bg-surface-selected aria-selected:bg-accent aria-[current=true]:bg-accent",
+				board: "border-dashed border-line-strong text-muted-foreground opacity-0 group-hover/column:opacity-100 focus-visible:opacity-100 disabled:opacity-50 hover:bg-accent hover:text-foreground pointer-coarse:opacity-100",
+				row: "button-row",
 				filter: "text-ink-600 hover:bg-accent aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground",
 				editable: "enabled:cursor-text enabled:hover:bg-accent disabled:opacity-100 disabled:pointer-events-auto select-text",
 				reference: "font-mono text-xs text-muted-foreground hover:text-foreground",
@@ -39,7 +39,7 @@
 				filter: "h-control-md gap-1.5 rounded-xs border-0 px-2 text-sm sm:h-control-xs",
 				field: "-ml-1.75 flex min-h-6 min-w-0 flex-1 justify-start gap-1.75 rounded-sm border-0 px-1.75 py-0.5 text-left text-md font-normal whitespace-normal",
 				labels: "h-6 min-w-5 justify-start gap-1.5 rounded-sm border-0 px-1 font-normal",
-				annotation: "size-4 rounded-xs border-0 opacity-0 group-hover/line:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 [&_svg:not([class*='size-'])]:size-3",
+				annotation: "size-4 rounded-xs border-0 opacity-0 disabled:opacity-50 group-hover/line:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 [&_svg:not([class*='size-'])]:size-3",
 				item: "h-control-sm w-full min-w-0 justify-start rounded-sm border-0 px-2 text-left text-md font-normal",
 				directory: "grid min-h-15 w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_auto_auto] justify-start gap-2.5 rounded-none border-0 [div>&:not(:last-child)]:border-b [div>&:not(:last-child)]:border-line-default px-3 py-3 text-left text-md font-normal first:rounded-t-lg last:rounded-b-lg focus-visible:-outline-offset-2 sm:gap-3.5 sm:px-4 sm:py-3.75",
 				identity: "min-h-18 w-full min-w-0 justify-start gap-3.5 rounded-lg border-line-default bg-paper-3/50 p-3.5 text-left sm:p-5",
@@ -91,11 +91,23 @@
 		type = "button",
 		disabled,
 		loading = false,
+		onclick,
 		children,
 		...restProps
 	}: ButtonProps = $props();
 
 	const inactive = $derived(loading || disabled);
+
+	function press(event: MouseEvent) {
+		if (loading) {
+			event.preventDefault();
+			event.stopImmediatePropagation();
+
+			return;
+		}
+
+		(onclick as ((event: MouseEvent) => void) | null | undefined)?.(event);
+	}
 </script>
 
 {#snippet content()}
@@ -115,6 +127,7 @@
 		aria-busy={loading || undefined}
 		role={inactive ? "link" : undefined}
 		tabindex={inactive ? -1 : undefined}
+		{onclick}
 		{...restProps}
 	>
 		{@render content()}
@@ -125,7 +138,9 @@
 		data-slot="button"
 		class={cn(buttonVariants({ variant, size }), className)}
 		{type}
-		disabled={inactive}
+		disabled={disabled && !loading}
+		aria-disabled={loading || undefined}
+		onclick={press}
 		aria-busy={loading || undefined}
 		{...restProps}
 	>

@@ -1,8 +1,9 @@
+import { keys } from "#lib/api/keys.js";
 import { fail } from "@sveltejs/kit";
 import { message, setError, superValidate, type Infer } from "sveltekit-superforms";
 import { zod4 } from "sveltekit-superforms/adapters";
 import { agentInstructionsMessage } from "#lib/agents/instructions.js";
-import { workspaceSettingsSchema } from "#lib/workspace/settings-schema.js";
+import { workspaceSettingsSchema, workspaceSettingsValues } from "#lib/workspace/settings-schema.js";
 import {
 	nameMessage,
 	settingsFor,
@@ -21,8 +22,17 @@ type WorkspaceSettingsForm = Infer<typeof workspaceSettingsSchema>;
 const formId = "workspace-settings-form";
 const defaultTeamMessage = "That team cannot be the default.";
 
-export const load: PageServerLoad = async ({ locals, parent, url }) => {
-	const { workspace, teams } = await parent();
+export const load: PageServerLoad = async ({ depends, locals, route, url, params }) => {
+	const scope = locals.scope({ params, url });
+
+	depends(keys.page(route.id));
+
+	const [{ workspace }, teams] = await Promise.all([
+		scope.reach(),
+		scope.teams(),
+	]);
+	depends(keys.workspaceScope(workspace.id));
+	depends(keys.teams(workspace.id));
 
 	const storage = await locals.api.GET("/workspaces/{workspaceId}/storage", {
 		params: { path: { workspaceId: workspace.id } },
@@ -34,15 +44,7 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 	const shown = preview && "workspace" in preview.settings ? preview.settings.workspace : workspace;
 
 	const form = await superValidate<WorkspaceSettingsForm, WorkspaceSettings>(
-		{
-			name: shown.name,
-			slug: shown.slug,
-			timezone: shown.timezone,
-			weekStartsOn: shown.weekStartsOn,
-			agentInstructions: shown.agentInstructions ?? "",
-			defaultTeamId: shown.defaultTeamId ?? "",
-			...preview?.draft,
-		},
+		{ ...workspaceSettingsValues(shown), ...preview?.draft },
 		zod4(workspaceSettingsSchema),
 		{ id: formId }
 	);
@@ -53,7 +55,7 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 		settings: settingsFor(workspace),
 		storage: storageReading(storage.data),
 		workspace,
-		teams: (teams ?? []).filter((team) => team.status === "active"),
+		teams: teams?.filter((team) => team.status === "active") ?? null,
 		form,
 	};
 };

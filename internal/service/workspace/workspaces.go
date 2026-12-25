@@ -470,23 +470,18 @@ func (s *workspacesService) Purge(ctx context.Context, workspaceID uuid.UUID) er
 		return nil
 	}
 
+	for _, prefix := range []string{
+		entity.AttachmentPrefix(workspaceID),
+		entity.ImportBlobPrefix(workspaceID),
+		entity.ExecutionBlobPrefix(workspaceID),
+		entity.WorkspaceLogoPrefix(workspaceID),
+	} {
+		if err := s.blobs.RemoveAll(ctx, prefix); err != nil {
+			return err
+		}
+	}
+
 	if err := s.transactor.WithTx(ctx, func(ctx context.Context) error {
-		if err := s.blobs.RemoveAll(ctx, entity.AttachmentPrefix(workspaceID)); err != nil {
-			return err
-		}
-
-		if err := s.blobs.RemoveAll(ctx, entity.ImportBlobPrefix(workspaceID)); err != nil {
-			return err
-		}
-
-		if err := s.blobs.RemoveAll(ctx, entity.ExecutionBlobPrefix(workspaceID)); err != nil {
-			return err
-		}
-
-		if err := s.blobs.RemoveAll(ctx, entity.WorkspaceLogoPrefix(workspaceID)); err != nil {
-			return err
-		}
-
 		return s.workspaces.Purge(ctx, workspaceID)
 	}); err != nil {
 		return err
@@ -560,6 +555,24 @@ func (s *workspacesService) ListMembers(ctx context.Context, workspaceID uuid.UU
 		Members:    members,
 		NextCursor: members[len(members)-1].Cursor().Encode(),
 	}, nil
+}
+
+func (s *workspacesService) GetMember(ctx context.Context, workspaceID, accountID uuid.UUID) (entity.WorkspaceMember, error) {
+	if _, err := s.authorizer.Decide(ctx, entity.AccessRequest{Resource: entity.ResourceMembership, Action: entity.ActionRead, WorkspaceID: workspaceID}); err != nil {
+		return entity.WorkspaceMember{}, err
+	}
+
+	membership, err := s.memberships.Get(ctx, workspaceID, accountID)
+	if err != nil {
+		return entity.WorkspaceMember{}, err
+	}
+
+	account, err := s.accounts.GetByID(ctx, accountID)
+	if err != nil {
+		return entity.WorkspaceMember{}, err
+	}
+
+	return describe(membership, account), nil
 }
 
 func (s *workspacesService) AddMember(ctx context.Context, workspaceID, accountID uuid.UUID, role entity.MembershipRole) (entity.WorkspaceMember, error) {
@@ -846,6 +859,7 @@ func guardSelfRoleChange(actor, accountID uuid.UUID) error {
 
 func describe(membership entity.Membership, account entity.Account) entity.WorkspaceMember {
 	return entity.WorkspaceMember{
+		AccountKind: account.Kind,
 		Membership:  membership,
 		DisplayName: account.DisplayName,
 		Email:       account.Email,

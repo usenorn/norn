@@ -1,6 +1,6 @@
 import type { operations } from "#lib/api/dashboard.gen.js";
 import { authPath } from "./return-to";
-import type { SignInCodeFailure } from "./types";
+import type { CodeResend, SignInCodeFailure } from "./types";
 
 type VerifyResponses = operations["verifySignInCode"]["responses"];
 
@@ -24,6 +24,12 @@ export function signInCodeFailure(problem: VerifySignInCodeProblem): SignInCodeF
 		case "rate_limited":
 			return { kind: "rate_limited" };
 	}
+}
+
+export function codeResendFailure(status: number): CodeResend {
+	if (status === 409) return { kind: "ended" };
+
+	return { kind: status === 429 ? "too_soon" : "unavailable" };
 }
 
 export function codeEntry(challengeId: string, url: URL): string {

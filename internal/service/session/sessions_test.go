@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/netip"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/google/uuid"
@@ -40,18 +41,19 @@ type recordedActivity struct {
 }
 
 type harness struct {
-	sessions    *sessionrepo.MockSession
-	accounts    *accountrepo.MockAccount
-	memberships *membershiprepo.MockMembership
-	geoLocator  *geolocationrepo.MockGeoLocator
-	throttle    *signinthrottlerepo.MockSignInThrottle
-	challenges  *signinchallengerepo.MockSignInChallenge
-	mailer      *mailerrepo.MockMailer
-	producer    *jobqueuerepo.MockJobProducer
-	authorizer  *authorizersvc.MockAuthorizer
-	activity    *[]recordedActivity
-	activityErr error
-	service     service.Sessions
+	sessions     *sessionrepo.MockSession
+	accounts     *accountrepo.MockAccount
+	memberships  *membershiprepo.MockMembership
+	geoLocator   *geolocationrepo.MockGeoLocator
+	throttle     *signinthrottlerepo.MockSignInThrottle
+	challenges   *signinchallengerepo.MockSignInChallenge
+	mailer       *mailerrepo.MockMailer
+	producer     *jobqueuerepo.MockJobProducer
+	authorizer   *authorizersvc.MockAuthorizer
+	activity     *[]recordedActivity
+	activityErr  error
+	activityGate chan struct{}
+	service      service.Sessions
 }
 
 func newHarness(t *testing.T) *harness {
@@ -75,14 +77,18 @@ func newHarness(t *testing.T) *harness {
 
 	h.memberships.EXPECT().
 		RecordActivity(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
-		DoAndReturn(func(_ context.Context, accountID uuid.UUID, activeAt time.Time, method entity.SessionAuthMethod) error {
+		DoAndReturn(func(ctx context.Context, accountID uuid.UUID, activeAt time.Time, method entity.SessionAuthMethod) error {
+			if h.activityGate != nil {
+				<-h.activityGate
+			}
+
 			*h.activity = append(*h.activity, recordedActivity{
 				accountID: accountID,
 				activeAt:  activeAt,
 				method:    method,
 			})
 
-			return h.activityErr
+			return errors.Join(ctx.Err(), h.activityErr)
 		}).
 		AnyTimes()
 
@@ -130,6 +136,12 @@ func newHarness(t *testing.T) *harness {
 	)
 
 	return h
+}
+
+func (h *harness) claimsRefresh(claimed bool, err error) {
+	h.sessions.EXPECT().
+		ClaimRefresh(gomock.Any(), gomock.Any(), refreshInterval).
+		Return(claimed, err)
 }
 
 func accountWithPassword(t *testing.T, id uuid.UUID) entity.Account {
@@ -307,6 +319,7 @@ func TestValidateExtendsTheIdleDeadlineOncePastTheRefreshInterval(t *testing.T) 
 
 	var captured entity.Session
 
+	h.claimsRefresh(true, nil)
 	h.sessions.EXPECT().
 		Touch(gomock.Any(), gomock.Any()).
 		DoAndReturn(func(_ context.Context, refreshed entity.Session) error {
@@ -341,6 +354,7 @@ func TestValidateSurfacesALostRaceWithRevocationRatherThanRecreatingTheSession(t
 
 	h.sessions.EXPECT().Get(gomock.Any(), gomock.Any()).Return(session, nil)
 	h.sessions.EXPECT().RevokedAt(gomock.Any(), accountID).Return(time.Time{}, nil)
+	h.claimsRefresh(true, nil)
 	h.sessions.EXPECT().Touch(gomock.Any(), gomock.Any()).Return(entity.ErrSessionNotFound)
 
 	_, err := h.service.Validate(context.Background(), "a-session-token")
@@ -437,37 +451,84 @@ func TestRotatingAfterACredentialChangeRevokesEverythingThenIssuesAFreshSession(
 	}
 }
 
-func TestRefreshingASessionRecordsMembershipActivity(t *testing.T) {
-	h := newHarness(t)
+func TestRefreshingASessionRecordsMembershipActivityWithoutHoldingTheRequest(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
 
-	accountID := uuid.New()
-	session := liveSession(accountID, time.Now().UTC().Add(-10*time.Minute))
+		accountID := uuid.New()
+		session := liveSession(accountID, time.Now().UTC().Add(-10*time.Minute))
 
-	h.sessions.EXPECT().Get(gomock.Any(), gomock.Any()).Return(session, nil)
-	h.sessions.EXPECT().RevokedAt(gomock.Any(), accountID).Return(time.Time{}, nil)
-	h.sessions.EXPECT().Touch(gomock.Any(), gomock.Any()).Return(nil)
+		h.sessions.EXPECT().Get(gomock.Any(), gomock.Any()).Return(session, nil)
+		h.sessions.EXPECT().RevokedAt(gomock.Any(), accountID).Return(time.Time{}, nil)
+		h.claimsRefresh(true, nil)
+		h.sessions.EXPECT().Touch(gomock.Any(), gomock.Any()).Return(nil)
 
-	refreshed, err := h.service.Validate(context.Background(), "a-session-token")
-	if err != nil {
-		t.Fatalf("Validate: %v", err)
-	}
+		slow := make(chan struct{})
+		h.activityGate = slow
 
-	if len(*h.activity) != 1 {
-		t.Fatalf("recorded %d activity writes, want exactly one", len(*h.activity))
-	}
+		request, finish := context.WithCancel(context.Background())
 
-	recorded := (*h.activity)[0]
+		refreshed, err := h.service.Validate(request, "a-session-token")
+		if err != nil {
+			t.Fatalf("Validate: %v", err)
+		}
 
-	if recorded.accountID != accountID {
-		t.Fatalf("recorded account = %v, want %v", recorded.accountID, accountID)
-	}
+		finish()
+		close(slow)
+		synctest.Wait()
 
-	if !recorded.activeAt.Equal(refreshed.LastUsedAt) {
-		t.Fatalf("recorded activity at %v, want the refreshed last-used time %v", recorded.activeAt, refreshed.LastUsedAt)
-	}
+		if len(*h.activity) != 1 {
+			t.Fatalf("recorded %d activity writes, want exactly one", len(*h.activity))
+		}
 
-	if recorded.method != session.AuthMethod {
-		t.Fatalf("recorded auth method = %q, want %q", recorded.method, session.AuthMethod)
+		recorded := (*h.activity)[0]
+
+		if recorded.accountID != accountID {
+			t.Fatalf("recorded account = %v, want %v", recorded.accountID, accountID)
+		}
+
+		if !recorded.activeAt.Equal(refreshed.LastUsedAt) {
+			t.Fatalf("recorded activity at %v, want the refreshed last-used time %v", recorded.activeAt, refreshed.LastUsedAt)
+		}
+
+		if recorded.method != session.AuthMethod {
+			t.Fatalf("recorded auth method = %q, want %q", recorded.method, session.AuthMethod)
+		}
+	})
+}
+
+func TestASessionAnotherRequestIsRefreshingIsLeftToIt(t *testing.T) {
+	for name, claim := range map[string]error{
+		"held by another request": nil,
+		"the claim failed":        errors.New("claim session refresh: connection refused"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h := newHarness(t)
+
+				accountID := uuid.New()
+				session := liveSession(accountID, time.Now().UTC().Add(-10*time.Minute))
+
+				h.sessions.EXPECT().Get(gomock.Any(), gomock.Any()).Return(session, nil)
+				h.sessions.EXPECT().RevokedAt(gomock.Any(), accountID).Return(time.Time{}, nil)
+				h.claimsRefresh(false, claim)
+
+				validated, err := h.service.Validate(context.Background(), "a-session-token")
+				if err != nil {
+					t.Fatalf("Validate: %v", err)
+				}
+
+				if validated.ID != session.ID {
+					t.Fatalf("Validate returned session %v, want %v", validated.ID, session.ID)
+				}
+
+				synctest.Wait()
+
+				if len(*h.activity) != 0 {
+					t.Fatalf("recorded %d activity writes, want none", len(*h.activity))
+				}
+			})
+		})
 	}
 }
 
@@ -490,24 +551,29 @@ func TestASessionBelowTheRefreshIntervalRecordsNoActivity(t *testing.T) {
 }
 
 func TestAFailedActivityWriteStillAuthenticates(t *testing.T) {
-	h := newHarness(t)
-	h.activityErr = errors.New("record membership activity: connection refused")
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.activityErr = errors.New("record membership activity: connection refused")
 
-	accountID := uuid.New()
-	session := liveSession(accountID, time.Now().UTC().Add(-10*time.Minute))
+		accountID := uuid.New()
+		session := liveSession(accountID, time.Now().UTC().Add(-10*time.Minute))
 
-	h.sessions.EXPECT().Get(gomock.Any(), gomock.Any()).Return(session, nil)
-	h.sessions.EXPECT().RevokedAt(gomock.Any(), accountID).Return(time.Time{}, nil)
-	h.sessions.EXPECT().Touch(gomock.Any(), gomock.Any()).Return(nil)
+		h.sessions.EXPECT().Get(gomock.Any(), gomock.Any()).Return(session, nil)
+		h.sessions.EXPECT().RevokedAt(gomock.Any(), accountID).Return(time.Time{}, nil)
+		h.claimsRefresh(true, nil)
+		h.sessions.EXPECT().Touch(gomock.Any(), gomock.Any()).Return(nil)
 
-	refreshed, err := h.service.Validate(context.Background(), "a-session-token")
-	if err != nil {
-		t.Fatalf("a bookkeeping failure must not break authentication, got %v", err)
-	}
+		refreshed, err := h.service.Validate(context.Background(), "a-session-token")
+		if err != nil {
+			t.Fatalf("a bookkeeping failure must not break authentication, got %v", err)
+		}
 
-	if refreshed.AccountID != accountID {
-		t.Fatalf("Validate returned account %v, want %v", refreshed.AccountID, accountID)
-	}
+		if refreshed.AccountID != accountID {
+			t.Fatalf("Validate returned account %v, want %v", refreshed.AccountID, accountID)
+		}
+
+		synctest.Wait()
+	})
 }
 
 func TestFinishingASignInRecordsMembershipActivityImmediately(t *testing.T) {

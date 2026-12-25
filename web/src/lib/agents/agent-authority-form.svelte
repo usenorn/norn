@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import { sectionPanel } from "#lib/components/norn/section-panel.svelte";
 	import { defaults, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
@@ -12,6 +13,7 @@
 		type AgentAuthorityInput,
 	} from "./agent-authority-schema";
 	import { agentPermissions, type AgentPermission, type APIScope } from "./agents";
+	import type { AgentSaveRefusal } from "./agent-record";
 
 	let {
 		scopes,
@@ -20,6 +22,7 @@
 		teams,
 		grantable,
 		locked = false,
+		refusal = null,
 		onsave,
 	}: {
 		scopes: APIScope[];
@@ -28,7 +31,8 @@
 		teams: Team[];
 		grantable: APIScope[] | null;
 		locked?: boolean;
-		onsave: (input: AgentAuthority) => Promise<boolean>;
+		refusal?: string | null;
+		onsave: (input: AgentAuthority) => Promise<AgentSaveRefusal | null>;
 	} = $props();
 
 	function offered(scope: APIScope): scope is AgentPermission {
@@ -47,6 +51,8 @@
 
 	let held = $state(opened);
 
+	let failure = $state<string | null>(null);
+
 	const form = superForm(defaults(opened, zod4(agentAuthoritySchema)), {
 		id: "agent-authority-form",
 		SPA: true,
@@ -56,9 +62,15 @@
 		onUpdate: async ({ form: pending }) => {
 			if (!pending.valid) return;
 
-			if (await onsave({ ...pending.data, scopes: [...pending.data.scopes, ...kept] })) {
-				held = { ...pending.data };
-			}
+			failure = null;
+
+			const refused = await onsave({
+				...pending.data,
+				scopes: [...pending.data.scopes, ...kept],
+			});
+
+			if (refused) failure = refused.line;
+			else held = { ...pending.data };
 		},
 	});
 
@@ -87,9 +99,11 @@
 
 	<AgentTeamReach {form} {teams} {busy} />
 
+	<ControlFailure line={failure ?? refusal} />
+
 	<div class="flex justify-end">
-		<Button type="submit" size="sm" disabled={busy || !dirty}>
-			{$submitting ? "Saving…" : "Save permissions"}
+		<Button type="submit" size="sm" loading={$submitting} disabled={locked || !dirty}>
+			Save permissions
 		</Button>
 	</div>
 </form>

@@ -2,7 +2,7 @@ import { retryLine } from "#lib/api/attempt.js";
 import type { components } from "#lib/api/dashboard.gen.js";
 import type { PillTone } from "#lib/components/norn/pill.svelte";
 import { docVisibilities, docVisibilityLabels, type DocVisibility } from "#lib/docs/docs.js";
-import type { Project } from "#lib/projects/projects.js";
+import type { ProjectSummary } from "#lib/projects/projects.js";
 import { workspacePath } from "#lib/workspace/navigation.js";
 
 export type Memory = components["schemas"]["Memory"];
@@ -108,7 +108,7 @@ export function memoriesPath(workspace: string, query: Partial<MemoryQuery> = {}
 
 export type MemoryFacetValue = { value: string; label: string };
 
-export function memoryFacetValues(facet: MemoryFacet, projects: Project[], components: string[]): MemoryFacetValue[] {
+export function memoryFacetValues(facet: MemoryFacet, projects: ProjectSummary[], components: string[]): MemoryFacetValue[] {
 	switch (facet) {
 		case "scope":
 			return docVisibilities.map((value) => ({ value, label: docVisibilityLabels[value] }));
@@ -123,13 +123,13 @@ export function memoryFacetValues(facet: MemoryFacet, projects: Project[], compo
 	}
 }
 
-export function memoryFacetValueLabel(facet: MemoryFacet, value: string, projects: Project[]): string {
+export function memoryFacetValueLabel(facet: MemoryFacet, value: string, projects: ProjectSummary[]): string {
 	return memoryFacetValues(facet, projects, [value]).find((option) => option.value === value)?.label ?? value;
 }
 
 export type MemoryFacetChip = { facet: MemoryFacet; label: string; removed: string };
 
-export function memoryFacetChips(workspace: string, query: MemoryQuery, projects: Project[]): MemoryFacetChip[] {
+export function memoryFacetChips(workspace: string, query: MemoryQuery, projects: ProjectSummary[]): MemoryFacetChip[] {
 	return memoryFacetsFor(query.tab).flatMap((facet) => {
 		const value = query[facet];
 
@@ -243,7 +243,6 @@ export type MemoryHistory =
 			memory: Memory;
 			revisions: MemoryRevisionSummary[];
 			nextCursor?: string;
-			chosen?: MemoryChosen;
 	  };
 
 export const memoryStatusLabels: Record<MemoryStatus, string> = {
@@ -310,7 +309,7 @@ export function offers(choices: MemoryChoice[], resolution: MemoryResolution): b
 	return choices.some((choice) => choice.resolution === resolution && !choice.targetId);
 }
 
-export function scopeLine(memory: Pick<Memory, "appliesTo">, projects: Project[]): string {
+export function scopeLine(memory: Pick<Memory, "appliesTo">, projects: ProjectSummary[]): string {
 	const project = memory.appliesTo.projectId
 		? (projects.find((candidate) => candidate.id === memory.appliesTo.projectId)?.name ?? "One project")
 		: "The whole workspace";
@@ -318,7 +317,7 @@ export function scopeLine(memory: Pick<Memory, "appliesTo">, projects: Project[]
 	return memory.appliesTo.component ? `${project} · ${memory.appliesTo.component}` : project;
 }
 
-export function sharedWithLine(audience: Memory["audience"], projects: Project[]): string {
+export function sharedWithLine(audience: Memory["audience"], projects: ProjectSummary[]): string {
 	if (audience.visibility !== "project") return docVisibilityLabels[audience.visibility];
 
 	return projects.find((project) => project.id === audience.projectId)?.name ?? "One project";
@@ -494,6 +493,8 @@ export type MemoryFailure =
 	| { kind: "not_found" }
 	| { kind: "invalid" }
 	| { kind: "unavailable" };
+
+export type MemoryWriteFailure = MemoryFailure | { kind: "overtaken"; now: Memory };
 
 const conflictKinds: Record<string, MemoryFailure["kind"]> = {
 	memory_stale: "stale",

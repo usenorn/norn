@@ -9,7 +9,11 @@ import { samlConnectionSchema } from "#lib/workspace/saml-schema.js";
 import { ssoConnectionSchema } from "#lib/workspace/sso-schema.js";
 import {
 	failureMessage,
+	oidcField,
+	oidcValues,
 	parseScopes,
+	samlField,
+	samlValues,
 	saveFailure,
 	type Enforcement,
 	type SsoOutcome,
@@ -25,22 +29,32 @@ const samlFormId = "saml-connection-form";
 
 const unreachable: SsoOutcome = { kind: "failed", failure: { kind: "unavailable" } };
 
-export const load: PageServerLoad = async ({ depends, route, locals, parent }) => {
+export const load: PageServerLoad = async ({ depends, route, locals, params, url }) => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace } = await parent();
+	const { workspace } = await scope.reach();
 
-	return {
-		configuration: await readConfiguration(locals.api, workspace.id),
-		enforcement: await readEnforcement(locals.api, workspace.id),
-		domains: await readDomains(locals.api, workspace.id),
-		oidcForm: await superValidate<OidcForm, SsoOutcome>(zod4(ssoConnectionSchema), {
-			id: oidcFormId,
-		}),
-		samlForm: await superValidate<SamlForm, SsoOutcome>(zod4(samlConnectionSchema), {
-			id: samlFormId,
-		}),
-	};
+	const [configuration, enforcement, domains] = await Promise.all([
+		readConfiguration(locals.api, workspace.id),
+		readEnforcement(locals.api, workspace.id),
+		readDomains(locals.api, workspace.id),
+	]);
+	const [oidcForm, samlForm] = await Promise.all([
+		superValidate<OidcForm, SsoOutcome>(
+			configuration.kind === "oidc" ? oidcValues(configuration.connection) : undefined,
+			zod4(ssoConnectionSchema),
+			{ id: oidcFormId, errors: false }
+		),
+		superValidate<SamlForm, SsoOutcome>(
+			configuration.kind === "saml" ? samlValues(configuration.connection) : undefined,
+			zod4(samlConnectionSchema),
+			{ id: samlFormId, errors: false }
+		),
+	]);
+
+	return { configuration, enforcement, domains, oidcForm, samlForm };
 };
 
 async function readConfiguration(
@@ -78,14 +92,10 @@ async function readEnforcement(api: Client<paths>, workspaceId: string): Promise
 	return { kind: "available", enforcing: data.enforcement === "sso" };
 }
 
-async function workspaceIdFor(api: Client<paths>, slug: string): Promise<string | null> {
-	const { data } = await api.GET("/workspaces");
-
-	return data?.find((candidate) => candidate.slug === slug)?.id ?? null;
-}
-
 export const actions: Actions = {
-	oidc: async ({ locals, params, request }) => {
+	oidc: async ({ locals, request, params, url }) => {
+		const scope = locals.scope({ params, url });
+
 		const form = await superValidate<OidcForm, SsoOutcome>(request, zod4(ssoConnectionSchema), {
 			id: oidcFormId,
 		});
@@ -96,12 +106,10 @@ export const actions: Actions = {
 
 		if (!form.valid) return fail(400, { form });
 
-		const workspaceId = await workspaceIdFor(locals.api, params.workspace);
-
-		if (!workspaceId) return message(form, unreachable, { status: 500 });
+		const { workspace } = await scope.reach();
 
 		const { data, error } = await locals.api.PUT("/workspaces/{workspaceId}/sso/oidc", {
-			params: { path: { workspaceId } },
+			params: { path: { workspaceId: workspace.id } },
 			body: {
 				issuer: form.data.issuer,
 				endpoints: form.data.manual
@@ -125,9 +133,9 @@ export const actions: Actions = {
 		if (error) {
 			const failure = saveFailure(error);
 
-			if (failure.kind === "stage" && failure.stage === "discovery") {
-				setError(form, "issuer", failureMessage(failure));
-			}
+			const field = oidcField(failure, form.data.manual);
+
+			if (field) setError(form, field, failureMessage(failure));
 
 			return message(form, { kind: "failed", failure }, { status: 400 });
 		}
@@ -137,19 +145,19 @@ export const actions: Actions = {
 		return message(form, { kind: "saved" });
 	},
 
-	saml: async ({ locals, params, request }) => {
+	saml: async ({ locals, request, params, url }) => {
+		const scope = locals.scope({ params, url });
+
 		const form = await superValidate<SamlForm, SsoOutcome>(request, zod4(samlConnectionSchema), {
 			id: samlFormId,
 		});
 
 		if (!form.valid) return fail(400, { form });
 
-		const workspaceId = await workspaceIdFor(locals.api, params.workspace);
-
-		if (!workspaceId) return message(form, unreachable, { status: 500 });
+		const { workspace } = await scope.reach();
 
 		const { data, error } = await locals.api.PUT("/workspaces/{workspaceId}/sso/saml", {
-			params: { path: { workspaceId } },
+			params: { path: { workspaceId: workspace.id } },
 			body: {
 				metadataUrl: form.data.source === "url" ? form.data.metadataUrl : undefined,
 				metadata: form.data.source === "paste" ? form.data.metadata : undefined,
@@ -174,7 +182,12 @@ export const actions: Actions = {
 		});
 
 		if (error) {
-			return message(form, { kind: "failed", failure: saveFailure(error) }, { status: 400 });
+			const failure = saveFailure(error);
+			const field = samlField(failure, form.data.source);
+
+			if (field) setError(form, field, failureMessage(failure));
+
+			return message(form, { kind: "failed", failure }, { status: 400 });
 		}
 
 		if (!data) return message(form, unreachable, { status: 500 });

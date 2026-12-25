@@ -2,7 +2,7 @@
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import Chisel from "#lib/components/norn/chisel.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
-	import Notice from "#lib/components/norn/notice.svelte";
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import Dot from "@lucide/svelte/icons/dot";
 	import Info from "@lucide/svelte/icons/info";
@@ -13,6 +13,12 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import Markdown from "#lib/issues/markdown.svelte";
 	import CommentComposer from "#lib/comments/comment-composer.svelte";
+	import {
+		commentSlot,
+		replySlot,
+		rewriteSlot,
+		type CommentDrafts,
+	} from "#lib/comments/comment-drafts.svelte.js";
 	import { asDocument, type Document } from "#lib/editor/document.js";
 	import {
 		authorLabel,
@@ -38,8 +44,11 @@
 		workspaceId,
 		workspace,
 		accountId,
+		drafts,
 		when,
 		working = false,
+		loadingEarlier = false,
+		earlierFailed = false,
 		failure = null,
 		unreachable = [],
 		onpost,
@@ -61,18 +70,21 @@
 		workspaceId: string;
 		workspace: string;
 		accountId: string;
+		drafts: CommentDrafts;
 		when: (instant: string) => string;
 		working?: boolean;
+		loadingEarlier?: boolean;
+		earlierFailed?: boolean;
 		failure?: CommentFailure | null;
 		unreachable?: CommentMention[];
 		onpost: (
 			body: Document,
 			attachmentIds: string[],
 			parentCommentId?: string
-		) => Promise<boolean>;
-		onedit: (commentId: string, body: Document) => Promise<boolean>;
+		) => Promise<string | null>;
+		onedit: (commentId: string, body: Document) => Promise<string | null>;
 		onremove: (commentId: string) => void;
-		onreact: (commentId: string, reaction: CommentReaction, on: boolean) => void;
+		onreact: (commentId: string, reaction: CommentReaction, on: boolean) => Promise<string | null>;
 		onmore: () => void;
 		onpromote?: (comment: IssueComment, into: "issue" | "description") => void;
 		uploads?: UploadTask[];
@@ -82,9 +94,6 @@
 		ondismissupload?: (id: string) => void;
 	} = $props();
 
-	let replyingTo = $state("");
-	let editing = $state("");
-
 	const ready = $derived(thread.kind === "ready" ? thread : null);
 	const missed = $derived(unreachableLine(unreachable));
 	const stream = $derived(
@@ -93,6 +102,17 @@
 			...events.map((event) => ({ at: event.at, comment: null, event })),
 		].sort((first, second) => first.at.localeCompare(second.at))
 	);
+
+	function reactionSlot(commentId: string): string {
+		return `reaction:${commentId}`;
+	}
+
+	async function react(commentId: string, reaction: CommentReaction, on: boolean) {
+		const held = drafts;
+
+		held.refuse(reactionSlot(commentId), null);
+		held.refuse(reactionSlot(commentId), await onreact(commentId, reaction, on));
+	}
 
 	function editable(comment: IssueComment): boolean {
 		return !comment.deleted && comment.authorAccountId === accountId;
@@ -129,22 +149,24 @@
 
 		{#if comment.deleted}
 			<p class="text-sm text-muted-foreground italic">This comment was deleted.</p>
-		{:else if editing === comment.id}
+		{:else if drafts.rewriting === comment.id}
 			<CommentComposer
 				{workspaceId}
 				{workspace}
+				{drafts}
+				slot={rewriteSlot(comment.id)}
 				{working}
 				body={asDocument(comment.bodyDoc)}
 				placeholder="Edit your comment"
 				submitLabel="Save"
 				onsubmit={async (body) => {
-					const saved = await onedit(comment.id, body);
+					const refusal = await onedit(comment.id, body);
 
-					if (saved) editing = "";
+					if (!refusal) drafts.closeRewrite(comment.id);
 
-					return saved;
+					return refusal;
 				}}
-				oncancel={() => (editing = "")}
+				oncancel={() => drafts.closeRewrite(comment.id)}
 			/>
 		{:else}
 			<Markdown source={comment.body} />
@@ -164,7 +186,7 @@
 					disabled={working || comment.deleted}
 					aria-pressed={reacted(tally, accountId)}
 					aria-label="{reactionLabels[tally.reaction]} ({tally.accountIds.length})"
-					onclick={() => onreact(comment.id, tally.reaction, !reacted(tally, accountId))}
+					onclick={() => void react(comment.id, tally.reaction, !reacted(tally, accountId))}
 				>
 					<span aria-hidden="true">{reactionGlyphs[tally.reaction]}</span>
 					{tally.accountIds.length}
@@ -182,7 +204,7 @@
 					</DropdownMenu.Trigger>
 					<DropdownMenu.Content align="start">
 						{#each reactions as reaction (reaction)}
-							<DropdownMenu.Item onSelect={() => onreact(comment.id, reaction, true)}>
+							<DropdownMenu.Item onSelect={() => void react(comment.id, reaction, true)}>
 								<span aria-hidden="true">{reactionGlyphs[reaction]}</span>
 								{reactionLabels[reaction]}
 							</DropdownMenu.Item>
@@ -196,7 +218,7 @@
 					variant="ghost"
 					size="sm"
 					disabled={working}
-					onclick={() => (replyingTo = replyingTo === comment.id ? "" : comment.id)}
+					onclick={() => (drafts.replyingTo = drafts.replyingTo === comment.id ? "" : comment.id)}
 				>
 					<Chisel name="reply" />
 					Reply
@@ -208,7 +230,7 @@
 					variant="ghost"
 					size="sm"
 					disabled={working}
-					onclick={() => (editing = editing === comment.id ? "" : comment.id)}
+					onclick={() => (drafts.rewriting = drafts.rewriting === comment.id ? "" : comment.id)}
 				>
 					Edit
 				</Button>
@@ -239,6 +261,8 @@
 			{/if}
 		</div>
 
+		<ControlFailure line={drafts.refusal(reactionSlot(comment.id))} />
+
 		{#if comment.replies.length > 0}
 			<ul class="flex flex-col gap-4">
 				{#each comment.replies as child (child.id)}
@@ -247,22 +271,24 @@
 			</ul>
 		{/if}
 
-		{#if replyingTo === comment.id}
+		{#if drafts.replyingTo === comment.id}
 			<div class="pl-4">
 				<CommentComposer
 					{workspaceId}
 					{workspace}
+					{drafts}
+					slot={replySlot(comment.id)}
 					{working}
 					placeholder="Reply to {authorLabel(comment)}"
 					submitLabel="Reply"
 					onsubmit={async (body, attachmentIds) => {
-						const filed = await onpost(body, attachmentIds, comment.id);
+						const refusal = await onpost(body, attachmentIds, comment.id);
 
-						if (filed) replyingTo = "";
+						if (!refusal) drafts.closeReply(comment.id);
 
-						return filed;
+						return refusal;
 					}}
-					oncancel={() => (replyingTo = "")}
+					oncancel={() => drafts.closeReply(comment.id)}
 				/>
 			</div>
 		{/if}
@@ -270,12 +296,6 @@
 {/snippet}
 
 <div class="flex flex-col gap-2">
-	{#if failure}
-		<Notice variant="destructive" title="Couldn’t update the discussion">
-			{commentFailureMessage(failure)}
-		</Notice>
-	{/if}
-
 	{#if missed}
 		<Alert.Root>
 			<Alert.Title>Some people were not notified</Alert.Title>
@@ -290,12 +310,15 @@
 	{:else}
 		{#if ready?.nextCursor}
 			<Button
-				disabled={working}
+				loading={loadingEarlier}
 				onclick={onmore}
 				variant="secondary" size="sm" class="w-full"
 			>
-				{working ? "Loading" : "Load earlier comments"}
+				{loadingEarlier ? "Loading" : "Load earlier comments"}
 			</Button>
+			<ControlFailure
+				line={earlierFailed ? "Earlier comments did not load. Try again in a moment." : null}
+			/>
 		{/if}
 
 		{#if stream.length > 0}
@@ -327,6 +350,9 @@
 				<CommentComposer
 					{workspaceId}
 					{workspace}
+					{drafts}
+					slot={commentSlot}
+					failure={failure && commentFailureMessage(failure)}
 					{working}
 					{uploads}
 					{onfiles}

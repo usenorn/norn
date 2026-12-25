@@ -17,7 +17,7 @@ type Migrator struct {
 	logger   *slog.Logger
 }
 
-func NewMigrator(client *postgres.Client, logger *slog.Logger) (*Migrator, error) {
+func NewMigrator(client *postgres.UnboundedClient, logger *slog.Logger) (*Migrator, error) {
 	fsys, err := db.PostgresMigrations()
 	if err != nil {
 		return nil, err

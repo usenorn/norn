@@ -1,5 +1,12 @@
 import { api } from "#lib/api/index.js";
-import { documentEmpty, documentText, type Document } from "#lib/editor/document.js";
+import {
+	asDocument,
+	documentEmpty,
+	documentText,
+	emptyDocument,
+	type Document,
+} from "#lib/editor/document.js";
+import { outlivesPage } from "#lib/editor/keepalive.js";
 import type { components } from "#lib/api/dashboard.gen.js";
 
 export type IssueDraft = components["schemas"]["IssueDraft"];
@@ -27,11 +34,13 @@ export function worthKeeping(fields: DraftFields): boolean {
 
 export async function keepDraft(
 	workspaceId: string,
-	fields: DraftFields
+	fields: DraftFields,
+	hiding = false
 ): Promise<IssueDraft | null> {
 	try {
 		const { data, error } = await api.PUT("/workspaces/{workspaceId}/issue-drafts", {
 			params: { path: { workspaceId } },
+			keepalive: hiding && outlivesPage(fields),
 			body: {
 				draftId: fields.draftId,
 				teamId: fields.teamId || undefined,
@@ -57,15 +66,33 @@ export async function keepDraft(
 	}
 }
 
-export async function readDrafts(workspaceId: string): Promise<IssueDraft[]> {
+export function draftFields(draft: IssueDraft): Omit<DraftFields, "draftId"> {
+	return {
+		teamId: draft.teamId,
+		title: draft.title,
+		description: asDocument(draft.descriptionDoc ?? emptyDocument),
+		stateId: draft.stateId,
+		projectId: draft.projectId,
+		cycleId: draft.cycleId,
+		assigneeId: draft.assigneeId,
+		parentIssueId: draft.parentIssueId,
+		labelIds: draft.labelIds,
+		attachmentIds: draft.attachmentIds,
+		priority: draft.priority,
+		estimate: draft.estimate,
+		dueOn: draft.dueOn,
+	};
+}
+
+export async function readDrafts(workspaceId: string): Promise<IssueDraft[] | null> {
 	try {
 		const { data, error } = await api.GET("/workspaces/{workspaceId}/issue-drafts", {
 			params: { path: { workspaceId } },
 		});
 
-		return error || !data ? [] : data.drafts;
+		return error || !data ? null : data.drafts;
 	} catch {
-		return [];
+		return null;
 	}
 }
 

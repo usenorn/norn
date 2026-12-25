@@ -22,6 +22,8 @@ import (
 	"github.com/usenorn/norn/internal/handler/http/telegram"
 	"github.com/usenorn/norn/internal/handler/mcpserver"
 	"github.com/usenorn/norn/internal/observability/logging"
+	"github.com/usenorn/norn/internal/observability/metrics"
+	"github.com/usenorn/norn/internal/observability/tracing"
 	"github.com/usenorn/norn/internal/repository"
 	"github.com/usenorn/norn/internal/service"
 	api "github.com/usenorn/norn/pkg/http/v1/dashboard"
@@ -30,11 +32,13 @@ import (
 const apiBasePath = "/v1"
 
 func New(
+	tracer *tracing.Tracer,
 	cfg config.HTTP,
 	sessionCfg config.Session,
 	attachmentCfg config.Attachments,
 	appCfg config.App,
 	mcpCfg config.MCP,
+	registry *metrics.Registry,
 	sessions service.Sessions,
 	tokens service.APITokens,
 	runners service.Runners,
@@ -57,9 +61,12 @@ func New(
 ) http.Handler {
 	base := chi.NewRouter()
 	base.Use(
+		middleware.Tracing(tracer),
 		middleware.Recovery,
 		middleware.CorrelationID,
 		middleware.AccessLog,
+		middleware.ServerTiming(cfg),
+		middleware.Metrics(registry),
 		middleware.SecurityHeaders,
 		middleware.Cookies,
 		middleware.ClientCapture(cfg),
@@ -100,10 +107,10 @@ func New(
 	)
 	mcpOps.Handle(mcpserver.Path, mcpEdge)
 
-	streams := base.With(middleware.Session(sessions, sessionCfg))
+	streams := base.With(middleware.EndWhenDraining, middleware.Session(sessions, sessionCfg), middleware.Untraced)
 	streams.Get(events.Path, eventsEdge.Serve)
 
-	base.Get(runnerchannel.Path, runnerChannel.Serve)
+	base.With(middleware.EndWhenDraining, middleware.Untraced).Get(runnerchannel.Path, runnerChannel.Serve)
 
 	gateway := base.With(
 		chimiddleware.Timeout(cfg.RequestTimeout),

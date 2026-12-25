@@ -23,13 +23,14 @@ export type AiProviderFailure =
 	| { kind: "unavailable" };
 
 export type AiProviderModels =
+	| { kind: "loading" }
 	| { kind: "listed"; models: string[]; embeddingModels: string[] }
 	| { kind: "failed"; failure: AiProviderFailure };
 
 export type AiProviderView =
 	| { kind: "loading" }
 	| { kind: "unconfigured" }
-	| { kind: "configured"; provider: AiProvider; models: AiProviderModels }
+	| { kind: "configured"; provider: AiProvider; models?: AiProviderModels }
 	| { kind: "forbidden" }
 	| { kind: "unavailable" };
 

@@ -88,6 +88,21 @@ func (mr *MockTelegramAudienceMockRecorder) Accounts(ctx, botID any) *gomock.Cal
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Accounts", reflect.TypeOf((*MockTelegramAudience)(nil).Accounts), ctx, botID)
 }
 
+// AccountsFor mocks base method.
+func (m *MockTelegramAudience) AccountsFor(ctx context.Context, botIDs []uuid.UUID, accountID uuid.UUID) (map[uuid.UUID]entity.TelegramAccount, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "AccountsFor", ctx, botIDs, accountID)
+	ret0, _ := ret[0].(map[uuid.UUID]entity.TelegramAccount)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// AccountsFor indicates an expected call of AccountsFor.
+func (mr *MockTelegramAudienceMockRecorder) AccountsFor(ctx, botIDs, accountID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AccountsFor", reflect.TypeOf((*MockTelegramAudience)(nil).AccountsFor), ctx, botIDs, accountID)
+}
+
 // Bind mocks base method.
 func (m *MockTelegramAudience) Bind(ctx context.Context, group entity.TelegramGroup) (entity.TelegramGroup, error) {
 	m.ctrl.T.Helper()

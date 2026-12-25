@@ -15,13 +15,19 @@ import (
 	"github.com/usenorn/norn/internal/repository"
 )
 
-const deliveryColumns = `
+const deliveryIdentity = `
 SELECT d.id, d.webhook_id, d.workspace_id,
        coalesce(d.outbox_id::text, ''), coalesce(d.replay_of::text, ''),
        d.event, d.subject_kind, coalesce(d.subject_id::text, ''),
-       coalesce(d.team_id::text, ''), d.body, d.state, d.attempt,
+       coalesce(d.team_id::text, ''), `
+
+const deliveryProgress = `, d.state, d.attempt,
        d.next_attempt_at, d.settled_at, d.created_at
 FROM webhook_deliveries d`
+
+const deliveryColumns = deliveryIdentity + `d.body` + deliveryProgress
+
+const listedDeliveryColumns = deliveryIdentity + `NULL::jsonb` + deliveryProgress
 
 const queueDeliveryQuery = `
 INSERT INTO webhook_deliveries (
@@ -46,6 +52,16 @@ SELECT a.id, a.delivery_id, a.attempt, a.request_url,
        coalesce(a.status_code, 0), a.response_excerpt, a.error,
        a.started_at, a.finished_at
 FROM webhook_attempts a`
+
+const lastAttemptsQuery = `
+SELECT DISTINCT ON (a.delivery_id)
+       a.id, a.delivery_id, a.attempt, a.request_url,
+       coalesce(host(a.resolved_address), ''), a.outcome,
+       coalesce(a.status_code, 0), '', a.error,
+       a.started_at, a.finished_at
+FROM webhook_attempts a
+WHERE a.delivery_id = ANY($1::uuid[])
+ORDER BY a.delivery_id, a.attempt DESC`
 
 type deliveryRepository struct {
 	db *postgres.Client
@@ -149,10 +165,43 @@ func (r *deliveryRepository) List(
 		))
 	}
 
-	query := deliveryColumns + "\nWHERE " + strings.Join(where, "\n  AND ") +
+	query := listedDeliveryColumns + "\nWHERE " + strings.Join(where, "\n  AND ") +
 		"\nORDER BY d.created_at DESC, d.id DESC\nLIMIT " + bind(filter.Limit)
 
-	return r.many(ctx, query, args...)
+	deliveries, err := r.many(ctx, query, args...)
+	if err != nil || len(deliveries) == 0 {
+		return deliveries, err
+	}
+
+	return deliveries, r.attachLastAttempts(ctx, deliveries)
+}
+
+func (r *deliveryRepository) attachLastAttempts(
+	ctx context.Context,
+	deliveries []entity.WebhookDelivery,
+) error {
+	ids := make([]string, len(deliveries))
+	for i, delivery := range deliveries {
+		ids[i] = delivery.ID.String()
+	}
+
+	attempts, err := r.attempts(ctx, lastAttemptsQuery, ids)
+	if err != nil {
+		return err
+	}
+
+	latest := make(map[uuid.UUID]entity.WebhookAttempt, len(attempts))
+	for _, attempt := range attempts {
+		latest[attempt.DeliveryID] = attempt
+	}
+
+	for i := range deliveries {
+		if attempt, tried := latest[deliveries[i].ID]; tried {
+			deliveries[i].LastAttempt = &attempt
+		}
+	}
+
+	return nil
 }
 
 func (r *deliveryRepository) ListDue(
@@ -174,11 +223,19 @@ func (r *deliveryRepository) Attempts(
 	ctx context.Context,
 	deliveryID uuid.UUID,
 ) ([]entity.WebhookAttempt, error) {
-	rows, err := r.db.Querier(ctx).QueryContext(
+	return r.attempts(
 		ctx,
 		attemptColumns+` WHERE a.delivery_id = $1 ORDER BY a.attempt`,
 		deliveryID.String(),
 	)
+}
+
+func (r *deliveryRepository) attempts(
+	ctx context.Context,
+	query string,
+	args ...any,
+) ([]entity.WebhookAttempt, error) {
+	rows, err := r.db.Querier(ctx).QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("query webhook attempts: %w", err)
 	}

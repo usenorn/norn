@@ -89,7 +89,9 @@ function pick<T extends string>(value: string | null, allowed: readonly T[], fal
 	return allowed.includes(value as T) ? (value as T) : fallback;
 }
 
-export function readDisplay(params: URLSearchParams, defaults: Display): Display {
+type DisplayParams = Pick<URLSearchParams, "get" | "has">;
+
+export function readDisplay(params: DisplayParams, defaults: Display): Display {
 	const hidden = (params.get("hide") ?? "").split(",");
 
 	return {
@@ -100,17 +102,17 @@ export function readDisplay(params: URLSearchParams, defaults: Display): Display
 	};
 }
 
-export function readLayout(params: URLSearchParams): IssueLayout {
+export function readLayout(params: DisplayParams): IssueLayout {
 	return pick(params.get("layout"), issueLayouts, "list");
 }
 
-export function readTab(params: URLSearchParams): IssueTab {
+export function readTab(params: DisplayParams): IssueTab {
 	return pick(params.get("tab"), issueTabs, "active");
 }
 
 export const displayKeys = ["group", "order", "empty", "hide", "layout", "tab"] as const;
 
-export function carriesDisplay(params: URLSearchParams): boolean {
+export function carriesDisplay(params: DisplayParams): boolean {
 	return displayKeys.some((key) => params.has(key));
 }
 
@@ -138,7 +140,19 @@ export function displayCookie(
 	accountId: string,
 	workspaceId: string
 ): string {
-	return `norn.${surface}.${accountId}.${workspaceId}`;
+	return `norn.display.${surface}.${accountId}.${workspaceId}`;
+}
+
+const displayCookieAge = 60 * 60 * 24 * 365;
+
+export function keepDisplay(name: string, written: URLSearchParams) {
+	document.cookie = `${name}=${encodeURIComponent(written.toString())}; path=/; max-age=${displayCookieAge}; samesite=lax`;
+}
+
+export type Presentation = Pick<Display, "shown" | "showEmpty">;
+
+export function presentationOf(display: Display): Presentation {
+	return { shown: display.shown, showEmpty: display.showEmpty };
 }
 
 export function hiddenParam(shown: RowProperty[], toggled: RowProperty): string | null {

@@ -1,52 +1,58 @@
 <script lang="ts">
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import ActionGroup from "#lib/components/norn/action-group.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
-	import { untrack } from "svelte";
+	import { Pending } from "#lib/api/pending.svelte.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
+	import type { Drafts } from "#lib/drafts.svelte.js";
 	import { reviewBodyMaxLength } from "./review";
 
 	type Choice = { label: string; publish: boolean };
 
 	let {
+		drafts,
+		draft,
 		label,
-		initial = "",
 		placeholder,
 		primary,
 		secondary,
-		working,
 		onsubmit,
-		oncancel,
 	}: {
+		drafts: Drafts;
+		draft: string;
 		label: string;
-		initial?: string;
 		placeholder: string;
 		primary: Choice;
 		secondary?: Choice;
-		working: boolean;
-		onsubmit: (body: string, publish: boolean) => Promise<boolean>;
-		oncancel: () => void;
+		onsubmit: (body: string, publish: boolean) => Promise<string | null>;
 	} = $props();
 
-	let body = $state(untrack(() => initial));
-	let field = $state<HTMLTextAreaElement | null>(null);
+	const body = $derived(drafts.of(draft));
 
-	$effect(() => {
-		field?.focus();
-	});
+	let failure = $state<string | null>(null);
+	let sending = $state("");
+
+	const pending = new Pending();
 
 	async function send(choice: Choice) {
 		const said = body.trim();
+		const sent = draft;
 
 		if (said === "") return;
 
-		if (await onsubmit(said, choice.publish)) body = "";
+		await pending.once("send", async () => {
+			sending = choice.label;
+			failure = null;
+			failure = await onsubmit(said, choice.publish);
+			if (failure === null) drafts.close(sent);
+		});
 	}
 
 	function keyed(event: KeyboardEvent) {
-		if (event.key === "Escape") {
+		if (event.key === "Escape" && !pending.any) {
 			event.preventDefault();
-			oncancel();
+			drafts.close(draft);
 		}
 
 		if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
@@ -58,30 +64,37 @@
 
 <div class="flex min-w-0 flex-col gap-2 font-sans">
 	<Textarea
-		bind:ref={field}
-		bind:value={body}
+		bind:value={() => body, (text) => drafts.write(draft, text)}
+		{@attach drafts.focusOnce(draft)}
 		rows={3}
 		maxlength={reviewBodyMaxLength}
-		disabled={working}
+		readonly={pending.any}
 		aria-label={label}
 		{placeholder}
 		onkeydown={keyed}
 	/>
 	<ActionGroup>
-		<Button size="sm" disabled={working || body.trim() === ""} onclick={() => send(primary)}>
+		<Button
+			size="sm"
+			loading={pending.any && sending === primary.label}
+			disabled={pending.any || body.trim() === ""}
+			onclick={() => send(primary)}
+		>
 			{primary.label}
 		</Button>
 		{#if secondary}
 			<Button
 				variant="secondary"
 				size="sm"
-				disabled={working || body.trim() === ""}
+				loading={pending.any && sending === secondary.label}
+				disabled={pending.any || body.trim() === ""}
 				onclick={() => send(secondary)}
 			>
 				{secondary.label}
 			</Button>
 		{/if}
-		<Button variant="ghost" size="sm" disabled={working} onclick={oncancel}>Cancel</Button>
+		<Button variant="ghost" size="sm" disabled={pending.any} onclick={() => drafts.close(draft)}>Cancel</Button>
 		<Metadata size="micro">Markdown works. Ctrl or ⌘ with Enter sends it.</Metadata>
 	</ActionGroup>
+	<ControlFailure line={failure} />
 </div>

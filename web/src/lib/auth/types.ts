@@ -37,6 +37,14 @@ export type SignInCodeFailure =
 	| { kind: "rate_limited" }
 	| { kind: "unavailable" };
 
+export type CodeDelivery = { email: string; remaining: number; resendIn: number };
+
+export type CodeResend =
+	| { kind: "sent"; delivery: CodeDelivery }
+	| { kind: "too_soon" }
+	| { kind: "ended" }
+	| { kind: "unavailable" };
+
 export type SignUpOutcome =
 	| { kind: "verification_sent"; email: string; requestedAt: string; expiresAt: string }
 	| { kind: "email_taken" }

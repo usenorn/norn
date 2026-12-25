@@ -1,7 +1,9 @@
 <script lang="ts">
 	import Heading from "#lib/components/norn/heading.svelte";
-	import Notice from "#lib/components/norn/notice.svelte";
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
+	import { retryLine, unknownLine } from "#lib/api/attempt.js";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
+	import LeaveGuard from "#lib/components/norn/leave-guard.svelte";
 	import { superForm, type SuperValidated } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";
 	import * as Form from "#lib/components/ui/form/index.js";
@@ -19,20 +21,34 @@
 		data,
 		workspaceId,
 		telegramReady,
+		guarding,
 	}: {
 		data: SuperValidated<DecisionChannelInput, DecisionChannelOutcome>;
 		workspaceId: string;
 		telegramReady: boolean;
+		guarding: boolean;
 	} = $props();
+
+	let failure = $state<string | null>(null);
 
 	// svelte-ignore state_referenced_locally
 	const form = superForm(data, {
 		id: "decision-channel-form",
 		validators: zod4Client(decisionChannelSchema),
 		resetForm: false,
+		invalidateAll: false,
+		applyAction: "never",
+		onSubmit: () => {
+			failure = null;
+		},
+		onError: () => {
+			failure = unknownLine;
+		},
 	});
-	const { form: formData, enhance, submitting, message, tainted } = form;
+	const { form: formData, enhance, submitting, message, tainted, isTainted } = form;
 </script>
+
+<LeaveGuard unsaved={guarding && isTainted($tainted)} />
 
 <form
 	method="POST"
@@ -52,12 +68,6 @@
 			an issue assigned to you.
 		</SupportingText>
 	</div>
-
-	{#if $message?.kind === "failed"}
-		<Notice variant="destructive" title="Couldn’t save the delivery channel">
-			Try again in a moment.
-		</Notice>
-	{/if}
 
 	<Form.Fieldset {form} name="channel">
 		<Form.Legend class="sr-only">Where decision requests reach you</Form.Legend>
@@ -86,11 +96,12 @@
 	</Form.Fieldset>
 
 	<div class="flex items-center gap-2">
-		<Button type="submit" size="sm" disabled={$submitting || !$tainted}>
-			{$submitting ? "Saving…" : "Save"}
+		<Button type="submit" size="sm" loading={$submitting} disabled={!$tainted}>
+			{$submitting ? "Saving" : "Save"}
 		</Button>
 		<span role="status" class="text-sm text-muted-foreground">
 			{$message?.kind === "saved" && !$tainted ? "Saved." : ""}
 		</span>
+		<ControlFailure line={failure ?? ($message?.kind === "failed" ? retryLine : null)} />
 	</div>
 </form>

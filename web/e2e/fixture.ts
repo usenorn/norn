@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 export type Fixture = {
 	workspaceId: string;
 	slug: string;
+	teamId: string;
 	teamKey: string;
 	accountId: string;
 	displayName: string;

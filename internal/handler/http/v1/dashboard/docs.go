@@ -37,6 +37,22 @@ func (h *handler) ListWorkspaceDocs(
 	return api.ListWorkspaceDocs200JSONResponse(docPageDTO(list)), nil
 }
 
+func (h *handler) GetWorkspaceDocOutline(
+	ctx context.Context,
+	request api.GetWorkspaceDocOutlineRequestObject,
+) (api.GetWorkspaceDocOutlineResponseObject, error) {
+	outline, err := h.docs.Outline(ctx, request.WorkspaceId)
+	if err != nil {
+		if problem, ok := problemFor(err); ok {
+			return problem, nil
+		}
+
+		return nil, err
+	}
+
+	return api.GetWorkspaceDocOutline200JSONResponse(docOutlineDTO(outline)), nil
+}
+
 func (h *handler) CreateWorkspaceDoc(
 	ctx context.Context,
 	request api.CreateWorkspaceDocRequestObject,

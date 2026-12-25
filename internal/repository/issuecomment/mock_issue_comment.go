@@ -104,17 +104,33 @@ func (mr *MockIssueCommentMockRecorder) CursorBefore(ctx, issueID, commentID any
 }
 
 // Edit mocks base method.
-func (m *MockIssueComment) Edit(ctx context.Context, commentID uuid.UUID, body string, document entity.Document, at time.Time) error {
+func (m *MockIssueComment) Edit(ctx context.Context, commentID uuid.UUID, body string, document entity.Document, at time.Time) (entity.IssueComment, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Edit", ctx, commentID, body, document, at)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].(entity.IssueComment)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // Edit indicates an expected call of Edit.
 func (mr *MockIssueCommentMockRecorder) Edit(ctx, commentID, body, document, at any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Edit", reflect.TypeOf((*MockIssueComment)(nil).Edit), ctx, commentID, body, document, at)
+}
+
+// GetBrief mocks base method.
+func (m *MockIssueComment) GetBrief(ctx context.Context, workspaceID, commentID uuid.UUID) (entity.IssueComment, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetBrief", ctx, workspaceID, commentID)
+	ret0, _ := ret[0].(entity.IssueComment)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetBrief indicates an expected call of GetBrief.
+func (mr *MockIssueCommentMockRecorder) GetBrief(ctx, workspaceID, commentID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetBrief", reflect.TypeOf((*MockIssueComment)(nil).GetBrief), ctx, workspaceID, commentID)
 }
 
 // GetByID mocks base method.

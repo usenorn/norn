@@ -16,7 +16,7 @@
 	import * as RadioGroup from "#lib/components/ui/radio-group/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
-	import type { Project } from "#lib/projects/projects.js";
+	import type { ProjectSummary } from "#lib/projects/projects.js";
 	import type { Team } from "#lib/team/teams.js";
 	import { cn } from "#lib/utils.js";
 	import AgentIcon from "./agent-icon.svelte";
@@ -53,23 +53,27 @@
 		inline = false,
 		closeHref,
 		disabled = false,
+		refusal,
 		onclose,
 		onissued,
+		onregistered,
 	}: {
 		open: boolean;
 		workspaceId: string;
 		workspaceName: string;
 		origin: string;
 		teams: Team[];
-		projects: Project[];
+		projects: ProjectSummary[];
 		mayOpenToWorkspace: boolean;
 		grantable?: APIScope[] | null;
 		initial?: SuperValidated<RegisterForm, RegistrationOutcome>;
 		inline?: boolean;
 		closeHref?: string;
 		disabled?: boolean;
+		refusal?: AgentFailure;
 		onclose: () => void;
 		onissued: (agent: Agent, value: string) => void | Promise<void>;
+		onregistered: () => void;
 	} = $props();
 
 	// svelte-ignore state_referenced_locally
@@ -78,6 +82,10 @@
 		validators: zod4Client(registerAgentSchema),
 		resetForm: false,
 		invalidateAll: false,
+		applyAction: "never",
+		onError: () => {
+			message.set({ kind: "unavailable" });
+		},
 	});
 	const { form: formData, enhance, submitting, message } = form;
 
@@ -86,7 +94,9 @@
 
 	const busy = $derived(disabled || $submitting);
 	const outcome = $derived<RegistrationOutcome | null>($message ?? null);
-	const refused = $derived(outcome && outcome.kind !== "issued" ? outcome : null);
+	const refused = $derived(
+		outcome && outcome.kind !== "issued" ? outcome : (refusal ?? null)
+	);
 	const failure = $derived<AgentFailure | null>(
 		refused?.kind === "scope_exceeds"
 			? { kind: "scope_exceeds", scopes: beyondGrant($formData.scopes, grantable) }
@@ -94,35 +104,41 @@
 	);
 
 	$effect(() => {
-		if (!inline && open && !wasOpen) {
-			form.reset({ keepMessage: false });
-			formData.update(
-				(entered) => ({
-					...entered,
-					icon: "bot",
-					scopes: [],
-					scope: "member",
-					projectId: "",
-					allTeams: true,
-					teamIds: [],
-					actionLimit: defaultAgentActionLimit,
-				}),
-				{ taint: false }
-			);
-		}
+		if (!inline && open && !wasOpen) message.set(undefined);
 
 		wasOpen = open;
 	});
 
+	function startOver() {
+		form.reset({ keepMessage: false });
+		formData.update(
+			(entered) => ({
+				...entered,
+				name: "",
+				icon: "bot",
+				scopes: [],
+				scope: "member",
+				projectId: "",
+				allTeams: true,
+				teamIds: [],
+				actionLimit: defaultAgentActionLimit,
+			}),
+			{ taint: false }
+		);
+	}
+
 	$effect(() => {
 		const issued = outcome?.kind === "issued" ? outcome : null;
 
-		if (inline || !issued || issued.agent.id === deliveredAgentId) return;
+		if (!issued || issued.agent.id === deliveredAgentId) return;
 
 		deliveredAgentId = issued.agent.id;
+		onregistered();
+		if (inline) return;
+
 		const pending = onissued(issued.agent, issued.value);
 		message.set(undefined);
-		form.reset({ keepMessage: false });
+		startOver();
 		onclose();
 		void pending;
 	});

@@ -1,9 +1,11 @@
 <script lang="ts">
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import ChevronDown from "@lucide/svelte/icons/chevron-down";
 	import * as Popover from "#lib/components/ui/popover/index.js";
 	import * as RadioGroup from "#lib/components/ui/radio-group/index.js";
+	import { Pending } from "#lib/api/pending.svelte.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 	import {
@@ -17,37 +19,44 @@
 
 	let {
 		drafts,
-		working,
 		locked,
 		onsubmit,
 	}: {
 		drafts: number;
-		working: boolean;
 		locked?: string;
-		onsubmit: (verdict: ReviewVerdict, summary: string) => Promise<boolean>;
+		onsubmit: (verdict: ReviewVerdict, summary: string) => Promise<string | null>;
 	} = $props();
 
 	let open = $state(false);
 	let verdict = $state<ReviewVerdict>("comment");
 	let summary = $state("");
+	let failure = $state<string | null>(null);
+
+	const pending = new Pending();
 
 	const verdicts: ReviewVerdict[] = ["comment", "approve", "request_changes"];
 
+	const held = $derived(verdict !== "comment" && locked !== undefined);
 	const empty = $derived(verdict !== "approve" && summary.trim() === "" && drafts === 0);
 
 	async function send() {
-		if (await onsubmit(verdict, summary.trim())) {
+		await pending.once("submit", async () => {
+			failure = null;
+			failure = await onsubmit(verdict, summary.trim());
+
+			if (failure !== null) return;
+
 			open = false;
 			summary = "";
 			verdict = "comment";
-		}
+		});
 	}
 </script>
 
 <Popover.Root bind:open>
 	<Popover.Trigger>
 		{#snippet child({ props })}
-			<Button {...props} size="sm" disabled={working}>
+			<Button {...props} size="sm">
 				Finish your review
 				{#if drafts > 0}
 					<span class="rounded-xs bg-primary-foreground/20 px-1 tabular-nums text-2xs">{drafts}</span>
@@ -61,12 +70,12 @@
 			bind:value={summary}
 			rows={4}
 			maxlength={reviewBodyMaxLength}
-			disabled={working}
+			readonly={pending.any}
 			aria-label="Summary of your review"
 			placeholder="Leave a summary. It goes to the coding agent with your comments."
 		/>
 
-		<RadioGroup.Root bind:value={verdict} disabled={working} aria-label="What you decide">
+		<RadioGroup.Root bind:value={verdict} disabled={pending.any} aria-label="What you decide">
 			{#each verdicts as choice (choice)}
 				<div class="flex items-start gap-2">
 					<RadioGroup.Item
@@ -87,11 +96,13 @@
 			<SupportingText size="micro">{locked}</SupportingText>
 		{/if}
 
+		<ControlFailure line={failure} />
+
 		<div class="flex flex-wrap items-center justify-between gap-2">
 			<Metadata size="micro">
 				{draftsLine(drafts)}
 			</Metadata>
-			<Button size="sm" disabled={working || empty} onclick={send}>
+			<Button size="sm" loading={pending.any} disabled={empty || held} onclick={send}>
 				{submitLabel(verdict, drafts)}
 			</Button>
 		</div>

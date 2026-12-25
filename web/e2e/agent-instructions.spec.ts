@@ -32,6 +32,19 @@ async function editProjectInstructions(page: Page) {
 	}).toPass();
 }
 
+async function saveAgentInstructions(page: Page) {
+	const save = page.getByRole("button", { name: "Save instructions" });
+
+	await expect(save).toBeEnabled();
+
+	const answered = page.waitForResponse(
+		(answer) => answer.url().endsWith("/instructions") && answer.request().method() === "PUT"
+	);
+
+	await save.click();
+	await answered;
+}
+
 async function openInstructionsTab(page: Page) {
 	const tab = page.getByRole("tab", { name: "Instructions" });
 
@@ -82,18 +95,15 @@ test("instructions written at every level are there after a reload, and can be e
 	await expect(saveAgent).toBeDisabled();
 
 	await agentBox.fill(agentWritten);
-	await expect(saveAgent).toBeEnabled();
-	await saveAgent.click();
+	await saveAgentInstructions(page);
 	await expect(saveAgent).toBeDisabled();
 
 	await agentBox.fill(`${agentWritten} And say why.`);
-	await expect(saveAgent).toBeEnabled();
-	await saveAgent.click();
+	await saveAgentInstructions(page);
 	await expect(saveAgent).toBeDisabled();
 
 	await agentBox.fill(agentWritten);
-	await expect(saveAgent).toBeEnabled();
-	await saveAgent.click();
+	await saveAgentInstructions(page);
 	await expect(saveAgent).toBeDisabled();
 
 	await page.goto(at(`/settings/agents/${agentId}`));
@@ -173,7 +183,7 @@ test("a slow refresh after a save never puts the old instructions back", async (
 	await openInstructionsTab(page);
 
 	await box.fill(first);
-	await save.click();
+	await saveAgentInstructions(page);
 	await expect(save).toBeDisabled();
 
 	let holdBack: (() => void) | undefined;
@@ -187,7 +197,7 @@ test("a slow refresh after a save never puts the old instructions back", async (
 	});
 
 	await box.fill(second);
-	await save.click();
+	await saveAgentInstructions(page);
 
 	await expect(box).toHaveValue(second);
 	await expect(save).toBeDisabled();
@@ -198,8 +208,7 @@ test("a slow refresh after a save never puts the old instructions back", async (
 	await expect(save).toBeDisabled();
 
 	await box.fill(first);
-	await expect(save).toBeEnabled();
-	await save.click();
+	await saveAgentInstructions(page);
 	await expect(save).toBeDisabled();
 	await expect(box).toHaveValue(first);
 
@@ -215,15 +224,15 @@ test("a slow refresh after a save never puts the old instructions back", async (
 	);
 
 	await box.fill(second);
-	await save.click();
+	await saveAgentInstructions(page);
 
-	await expect(page.getByText("Not saved")).toBeVisible();
+	await expect(page.locator("#agent-instructions-form").getByRole("alert")).toBeVisible();
 	await expect(box).toHaveValue(second);
 	await expect(save).toBeEnabled();
 
 	await page.unroute(`**/v1/workspaces/*/agents/${agentId}/instructions`);
 
-	await save.click();
+	await saveAgentInstructions(page);
 	await expect(save).toBeDisabled();
 
 	await page.goto(at(`/settings/agents/${agentId}`));

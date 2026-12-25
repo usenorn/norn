@@ -10,6 +10,7 @@ export type TaskState = { name: string; category: StateCategory };
 
 export type Task = {
 	id: string;
+	draftKey?: string;
 	title: string;
 	state: TaskState;
 	priority: IssuePriority;

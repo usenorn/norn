@@ -2,9 +2,8 @@ package eventstream
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -15,7 +14,10 @@ import (
 	"github.com/usenorn/norn/internal/repository"
 )
 
-const keyPrefix = "norn:events:"
+const (
+	keyPrefix     = "norn:events:"
+	wakeKeyPrefix = "norn:events:wake:"
+)
 
 const (
 	fieldKind    = "kind"
@@ -79,7 +81,7 @@ func (s *eventStream) Since(
 		return nil, fmt.Errorf("read oldest event: %w", err)
 	}
 
-	if len(oldest) > 0 && after(oldest[0].ID, cursor) {
+	if len(oldest) > 0 && entity.EventPosition(oldest[0].ID).Follows(entity.EventPosition(cursor)) {
 		return nil, entity.ErrEventStreamLapsed
 	}
 
@@ -93,61 +95,66 @@ func (s *eventStream) Since(
 	return decode(workspaceID, messages), nil
 }
 
-func after(candidate, cursor string) bool {
-	candidateTime, candidateSeq := split(candidate)
-	cursorTime, cursorSeq := split(cursor)
-
-	if candidateTime != cursorTime {
-		return candidateTime > cursorTime
-	}
-
-	return candidateSeq > cursorSeq
-}
-
-func split(id string) (int64, int64) {
-	milliseconds, sequence, _ := strings.Cut(id, "-")
-
-	return number(milliseconds), number(sequence)
-}
-
-func number(raw string) int64 {
-	parsed, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil {
-		return 0
-	}
-
-	return parsed
-}
-
 func (s *eventStream) Read(
 	ctx context.Context,
-	workspaceID uuid.UUID,
-	cursor string,
-) ([]entity.Event, string, error) {
+	readerID uuid.UUID,
+	cursors map[uuid.UUID]string,
+) ([]entity.Event, error) {
+	names := make([]string, 0, len(cursors)+1)
+	after := make([]string, 0, len(cursors)+1)
+	workspaces := make(map[string]uuid.UUID, len(cursors))
+
+	for workspaceID, cursor := range cursors {
+		name := key(workspaceID)
+		names = append(names, name)
+		after = append(after, cursor)
+		workspaces[name] = workspaceID
+	}
+
+	wake := wakeKeyPrefix + readerID.String()
+	names = append(names, wake)
+	after = append(after, "0-0")
+
 	streams, err := s.reader.XRead(ctx, &redis.XReadArgs{
-		Streams: []string{key(workspaceID), cursor},
+		Streams: append(names, after...),
 		Block:   entity.EventBlockSeconds * time.Second,
 	}).Result()
 	if err != nil {
-		if err == redis.Nil {
-			return nil, cursor, nil
+		if errors.Is(err, redis.Nil) {
+			return nil, nil
 		}
 
-		return nil, cursor, fmt.Errorf("read events: %w", err)
+		return nil, fmt.Errorf("read events: %w", err)
 	}
 
 	events := make([]entity.Event, 0)
-	next := cursor
 
 	for _, stream := range streams {
-		events = append(events, decode(workspaceID, stream.Messages)...)
+		if stream.Stream == wake {
+			if err := s.writer.Del(ctx, wake).Err(); err != nil {
+				return nil, fmt.Errorf("settle event reader wake: %w", err)
+			}
 
-		if len(stream.Messages) > 0 {
-			next = stream.Messages[len(stream.Messages)-1].ID
+			continue
 		}
+
+		events = append(events, decode(workspaces[stream.Stream], stream.Messages)...)
 	}
 
-	return events, next, nil
+	return events, nil
+}
+
+func (s *eventStream) Wake(ctx context.Context, readerID uuid.UUID) error {
+	wake := wakeKeyPrefix + readerID.String()
+	pipe := s.writer.TxPipeline()
+	pipe.XAdd(ctx, &redis.XAddArgs{Stream: wake, MaxLen: 1, Values: map[string]any{fieldKind: "wake"}})
+	pipe.Expire(ctx, wake, entity.EventWakeLifetime)
+
+	if _, err := pipe.Exec(ctx); err != nil {
+		return fmt.Errorf("wake event reader: %w", err)
+	}
+
+	return nil
 }
 
 func (s *eventStream) Latest(ctx context.Context, workspaceID uuid.UUID) (string, error) {

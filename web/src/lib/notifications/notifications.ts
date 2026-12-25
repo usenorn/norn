@@ -1,5 +1,6 @@
 import { retryLine, unknownLine } from "#lib/api/attempt.js";
 import type { components } from "#lib/api/dashboard.gen.js";
+import { calendarDate, clockHour, instantAt, shiftDays } from "#lib/time.js";
 import { teamSettingsPath } from "#lib/team/teams.js";
 
 export type Notification = components["schemas"]["Notification"];
@@ -72,6 +73,63 @@ export function listingFor(page: NotificationPage | undefined, filter: InboxFilt
 		notifications: page.notifications,
 		nextCursor: page.nextCursor,
 	};
+}
+
+export function threadKey(notification: Notification): string {
+	return `${notification.subjectKind}:${notification.subjectId}`;
+}
+
+export function readThread(notifications: Notification[], key: string): Notification[] {
+	return notifications.map((notification) =>
+		threadKey(notification) === key ? { ...notification, unreadCount: 0 } : notification
+	);
+}
+
+export function withoutThread(notifications: Notification[], key: string): Notification[] {
+	return notifications.filter((notification) => threadKey(notification) !== key);
+}
+
+export function withThread(
+	notifications: Notification[],
+	returned: Notification
+): Notification[] {
+	return [...withoutThread(notifications, threadKey(returned)), returned].sort((first, second) =>
+		second.lastEventAt.localeCompare(first.lastEventAt)
+	);
+}
+
+export function listingOver(
+	loaded: InboxListing,
+	notifications: Notification[],
+	nextCursor: string | undefined,
+	filter: InboxFilter
+): InboxListing {
+	if (loaded.kind === "loading" || loaded.kind === "unavailable") return loaded;
+	if (notifications.length > 0 || nextCursor) return { kind: "ready", notifications, nextCursor };
+	if (loaded.kind !== "ready") return loaded;
+
+	return filter === "unread" ? { kind: "caught_up" } : { kind: "empty" };
+}
+
+export type SnoozeChoice = { label: string; until: string };
+
+const morningHour = 9;
+const eveningHour = 18;
+const hourMs = 3_600_000;
+
+export function snoozeChoices(now: string, timezone: string): SnoozeChoice[] {
+	const today = calendarDate(now, timezone);
+	const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
+	const untilMonday = (8 - weekday) % 7 || 7;
+
+	return [
+		{ label: "For an hour", until: new Date(Date.parse(now) + hourMs).toISOString() },
+		...(clockHour(now, timezone) < eveningHour - 1
+			? [{ label: "Until later today", until: instantAt(today, eveningHour, timezone) }]
+			: []),
+		{ label: "Until tomorrow", until: instantAt(shiftDays(today, 1), morningHour, timezone) },
+		{ label: "Until next week", until: instantAt(shiftDays(today, untilMonday), morningHour, timezone) },
+	];
 }
 
 export const reasonLabels: Record<NotificationReason, string> = {

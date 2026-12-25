@@ -102,6 +102,11 @@ func (h *harness) expectIssue(issue entity.Issue) {
 		GetVisible(gomock.Any(), h.workspaceID, issue.ID, gomock.Any()).
 		Return(issue, nil).
 		AnyTimes()
+
+	h.issues.EXPECT().
+		VisibleExists(gomock.Any(), h.workspaceID, issue.ID, gomock.Any()).
+		Return(nil).
+		AnyTimes()
 }
 
 func (h *harness) expectAgent(agent entity.Agent) {

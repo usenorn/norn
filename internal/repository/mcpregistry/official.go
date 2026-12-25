@@ -10,6 +10,7 @@ import (
 
 	"github.com/usenorn/norn/internal/entity"
 	"github.com/usenorn/norn/internal/pkg/toolingclient"
+	"github.com/usenorn/norn/internal/pkg/valkey"
 	"github.com/usenorn/norn/internal/repository"
 )
 
@@ -92,12 +93,18 @@ type listing struct {
 	} `json:"servers"`
 }
 
-type officialRegistry struct {
-	client *toolingclient.Client
+type listings interface {
+	read(ctx context.Context, query string) (listing, bool)
+	keep(ctx context.Context, query string, listed listing)
 }
 
-func New(client *toolingclient.Client) repository.MCPRegistry {
-	return &officialRegistry{client: client}
+type officialRegistry struct {
+	client   *toolingclient.Client
+	listings listings
+}
+
+func New(client *toolingclient.Client, cache *valkey.Client) repository.MCPRegistry {
+	return &officialRegistry{client: client, listings: &sharedListings{client: cache}}
 }
 
 func (r *officialRegistry) Search(ctx context.Context, query string) ([]entity.AgentMCPRegistryEntry, error) {
@@ -109,19 +116,20 @@ func (r *officialRegistry) Search(ctx context.Context, query string) ([]entity.A
 		parameters.Set("search", trimmed)
 	}
 
-	var listed listing
+	asked := parameters.Encode()
 
-	if err := r.client.GetJSON(
-		ctx,
-		r.client.RegistryURL(serversPath+"?"+parameters.Encode()),
-		nil,
-		&listed,
-	); err != nil {
-		if errors.Is(err, toolingclient.ErrNotFound) {
-			return nil, nil
+	listed, held := r.listings.read(ctx, asked)
+
+	if !held {
+		if err := r.client.GetJSON(ctx, r.client.RegistryURL(serversPath+"?"+asked), nil, &listed); err != nil {
+			if errors.Is(err, toolingclient.ErrNotFound) {
+				return nil, nil
+			}
+
+			return nil, fmt.Errorf("%w: %w", entity.ErrAgentMCPRegistryUnreachable, err)
 		}
 
-		return nil, fmt.Errorf("%w: %w", entity.ErrAgentMCPRegistryUnreachable, err)
+		r.listings.keep(ctx, asked, listed)
 	}
 
 	entries := make([]entity.AgentMCPRegistryEntry, 0, len(listed.Servers))

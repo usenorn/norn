@@ -43,6 +43,7 @@ import (
 	notificationsvc "github.com/usenorn/norn/internal/service/notification"
 	previewsvc "github.com/usenorn/norn/internal/service/preview"
 	projectsvc "github.com/usenorn/norn/internal/service/project"
+	readinesssvc "github.com/usenorn/norn/internal/service/readiness"
 	roadmapsvc "github.com/usenorn/norn/internal/service/roadmap"
 	runnersvc "github.com/usenorn/norn/internal/service/runner"
 	savedviewsvc "github.com/usenorn/norn/internal/service/savedview"
@@ -192,6 +193,7 @@ func newEdge(ctrl *gomock.Controller, services edgeServices) http.Handler {
 		auditsvc.NewMockAuditLog(ctrl),
 		directorysvc.NewMockDirectories(ctrl),
 		licensingsvc.NewMockLicensing(ctrl),
+		readinesssvc.NewMockReadiness(ctrl),
 		services.imports,
 		scmsvc.NewMockSourceControl(ctrl),
 		scmsvc.NewMockSourceControlApps(ctrl),

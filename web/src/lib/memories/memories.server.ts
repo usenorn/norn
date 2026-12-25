@@ -1,18 +1,20 @@
 import type { Client } from "openapi-fetch";
 import type { paths } from "#lib/api/dashboard.gen.js";
-import type { Project } from "#lib/projects/projects.js";
+import type { ProjectSummary } from "#lib/projects/projects.js";
 import {
 	memoryDraftOf,
 	memoryListParams,
 	memoryPageSize,
 	memoryRevisionPageSize,
 	projectMemoryCount,
+	readMemoryFailure,
 	type MemoryChosen,
 	type MemoryDetail,
 	type MemoryDraft,
 	type MemoryHistory,
 	type MemoryList,
 	type MemoryQuery,
+	type MemoryWriteFailure,
 	type ProjectMemories,
 } from "./memories";
 
@@ -80,7 +82,6 @@ export async function readMemoryHistory(
 	api: Client<paths>,
 	workspaceId: string,
 	memoryId: string,
-	revisionId?: string,
 	cursor?: string
 ): Promise<MemoryHistory> {
 	const path = { workspaceId, memoryId };
@@ -94,19 +95,10 @@ export async function readMemoryHistory(
 	if (read.response.status === 404 || read.response.status === 400) return { kind: "not_found" };
 	if (read.error || !read.data || listed.error || !listed.data) return { kind: "unavailable" };
 
-	const { revisions, nextCursor } = listed.data;
-	const summary = revisions.find((revision) => revision.id === revisionId) ?? revisions[0];
-
-	return {
-		kind: "ready",
-		memory: read.data,
-		revisions,
-		nextCursor,
-		chosen: summary ? await readRevision(api, path, summary.id) : undefined,
-	};
+	return { kind: "ready", memory: read.data, ...listed.data };
 }
 
-async function readRevision(
+export async function readMemoryRevision(
 	api: Client<paths>,
 	path: { workspaceId: string; memoryId: string },
 	revisionId: string
@@ -143,7 +135,21 @@ export async function readProjectMemories(
 	};
 }
 
-export async function readProjects(api: Client<paths>, workspaceId: string): Promise<Project[]> {
+export async function readWriteFailure(
+	api: Client<paths>,
+	path: { workspaceId: string; memoryId: string },
+	problem: unknown
+): Promise<MemoryWriteFailure> {
+	const failure = readMemoryFailure(problem);
+
+	if (failure.kind !== "stale") return failure;
+
+	const { data } = await api.GET("/workspaces/{workspaceId}/memories/{memoryId}", { params: { path } });
+
+	return data ? { kind: "overtaken", now: data } : failure;
+}
+
+export async function readProjects(api: Client<paths>, workspaceId: string): Promise<ProjectSummary[]> {
 	const { data } = await api.GET("/workspaces/{workspaceId}/projects", { params: { path: { workspaceId } } });
 
 	return data ?? [];

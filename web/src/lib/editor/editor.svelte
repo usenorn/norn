@@ -118,7 +118,10 @@
 	}
 
 	function openSlash(session: SuggestionSession) {
-		const commands = matchingCommands(session.query);
+		const commands = matchingCommands(session.query, {
+			files: Boolean(onfiles),
+			subissues: Boolean(onsubissue),
+		});
 
 		popup = {
 			kind: "slash",
@@ -427,10 +430,18 @@
 				},
 				handleDrop: (view, event) => {
 					const dragged = event as DragEvent;
+					const carried = fileList(dragged.dataTransfer?.files);
+
+					if (carried.length > 0 && !onfiles) {
+						event.preventDefault();
+
+						return true;
+					}
+
 					const landed = view.posAtCoords({ left: dragged.clientX, top: dragged.clientY });
 					const grabbed = take(
 						view,
-						fileList(dragged.dataTransfer?.files),
+						carried,
 						landed?.pos ?? view.state.selection.from
 					);
 
@@ -456,7 +467,10 @@
 		held = document;
 		editor = created;
 
-		if (autofocus) created.commands.focus("end");
+		if (autofocus) {
+			created.commands.setTextSelection(created.state.doc.content.size);
+			created.view.focus();
+		}
 
 		return {
 			destroy() {

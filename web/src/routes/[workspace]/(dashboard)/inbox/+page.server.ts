@@ -5,19 +5,20 @@ import type { PageServerLoad } from "./$types";
 export type InboxPageData = {
 	listing: InboxListing;
 	filter: InboxFilter;
-	unread: number | undefined;
 };
 
 export const load: PageServerLoad = async ({
 	depends,
 	route,
 	locals,
-	parent,
 	url,
+	params,
 }): Promise<InboxPageData> => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace } = await parent();
+	const { workspace } = await scope.reach();
 
 	depends(keys.inbox(workspace.id));
 
@@ -30,6 +31,5 @@ export const load: PageServerLoad = async ({
 	return {
 		listing: listingFor(inbox.data, filter),
 		filter,
-		unread: inbox.data?.unread,
 	};
 };

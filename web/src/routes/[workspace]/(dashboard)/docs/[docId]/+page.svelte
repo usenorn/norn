@@ -9,12 +9,13 @@
 	import Archive from "@lucide/svelte/icons/archive";
 	import FolderInput from "@lucide/svelte/icons/folder-input";
 	import History from "@lucide/svelte/icons/history";
-	import { afterNavigate, invalidate } from "$app/navigation";
+	import { afterNavigate } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { page } from "$app/state";
 	import { superForm } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";
 	import { api } from "#lib/api/index.js";
-	import { attempt, unknownLine, type ApiResult } from "#lib/api/attempt.js";
+	import { attempt, unknownLine } from "#lib/api/attempt.js";
 	import { keys } from "#lib/api/keys.js";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
@@ -22,6 +23,7 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import Pill from "#lib/components/norn/pill.svelte";
+	import DroppedSubmission, { Dropped } from "#lib/auth/dropped-submission.svelte";
 	import DocLinks from "#lib/docs/doc-links.svelte";
 	import DocsHeader from "#lib/docs/docs-header.svelte";
 	import RevisionByline from "#lib/docs/revision-byline.svelte";
@@ -65,19 +67,23 @@
 	let archiving = $state(false);
 	let moving = $state(false);
 	let moveOpen = $state(false);
-	let linking = $state(false);
 
 	afterNavigate(() => {
 		sharing = false;
 		archiving = false;
 		moveOpen = false;
+		dropped.current = false;
 	});
+
+	const dropped = new Dropped();
 
 	// svelte-ignore state_referenced_locally
 	const archive = superForm(data.archiveForm, {
 		id: archiveFormId,
 		validators: zod4Client(archiveDocSchema),
 		resetForm: false,
+		invalidateAll: false,
+		...dropped.events,
 	});
 
 	const {
@@ -86,7 +92,6 @@
 		message: archiveMessage,
 		submitting: archiveSubmitting,
 	} = archive;
-
 
 	const homes = $derived.by((): PickerOption[] => {
 		if (!doc) return [];
@@ -111,11 +116,13 @@
 
 		moving = true;
 
+		const { id: docId, version } = doc;
+		const { id: workspaceId } = data.workspace;
 		const outcome = await attempt({
 			run: () =>
 				api.POST("/workspaces/{workspaceId}/docs/{docId}/move", {
-					params: { path: { workspaceId: data.workspace.id, docId: doc.id } },
-					body: { expectedVersion: doc.version, ...(parentId ? { parentId } : {}) },
+					params: { path: { workspaceId, docId } },
+					body: { expectedVersion: version, ...(parentId ? { parentId } : {}) },
 				}),
 		});
 
@@ -125,57 +132,14 @@
 			const parent = known.find((candidate) => candidate.id === parentId);
 
 			showSuccess(parent ? `Moved under “${parent.title}”` : "Moved to the top level", {
-				href: docPath(slug, doc.id),
+				href: docPath(slug, docId),
 			});
-			await Promise.all([invalidate(keys.doc(doc.id)), invalidate(keys.docs(data.workspace.id))]);
+			await Promise.all([invalidate(keys.doc(docId)), invalidate(keys.docs(workspaceId))]);
 
 			return;
 		}
 
 		showFailure(outcome.kind === "unknown" ? unknownLine : docFailureMessage(readDocFailure(outcome.problem)));
-	}
-
-	async function relink(run: () => Promise<ApiResult<unknown>>) {
-		if (!doc || linking) return;
-
-		linking = true;
-
-		const outcome = await attempt({ run });
-
-		linking = false;
-
-		if (outcome.kind === "done") {
-			await invalidate(keys.doc(doc.id));
-
-			return;
-		}
-
-		showFailure(outcome.kind === "unknown" ? unknownLine : docFailureMessage(readDocFailure(outcome.problem)));
-	}
-
-	function link(target: { issueId: string } | { projectId: string }) {
-		if (!doc) return;
-
-		const docId = doc.id;
-
-		void relink(() =>
-			api.POST("/workspaces/{workspaceId}/docs/{docId}/links", {
-				params: { path: { workspaceId: data.workspace.id, docId } },
-				body: target,
-			})
-		);
-	}
-
-	function unlink(linkId: string) {
-		if (!doc) return;
-
-		const docId = doc.id;
-
-		void relink(() =>
-			api.DELETE("/workspaces/{workspaceId}/docs/{docId}/links/{linkId}", {
-				params: { path: { workspaceId: data.workspace.id, docId, linkId } },
-			})
-		);
 	}
 </script>
 
@@ -328,16 +292,16 @@
 				<h2>
 					<Eyebrow rule class="text-ink-600">Linked</Eyebrow>
 				</h2>
-				<DocLinks
-					links={ready.links}
-					candidates={ready.candidates}
-					projects={data.reachable}
-					workspace={slug}
-					{editable}
-					working={linking}
-					onlink={link}
-					onunlink={unlink}
-				/>
+				{#key doc.id}
+					<DocLinks
+						links={ready.links}
+						workspaceId={data.workspace.id}
+						projects={data.reachable}
+						workspace={slug}
+						{editable}
+						docId={doc.id}
+					/>
+				{/key}
 			</section>
 		{/if}
 	</article>
@@ -347,7 +311,7 @@
 	<ShareDialog
 		bind:open={sharing}
 		{doc}
-		readers={ready.readers}
+		shownReaders={preview?.readers}
 		projects={data.reachable}
 		workspaceId={data.workspace.id}
 		workspaceName={data.workspace.name}
@@ -367,12 +331,13 @@
 					{docFailureMessage($archiveMessage)}
 				</Notice>
 			{/if}
+			<DroppedSubmission {dropped} />
 			<form method="POST" action="?/archive" use:archiveEnhance>
 				<input type="hidden" name="workspaceId" value={data.workspace.id} />
 				<input type="hidden" name="expectedVersion" value={$archiveData.expectedVersion} />
 				<AlertDialog.Footer>
 					<AlertDialog.Cancel type="button" disabled={$archiveSubmitting}>Cancel</AlertDialog.Cancel>
-					<Button type="submit" variant="destructive" disabled={$archiveSubmitting}>
+					<Button type="submit" variant="destructive" loading={$archiveSubmitting}>
 						{$archiveSubmitting ? "Archiving" : "Archive"}
 					</Button>
 				</AlertDialog.Footer>

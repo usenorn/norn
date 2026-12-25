@@ -1,12 +1,19 @@
 <script lang="ts">
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import { attempt, outcomeLine, unknownLine } from "#lib/api/attempt.js";
+	import { keys } from "#lib/api/keys.js";
+	import { showSuccess } from "#lib/toast/toasts.js";
 	import Heading from "#lib/components/norn/heading.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import SectionPanel from "#lib/components/norn/section-panel.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { goto } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { page } from "$app/state";
-	import { defaults, setError, superForm } from "sveltekit-superforms";
-	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
+	import { superForm } from "sveltekit-superforms";
+	import { zod4Client } from "sveltekit-superforms/adapters";
 	import CircleCheck from "@lucide/svelte/icons/circle-check";
 	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 
@@ -20,17 +27,15 @@
 		brokenLabel,
 		capabilityLabel,
 		connectionLabel,
-		detailOf,
 		failureMessage,
+		refusalLine,
 		providerLabel,
-		sourceControlFailure,
 		routingLabel,
 		sourceControlConnectPath,
 		sourceControlPath,
 		sourceControlRepositoryPath,
 		type SourceControlConnection,
 		type SourceControlDetailView,
-		type SourceControlFailure,
 	} from "#lib/source-control/source-control.js";
 	import { replaceTokenSchema } from "#lib/source-control/source-control-schema.js";
 	import { sourceControlDetailPreviewStates } from "./preview";
@@ -46,117 +51,111 @@
 			: undefined,
 	);
 
-	let loaded = $state.raw<SourceControlDetailView | undefined>(undefined);
-	let failure = $state.raw<SourceControlFailure | undefined>(undefined);
-	let failureDetail = $state("");
-	let verifying = $state(false);
-	let disconnecting = $state(false);
-	let confirmingDisconnect = $state(false);
+	let held = $state.raw<{ over: SourceControlDetailView; connection: SourceControlConnection } | null>(
+		null
+	);
+	let checking = $state(false);
+	let checkFailure = $state<string | null>(null);
+	let tokenFailure = $state<string | null>(null);
+	let confirming = $state(false);
+	let token = "";
 
-	const view = $derived(loaded ?? preview?.view ?? data.view);
+	const loaded = $derived<SourceControlDetailView>(preview?.view ?? data.view);
+	const view = $derived<SourceControlDetailView>(
+		held?.over === loaded && loaded.kind === "detail"
+			? { ...loaded, connection: held.connection }
+			: loaded
+	);
 	const workspace = $derived(page.data.workspace);
 	const timezone = $derived(page.data.session?.account?.timezone ?? "UTC");
 
-	const shown = $derived(failure ?? preview?.failure);
+	const shown = $derived(checkFailure ?? (preview?.failure ? failureMessage(preview.failure) : null));
+	const refresh = () => invalidate(keys.page(page.route.id));
 
 	function replace(connection: SourceControlConnection) {
-		loaded = {
-			kind: "detail",
-			connection,
-			repositories: view.kind === "detail" ? view.repositories : [],
-		};
+		held = { over: loaded, connection };
+		void refresh();
 	}
 
-	function record(error: unknown) {
-		const mapped = sourceControlFailure(error as never);
-
-		failure = mapped;
-		failureDetail = detailOf(error as never, mapped);
-	}
-
-	const tokenForm = superForm(defaults(zod4(replaceTokenSchema)), {
-		id: "replace-source-control-token",
-		SPA: true,
+	// svelte-ignore state_referenced_locally
+	const tokenForm = superForm(data.form, {
 		validators: zod4Client(replaceTokenSchema),
-		resetForm: false,
-		onUpdate: async ({ form: entered }) => {
-			if (!entered.valid || view.kind !== "detail") return;
+		resetForm: true,
+		invalidateAll: false,
+		applyAction: "never",
+		onSubmit: ({ formData }) => {
+			tokenFailure = null;
+			token = String(formData.get("token") ?? "");
+		},
+		onUpdate: ({ form: answered }) => {
+			if (answered.message?.kind !== "done") answered.data.token = token;
 
-			failure = undefined;
-			failureDetail = "";
+			token = "";
+		},
+		onUpdated: ({ form: answered }) => {
+			if (answered.message?.kind !== "done") return;
 
-			const { data: updated, error } = await api.PUT(
-				"/workspaces/{workspaceId}/source-control/connections/{connectionId}/token",
-				{
-					params: {
-						path: { workspaceId: workspace.id, connectionId: view.connection.id },
-					},
-					body: { token: entered.data.token },
-				},
-			);
-
-			if (error) {
-				const mapped = sourceControlFailure(error);
-
-				setError(entered, "token", detailOf(error, mapped));
-
-				return;
-			}
-
-			if (updated) replace(updated);
+			checkFailure = null;
+			replace(answered.message.value);
+			showSuccess(`Token replaced. Now using the one ending ${answered.message.value.tokenHint}`);
+		},
+		onError: () => {
+			tokenFailure = unknownLine;
 		},
 	});
 
 	const { form: tokenFields, enhance: tokenEnhance, submitting: replacing } = tokenForm;
 
 	async function verify() {
-		if (view.kind !== "detail") return;
+		if (view.kind !== "detail" || checking) return;
 
-		verifying = true;
-		failure = undefined;
-		failureDetail = "";
+		const { id } = view.connection;
 
-		const { data: verified, error } = await api.POST(
-			"/workspaces/{workspaceId}/source-control/connections/{connectionId}/verify",
-			{
-				params: { path: { workspaceId: workspace.id, connectionId: view.connection.id } },
-			},
-		);
+		checking = true;
+		checkFailure = null;
 
-		verifying = false;
+		const outcome = await attempt({
+			run: () =>
+				api.POST("/workspaces/{workspaceId}/source-control/connections/{connectionId}/verify", {
+					params: { path: { workspaceId: workspace.id, connectionId: id } },
+				}),
+		});
 
-		if (error) {
-			record(error);
+		checking = false;
+
+		if (outcome.kind === "done") {
+			replace(outcome.value);
+			showSuccess("Checked just now. It is working");
 
 			return;
 		}
 
-		if (verified) replace(verified);
+		checkFailure = outcomeLine(
+			outcome,
+			outcome.kind === "refused" ? refusalLine(outcome.problem) : ""
+		);
+		void refresh();
 	}
 
-	async function disconnect() {
-		if (view.kind !== "detail") return;
+	async function disconnect(): Promise<string | null> {
+		if (view.kind !== "detail") return null;
 
-		disconnecting = true;
-		failure = undefined;
-		failureDetail = "";
+		const { connection } = view;
+		const outcome = await attempt({
+			run: () =>
+				api.DELETE("/workspaces/{workspaceId}/source-control/connections/{connectionId}", {
+					params: { path: { workspaceId: workspace.id, connectionId: connection.id } },
+				}),
+		});
 
-		const { error } = await api.DELETE(
-			"/workspaces/{workspaceId}/source-control/connections/{connectionId}",
-			{
-				params: { path: { workspaceId: workspace.id, connectionId: view.connection.id } },
-			},
-		);
-
-		disconnecting = false;
-
-		if (error) {
-			record(error);
-
-			return;
+		if (outcome.kind !== "done") {
+			return outcomeLine(outcome, outcome.kind === "refused" ? refusalLine(outcome.problem) : "");
 		}
 
 		await goto(sourceControlPath(workspace.slug));
+		showSuccess(`${connectionLabel(connection)} is disconnected`);
+
+		return null;
 	}
 </script>
 
@@ -199,10 +198,7 @@
 				<Alert.Description>{failureMessage({ kind: "forbidden" })}</Alert.Description>
 			</Alert.Root>
 		{:else if view.kind === "unavailable"}
-			<Alert.Root variant="destructive">
-				<Alert.Title>Source control could not be reached</Alert.Title>
-				<Alert.Description>{failureMessage({ kind: "unavailable" })}</Alert.Description>
-			</Alert.Root>
+			<LoadFailure resource="this connection" retry />
 		{:else}
 			<SectionPanel>
 				<Heading>Health</Heading>
@@ -283,23 +279,19 @@
 				{/if}
 
 				<div class="flex flex-wrap gap-2">
-					<Button variant="secondary" onclick={verify} disabled={verifying}>
-						{verifying ? "Asking the platform…" : "Check it now"}
+					<Button variant="secondary" onclick={verify} loading={checking}>
+						{checking ? "Asking the platform" : "Check it now"}
 					</Button>
 				</div>
+				<ControlFailure line={shown} />
 			</SectionPanel>
-
-			{#if shown}
-				<Alert.Root variant="destructive">
-					<Alert.Title>Couldn’t update the connection</Alert.Title>
-					<Alert.Description>{failureDetail || failureMessage(shown)}</Alert.Description>
-				</Alert.Root>
-			{/if}
 
 			<SectionPanel>
 				<Heading>Repositories</Heading>
 
-				{#if view.repositories.length === 0}
+				{#if view.repositoriesUnavailable}
+					<LoadFailure resource="its repositories" retry />
+				{:else if view.repositories.length === 0}
 					<SupportingText>
 						This credential reaches nothing yet, so every event it is sent is discarded.
 					</SupportingText>
@@ -347,6 +339,7 @@
 			{:else}
 			<form
 				method="POST"
+				action="?/replaceToken"
 				use:tokenEnhance
 				class="flex flex-col gap-4 rounded-lg border border-line-subtle p-4"
 			>
@@ -359,17 +352,18 @@
 					<Form.Control>
 						{#snippet children({ props })}
 							<Form.Label>Personal access token</Form.Label>
-							<Input {...props} type="password" autocomplete="off" bind:value={$tokenFields.token} />
+							<Input {...props} type="password" autocomplete="off" disabled={$replacing} bind:value={$tokenFields.token} />
 						{/snippet}
 					</Form.Control>
 					<Form.FieldErrors />
 				</Form.Field>
 
 				<div class="flex flex-wrap gap-2">
-					<Button type="submit" disabled={$replacing}>
-						{$replacing ? "Checking the token…" : "Replace it"}
+					<Button type="submit" loading={$replacing}>
+						{$replacing ? "Checking the token" : "Replace it"}
 					</Button>
 				</div>
+				<ControlFailure line={tokenFailure} />
 			</form>
 			{/if}
 
@@ -380,29 +374,20 @@
 					already on issues stay exactly as readable.
 				</SupportingText>
 
-				{#if confirmingDisconnect}
-					<div class="flex flex-wrap gap-2">
-						<Button variant="destructive" onclick={disconnect} disabled={disconnecting}>
-							{disconnecting ? "Disconnecting…" : "Yes, disconnect"}
-						</Button>
-						<Button
-							variant="secondary"
-							onclick={() => (confirmingDisconnect = false)}
-							disabled={disconnecting}
-						>
-							Keep it
-						</Button>
-					</div>
-				{:else}
-					<Button
-						variant="secondary"
-						onclick={() => (confirmingDisconnect = true)}
-						class="self-start"
-					>
-						Disconnect
-					</Button>
-				{/if}
+				<Button variant="secondary" onclick={() => (confirming = true)} class="self-start">
+					Disconnect
+				</Button>
 			</SectionPanel>
 		{/if}
 	</SettingsBody>
 </div>
+
+{#if view.kind === "detail"}
+	<ConfirmDialog
+		bind:open={confirming}
+		title="Disconnect {connectionLabel(view.connection)}?"
+		description="Every repository under it is disconnected and its webhook removed. Links and mirrors already on issues stay exactly as readable."
+		action="Disconnect"
+		onconfirm={disconnect}
+	/>
+{/if}

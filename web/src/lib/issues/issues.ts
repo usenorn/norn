@@ -1,7 +1,8 @@
-import { retryLine } from "#lib/api/attempt.js";
+import { retryLine, unknownLine } from "#lib/api/attempt.js";
 import type { components } from "#lib/api/dashboard.gen.js";
 
-export type Issue = components["schemas"]["Issue"];
+export type Issue = components["schemas"]["IssueSummary"];
+export type DescribedIssue = components["schemas"]["Issue"];
 export type IssuePriority = components["schemas"]["IssuePriority"];
 export type IssueStatus = components["schemas"]["IssueStatus"];
 export type IssueRelationKind = components["schemas"]["IssueRelationKind"];
@@ -63,6 +64,7 @@ export type IssueFailure =
 	| { kind: "project_archived" }
 	| { kind: "invalid"; fields: string[] }
 	| { kind: "forbidden" }
+	| { kind: "uncertain" }
 	| { kind: "unavailable" };
 
 export const priorities: { value: IssuePriority; label: string }[] = [
@@ -148,6 +150,8 @@ export function issueFailureMessage(failure: IssueFailure): string {
 			return `Check ${nameFields(failure.fields)}.`;
 		case "forbidden":
 			return "You do not have permission to change this issue.";
+		case "uncertain":
+			return unknownLine;
 		default:
 			return retryLine;
 	}

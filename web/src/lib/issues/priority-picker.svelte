@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	export type PriorityPickerPlace = "field" | "row" | "dialog";
+	export type PriorityPickerPlace = "field" | "dialog";
 </script>
 
 <script lang="ts">
@@ -12,14 +12,14 @@
 		chosen,
 		place = "field",
 		disabled = false,
-		subject,
+		anchor,
 		open = $bindable(false),
 		onchange,
 	}: {
 		chosen: IssuePriority;
 		place?: PriorityPickerPlace;
 		disabled?: boolean;
-		subject?: string;
+		anchor?: HTMLElement;
 		open?: boolean;
 		onchange: (priority: IssuePriority) => void;
 	} = $props();
@@ -31,40 +31,38 @@
 			checked: entry.value === chosen,
 		}))
 	);
-	const triggerLabel = $derived(
-		place === "row" && subject ? `Change priority on ${subject}` : `Priority: ${priorityLabel(chosen)}`
-	);
 </script>
+
+{#snippet trigger(props: Record<string, unknown>)}
+	{#if place === "dialog"}
+		<Button {...props} variant="property" size="property" {disabled}>
+			<PriorityIcon priority={chosen} />
+			{chosen === "none" ? "Priority" : priorityLabel(chosen)}
+		</Button>
+	{:else}
+		<Button
+			{...props}
+			variant="row"
+			size="field"
+			aria-label="Priority: {priorityLabel(chosen)}"
+			data-property="Priority"
+			{disabled}
+		>
+			<PriorityIcon priority={chosen} />
+			<span class="min-w-0 flex-1 truncate">{priorityLabel(chosen)}</span>
+		</Button>
+	{/if}
+{/snippet}
 
 <PropertyPicker
 	{options}
 	placeholder="Set priority…"
 	class="w-49"
+	{anchor}
+	trigger={anchor ? undefined : trigger}
 	bind:open
 	onpick={(value) => onchange(value as IssuePriority)}
 >
-	{#snippet trigger(props)}
-		{#if place === "dialog"}
-			<Button {...props} variant="property" size="property" {disabled}>
-				<PriorityIcon priority={chosen} />
-				{chosen === "none" ? "Priority" : priorityLabel(chosen)}
-			</Button>
-		{:else}
-			<Button
-				{...props}
-				variant="row"
-				size={place}
-				aria-label={triggerLabel}
-				data-property={place === "field" ? "Priority" : undefined}
-				{disabled}
-			>
-				<PriorityIcon priority={chosen} class={place === "row" ? "size-icon-row" : undefined} />
-				{#if place === "field"}
-					<span class="min-w-0 flex-1 truncate">{priorityLabel(chosen)}</span>
-				{/if}
-			</Button>
-		{/if}
-	{/snippet}
 	{#snippet mark(option)}
 		<PriorityIcon priority={option.value as IssuePriority} />
 	{/snippet}

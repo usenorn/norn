@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Notice from "#lib/components/norn/notice.svelte";
-	import { invalidate } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { defaults, setError, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
 	import { api } from "#lib/api/index.js";
@@ -9,10 +9,11 @@
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
-	import type { Project } from "#lib/projects/projects.js";
+	import type { ProjectSummary } from "#lib/projects/projects.js";
 	import { showSuccess } from "#lib/toast/toasts.js";
 	import AudienceFields from "./audience-fields.svelte";
 	import DocReaders from "./doc-readers.svelte";
+	import { docReaders } from "./readers.remote";
 	import { shareAudienceSchema, shareFormId } from "./doc-schema";
 	import {
 		audienceLine,
@@ -27,15 +28,15 @@
 	let {
 		open = $bindable(false),
 		doc,
-		readers,
+		shownReaders,
 		projects,
 		workspaceId,
 		workspaceName,
 	}: {
 		open?: boolean;
 		doc: Doc;
-		readers: Readers;
-		projects: Project[];
+		shownReaders?: Readers;
+		projects: ProjectSummary[];
 		workspaceId: string;
 		workspaceName: string;
 	} = $props();
@@ -47,6 +48,7 @@
 		SPA: true,
 		validators: zod4Client(shareAudienceSchema),
 		resetForm: false,
+		invalidateAll: false,
 		onSubmit: () => {
 			failure = "";
 		},
@@ -99,6 +101,19 @@
 			failure = docFailureMessage(read);
 		},
 	});
+
+	const asked = $derived(
+		open && !shownReaders
+			? docReaders({
+					workspaceId,
+					audience: { visibility: doc.audience.visibility, projectId: doc.audience.projectId },
+					author: { accountId: doc.authorAccountId, name: doc.authorName },
+				})
+			: null
+	);
+	const readers = $derived<Readers | null>(
+		shownReaders ?? (asked?.error ? { kind: "unavailable" } : (asked?.current ?? null))
+	);
 
 	const { form: formData, enhance, submitting } = form;
 

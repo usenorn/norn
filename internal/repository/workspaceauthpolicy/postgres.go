@@ -19,6 +19,11 @@ SELECT workspace_id, enforcement, created_at, updated_at
 FROM workspace_auth_policies
 WHERE workspace_id = $1`
 
+const policiesByWorkspaceQuery = `
+SELECT workspace_id, enforcement, created_at, updated_at
+FROM workspace_auth_policies
+WHERE workspace_id = ANY($1::uuid[])`
+
 const accountEnforcementsQuery = `
 SELECT COALESCE(policy.enforcement, $2)
 FROM workspace_memberships membership
@@ -41,7 +46,11 @@ func New(db *postgres.Client) repository.WorkspaceAuthPolicy {
 	return &workspaceAuthPolicyRepository{db: db}
 }
 
-func scanPolicy(row *sql.Row) (entity.WorkspaceAuthPolicy, error) {
+type scanner interface {
+	Scan(dest ...any) error
+}
+
+func scanPolicy(row scanner) (entity.WorkspaceAuthPolicy, error) {
 	var (
 		workspaceID string
 		enforcement string
@@ -77,6 +86,45 @@ func (r *workspaceAuthPolicyRepository) Get(ctx context.Context, workspaceID uui
 	}
 
 	return policy, nil
+}
+
+func (r *workspaceAuthPolicyRepository) ListByWorkspaceIDs(
+	ctx context.Context,
+	workspaceIDs []uuid.UUID,
+) (map[uuid.UUID]entity.WorkspaceAuthPolicy, error) {
+	policies := make(map[uuid.UUID]entity.WorkspaceAuthPolicy, len(workspaceIDs))
+	if len(workspaceIDs) == 0 {
+		return policies, nil
+	}
+
+	wanted := make([]string, 0, len(workspaceIDs))
+
+	for _, workspaceID := range workspaceIDs {
+		policies[workspaceID] = entity.DefaultWorkspaceAuthPolicy(workspaceID)
+		wanted = append(wanted, workspaceID.String())
+	}
+
+	rows, err := r.db.Querier(ctx).QueryContext(ctx, policiesByWorkspaceQuery, wanted)
+	if err != nil {
+		return nil, fmt.Errorf("list workspace auth policies: %w", err)
+	}
+
+	defer func() { _ = rows.Close() }()
+
+	for rows.Next() {
+		policy, err := scanPolicy(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan workspace auth policy: %w", err)
+		}
+
+		policies[policy.WorkspaceID] = policy
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate workspace auth policies: %w", err)
+	}
+
+	return policies, nil
 }
 
 func (r *workspaceAuthPolicyRepository) ListEnforcementsByAccountID(ctx context.Context, accountID uuid.UUID) ([]entity.AuthEnforcement, error) {

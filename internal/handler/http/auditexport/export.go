@@ -10,6 +10,7 @@ import (
 
 	"github.com/usenorn/norn/internal/entity"
 	"github.com/usenorn/norn/internal/handler/http/middleware"
+	"github.com/usenorn/norn/internal/observability/logging"
 	"github.com/usenorn/norn/internal/service"
 )
 
@@ -17,6 +18,7 @@ const (
 	WorkspacePath = "/v1/workspaces/{workspaceId}/audit/export"
 	InstancePath  = "/v1/instance/audit/export"
 	contentType   = "application/x-ndjson"
+	flushEvery    = 100
 )
 
 type Edge struct {
@@ -60,6 +62,7 @@ func (e *Edge) stream(
 
 	encoder := json.NewEncoder(w)
 	started := false
+	pending := 0
 
 	emit := func(entry entity.AuditEntry) error {
 		if !started {
@@ -76,12 +79,21 @@ func (e *Edge) stream(
 			return err
 		}
 
+		pending++
+		if pending < flushEvery {
+			return nil
+		}
+
+		pending = 0
+
 		return stream.Flush()
 	}
 
 	if err := e.audit.Export(r.Context(), scope, input, emit); err != nil {
 		if started {
-			return
+			logging.From(r.Context()).ErrorContext(r.Context(), "audit export cut short", "error", err)
+
+			panic(http.ErrAbortHandler)
 		}
 
 		status, detail := problem(err)

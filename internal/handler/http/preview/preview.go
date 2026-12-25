@@ -12,6 +12,7 @@ import (
 	"github.com/usenorn/norn/internal/config"
 	"github.com/usenorn/norn/internal/entity"
 	"github.com/usenorn/norn/internal/handler/http/middleware"
+	"github.com/usenorn/norn/internal/observability/tracing"
 	"github.com/usenorn/norn/internal/service"
 )
 
@@ -32,13 +33,13 @@ func New(proxies service.PreviewProxy, previews config.Previews, cfg config.Gate
 	edge.proxy = &httputil.ReverseProxy{
 		Rewrite:       rewrite,
 		FlushInterval: -1,
-		Transport: &http.Transport{
+		Transport: &tracing.Transport{Inner: &http.Transport{
 			DialContext:           edge.dial,
 			MaxIdleConnsPerHost:   8,
 			IdleConnTimeout:       30 * time.Second,
 			ResponseHeaderTimeout: cfg.RequestTimeout,
 			DisableCompression:    true,
-		},
+		}},
 		ErrorHandler: edge.failed,
 	}
 

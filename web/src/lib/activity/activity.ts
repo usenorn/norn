@@ -11,6 +11,23 @@ export type ActivityFeed =
 	| { kind: "ready"; events: ActivityEvent[]; nextCursor?: string }
 	| { kind: "unavailable" };
 
+export function withLatest(held: ActivityFeed, latest: ActivityFeed): ActivityFeed {
+	if (latest.kind !== "ready" || held.kind !== "ready") {
+		return latest.kind === "unavailable" ? held : latest;
+	}
+
+	const fresh = new Set(latest.events.map((event) => event.id));
+	const known = held.events.some((event) => fresh.has(event.id));
+
+	if (!known) return latest;
+
+	return {
+		kind: "ready",
+		events: [...latest.events, ...held.events.filter((event) => !fresh.has(event.id))],
+		nextCursor: held.nextCursor,
+	};
+}
+
 // Keyed by the link's kind, which is what source control puts in the change's field.
 const codeKindNames: Record<string, string> = {
 	branch: "branch",

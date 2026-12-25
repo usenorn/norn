@@ -27,7 +27,7 @@ type Webhook interface {
 }
 
 type WebhookOutbox interface {
-	Record(ctx context.Context, entry entity.WebhookOutboxEntry) error
+	Record(ctx context.Context, entry entity.WebhookOutboxEntry) (bool, error)
 	ClaimPending(ctx context.Context, limit int) ([]entity.WebhookOutboxEntry, error)
 }
 

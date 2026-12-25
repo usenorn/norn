@@ -9,11 +9,22 @@ export const load: PageServerLoad = async ({
 	locals,
 	url,
 	cookies,
-	parent,
+	params,
 }): Promise<IssuesListingData> => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace, teams, views, states, now, member } = await parent();
+	const [{ workspace, member }, teams, views, states] = await Promise.all([
+		scope.reach(),
+		scope.teams(),
+		scope.views(),
+		scope.states(),
+	]);
+	depends(keys.states(workspace.id));
+	depends(keys.teams(workspace.id));
+	depends(keys.views(workspace.id));
+	const { now } = scope;
 
 	depends(keys.issues(workspace.id));
 

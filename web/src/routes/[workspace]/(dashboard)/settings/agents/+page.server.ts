@@ -18,10 +18,18 @@ const formId = "register-agent-form";
 
 type AgentOutcome = { kind: "issued"; agent: Agent; value: string } | AgentFailure;
 
-export const load: PageServerLoad = async ({ depends, route, locals, parent }) => {
+export const load: PageServerLoad = async ({ depends, route, locals, params, url }) => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace, teams, projects, members, member } = await parent();
+	const [{ workspace }, teams, projects] = await Promise.all([
+		scope.reach(),
+		scope.teams(),
+		scope.projects(),
+	]);
+	depends(keys.projects(workspace.id));
+	depends(keys.teams(workspace.id));
 	depends(keys.agents(workspace.id));
 	const form = await superValidate<RegisterForm, AgentOutcome>(zod4(registerAgentSchema), {
 		id: formId,
@@ -37,8 +45,6 @@ export const load: PageServerLoad = async ({ depends, route, locals, parent }) =
 	const docHolds = holds.data ?? null;
 	const reachable = (teams ?? []).filter((team) => team.status === "active");
 	const grantable = grants.data?.scopes ?? null;
-	const mayOpenToWorkspace =
-		members.find((joined) => joined.accountId === member.id)?.role === "admin";
 	const scopable = projects.filter((project) => !project.archived);
 
 	if (agents.error) {
@@ -46,7 +52,6 @@ export const load: PageServerLoad = async ({ depends, route, locals, parent }) =
 			form,
 			teams: reachable,
 			projects: scopable,
-			mayOpenToWorkspace,
 			grantable,
 			docHolds,
 			listing: {
@@ -60,7 +65,6 @@ export const load: PageServerLoad = async ({ depends, route, locals, parent }) =
 			form,
 			teams: reachable,
 			projects: scopable,
-			mayOpenToWorkspace,
 			grantable,
 			docHolds,
 			listing: { kind: "empty" } as AgentListing,
@@ -71,7 +75,6 @@ export const load: PageServerLoad = async ({ depends, route, locals, parent }) =
 		form,
 		teams: reachable,
 		projects: scopable,
-		mayOpenToWorkspace,
 		grantable,
 		docHolds,
 		listing: { kind: "ready", agents: agents.data } as AgentListing,

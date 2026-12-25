@@ -61,6 +61,7 @@ export type SourceControlDetailView =
 			kind: "detail";
 			connection: SourceControlConnection;
 			repositories: SourceControlRepository[];
+			repositoriesUnavailable?: boolean;
 	  }
 	| { kind: "not_found" }
 	| { kind: "forbidden" }
@@ -74,6 +75,8 @@ export type SourceControlRepositoryView =
 			repository: SourceControlRepository;
 			routes: SourceControlRoute[];
 			deliveries: SourceControlDelivery[];
+			routesUnavailable?: boolean;
+			deliveriesUnavailable?: boolean;
 	  }
 	| { kind: "not_found" }
 	| { kind: "forbidden" }
@@ -100,6 +103,7 @@ export type SourceControlAppState =
 export type SourceControlAppNotice =
 	| { kind: "registered" }
 	| { kind: "expired" }
+	| { kind: "none_installed" }
 	| { kind: "refused" }
 	| { kind: "unregistered" }
 	| { kind: "unavailable" };
@@ -110,6 +114,8 @@ export function appNoticeMessage(notice: SourceControlAppNotice): string {
 			return "The application is registered. Install it on the repositories you want Norn to watch, then sign in to choose the installation.";
 		case "expired":
 			return "That took too long, or it had already been used. Start again.";
+		case "none_installed":
+			return "The account you signed in with reaches no installation. Install the application on GitHub first, then connect again.";
 		case "refused":
 			return "GitHub refused the exchange. Nothing was stored — start again.";
 		case "unregistered":
@@ -146,7 +152,9 @@ export type SourceControlFailure =
 	| { kind: "forbidden" }
 	| { kind: "unavailable" };
 
-export function sourceControlFailure(problem: SourceControlProblem): SourceControlFailure {
+export function sourceControlFailure(error: unknown): SourceControlFailure {
+	const problem = error as SourceControlProblem;
+
 	if (problem && "code" in problem) {
 		switch (problem.code) {
 			case "source_control_credentials_rejected":
@@ -224,6 +232,40 @@ export function failureMessage(failure: SourceControlFailure): string {
 		case "unavailable":
 			return "Source control could not be reached.";
 	}
+}
+
+export function refusalLine(problem: unknown): string {
+	return detailOf(problem as SourceControlProblem, sourceControlFailure(problem));
+}
+
+export type SourceControlOutcome<T> = { kind: "done"; value: T } | { kind: "failed"; line: string };
+
+export type RepositoryOffer =
+	| { kind: "offered"; repositories: AvailableSourceControlRepository[] }
+	| { kind: "unreadable" };
+
+export type RefusedRepository = { fullName: string; line: string; connected: boolean };
+
+export type ConnectRepositoriesOutcome = {
+	kind: "partial";
+	connected: number;
+	refused: RefusedRepository[];
+};
+
+export function offeredMatching(
+	offered: AvailableSourceControlRepository[],
+	connected: string[],
+	text: string
+): AvailableSourceControlRepository[] {
+	const wanted = text.trim().toLowerCase();
+
+	return offered.filter(
+		({ fullName }) => !connected.includes(fullName) && fullName.toLowerCase().includes(wanted)
+	);
+}
+
+export function repositoryCount(count: number): string {
+	return count === 1 ? "1 repository" : `${count} repositories`;
 }
 
 const providers: Record<SourceControlProvider, string> = {

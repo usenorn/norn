@@ -34,6 +34,8 @@ func (h *handler) ListWorkspaceIssues(
 		}
 	}
 
+	input.Brief = true
+
 	page, err := h.issues.List(ctx, request.WorkspaceId, input)
 	if err != nil {
 		if problem, ok := problemFor(err); ok {
@@ -72,6 +74,8 @@ func (h *handler) QueryWorkspaceIssues(
 	if request.Body.Cursor != nil {
 		input.Cursor = *request.Body.Cursor
 	}
+
+	input.Brief = true
 
 	result, err := h.issues.Query(ctx, request.WorkspaceId, input)
 	if err != nil {
@@ -137,6 +141,10 @@ func (h *handler) CreateWorkspaceIssue(
 
 	if request.Body.CycleId != nil {
 		input.CycleID = *request.Body.CycleId
+	}
+
+	if request.Body.ParentId != nil {
+		input.ParentID = *request.Body.ParentId
 	}
 
 	if request.Body.LabelIds != nil {
@@ -239,11 +247,7 @@ func (h *handler) GetWorkspaceIssueProgress(
 			return nil, err
 		}
 
-		dto := issueProgressDTO(progress.IssueProgress)
-		raised := int32(progress.RaisedSinceStart)
-		dto.RaisedSinceStart = &raised
-
-		return api.GetWorkspaceIssueProgress200JSONResponse(dto), nil
+		return api.GetWorkspaceIssueProgress200JSONResponse(projectProgressDTO(progress)), nil
 	}
 
 	progress, err := h.issues.Progress(ctx, request.WorkspaceId, service.ProgressInput{
@@ -391,7 +395,7 @@ func (h *handler) ListWorkspaceIssueChildren(
 	}
 
 	return api.ListWorkspaceIssueChildren200JSONResponse{
-		Issues:   issueDTOs(children),
+		Issues:   issueSummaryDTOs(children),
 		Progress: issueProgressDTO(progress),
 	}, nil
 }

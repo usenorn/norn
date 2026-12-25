@@ -296,3 +296,42 @@ func assertReassignRejected(t *testing.T, err error) {
 		t.Fatalf("field = %q, want the error attributed to reassignTo", validation.Fields[0].Field)
 	}
 }
+
+func TestAnyReaderFindsOneMemberWithTheKindOfTheirAccount(t *testing.T) {
+	h := newHarness(t)
+
+	actorID := uuid.New()
+	agentID := uuid.New()
+	workspaceID := uuid.New()
+
+	h.expectActorMayReadMembers(workspaceID, actorID)
+	h.expectMembership(workspaceID, agentID, entity.MembershipRoleMember, entity.MembershipSourceManual)
+	h.expectAccount(entity.Account{ID: agentID, Kind: entity.AccountKindAgent, DisplayName: "Builder"})
+
+	member, err := h.service.GetMember(actingAs(actorID), workspaceID, agentID)
+	if err != nil {
+		t.Fatalf("GetMember: %v", err)
+	}
+
+	if member.AccountKind != entity.AccountKindAgent || member.DisplayName != "Builder" {
+		t.Fatalf("member = %+v, want the agent named and marked as one", member)
+	}
+}
+
+func TestFindingSomeoneOutsideTheWorkspaceSaysTheyAreNotAMember(t *testing.T) {
+	h := newHarness(t)
+
+	actorID := uuid.New()
+	strangerID := uuid.New()
+	workspaceID := uuid.New()
+
+	h.expectActorMayReadMembers(workspaceID, actorID)
+	h.memberships.EXPECT().
+		Get(gomock.Any(), workspaceID, strangerID).
+		Return(entity.Membership{}, entity.ErrMembershipNotFound)
+
+	_, err := h.service.GetMember(actingAs(actorID), workspaceID, strangerID)
+	if !errors.Is(err, entity.ErrMembershipNotFound) {
+		t.Fatalf("GetMember error = %v, want ErrMembershipNotFound", err)
+	}
+}

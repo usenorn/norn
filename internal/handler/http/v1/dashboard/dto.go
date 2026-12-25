@@ -350,11 +350,58 @@ func signUpRequestedDTO(requested service.RequestedSignUp) api.SignUpRequested {
 }
 
 func issueDTO(issue entity.Issue) api.Issue {
+	summary := issueSummaryDTO(issue)
+
+	return api.Issue{
+		ArchivedAt:               summary.ArchivedAt,
+		AssigneeAccountId:        summary.AssigneeAccountId,
+		AssigneeName:             summary.AssigneeName,
+		AutomationPaused:         summary.AutomationPaused,
+		Blocked:                  summary.Blocked,
+		ChildProgress:            summary.ChildProgress,
+		CompletedAt:              summary.CompletedAt,
+		CreatedAt:                summary.CreatedAt,
+		CreatedByAccountId:       summary.CreatedByAccountId,
+		CycleId:                  summary.CycleId,
+		CycleNumber:              summary.CycleNumber,
+		Depth:                    summary.Depth,
+		Description:              issue.Description,
+		DescriptionDoc:           documentDTO(issue.DescriptionDoc),
+		DueOn:                    summary.DueOn,
+		Estimate:                 summary.Estimate,
+		Id:                       summary.Id,
+		Labels:                   summary.Labels,
+		Number:                   summary.Number,
+		ParentId:                 summary.ParentId,
+		ParentReference:          summary.ParentReference,
+		Priority:                 summary.Priority,
+		ProjectId:                summary.ProjectId,
+		ProjectName:              summary.ProjectName,
+		ProjectSlug:              summary.ProjectSlug,
+		Reference:                summary.Reference,
+		ReferenceKey:             summary.ReferenceKey,
+		State:                    summary.State,
+		StateEnteredAt:           summary.StateEnteredAt,
+		Status:                   summary.Status,
+		TeamId:                   summary.TeamId,
+		TeamKey:                  summary.TeamKey,
+		Title:                    summary.Title,
+		TriageDecidedAt:          summary.TriageDecidedAt,
+		TriageDecidedByAccountId: summary.TriageDecidedByAccountId,
+		TriageDecidedByName:      summary.TriageDecidedByName,
+		TriageSource:             summary.TriageSource,
+		TriageState:              summary.TriageState,
+		Version:                  summary.Version,
+		WorkspaceId:              summary.WorkspaceId,
+	}
+}
+
+func issueSummaryDTO(issue entity.Issue) api.IssueSummary {
 	depth := int32(issue.Depth)
 	blocked := issue.Blocked
 	children := issueProgressDTO(issue.Children)
 
-	dto := api.Issue{
+	dto := api.IssueSummary{
 		State: api.IssueState{
 			Id:       issue.State.ID,
 			Name:     issue.State.Name,
@@ -370,9 +417,7 @@ func issueDTO(issue entity.Issue) api.Issue {
 		Number:         int32(issue.Number),
 		Reference:      issue.Reference(),
 		Title:          issue.Title,
-		Labels:         labelDTOs(issue.Labels),
-		Description:    issue.Description,
-		DescriptionDoc: documentDTO(issue.DescriptionDoc),
+		Labels:         issueLabelDTOs(issue.Labels),
 		Priority:       api.IssuePriority(issue.Priority),
 		Status:         api.IssueStatus(issue.Status),
 		Depth:          &depth,
@@ -403,6 +448,10 @@ func issueDTO(issue entity.Issue) api.Issue {
 
 	dto.ParentReference = nilIfEmpty(issue.ParentReference)
 
+	if issue.SCMAutomationSuppressed {
+		dto.AutomationPaused = &issue.SCMAutomationSuppressed
+	}
+
 	if issue.ArchivedAt != nil {
 		shelved := *issue.ArchivedAt
 		dto.ArchivedAt = &shelved
@@ -411,6 +460,7 @@ func issueDTO(issue entity.Issue) api.Issue {
 	if issue.AssigneeAccountID != uuid.Nil {
 		assignee := issue.AssigneeAccountID
 		dto.AssigneeAccountId = &assignee
+		dto.AssigneeName = nilIfEmpty(issue.AssigneeName)
 	}
 
 	if issue.Estimate > 0 {
@@ -518,21 +568,41 @@ func bulkResultDTO(
 }
 
 func projectDTO(view service.ProjectView) api.Project {
+	summary := projectSummaryDTO(view)
+
+	return api.Project{
+		AgentInstructions: nilIfEmpty(view.Project.AgentInstructions),
+		Archived:          summary.Archived,
+		ArchivedAt:        summary.ArchivedAt,
+		ConcealedWork:     summary.ConcealedWork,
+		CreatedAt:         summary.CreatedAt,
+		Description:       view.Project.Description,
+		Health:            summary.Health,
+		Id:                summary.Id,
+		LeadAccountId:     summary.LeadAccountId,
+		LeadName:          summary.LeadName,
+		Name:              summary.Name,
+		Slug:              summary.Slug,
+		State:             summary.State,
+		TargetOn:          summary.TargetOn,
+		TeamIds:           summary.TeamIds,
+		WorkspaceId:       summary.WorkspaceId,
+	}
+}
+
+func projectSummaryDTO(view service.ProjectView) api.ProjectSummary {
 	project := view.Project
 
-	dto := api.Project{
+	dto := api.ProjectSummary{
 		Id:            project.ID,
 		WorkspaceId:   project.WorkspaceID,
 		Slug:          project.Slug,
 		Name:          project.Name,
-		Description:   project.Description,
 		State:         api.ProjectState(project.State),
 		Archived:      project.Archived(),
 		ConcealedWork: view.ConcealedWork,
 		CreatedAt:     project.CreatedAt,
 	}
-
-	dto.AgentInstructions = nilIfEmpty(project.AgentInstructions)
 
 	if len(project.TeamIDs) > 0 {
 		teams := project.TeamIDs
@@ -563,11 +633,11 @@ func projectDTO(view service.ProjectView) api.Project {
 	return dto
 }
 
-func projectDTOs(views []service.ProjectView) []api.Project {
-	dtos := make([]api.Project, 0, len(views))
+func projectSummaryDTOs(views []service.ProjectView) []api.ProjectSummary {
+	dtos := make([]api.ProjectSummary, 0, len(views))
 
 	for _, view := range views {
-		dtos = append(dtos, projectDTO(view))
+		dtos = append(dtos, projectSummaryDTO(view))
 	}
 
 	return dtos
@@ -709,10 +779,10 @@ func cadenceDTO(view service.CadenceView) api.CycleCadence {
 	}
 }
 
-func cycleScopeDTO(scope service.CycleScope) api.CycleScope {
-	changes := make([]api.CycleScopeChange, 0, len(scope.Changes))
+func cycleScopeDTO(added []uuid.UUID, changes []entity.CycleScopeChange) api.CycleScope {
+	dtos := make([]api.CycleScopeChange, 0, len(changes))
 
-	for _, change := range scope.Changes {
+	for _, change := range changes {
 		dto := api.CycleScopeChange{
 			Id:             change.ID,
 			IssueId:        change.IssueID,
@@ -727,13 +797,17 @@ func cycleScopeDTO(scope service.CycleScope) api.CycleScope {
 			dto.ActorAccountId = &actor
 		}
 
-		changes = append(changes, dto)
+		dtos = append(dtos, dto)
 	}
 
-	return api.CycleScope{
-		Original: issueDTOs(scope.Original),
-		Added:    issueDTOs(scope.Added),
-		Changes:  changes,
+	return api.CycleScope{AddedIssueIds: added, Changes: dtos}
+}
+
+func cycleOutcomeDTO(outcome entity.CycleOutcome) api.CycleOutcome {
+	return api.CycleOutcome{
+		Frozen:    outcome.Frozen,
+		Complete:  int32(outcome.Complete),
+		CarriedOn: int32(outcome.CarriedOn),
 	}
 }
 
@@ -747,8 +821,32 @@ func issueDTOs(issues []entity.Issue) []api.Issue {
 	return dtos
 }
 
+func issueSummaryDTOs(issues []entity.Issue) []api.IssueSummary {
+	dtos := make([]api.IssueSummary, 0, len(issues))
+
+	for _, issue := range issues {
+		row := issueSummaryDTO(issue)
+
+		if issue.Children.Total() == 0 {
+			row.ChildProgress = nil
+		}
+
+		if !issue.Blocked {
+			row.Blocked = nil
+		}
+
+		if issue.Depth == 0 {
+			row.Depth = nil
+		}
+
+		dtos = append(dtos, row)
+	}
+
+	return dtos
+}
+
 func issuePageDTO(page service.IssuePage) api.IssuePage {
-	dto := api.IssuePage{Issues: issueDTOs(page.Issues)}
+	dto := api.IssuePage{Issues: issueSummaryDTOs(page.Issues)}
 
 	if page.NextCursor != "" {
 		cursor := page.NextCursor
@@ -759,7 +857,7 @@ func issuePageDTO(page service.IssuePage) api.IssuePage {
 }
 
 func issueQueryResultDTO(result service.IssueQueryResult, grouped bool) api.IssueQueryResult {
-	dto := api.IssueQueryResult{Issues: issueDTOs(result.Issues)}
+	dto := api.IssueQueryResult{Issues: issueSummaryDTOs(result.Issues)}
 
 	if result.NextCursor != "" {
 		cursor := result.NextCursor
@@ -795,7 +893,12 @@ func triageQueueDTO(queue service.TriageQueue) api.TriageQueue {
 		teams = append(teams, issueGroupTallyDTO(team))
 	}
 
-	dto := api.TriageQueue{Issues: issueDTOs(queue.Issues), Teams: teams}
+	issues := issueDTOs(queue.Issues)
+	for i := range issues {
+		issues[i].DescriptionDoc = nil
+	}
+
+	dto := api.TriageQueue{Issues: issues, Teams: teams}
 
 	if queue.NextCursor != "" {
 		cursor := queue.NextCursor
@@ -1096,6 +1199,23 @@ func apiTokenDTOs(tokens []entity.APIToken) []api.APIToken {
 	return dtos
 }
 
+func issueLabelDTOs(labels []entity.Label) []api.IssueLabel {
+	dtos := make([]api.IssueLabel, 0, len(labels))
+
+	for _, label := range labels {
+		dto := api.IssueLabel{Id: label.ID, Name: label.Name, Color: api.LabelColor(label.Color)}
+
+		if label.GroupID != uuid.Nil {
+			groupID := label.GroupID
+			dto.GroupId = &groupID
+		}
+
+		dtos = append(dtos, dto)
+	}
+
+	return dtos
+}
+
 func labelDTO(label entity.Label) api.Label {
 	dto := api.Label{
 		Id:          label.ID,
@@ -1248,6 +1368,14 @@ func activityChangeDTOs(changes []entity.Activity) []api.ActivityChange {
 	}
 
 	return dtos
+}
+
+func projectProgressDTO(progress entity.ProjectIssueProgress) api.IssueProgress {
+	dto := issueProgressDTO(progress.IssueProgress)
+	raised := int32(progress.RaisedSinceStart)
+	dto.RaisedSinceStart = &raised
+
+	return dto
 }
 
 func activityPageDTO(page service.ActivityPage) api.ActivityPage {
@@ -2792,7 +2920,8 @@ func cycleReportDTO(report service.CycleReport) api.CycleReport {
 	return api.CycleReport{
 		Cycle:    cycleDTO(report.View),
 		Phase:    api.CyclePhase(report.View.Phase),
-		Issues:   issueDTOs(report.Issues),
+		Issues:   issueSummaryDTOs(report.Issues),
+		Scope:    cycleScopeDTO(report.Added, report.Changes),
 		Results:  cycleResultDTOs(report.Results),
 		Burndown: cycleBurndownDTO(report.Burndown),
 		Stale:    cycleStaleDTOs(report.Stale),
@@ -3320,6 +3449,10 @@ func roadmapDTO(view service.RoadmapDraftView) api.Roadmap {
 	return dto
 }
 
+func publicRoadmapEntryDTO(entry entity.PublicRoadmapEntry) api.PublicRoadmapEntry {
+	return api.PublicRoadmapEntry{RoadmapTitle: entry.RoadmapTitle, Item: publicRoadmapItemDTO(entry.Item)}
+}
+
 func publicRoadmapItemDTO(item entity.PublicRoadmapItem) api.PublicRoadmapItem {
 	dto := api.PublicRoadmapItem{
 		Id:    item.PublicID,
@@ -3455,6 +3588,20 @@ func docPageDTO(list service.DocList) api.DocPage {
 	}
 
 	return api.DocPage{Docs: docs, NextCursor: nilIfEmpty(list.NextCursor)}
+}
+
+func docOutlineDTO(outline service.DocOutline) api.DocOutline {
+	docs := make([]api.DocOutlineItem, 0, len(outline.Docs))
+	for _, summary := range outline.Docs {
+		docs = append(docs, api.DocOutlineItem{
+			Id:       summary.ID,
+			ParentId: summary.ParentID,
+			Title:    summary.Title,
+			Audience: docAudienceDTO(summary.Audience),
+		})
+	}
+
+	return api.DocOutline{Docs: docs, Partial: outline.Partial}
 }
 
 func docRevisionSummaryDTO(summary entity.DocRevisionSummary) api.DocRevisionSummary {

@@ -12,7 +12,7 @@ import {
 } from "#lib/runners/runners.js";
 import type { PageServerLoad } from "./$types";
 
-export type RunnersPageData = { view: RunnersView; agents: WorkspaceAgent[] };
+export type RunnersPageData = { view: RunnersView; agents: WorkspaceAgent[]; now: string };
 
 type Folders = { agentId: string; codebases: Codebase[]; reach: FolderReach };
 
@@ -52,11 +52,15 @@ export const load: PageServerLoad = async ({
 	depends,
 	route,
 	locals,
-	parent,
+	params,
+	url,
 }): Promise<RunnersPageData> => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace } = await parent();
+	const { workspace } = await scope.reach();
+	const { now } = scope;
 
 	const [runners, agents] = await Promise.all([
 		locals.api.GET("/workspaces/{workspaceId}/runners", {
@@ -73,13 +77,14 @@ export const load: PageServerLoad = async ({
 		return {
 			view: { kind: runners.response.status === 403 ? "forbidden" : "unavailable" },
 			agents: registered,
+			now,
 		};
 	}
 
 	const machines = runners.data ?? [];
 
 	if (registered.length === 0 && machines.length === 0) {
-		return { view: { kind: "no_agents" }, agents: registered };
+		return { view: { kind: "no_agents" }, agents: registered, now };
 	}
 
 	const reachable = [...new Set(machines.map((machine) => machine.agentId))];
@@ -101,7 +106,7 @@ export const load: PageServerLoad = async ({
 
 	const groups = grouped(everyAgent(registered, machines), machines, folders);
 
-	if (machines.length === 0) return { view: { kind: "empty", groups }, agents: registered };
+	if (machines.length === 0) return { view: { kind: "empty", groups }, agents: registered, now };
 
-	return { view: { kind: "ready", groups }, agents: registered };
+	return { view: { kind: "ready", groups }, agents: registered, now };
 };

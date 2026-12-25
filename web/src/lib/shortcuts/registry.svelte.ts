@@ -30,8 +30,9 @@ export function chordOf(event: KeyboardEvent): string {
 export class ShortcutRegistry {
 	#bound = new Map<string, Handler>();
 	#holds = 0;
-	#pending = "";
+	#pending = $state("");
 	#expires = 0;
+	#lapse: ReturnType<typeof setTimeout> | undefined;
 	#changed = $state.raw({});
 	#mode = $state.raw<string | null>(null);
 
@@ -46,6 +47,10 @@ export class ShortcutRegistry {
 			released = true;
 			this.#holds -= 1;
 		};
+	}
+
+	get pending(): string {
+		return this.#pending;
 	}
 
 	get mode(): string | null {
@@ -99,6 +104,8 @@ export class ShortcutRegistry {
 		const rowSpace = chord === " " && event.target instanceof Element && event.target.closest("[data-row-anchor]");
 		const focused = !rowSpace && isActivatableTarget(event.target);
 
+		clearTimeout(this.#lapse);
+
 		if (this.#pending && Date.now() < this.#expires) {
 			const sequence = `${this.#pending} ${chord}`;
 
@@ -116,6 +123,7 @@ export class ShortcutRegistry {
 		if (!typing && this.#prefixes().has(chord)) {
 			this.#pending = chord;
 			this.#expires = Date.now() + sequenceTimeout;
+			this.#lapse = setTimeout(() => (this.#pending = ""), sequenceTimeout);
 			event.preventDefault();
 
 			return true;

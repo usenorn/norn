@@ -53,12 +53,19 @@ func (h *harness) machineOf(t *testing.T, agent entity.Agent) entity.Runner {
 func (h *harness) onRecords(machines ...entity.Runner) {
 	h.runners.EXPECT().ListByWorkspaceID(gomock.Any(), h.workspaceID).Return(machines, nil)
 
-	for _, machine := range machines {
-		h.channels.EXPECT().
-			Presence(gomock.Any(), machine.ID).
-			Return(entity.RunnerPresence{}, nil).
-			AnyTimes()
-	}
+	h.channels.EXPECT().
+		Presences(gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]entity.RunnerPresence, error) {
+			presences := map[uuid.UUID]entity.RunnerPresence{}
+
+			for i, id := range ids {
+				presences[id] = entity.RunnerPresence{
+					RunnerID: id, Epoch: "live", Load: entity.RunnerLoad{Capacity: i + 1},
+				}
+			}
+
+			return presences, nil
+		})
 }
 
 func TestAMemberSeesOnlyTheMachinesOfAgentsTheyOwn(t *testing.T) {
@@ -107,6 +114,10 @@ func TestAnAdministratorSeesEveryMachineInTheWorkspace(t *testing.T) {
 				"running is an administrator's job, and they cannot revoke what they cannot see",
 			len(states),
 		)
+	}
+
+	if !states[0].Load.Connected || states[0].Load.Capacity != 1 || states[1].Load.Capacity != 2 {
+		t.Fatalf("machines were shown with loads %+v and %+v, want each its own", states[0].Load, states[1].Load)
 	}
 }
 

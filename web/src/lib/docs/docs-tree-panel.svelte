@@ -4,6 +4,8 @@
 	import Illustration from "#lib/components/norn/illustration.svelte";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import Chisel from "#lib/components/norn/chisel.svelte";
+	import { page } from "$app/state";
+	import { keys } from "#lib/api/keys.js";
 	import * as Empty from "#lib/components/ui/empty/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import DocTree from "./doc-tree.svelte";
@@ -31,7 +33,7 @@
 		{/each}
 	</LoadingStack>
 {:else if tree.kind === "unavailable"}
-	<LoadFailure resource="docs" />
+	<LoadFailure resource="docs" retry source={keys.docs(page.data.workspace.id)} />
 {:else if tree.kind === "empty" && placement === "sidebar"}
 	<p class="px-2 text-xs text-muted-foreground">No docs yet.</p>
 {:else if tree.kind === "empty"}

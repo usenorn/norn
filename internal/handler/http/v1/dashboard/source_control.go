@@ -179,6 +179,24 @@ func (h *handler) ListWorkspaceSourceControlRepositories(
 	), nil
 }
 
+func (h *handler) GetWorkspaceSourceControlRepository(
+	ctx context.Context,
+	request api.GetWorkspaceSourceControlRepositoryRequestObject,
+) (api.GetWorkspaceSourceControlRepositoryResponseObject, error) {
+	stored, err := h.sourceControl.GetRepository(ctx, request.WorkspaceId, request.RepositoryId)
+	if err != nil {
+		if problem, ok := problemFor(err); ok {
+			return problem, nil
+		}
+
+		return nil, err
+	}
+
+	return api.GetWorkspaceSourceControlRepository200JSONResponse(
+		sourceControlRepositoryDTO(stored),
+	), nil
+}
+
 func (h *handler) AddWorkspaceSourceControlRepository(
 	ctx context.Context,
 	request api.AddWorkspaceSourceControlRepositoryRequestObject,
@@ -638,6 +656,10 @@ func (r problemResponse) VisitListWorkspaceSourceControlRepositoriesResponse(w h
 }
 
 func (r problemResponse) VisitAddWorkspaceSourceControlRepositoryResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
+
+func (r problemResponse) VisitGetWorkspaceSourceControlRepositoryResponse(w http.ResponseWriter) error {
 	return r.write(w)
 }
 

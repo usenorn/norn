@@ -1,21 +1,23 @@
 <script lang="ts">
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import Heading from "#lib/components/norn/heading.svelte";
-	import Notice from "#lib/components/norn/notice.svelte";
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import { invalidate } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { page } from "$app/state";
 	import { keys } from "#lib/api/keys.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
 	import { Label } from "#lib/components/ui/label/index.js";
 	import { api } from "#lib/api/index.js";
+	import { SettingEdits } from "#lib/api/setting-edits.svelte.js";
+	import { showFailure, showSuccess } from "#lib/toast/toasts.js";
 	import {
 		readTriageFailure,
 		triageFailureMessage,
-		type TriageFailure,
 		type TriageSetting,
-		type TriageSettings,
+		type TriageRoutes,
 	} from "#lib/triage/triage.js";
 	import type { Team } from "#lib/team/teams.js";
 
@@ -31,16 +33,14 @@
 		locked?: boolean;
 	} = $props();
 
-	let saved = $state<TriageSetting | null>(null);
-	let failure = $state<TriageFailure | null>(null);
-	let working = $state(false);
+	const edits = new SettingEdits<TriageSetting>(refresh);
+	const defaultRules: TriageRoutes = { routeAgents: true, routeIntegrations: true, routeNonMembers: false };
 
-	const current = $derived<TriageSetting>(saved ?? setting);
-	const on = $derived(current.kind === "on");
+	const current = $derived(edits.over(setting));
 	const rules = $derived(current.kind === "on" ? current.settings : null);
-	const disabled = $derived(locked || working);
+	const path = $derived({ workspaceId: workspace.id, teamId: team.id });
 
-	const routes: { key: keyof TriageSettings; label: string; note: string }[] = [
+	const routes: { key: keyof TriageRoutes; label: string; note: string }[] = [
 		{
 			key: "routeIntegrations",
 			label: "Filed by an integration",
@@ -58,84 +58,73 @@
 		},
 	];
 
-	async function save(next: Partial<TriageSettings>) {
-		working = true;
-		failure = null;
+	async function refresh() {
+		await Promise.all([
+			invalidate(keys.page(page.route.id)),
+			invalidate(keys.triage(workspace.id)),
+		]);
+	}
 
-		const body = {
-			routeAgents: rules?.routeAgents ?? true,
-			routeIntegrations: rules?.routeIntegrations ?? true,
-			routeNonMembers: rules?.routeNonMembers ?? false,
-			...next,
-		};
+	function hold(control: string, next: Partial<TriageRoutes>) {
+		return edits.perform({
+			control,
+			loaded: () => setting,
+			change: (value) => ({
+				kind: "on",
+				settings: { teamId: team.id, ...(value.kind === "on" ? value.settings : defaultRules), ...next },
+			}),
+			run: (value) => {
+				const { routeAgents, routeIntegrations, routeNonMembers } =
+					value.kind === "on" ? value.settings : { ...defaultRules, ...next };
 
-		try {
-			const { data, error } = await api.PUT(
-				"/workspaces/{workspaceId}/teams/{teamId}/triage",
-				{ params: { path: { workspaceId: workspace.id, teamId: team.id } }, body }
-			);
-
-			if (error || !data) {
-				failure = readTriageFailure(error);
-
-				return;
-			}
-
-			saved = { kind: "on", settings: data };
-			await invalidate(keys.page(page.route.id));
-		} catch {
-			failure = { kind: "unavailable" };
-		} finally {
-			working = false;
-		}
+				return api.PUT("/workspaces/{workspaceId}/teams/{teamId}/triage", {
+					params: { path },
+					body: { routeAgents, routeIntegrations, routeNonMembers },
+				});
+			},
+			confirmed: (answer) => () => ({ kind: "on", settings: answer }),
+			refused: (problem) => triageFailureMessage(readTriageFailure(problem)),
+		});
 	}
 
 	async function stop() {
-		working = true;
-		failure = null;
+		const held = rules ?? defaultRules;
+		const line = await edits.perform({
+			control: "stop",
+			loaded: () => setting,
+			change: () => ({ kind: "off" }),
+			run: () => api.DELETE("/workspaces/{workspaceId}/teams/{teamId}/triage", { params: { path } }),
+			refused: (problem) => triageFailureMessage(readTriageFailure(problem)),
+		});
 
-		try {
-			const { error } = await api.DELETE("/workspaces/{workspaceId}/teams/{teamId}/triage", {
-				params: { path: { workspaceId: workspace.id, teamId: team.id } },
-			});
+		if (line !== null) return;
 
-			if (error) {
-				failure = readTriageFailure(error);
+		showSuccess(`${team.name} no longer holds incoming issues`, {
+			action: "Undo",
+			onaction: () => void restore(held),
+		});
+	}
 
-				return;
-			}
+	async function restore(held: TriageRoutes) {
+		const line = await hold("start", held);
 
-			saved = { kind: "off" };
-			await invalidate(keys.page(page.route.id));
-		} catch {
-			failure = { kind: "unavailable" };
-		} finally {
-			working = false;
-		}
+		if (line) showFailure(line);
 	}
 </script>
 
 <section class="flex flex-col gap-4">
 	<div class="flex flex-col gap-1">
 		<Heading>Triage</Heading>
-		{#if on}
+		{#if rules}
 			<SupportingText>Selected sources go to triage for review. Other issues go straight to the backlog.</SupportingText>
 		{/if}
 	</div>
 
-	{#if failure}
-		<Notice variant="destructive" title="Couldn’t save the triage rules">
-			{triageFailureMessage(failure)}
-		</Notice>
-	{/if}
-
 	{#if current.kind === "loading"}
 		<Skeleton class="h-24" aria-busy="true" />
 	{:else if current.kind === "unavailable"}
-		<SupportingText>
-			We could not read this team's triage settings.
-		</SupportingText>
-	{:else if !on}
+		<LoadFailure resource="triage settings" retry />
+	{:else if !rules}
 		<div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line-default p-4">
 			<SupportingText size="body">
 				Everything filed into {team.name} goes straight to its backlog.
@@ -143,11 +132,12 @@
 			<Button
 				variant="secondary"
 				size="sm"
-				{disabled}
-				onclick={() => save({ routeAgents: true, routeIntegrations: true, routeNonMembers: false })}
+				disabled={locked}
+				onclick={() => hold("start", defaultRules)}
 			>
-				{working ? "Turning on" : "Hold incoming issues for review"}
+				Hold incoming issues for review
 			</Button>
+			<ControlFailure line={edits.failure("start")} />
 		</div>
 	{:else}
 		<div class="flex flex-col gap-3 rounded-lg border border-line-default p-4">
@@ -155,21 +145,23 @@
 				<div class="flex items-start gap-3">
 					<Checkbox
 						id="triage-{route.key}"
-						checked={Boolean(rules?.[route.key])}
-						{disabled}
-						onCheckedChange={(checked) => save({ [route.key]: checked === true })}
+						checked={rules[route.key]}
+						disabled={locked}
+						onCheckedChange={(checked) => hold(route.key, { [route.key]: checked === true })}
 					/>
 					<div class="flex min-w-0 flex-col gap-0.5">
 						<Label for="triage-{route.key}" class="text-md text-ink-900">{route.label}</Label>
 						<SupportingText>{route.note}</SupportingText>
+						<ControlFailure line={edits.failure(route.key)} />
 					</div>
 				</div>
 			{/each}
 		</div>
-		<div class="flex flex-wrap gap-2">
-			<Button variant="ghost" size="sm" {disabled} onclick={stop}>
-				{working ? "Working" : "Stop holding anything"}
+		<div class="flex flex-wrap items-center gap-2">
+			<Button variant="ghost" size="sm" disabled={locked} onclick={stop}>
+				Stop holding anything
 			</Button>
+			<ControlFailure line={edits.failure("stop")} />
 		</div>
 	{/if}
 </section>

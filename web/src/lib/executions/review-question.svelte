@@ -7,16 +7,14 @@
 		item,
 		issueHref,
 		timezone,
-		working,
 		onanswer,
 		ondismiss,
 	}: {
 		item: ReviewQuestion;
 		issueHref: string;
 		timezone: string;
-		working: boolean;
-		onanswer: (question: IssueQuestion, answer: string) => void;
-		ondismiss: (question: IssueQuestion) => void;
+		onanswer: (question: IssueQuestion, answer: string) => Promise<string | null>;
+		ondismiss: (question: IssueQuestion) => Promise<string | null>;
 	} = $props();
 </script>
 
@@ -32,7 +30,6 @@
 		{timezone}
 		canAnswer={item.decision.canDecide}
 		refusal={waitingOnLine(item.decision)}
-		{working}
 		{onanswer}
 		{ondismiss}
 	/>

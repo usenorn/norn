@@ -53,7 +53,7 @@ func (c *Client) EnqueueEmailChangeConfirmation(ctx context.Context, payload ent
 	task := asynq.NewTask(entity.TaskTypeEmailChangeConfirmation, encoded)
 
 	if _, err := c.producer.EnqueueContext(ctx, task,
-		asynq.Queue(entity.QueueMail),
+		asynq.Queue(entity.QueueInteractive),
 		asynq.MaxRetry(c.maxRetry),
 	); err != nil {
 		return fmt.Errorf("enqueue email change confirmation: %w", err)
@@ -71,7 +71,7 @@ func (c *Client) EnqueueSignUpVerification(ctx context.Context, payload entity.S
 	task := asynq.NewTask(entity.TaskTypeSignUpVerification, encoded)
 
 	if _, err := c.producer.EnqueueContext(ctx, task,
-		asynq.Queue(entity.QueueMail),
+		asynq.Queue(entity.QueueInteractive),
 		asynq.MaxRetry(c.maxRetry),
 	); err != nil {
 		return fmt.Errorf("enqueue sign-up verification: %w", err)
@@ -89,7 +89,7 @@ func (c *Client) EnqueueSignInCode(ctx context.Context, payload entity.SignInCod
 	task := asynq.NewTask(entity.TaskTypeSignInCode, encoded)
 
 	if _, err := c.producer.EnqueueContext(ctx, task,
-		asynq.Queue(entity.QueueMail),
+		asynq.Queue(entity.QueueInteractive),
 		asynq.MaxRetry(c.maxRetry),
 	); err != nil {
 		return fmt.Errorf("enqueue sign-in code: %w", err)
@@ -107,7 +107,7 @@ func (c *Client) EnqueuePasswordReset(ctx context.Context, payload entity.Passwo
 	task := asynq.NewTask(entity.TaskTypePasswordReset, encoded)
 
 	if _, err := c.producer.EnqueueContext(ctx, task,
-		asynq.Queue(entity.QueueMail),
+		asynq.Queue(entity.QueueInteractive),
 		asynq.MaxRetry(c.maxRetry),
 	); err != nil {
 		return fmt.Errorf("enqueue password reset: %w", err)
@@ -125,7 +125,7 @@ func (c *Client) EnqueuePasswordResetSSONotice(ctx context.Context, payload enti
 	task := asynq.NewTask(entity.TaskTypePasswordResetSSONotice, encoded)
 
 	if _, err := c.producer.EnqueueContext(ctx, task,
-		asynq.Queue(entity.QueueMail),
+		asynq.Queue(entity.QueueInteractive),
 		asynq.MaxRetry(c.maxRetry),
 	); err != nil {
 		return fmt.Errorf("enqueue password reset sso notice: %w", err)
@@ -195,13 +195,31 @@ func (c *Client) EnqueueWebhookFanOut(ctx context.Context) error {
 	if _, err := c.producer.EnqueueContext(ctx, task,
 		asynq.Queue(entity.QueueWebhook),
 		asynq.MaxRetry(c.maxRetry),
-		asynq.TaskID(entity.WebhookFanOutTaskID),
+		asynq.Unique(entity.RecurringTaskLock),
 	); err != nil {
-		if errors.Is(err, asynq.ErrTaskIDConflict) {
+		if errors.Is(err, asynq.ErrDuplicateTask) {
 			return nil
 		}
 
 		return fmt.Errorf("enqueue webhook fan-out: %w", err)
+	}
+
+	return nil
+}
+
+func (c *Client) EnqueueNotificationFanOut(ctx context.Context) error {
+	task := asynq.NewTask(entity.TaskTypeNotificationFanOut, nil)
+
+	if _, err := c.producer.EnqueueContext(ctx, task,
+		asynq.Queue(entity.QueueInteractive),
+		asynq.MaxRetry(c.maxRetry),
+		asynq.Unique(entity.RecurringTaskLock),
+	); err != nil {
+		if errors.Is(err, asynq.ErrDuplicateTask) {
+			return nil
+		}
+
+		return fmt.Errorf("enqueue notification fan-out: %w", err)
 	}
 
 	return nil
@@ -263,7 +281,7 @@ func (c *Client) EnqueueBulkApply(ctx context.Context, payload entity.BulkApplyP
 	task := asynq.NewTask(entity.TaskTypeBulkApply, encoded)
 
 	if _, err := c.producer.EnqueueContext(ctx, task,
-		asynq.Queue(entity.QueueDefault),
+		asynq.Queue(entity.QueueInteractive),
 		asynq.MaxRetry(c.maxRetry),
 		asynq.TaskID(payload.BulkActionID.String()),
 	); err != nil {

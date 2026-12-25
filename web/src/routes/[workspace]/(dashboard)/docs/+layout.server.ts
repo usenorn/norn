@@ -1,25 +1,27 @@
 import { keys } from "#lib/api/keys.js";
 import { docTree, type DocTree } from "#lib/docs/docs.js";
-import { listDocs } from "#lib/docs/docs.server.js";
-import type { Project } from "#lib/projects/projects.js";
+import { readOutline } from "#lib/docs/docs.server.js";
+import type { ProjectSummary } from "#lib/projects/projects.js";
 import type { LayoutServerLoad } from "./$types";
 
-export type DocsScope = { tree: DocTree; reachable: Project[] };
+export type DocsScope = { tree: DocTree; reachable: ProjectSummary[] };
 
-export const load: LayoutServerLoad = async ({ depends, locals, parent }): Promise<DocsScope> => {
-	const { workspace } = await parent();
+export const load: LayoutServerLoad = async ({ depends, locals, params, url }): Promise<DocsScope> => {
+	const scope = locals.scope({ params, url });
+
+	const { workspace } = await scope.reach();
 
 	depends(keys.docs(workspace.id));
 	depends(keys.projects(workspace.id));
 
-	const [listing, projects] = await Promise.all([
-		listDocs(locals.api, workspace.id),
+	const [outline, projects] = await Promise.all([
+		readOutline(locals.api, workspace.id),
 		locals.api.GET("/workspaces/{workspaceId}/projects", { params: { path: { workspaceId: workspace.id } } }),
 	]);
 
 	const reachable = (projects.data ?? []).filter((project) => !project.archived);
 
-	if (!listing) return { tree: { kind: "unavailable" }, reachable };
+	if (!outline) return { tree: { kind: "unavailable" }, reachable };
 
-	return { tree: docTree(listing.docs, projects.data ?? [], listing.partial), reachable };
+	return { tree: docTree(outline.docs, projects.data ?? [], outline.partial), reachable };
 };

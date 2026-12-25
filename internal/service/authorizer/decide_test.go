@@ -82,7 +82,7 @@ func TestARequestWithoutAnActorIsDenied(t *testing.T) {
 
 func TestANonMemberIsDeniedWithoutConsultingThePolicy(t *testing.T) {
 	enforcer := &stubEnforcer{allow: true}
-	harness := newDeciderWithMembershipError(t, enforcer, entity.ErrMembershipNotFound)
+	harness := newDeciderAnsweredWith(t, enforcer, entity.WorkspaceAccess{Enforcement: entity.AuthEnforcementAny}, nil)
 
 	_, err := harness.Decide(actingAs(uuid.New(), entity.SessionAuthMethodPassword), entity.AccessRequest{
 		Resource:    entity.ResourceMembership,
@@ -406,5 +406,22 @@ func TestAnActorWithNoAuthMethodIsRefusedEvenWhereAnythingIsAccepted(t *testing.
 				"would silently gain access; refusing is the safe reading of an unknown method.",
 			err,
 		)
+	}
+}
+
+func TestAWorkspaceThatDoesNotExistReadsAsOneTheActorIsNotIn(t *testing.T) {
+	harness := newDeciderAnsweredWith(
+		t, &stubEnforcer{allow: true}, entity.WorkspaceAccess{}, entity.ErrWorkspaceNotFound,
+	)
+
+	_, err := harness.Decide(actingAs(uuid.New(), entity.SessionAuthMethodPassword), entity.AccessRequest{
+		Resource:    entity.ResourceIssue,
+		Action:      entity.ActionRead,
+		WorkspaceID: uuid.New(),
+	})
+
+	var denied entity.AccessDeniedError
+	if !errors.As(err, &denied) || denied.Reason != entity.DenyReasonNotAMember {
+		t.Fatalf("Decide = %v, want the same refusal a non-member gets", err)
 	}
 }

@@ -2,30 +2,23 @@
 	import LoadingStack from "#lib/components/norn/loading-stack.svelte";
 	import Notice from "#lib/components/norn/notice.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import { onMount } from "svelte";
-	import { invalidate } from "$app/navigation";
-	import { api } from "#lib/api/index.js";
-	import { keys } from "#lib/api/keys.js";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
 	import ReviewList from "#lib/components/norn/review-list.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import RoadmapFieldChip from "./roadmap-field-chip.svelte";
 	import {
-		answerOf,
 		blockerMessage,
 		failureMessage,
-		freezeReview,
-		publishFailureDialog,
 		reviewFieldLabels,
 		reviewSectionCopy,
 		reviewSections,
 		reviewToPublish,
 		reviewValueLabel,
 		roadmapPreviewPath,
+		type FrozenReview,
 		type ReviewDialog,
 		type ReviewLine,
-		type Roadmap,
 		type RoadmapEntry,
 		type RoadmapEntryReview,
 		type RoadmapFieldChange,
@@ -35,22 +28,20 @@
 		dialog,
 		entries,
 		published,
-		workspaceId,
 		workspace,
-		live,
-		onchange,
-		onpublished,
+		onclose,
+		onreread,
+		onpublish,
 		oneditentry,
 		oneditroadmap,
 	}: {
 		dialog: ReviewDialog;
 		entries: RoadmapEntry[];
 		published: boolean;
-		workspaceId: string;
 		workspace: string;
-		live: boolean;
-		onchange: (dialog: ReviewDialog) => void;
-		onpublished: (roadmap: Roadmap) => void;
+		onclose: () => void;
+		onreread: () => void;
+		onpublish: (frozen: FrozenReview) => void;
 		oneditentry: (entryId: string) => void;
 		oneditroadmap: () => void;
 	} = $props();
@@ -63,46 +54,9 @@
 	const reviewed = $derived(reviewToPublish(dialog));
 	const canPublish = $derived(reviewed !== undefined && blockers.length === 0 && !nothingToPublish);
 
-	async function read() {
-		onchange({ kind: "loading" });
-
-		const answer = await answerOf(api.GET("/workspaces/{workspaceId}/roadmap", { params: { path: { workspaceId } } }));
-
-		onchange(answer.kind === "done" ? { kind: "ready", frozen: freezeReview(answer.roadmap) } : { kind: "unreadable", failure: answer.failure });
-	}
-
-	async function publish() {
-		const frozenReview = reviewed;
-
-		if (!canPublish || !frozenReview) return;
-
-		onchange({ kind: "publishing", frozen: frozenReview });
-
-		const answer = await answerOf(
-			api.POST("/workspaces/{workspaceId}/roadmap/publish", {
-				params: { path: { workspaceId } },
-				body: { expectedVersion: frozenReview.version, expectedDigest: frozenReview.review.digest },
-			})
-		);
-
-		await invalidate(keys.roadmap(workspaceId));
-
-		if (answer.kind === "done") {
-			onpublished(answer.roadmap);
-
-			return;
-		}
-
-		onchange(publishFailureDialog(frozenReview, answer.failure));
-	}
-
 	function close() {
-		if (!publishing) onchange({ kind: "closed" });
+		if (!publishing) onclose();
 	}
-
-	onMount(() => {
-		if (live && dialog.kind === "loading") void read();
-	});
 </script>
 
 {#snippet value(change: RoadmapFieldChange)}
@@ -178,7 +132,7 @@
 			{:else if dialog.kind === "unreadable"}
 				<Notice variant="destructive" title="The review could not be worked out">
 					<span class="block">{failureMessage(dialog.failure)}</span>
-					<span class="mt-2 block"><Button size="sm" variant="secondary" onclick={read}>Try again</Button></span>
+					<span class="mt-2 block"><Button size="sm" variant="secondary" onclick={onreread}>Try again</Button></span>
 				</Notice>
 			{:else if frozen && sections}
 				<div aria-live="polite" class="flex flex-col gap-3 empty:hidden">
@@ -186,14 +140,14 @@
 						<Notice variant="warning" title="This review is out of date">
 							<span class="block">{failureMessage(dialog.failure)}</span>
 							<span class="mt-2 block">
-								<Button size="sm" variant="secondary" onclick={read}>Review the new version</Button>
+								<Button size="sm" variant="secondary" onclick={onreread}>Review the new version</Button>
 							</span>
 						</Notice>
 					{:else if dialog.kind === "failed"}
 						<Notice variant="destructive" title="Nothing was published">
 							<span class="block">{failureMessage(dialog.failure)}</span>
 							<span class="mt-2 block">
-								<Button size="sm" variant="secondary" onclick={read}>Review again</Button>
+								<Button size="sm" variant="secondary" onclick={onreread}>Review again</Button>
 							</span>
 						</Notice>
 					{/if}
@@ -278,7 +232,7 @@
 					Open preview
 				</Button>
 				<Button variant="secondary" disabled={publishing} onclick={close}>Cancel</Button>
-				<Button disabled={!canPublish} onclick={publish}>
+				<Button loading={publishing} disabled={!canPublish} onclick={() => reviewed && onpublish(reviewed)}>
 					{publishing ? "Publishing…" : published ? "Publish changes" : "Publish"}
 				</Button>
 			</Dialog.Footer>

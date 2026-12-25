@@ -1,3 +1,4 @@
+import { retryLine, unknownLine, type Outcome } from "#lib/api/attempt.js";
 import type { components, operations } from "#lib/api/dashboard.gen.js";
 
 export type Agent = components["schemas"]["Agent"];
@@ -29,7 +30,6 @@ export type AgentListing =
 export type AgentFailure =
 	| { kind: "name_taken" }
 	| { kind: "owner_invalid" }
-	| { kind: "lifecycle_owner_invalid" }
 	| { kind: "disabled" }
 	| { kind: "active" }
 	| { kind: "authority_missing" }
@@ -304,8 +304,6 @@ export function failureMessage(failure: AgentFailure): string {
 			return "An agent in this workspace already has that name.";
 		case "owner_invalid":
 			return "Your account is not an active person in this workspace, so it cannot own an agent here.";
-		case "lifecycle_owner_invalid":
-			return "This agent's owner is no longer an active person in this workspace. Register a replacement agent.";
 		case "disabled":
 			return "That agent has been disabled.";
 		case "active":
@@ -399,4 +397,23 @@ export function agentPath(workspace: string, agentId: string): string {
 
 export function approvalsPath(workspace: string): string {
 	return `/${workspace}/agents/approvals`;
+}
+
+export function decisionFailureLine(outcome: Outcome<unknown>): string {
+	if (outcome.kind !== "refused") return unknownLine;
+	if (outcome.status === 403) return "You may not decide what agents do here.";
+	if (outcome.status === 404) return "This request is no longer here. Reload to see what is waiting.";
+
+	const { code } = (outcome.problem ?? {}) as { code?: string };
+
+	switch (code) {
+		case "agent_proposal_settled":
+			return "Somebody already decided this. Reload to see what is still waiting.";
+		case "agent_disabled":
+			return "This agent is switched off, so its change cannot be applied.";
+		case "agent_authority_missing":
+			return "This agent no longer has the access this change needs.";
+		default:
+			return retryLine;
+	}
 }

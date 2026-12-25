@@ -4,10 +4,18 @@ import type { PageServerLoad } from "./$types";
 
 export type SearchPageData = { query: string; listing: SearchListing };
 
-export const load: PageServerLoad = async ({ depends, route, locals, parent, url }): Promise<SearchPageData> => {
+export const load: PageServerLoad = async ({
+	depends,
+	route,
+	locals,
+	url,
+	params,
+}): Promise<SearchPageData> => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace } = await parent();
+	const { workspace } = await scope.reach();
 	const query = url.searchParams.get("q") ?? "";
 
 	if (query.trim() === "") return { query, listing: { kind: "idle" } };

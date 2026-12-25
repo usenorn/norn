@@ -2,7 +2,7 @@
 	import { tv, type VariantProps } from "#lib/utils.js";
 
 	export const sectionPanel = tv({
-		base: "flex min-w-0 flex-col gap-3.5 rounded-lg border p-4 sm:p-5",
+		base: "flex min-w-0 flex-col gap-3.5 rounded-lg border p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:p-5",
 		variants: {
 			tone: {
 				default: "border-line-subtle bg-card",
@@ -16,12 +16,18 @@
 </script>
 
 <script lang="ts">
-	import { cn } from "#lib/utils.js";
+	import { cn, type WithElementRef } from "#lib/utils.js";
 	import type { HTMLAttributes } from "svelte/elements";
 
-	let { tone = "default", class: className, children, ...restProps }: HTMLAttributes<HTMLElement> & VariantProps<typeof sectionPanel> = $props();
+	let {
+		ref = $bindable(null),
+		tone = "default",
+		class: className,
+		children,
+		...restProps
+	}: WithElementRef<HTMLAttributes<HTMLElement>> & VariantProps<typeof sectionPanel> = $props();
 </script>
 
-<section class={cn(sectionPanel({ tone }), className)} {...restProps}>
+<section bind:this={ref} class={cn(sectionPanel({ tone }), className)} {...restProps}>
 	{@render children?.()}
 </section>

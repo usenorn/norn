@@ -42,6 +42,7 @@ import (
 )
 
 type harness struct {
+	presences   map[uuid.UUID]entity.RunnerPresence
 	executions  *executionrepo.MockExecution
 	changesets  *changesetrepo.MockChangeSet
 	plans       *executionplanrepo.MockExecutionPlan
@@ -108,6 +109,7 @@ func newHarness(t *testing.T) *harness {
 	agentID := uuid.New()
 
 	h := &harness{
+		presences:    map[uuid.UUID]entity.RunnerPresence{},
 		executions:   executionrepo.NewMockExecution(ctrl),
 		changesets:   changesetrepo.NewMockChangeSet(ctrl),
 		plans:        executionplanrepo.NewMockExecutionPlan(ctrl),
@@ -180,6 +182,11 @@ func newHarness(t *testing.T) *harness {
 		DoAndReturn(func(_ context.Context, _, _ uuid.UUID, _ entity.TeamScope) (entity.Issue, error) {
 			return h.issue, nil
 		}).
+		AnyTimes()
+
+	h.issues.EXPECT().
+		VisibleExists(gomock.Any(), workspaceID, h.issue.ID, gomock.Any()).
+		Return(nil).
 		AnyTimes()
 
 	h.authorizer.EXPECT().
@@ -352,15 +359,30 @@ func (h *harness) execution(state entity.ExecutionState) entity.Execution {
 	}
 }
 
-func (h *harness) live(machine entity.Runner, capacity, used int) {
+func (h *harness) present(presence entity.RunnerPresence) {
+	h.presences[presence.RunnerID] = presence
+
+	h.channels.EXPECT().Presence(gomock.Any(), presence.RunnerID).Return(presence, nil).AnyTimes()
 	h.channels.EXPECT().
-		Presence(gomock.Any(), machine.ID).
-		Return(entity.RunnerPresence{
-			RunnerID: machine.ID,
-			Epoch:    "live",
-			Load:     entity.RunnerLoad{Capacity: capacity, Used: used},
-		}, nil).
+		Presences(gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]entity.RunnerPresence, error) {
+			held := make(map[uuid.UUID]entity.RunnerPresence, len(ids))
+
+			for _, id := range ids {
+				held[id] = h.presences[id]
+			}
+
+			return held, nil
+		}).
 		AnyTimes()
+}
+
+func (h *harness) live(machine entity.Runner, capacity, used int) {
+	h.present(entity.RunnerPresence{
+		RunnerID: machine.ID,
+		Epoch:    "live",
+		Load:     entity.RunnerLoad{Capacity: capacity, Used: used},
+	})
 
 	h.executions.EXPECT().
 		CountHeldSlots(gomock.Any(), machine.ID).
@@ -378,10 +400,7 @@ func (h *harness) live(machine entity.Runner, capacity, used int) {
 }
 
 func (h *harness) offline(machine entity.Runner) {
-	h.channels.EXPECT().
-		Presence(gomock.Any(), machine.ID).
-		Return(entity.RunnerPresence{RunnerID: machine.ID}, nil).
-		AnyTimes()
+	h.present(entity.RunnerPresence{RunnerID: machine.ID})
 
 	h.executions.EXPECT().
 		CountHeldSlots(gomock.Any(), machine.ID).

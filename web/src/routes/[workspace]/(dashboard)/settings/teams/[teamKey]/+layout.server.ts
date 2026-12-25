@@ -1,9 +1,19 @@
+import { keys } from "#lib/api/keys.js";
 import { settingsFor, type TeamSettings } from "#lib/team/team-settings.js";
 import { managesTeams } from "#lib/workspace/members.js";
 import type { LayoutServerLoad } from "./$types";
 
-export const load: LayoutServerLoad = async ({ params, parent }) => {
-	const { teams, members, member } = await parent();
+export const load: LayoutServerLoad = async ({ depends, params, locals, url }) => {
+	const scope = locals.scope({ params, url });
+
+	const [{ member, workspace }, teams, members] = await Promise.all([
+		scope.reach(),
+		scope.teams(),
+		scope.members(),
+	]);
+	depends(keys.teams(workspace.id));
+	depends(keys.members(workspace.id));
+
 	const readOnly = !managesTeams(members, member.id);
 
 	if (!teams) {

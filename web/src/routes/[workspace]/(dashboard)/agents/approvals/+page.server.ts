@@ -6,11 +6,14 @@ export const load: PageServerLoad = async ({
 	depends,
 	route,
 	locals,
-	parent,
+	params,
+	url,
 }): Promise<{ queue: ProposalQueue }> => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace } = await parent();
+	const { workspace } = await scope.reach();
 
 	const { data, error } = await locals.api.GET("/workspaces/{workspaceId}/agent-proposals", {
 		params: { path: { workspaceId: workspace.id } },

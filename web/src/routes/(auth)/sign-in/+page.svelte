@@ -16,13 +16,16 @@
 	import InstanceLine from "#lib/components/norn/instance-line.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
+	import DroppedSubmission, { Dropped } from "#lib/auth/dropped-submission.svelte";
 	import SignInProviders from "#lib/auth/sign-in-providers.svelte";
 	import { identifySchema, signInSchema } from "#lib/auth/sign-in-schema.js";
 	import { clockTime } from "#lib/auth/sign-in.js";
-	import { methodGroups, type SignInOutcome } from "#lib/auth/sign-in-step.js";
+	import { methodGroups } from "#lib/auth/sign-in-step.js";
 	import { actionPath, authPath, safeReturn } from "#lib/auth/return-to.js";
 	import { signInPreviewStates } from "./preview";
 	import type { PageProps } from "./$types";
+
+	const dropped = new Dropped();
 
 	const identifyFormId = "sign-in-identify";
 	const passwordFormId = "sign-in-password";
@@ -47,6 +50,7 @@
 		id: identifyFormId,
 		validators: zod4Client(identifySchema),
 		resetForm: false,
+		...dropped.events,
 	});
 	const {
 		form: identifyData,
@@ -60,6 +64,7 @@
 		id: passwordFormId,
 		validators: zod4Client(signInSchema),
 		resetForm: false,
+		...dropped.events,
 	});
 	const {
 		form: passwordData,
@@ -68,13 +73,14 @@
 		message: passwordMessage,
 	} = passwordForm;
 
-	const outcome = $derived<SignInOutcome>(
-		$passwordMessage ?? $identifyMessage ?? preview?.outcome ?? { step: data.step }
+	const step = $derived(
+		$passwordMessage?.step ?? $identifyMessage?.step ?? preview?.outcome?.step ?? data.step
 	);
-	const step = $derived(outcome.step);
 
 	authStep(() => step.kind);
-	const failure = $derived(outcome.failure ?? null);
+	const failure = $derived(
+		($passwordMessage ?? $identifyMessage ?? preview?.outcome)?.failure ?? null
+	);
 
 	$effect(() => {
 		if (step.kind !== "methods" || !step.email) return;
@@ -209,6 +215,8 @@
 				</Alert.Action>
 			</Alert.Root>
 		{/if}
+
+		<DroppedSubmission {dropped} />
 
 		{#if notice}
 			{@const NoticeIcon = notice.icon}

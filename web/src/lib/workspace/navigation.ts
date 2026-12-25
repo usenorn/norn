@@ -12,6 +12,12 @@ export function workspacePath(workspace: string, path = ""): string {
 	return `/${workspace}${path}`;
 }
 
+const countCeiling = 1000;
+
+export function countLabel(count: number): string {
+	return count < countCeiling ? String(count) : `${countCeiling - 1}+`;
+}
+
 export function primaryNav(workspace: string, waiting = 0, unread = 0): NavEntry[] {
 	const at = (path: string) => workspacePath(workspace, path);
 	return [

@@ -35,8 +35,8 @@ export type ImportProblem =
 	| UploadResponses[400 | 409 | 413]["content"]["application/problem+json"];
 
 export const runPageSize = 25;
-export const memberPageSize = 100;
-export const pollIntervalMs = 4000;
+export const startingPollMs = 1000;
+export const workingPollMs = 3000;
 
 export type ImportTargetOption = {
 	id: string;
@@ -47,10 +47,10 @@ export type ImportTargetOption = {
 
 export type ImportTargets = {
 	members: ImportTargetOption[];
-	teams: ImportTargetOption[];
-	projects: ImportTargetOption[];
-	labels: ImportTargetOption[];
-	states: ImportTargetOption[];
+	teams: ImportTargetOption[] | null;
+	projects: ImportTargetOption[] | null;
+	labels: ImportTargetOption[] | null;
+	states: ImportTargetOption[] | null;
 };
 
 export const noTargets: ImportTargets = {
@@ -63,13 +63,14 @@ export const noTargets: ImportTargets = {
 
 export type ImportsView =
 	| { kind: "loading" }
-	| { kind: "sources"; sources: ImportSource[]; runs: ImportRun[]; nextCursor?: string }
+	| { kind: "sources"; sources: ImportSource[]; runs: ImportRun[] | null; nextCursor?: string }
 	| { kind: "forbidden" }
 	| { kind: "unavailable" };
 
 export type ImportRunView =
 	| { kind: "loading" }
-	| { kind: "connect"; run: ImportRun }
+	| { kind: "asking"; run: ImportRun }
+	| { kind: "connect"; run: ImportRun; maxFileBytes?: number }
 	| { kind: "catalogue"; run: ImportRun; catalogue: ImportCatalogue }
 	| { kind: "staging"; run: ImportRun }
 	| { kind: "rate_limited"; run: ImportRun; resumesAt?: string }
@@ -88,6 +89,16 @@ export type ImportRunView =
 	| { kind: "not_found" }
 	| { kind: "forbidden" }
 	| { kind: "unavailable" };
+
+export type CatalogueAnswer =
+	| { kind: "catalogue"; catalogue: ImportCatalogue }
+	| { kind: "rate_limited"; resumesAt?: string }
+	| { kind: "source_refused"; reason?: string }
+	| { kind: "encryption_unavailable" }
+	| { kind: "forbidden" }
+	| { kind: "unavailable" };
+
+export type StartImportOutcome = { kind: "failed"; failure: ImportFailure };
 
 export type ImportFailure =
 	| { kind: "status_transition" }
@@ -259,7 +270,23 @@ export function revertible(status: ImportStatus): boolean {
 	return status === "imported" || status === "failed";
 }
 
-export function working(kind: ImportRunView["kind"]): boolean {
+export type WorkingKind = "staging" | "executing" | "reverting";
+
+export function moved(shown: ImportRun, seen: ImportRun): boolean {
+	return seen.status !== shown.status || seen.attempt !== shown.attempt;
+}
+
+export function waitLine(seconds: number): string {
+	if (seconds < 60) return `${seconds} s`;
+
+	return `${Math.floor(seconds / 60)} min ${String(seconds % 60).padStart(2, "0")} s`;
+}
+
+export function tooLargeLine(size: number, most: number): string {
+	return `That file is ${formatBytes(size)}. This instance takes files up to ${formatBytes(most)}.`;
+}
+
+export function working(kind: string): kind is WorkingKind {
 	return kind === "staging" || kind === "executing" || kind === "reverting";
 }
 
@@ -361,7 +388,10 @@ export function decisionLabel(decision: ImportDecision): string {
 	return decisionLabels[decision] ?? decision;
 }
 
-export function targetsFor(kind: ImportMappingKind, targets: ImportTargets): ImportTargetOption[] {
+export function targetsFor(
+	kind: ImportMappingKind,
+	targets: ImportTargets
+): ImportTargetOption[] | null {
 	switch (kind) {
 		case "user":
 			return targets.members;

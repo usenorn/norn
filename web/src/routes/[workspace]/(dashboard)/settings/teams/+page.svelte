@@ -8,7 +8,10 @@
 	import Notice from "#lib/components/norn/notice.svelte";
 	import RowGroup from "#lib/components/norn/row-group.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
+	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
+	import { retryLine, unknownLine } from "#lib/api/attempt.js";
+	import { keys } from "#lib/api/keys.js";
 	import { superForm } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";
 	import CircleAlert from "@lucide/svelte/icons/circle-alert";
@@ -21,6 +24,7 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import LeaveGuard from "#lib/components/norn/leave-guard.svelte";
 	import SettingsPage from "#lib/settings/settings-page.svelte";
 	import { createTeamSchema } from "#lib/team/create-team-schema.js";
 	import {
@@ -54,11 +58,34 @@
 	const form = superForm(data.form, {
 		validators: zod4Client(createTeamSchema),
 		resetForm: false,
+		invalidateAll: false,
+		applyAction: "never",
+		onSubmit: () => {
+			created = null;
+			lost = false;
+		},
+		onUpdated: async ({ form: result }) => {
+			if (result.message?.kind !== "created") return;
+
+			created = result.message.team;
+			reset();
+			keyEdited = false;
+			await goto(workspacePath(slug, "/settings/teams"), {
+				replace: true,
+				invalidate: [keys.teams(data.workspace.id)],
+			});
+		},
+		onError: () => {
+			lost = true;
+		},
 	});
-	const { form: formData, enhance, submitting, message } = form;
+	const { form: formData, enhance, submitting, message, reset, tainted, isTainted } = form;
+
+	let created = $state.raw<Team | null>(null);
+	let lost = $state(false);
 
 	const loaded = $derived<TeamListing>(preview?.listing ?? data.listing);
-	const outcome = $derived($message ?? null);
+	const outcome = $derived(created ? { kind: "created" as const, team: created } : ($message ?? null));
 
 	const listing = $derived<TeamListing>(
 		outcome?.kind === "created" && "teams" in loaded
@@ -113,6 +140,12 @@
 		keyEdited = keyFieldValue(event).trim() !== "";
 	}
 
+	function abandon() {
+		reset();
+		message.set(undefined);
+		keyEdited = false;
+	}
+
 	function pickKey(key: string) {
 		keyEdited = true;
 		$formData.key = key;
@@ -146,8 +179,14 @@
 				</Alert.Root>
 			{/if}
 
-			{#if listing.kind === "unavailable" || failure?.kind === "unavailable"}
-				<LoadFailure resource="teams" retry />
+			{#if listing.kind === "unavailable"}
+				<LoadFailure resource="teams" retry source={keys.teams(data.workspace.id)} />
+			{/if}
+
+			{#if lost || failure?.kind === "unavailable"}
+				<Notice variant="destructive" title="Couldn’t create the team">
+					{lost ? unknownLine : retryLine}
+				</Notice>
 			{/if}
 
 			{#if failure?.kind === "forbidden"}
@@ -155,6 +194,11 @@
 					Ask a workspace administrator to create it for you.
 				</Notice>
 			{/if}
+
+			<LeaveGuard
+				unsaved={creating && isTainted($tainted)}
+				description="The team you were filling in has not been created. Leaving now throws it away."
+			/>
 
 			{#if creating}
 				<SectionPanel>
@@ -271,11 +315,16 @@
 					</form>
 
 					<div class="flex flex-wrap gap-2">
-						<Button type="submit" form={formId} disabled={busy}>
-							{busy ? "Creating team" : "Create team"}
+						<Button type="submit" form={formId} loading={busy}>
+							Create team
 						</Button>
 						{#if listing.kind !== "empty"}
-							<Button variant="ghost" href={workspacePath(slug, "/settings/teams")} disabled={busy}>
+							<Button
+								variant="ghost"
+								href={workspacePath(slug, "/settings/teams")}
+								disabled={busy}
+								onclick={abandon}
+							>
 								Cancel
 							</Button>
 						{/if}

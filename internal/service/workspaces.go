@@ -25,6 +25,7 @@ type Workspaces interface {
 	Purge(ctx context.Context, workspaceID uuid.UUID) error
 	ListForAccount(ctx context.Context, accountID uuid.UUID) ([]entity.Workspace, error)
 	ListMembers(ctx context.Context, workspaceID uuid.UUID, input ListMembersInput) (MemberPage, error)
+	GetMember(ctx context.Context, workspaceID, accountID uuid.UUID) (entity.WorkspaceMember, error)
 	AddMember(ctx context.Context, workspaceID, accountID uuid.UUID, role entity.MembershipRole) (entity.WorkspaceMember, error)
 	ChangeMemberRole(ctx context.Context, workspaceID, accountID uuid.UUID, role entity.MembershipRole) (entity.WorkspaceMember, error)
 	PreviewMemberRemoval(ctx context.Context, workspaceID, accountID uuid.UUID) (MemberRemoval, error)

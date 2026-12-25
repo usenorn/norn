@@ -1,7 +1,14 @@
 import type { components } from "#lib/api/dashboard.gen.js";
 import { diffFilesMax, type DiffAnchor, type DiffFile, type FileDiff } from "./diff";
-import type { ChangeTotals, Execution, IssueQuestion } from "./executions";
-import type { DecisionRight } from "./reviews";
+import {
+	blockingQuestion,
+	questionsUnreadLine,
+	type ChangeTotals,
+	type Execution,
+	type IssueQuestion,
+	type Reach,
+} from "./executions";
+import { waitingOnLine, type DecisionRight } from "./reviews";
 
 export type ReviewComment = components["schemas"]["ReviewComment"];
 export type ExecutionReview = components["schemas"]["ExecutionReview"];
@@ -14,6 +21,7 @@ export type ReviewRevision = components["schemas"]["ReviewRevision"];
 export type ReviewRepository = components["schemas"]["ReviewRepository"];
 
 export type RepositoryDiff =
+	| { kind: "loading" }
 	| { kind: "absent" }
 	| { kind: "failed" }
 	| { kind: "ready"; files: DiffFile[]; truncated: boolean };
@@ -41,8 +49,11 @@ export type ReviewView =
 			review: ReviewState;
 			repositories: ReviewedRepository[];
 			questions: IssueQuestion[];
+			questionsReach: Reach;
 			right: DecisionRight;
 	  };
+
+export type ReadyReview = Extract<ReviewView, { kind: "ready" }>;
 
 export type ReviewLayout = "unified" | "split";
 
@@ -61,6 +72,12 @@ export function moreFilesLabel(remaining: number): string {
 }
 
 export type ReviewThread = { root: ReviewComment; replies: ReviewComment[] };
+
+export function askedRevision(asked: string | null): number | undefined {
+	const revision = Number(asked);
+
+	return Number.isInteger(revision) && revision >= 1 ? revision : undefined;
+}
 
 export function threadsOf(comments: ReviewComment[]): ReviewThread[] {
 	const threads = new Map<string, ReviewThread>();
@@ -103,6 +120,8 @@ export function draftCount(comments: ReviewComment[]): number {
 
 export function repositoryNote(repository: ReviewedRepository): string | undefined {
 	switch (repository.diff.kind) {
+		case "loading":
+			return "Reading the changes…";
 		case "absent":
 			return "The diff was not kept, so it cannot be read here. The branch still has every commit.";
 		case "failed":
@@ -341,3 +360,23 @@ export const reviewBodyMaxLength = 4000;
 
 export const questionsOpenLine =
 	"Answer every open question on this run before approving or sending it back.";
+
+export function decisionHold(
+	view: Pick<ReadyReview, "questions" | "questionsReach" | "right">
+): string | undefined {
+	if (!view.right.canDecide) return waitingOnLine(view.right);
+	if (view.questionsReach === "unavailable") return questionsUnreadLine;
+
+	return blockingQuestion(view.questions) ? questionsOpenLine : undefined;
+}
+
+export function submittedLine(verdict: ReviewVerdict, reference: string): string {
+	switch (verdict) {
+		case "approve":
+			return `Approved ${reference}. It is publishing now`;
+		case "request_changes":
+			return `Sent ${reference} back with your comments`;
+		default:
+			return `Posted your review of ${reference}`;
+	}
+}

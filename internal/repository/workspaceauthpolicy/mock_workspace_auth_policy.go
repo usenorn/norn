@@ -57,6 +57,21 @@ func (mr *MockWorkspaceAuthPolicyMockRecorder) Get(ctx, workspaceID any) *gomock
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Get", reflect.TypeOf((*MockWorkspaceAuthPolicy)(nil).Get), ctx, workspaceID)
 }
 
+// ListByWorkspaceIDs mocks base method.
+func (m *MockWorkspaceAuthPolicy) ListByWorkspaceIDs(ctx context.Context, workspaceIDs []uuid.UUID) (map[uuid.UUID]entity.WorkspaceAuthPolicy, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListByWorkspaceIDs", ctx, workspaceIDs)
+	ret0, _ := ret[0].(map[uuid.UUID]entity.WorkspaceAuthPolicy)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListByWorkspaceIDs indicates an expected call of ListByWorkspaceIDs.
+func (mr *MockWorkspaceAuthPolicyMockRecorder) ListByWorkspaceIDs(ctx, workspaceIDs any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListByWorkspaceIDs", reflect.TypeOf((*MockWorkspaceAuthPolicy)(nil).ListByWorkspaceIDs), ctx, workspaceIDs)
+}
+
 // ListEnforcementsByAccountID mocks base method.
 func (m *MockWorkspaceAuthPolicy) ListEnforcementsByAccountID(ctx context.Context, accountID uuid.UUID) ([]entity.AuthEnforcement, error) {
 	m.ctrl.T.Helper()

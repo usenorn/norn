@@ -9,6 +9,7 @@
 	import CircleX from "@lucide/svelte/icons/circle-x";
 	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 	import { authPath } from "#lib/auth/return-to.js";
+	import SsoLink from "#lib/auth/sso-link.svelte";
 	import Diagnostics from "#lib/components/norn/diagnostics.svelte";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import StepList, { type Step } from "#lib/components/norn/step-list.svelte";
@@ -42,7 +43,7 @@
 		return () => clearInterval(tick);
 	});
 
-	const retry = $derived(data.workspace ? `/sso?workspace=${data.workspace}` : "/sign-in");
+	const returnTo = $derived(page.url.searchParams.get("return_to") ?? "/");
 
 	const elapsed = $derived(`${(elapsedMs / 1000).toFixed(1)}s`);
 
@@ -173,7 +174,11 @@
 				</div>
 
 				<div class="flex flex-wrap gap-2">
-					<Button href={retry} size="access">{report.primary}</Button>
+					{#if data.workspace}
+						<SsoLink workspace={data.workspace} {returnTo} size="access">{report.primary}</SsoLink>
+					{:else}
+						<Button href="/sign-in" size="access">{report.primary}</Button>
+					{/if}
 					<Button href={authPath(page.url, "/sign-in")} variant="secondary" size="access">{report.secondary}</Button>
 				</div>
 

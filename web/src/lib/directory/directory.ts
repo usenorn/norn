@@ -16,8 +16,8 @@ export type DirectoryView =
 	| { kind: "loading" }
 	| { kind: "unlicensed" }
 	| { kind: "disconnected" }
-	| { kind: "connected"; connection: DirectoryConnection; scimBaseUrl: string; runs: DirectoryRun[] }
-	| { kind: "issued"; connection: DirectoryConnection; scimBaseUrl: string; runs: DirectoryRun[]; token: string }
+	| { kind: "connected"; connection: DirectoryConnection; scimBaseUrl: string; runs: DirectoryRun[] | null }
+	| { kind: "issued"; connection: DirectoryConnection; scimBaseUrl: string; runs: DirectoryRun[] | null; token: string }
 	| { kind: "forbidden" }
 	| { kind: "unavailable" };
 
@@ -25,6 +25,20 @@ export type DirectoryFailure =
 	| { kind: "unlicensed" }
 	| { kind: "forbidden" }
 	| { kind: "unavailable" };
+
+export function directoryFailure(status: number): DirectoryFailure {
+	if (status === 503) return { kind: "unlicensed" };
+	if (status === 403) return { kind: "forbidden" };
+
+	return { kind: "unavailable" };
+}
+
+export function withConnection(change: (held: DirectoryConnection) => DirectoryConnection) {
+	return (view: DirectoryView): DirectoryView =>
+		view.kind === "connected" || view.kind === "issued"
+			? { ...view, connection: change(view.connection) }
+			: view;
+}
 
 export function failureMessage(failure: DirectoryFailure): string {
 	switch (failure.kind) {

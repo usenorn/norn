@@ -221,6 +221,23 @@ func (h *handler) AddWorkspaceMember(ctx context.Context, request api.AddWorkspa
 	return api.AddWorkspaceMember201JSONResponse(membershipDTO(membership)), nil
 }
 
+func (h *handler) GetWorkspaceMember(ctx context.Context, request api.GetWorkspaceMemberRequestObject) (api.GetWorkspaceMemberResponseObject, error) {
+	if _, ok := h.currentAccountID(ctx); !ok {
+		return unauthorized(), nil
+	}
+
+	member, err := h.workspaces.GetMember(ctx, request.WorkspaceId, request.AccountId)
+	if err != nil {
+		if problem, ok := problemFor(err); ok {
+			return problem, nil
+		}
+
+		return nil, err
+	}
+
+	return api.GetWorkspaceMember200JSONResponse(membershipDTO(member)), nil
+}
+
 func (h *handler) ChangeWorkspaceMemberRole(ctx context.Context, request api.ChangeWorkspaceMemberRoleRequestObject) (api.ChangeWorkspaceMemberRoleResponseObject, error) {
 	if _, ok := h.currentAccountID(ctx); !ok {
 		return unauthorized(), nil

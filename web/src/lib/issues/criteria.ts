@@ -1,4 +1,4 @@
-import { api } from "#lib/api/index.js";
+import { retryLine, unknownLine, type Outcome } from "#lib/api/attempt.js";
 import type { components } from "#lib/api/dashboard.gen.js";
 
 export type AcceptanceCriterion = components["schemas"]["AcceptanceCriterion"];
@@ -36,36 +36,51 @@ export function provenLine(criteria: AcceptanceCriterion[]): string {
 	return `${proven} of ${criteria.length} proven`;
 }
 
-export async function fileEvidence(
-	workspaceId: string,
-	issueId: string,
-	body: { criterionId: string; kind: EvidenceKind; label: string; url?: string }
-): Promise<boolean> {
-	try {
-		const { error } = await api.POST("/workspaces/{workspaceId}/issues/{issueId}/criteria", {
-			params: { path: { workspaceId, issueId } },
-			body,
-		});
+export type EvidenceRefusal = { line: string; field?: "label" | "url" };
 
-		return !error;
-	} catch {
-		return false;
+export function readEvidenceRefusal(outcome: Outcome<unknown>): EvidenceRefusal | null {
+	if (outcome.kind === "done") return null;
+	if (outcome.kind === "unknown") return { line: unknownLine };
+
+	const problem = (outcome.problem ?? {}) as { errors?: { field?: string }[] };
+	const refused = (problem.errors ?? []).map((entry) => entry.field);
+
+	if (refused.includes("label")) return { field: "label", line: "Norn would not take that wording." };
+	if (refused.includes("url")) return { field: "url", line: "Norn would not take that link." };
+	if (outcome.status === 403) return { line: "You may not change the evidence on this issue." };
+	if (outcome.status === 404) {
+		return { line: "That criterion is no longer in the description. Reload to see what it says now." };
 	}
+
+	return { line: `The evidence was not saved. ${retryLine}` };
 }
 
-export async function dropEvidence(
-	workspaceId: string,
-	issueId: string,
-	evidenceId: string
-): Promise<boolean> {
-	try {
-		const { error } = await api.DELETE(
-			"/workspaces/{workspaceId}/issues/{issueId}/criteria/evidence/{evidenceId}",
-			{ params: { path: { workspaceId, issueId, evidenceId } } }
-		);
+export function withEvidence(panel: CriteriaPanel, filed: CriterionEvidence): CriteriaPanel {
+	return acrossEvidence(panel, (criterion) =>
+		criterion.id === filed.criterionId
+			? [...criterion.evidence.filter((held) => held.id !== filed.id), filed]
+			: criterion.evidence
+	);
+}
 
-		return !error;
-	} catch {
-		return false;
-	}
+export function withoutEvidence(panel: CriteriaPanel, evidenceId: string): CriteriaPanel {
+	return acrossEvidence(panel, (criterion) =>
+		criterion.evidence.filter((held) => held.id !== evidenceId)
+	);
+}
+
+function acrossEvidence(
+	panel: CriteriaPanel,
+	evidenceOf: (criterion: AcceptanceCriterion) => CriterionEvidence[]
+): CriteriaPanel {
+	if (panel.kind !== "ready") return panel;
+
+	return {
+		kind: "ready",
+		criteria: panel.criteria.map((criterion) => {
+			const evidence = evidenceOf(criterion);
+
+			return { ...criterion, evidence, proven: evidence.some((held) => !held.stale) };
+		}),
+	};
 }

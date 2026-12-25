@@ -1,6 +1,6 @@
-import type { MemoryHistory } from "#lib/memories/memories.js";
+import type { MemoryChosen, MemoryHistory } from "#lib/memories/memories.js";
 
-export type MemoryHistoryPreview = { history: MemoryHistory };
+export type MemoryHistoryPreview = { history: MemoryHistory; chosen?: MemoryChosen };
 
 export const memoryHistoryPreviewStates: Record<string, MemoryHistoryPreview> = import.meta.env.DEV
 	? {
@@ -36,7 +36,6 @@ export const memoryHistoryPreviewStates: Record<string, MemoryHistoryPreview> = 
 			"revision-unavailable": {
 				history: {
 					kind: "ready",
-					chosen: { kind: "unavailable" },
 					revisions: [
 						{
 							id: "00000000-0000-4000-8000-000000000e21",
@@ -71,6 +70,7 @@ export const memoryHistoryPreviewStates: Record<string, MemoryHistoryPreview> = 
 						updatedAt: "2026-10-20T09:00:00Z",
 					},
 				},
+				chosen: { kind: "unavailable" },
 			},
 			ready: {
 				history: {
@@ -123,36 +123,36 @@ export const memoryHistoryPreviewStates: Record<string, MemoryHistoryPreview> = 
 							createdAt: "2026-10-22T09:00:00Z",
 						},
 					],
-					chosen: {
-						kind: "ready",
-						revision: {
-							id: "00000000-0000-4000-8000-000000000e32",
-							memoryId: "00000000-0000-4000-8000-000000000d06",
-							version: 2,
-							action: "rejected",
-							status: "rejected",
-							statement: "Cache every ledger read for an hour",
-							reason: "Balances must be read fresh; a stale balance double-spends.",
-							accountName: "Tomás Lindqvist",
-							source: "person",
-							createdAt: "2026-10-24T16:00:00Z",
-							kind: "decision",
-							rationale: "Reads dominate the ledger's load.",
-							conditions: "",
-							audience: { visibility: "project", projectId: "00000000-0000-4000-8000-000000000b01" },
-							redacted: false,
-							appliesTo: { projectId: "00000000-0000-4000-8000-000000000b01", component: "ledger" },
-							basis: "inference",
-							evidence: [
-								{
-									kind: "issue",
-									issueId: "00000000-0000-4000-8000-000000000f11",
-									issueReference: "NORN-388",
-									issueTitle: "Ledger reads time out under month-end load",
-								},
-							],
-							effectiveFrom: "2026-10-22",
-						},
+				},
+				chosen: {
+					kind: "ready",
+					revision: {
+						id: "00000000-0000-4000-8000-000000000e32",
+						memoryId: "00000000-0000-4000-8000-000000000d06",
+						version: 2,
+						action: "rejected",
+						status: "rejected",
+						statement: "Cache every ledger read for an hour",
+						reason: "Balances must be read fresh; a stale balance double-spends.",
+						accountName: "Tomás Lindqvist",
+						source: "person",
+						createdAt: "2026-10-24T16:00:00Z",
+						kind: "decision",
+						rationale: "Reads dominate the ledger's load.",
+						conditions: "",
+						audience: { visibility: "project", projectId: "00000000-0000-4000-8000-000000000b01" },
+						redacted: false,
+						appliesTo: { projectId: "00000000-0000-4000-8000-000000000b01", component: "ledger" },
+						basis: "inference",
+						evidence: [
+							{
+								kind: "issue",
+								issueId: "00000000-0000-4000-8000-000000000f11",
+								issueReference: "NORN-388",
+								issueTitle: "Ledger reads time out under month-end load",
+							},
+						],
+						effectiveFrom: "2026-10-22",
 					},
 				},
 			},

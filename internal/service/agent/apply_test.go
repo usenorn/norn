@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"go.uber.org/mock/gomock"
@@ -325,8 +326,8 @@ func TestADocProposalWaitsBesideTheDocAsItIsNow(t *testing.T) {
 	}
 
 	h.proposals.EXPECT().ListWaiting(gomock.Any(), h.workspaceID, gomock.Any()).Return([]entity.AgentProposal{held}, nil)
-	h.docs.EXPECT().Get(gomock.Any(), h.workspaceID, docID).
-		Return(entity.Doc{DocSummary: entity.DocSummary{ID: docID, Title: "Runbook"}, Markdown: "Old."}, nil)
+	h.docs.EXPECT().ListByIDs(gomock.Any(), h.workspaceID, []uuid.UUID{docID}).
+		Return([]entity.Doc{{DocSummary: entity.DocSummary{ID: docID, Title: "Runbook"}, Markdown: "Old."}}, nil)
 
 	waiting, err := h.service.Waiting(context.Background(), h.workspaceID)
 	if err != nil {
@@ -335,6 +336,72 @@ func TestADocProposalWaitsBesideTheDocAsItIsNow(t *testing.T) {
 
 	if len(waiting) != 1 || waiting[0].Doc.Markdown != "Old." || waiting[0].Team.ID != uuid.Nil {
 		t.Fatalf("a doc proposal without a team was not shown beside its doc: %+v", waiting)
+	}
+}
+
+func TestEachWaitingProposalIsShownBesideItsOwnSurroundings(t *testing.T) {
+	h := newHarness(t, entity.MembershipRoleAdmin)
+
+	first, second, gone := uuid.New(), uuid.New(), uuid.New()
+	mobile, platform := uuid.New(), uuid.New()
+	done, shipped := uuid.New(), uuid.New()
+	answeredAt := time.Now().UTC()
+
+	holding := func(issueID, teamID uuid.UUID, stateID *uuid.UUID) entity.AgentProposal {
+		return entity.AgentProposal{
+			ID: uuid.New(), WorkspaceID: h.workspaceID, IssueID: issueID, TeamID: teamID,
+			Status: entity.AgentProposalPending, Change: entity.AgentChange{StateID: stateID},
+		}
+	}
+
+	held := []entity.AgentProposal{
+		holding(first, mobile, &done), holding(second, platform, &shipped),
+		holding(first, mobile, nil), holding(gone, platform, &shipped), holding(second, platform, &done),
+	}
+
+	h.proposals.EXPECT().ListWaiting(gomock.Any(), h.workspaceID, gomock.Any()).Return(held, nil)
+	h.teams.EXPECT().
+		ListByIDs(gomock.Any(), []uuid.UUID{mobile, platform}).
+		Return([]entity.Team{{ID: platform, Key: "PLT"}, {ID: mobile, Key: "MOB"}}, nil)
+	h.issues.EXPECT().
+		ListByIDs(gomock.Any(), h.workspaceID, []uuid.UUID{first, second, gone}).
+		Return([]entity.Issue{{ID: second, TeamID: platform}, {ID: first, TeamID: mobile}}, nil)
+	h.questions.EXPECT().
+		ListByIssues(gomock.Any(), h.workspaceID, []uuid.UUID{first, second, gone}).
+		Return([]entity.IssueQuestion{
+			{IssueID: first},
+			{IssueID: second, AnsweredAt: &answeredAt},
+			{IssueID: first},
+		}, nil)
+	h.states.EXPECT().
+		ListByTeamIDs(gomock.Any(), []uuid.UUID{mobile, platform}).
+		Return([]entity.WorkflowState{
+			{ID: done, TeamID: mobile, Name: "Done"}, {ID: shipped, TeamID: platform, Name: "Shipped"},
+		}, nil)
+
+	waiting, err := h.service.Waiting(context.Background(), h.workspaceID)
+	if err != nil {
+		t.Fatalf("waiting: %v", err)
+	}
+
+	want := []struct {
+		team, state string
+		issue       uuid.UUID
+		questions   int
+	}{
+		{"MOB", "Done", first, 2}, {"PLT", "Shipped", second, 0}, {"MOB", "", first, 2},
+		{"PLT", "", uuid.Nil, 0}, {"PLT", "", second, 0},
+	}
+
+	if len(waiting) != len(want) {
+		t.Fatalf("shown %d proposals, want %d", len(waiting), len(want))
+	}
+
+	for i, shown := range waiting {
+		if shown.Proposal.ID != held[i].ID || shown.Team.Key != want[i].team || shown.State.Name != want[i].state ||
+			shown.Issue.ID != want[i].issue || len(shown.Questions) != want[i].questions {
+			t.Errorf("proposal %d is shown as %+v, want %+v", i, shown, want[i])
+		}
 	}
 }
 

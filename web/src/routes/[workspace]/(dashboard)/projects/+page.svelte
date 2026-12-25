@@ -14,4 +14,4 @@
 	const listing = $derived(preview?.listing ?? data.listing);
 </script>
 
-<ProjectsScreen workspace={data.workspace} {listing} team={null} />
+<ProjectsScreen workspace={data.workspace} {listing} form={data.form} team={null} />

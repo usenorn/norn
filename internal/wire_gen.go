@@ -28,6 +28,8 @@ import (
 	"github.com/usenorn/norn/internal/handler/job"
 	"github.com/usenorn/norn/internal/handler/mcpserver"
 	"github.com/usenorn/norn/internal/observability/logging"
+	"github.com/usenorn/norn/internal/observability/metrics"
+	"github.com/usenorn/norn/internal/observability/tracing"
 	"github.com/usenorn/norn/internal/pkg/authz"
 	"github.com/usenorn/norn/internal/pkg/crypter"
 	"github.com/usenorn/norn/internal/pkg/forge"
@@ -69,6 +71,7 @@ import (
 	"github.com/usenorn/norn/internal/repository/changeset"
 	"github.com/usenorn/norn/internal/repository/codebase"
 	"github.com/usenorn/norn/internal/repository/cycle"
+	"github.com/usenorn/norn/internal/repository/dependency"
 	"github.com/usenorn/norn/internal/repository/directory"
 	"github.com/usenorn/norn/internal/repository/doc"
 	"github.com/usenorn/norn/internal/repository/doclink"
@@ -111,7 +114,7 @@ import (
 	"github.com/usenorn/norn/internal/repository/memory"
 	"github.com/usenorn/norn/internal/repository/memoryrevision"
 	"github.com/usenorn/norn/internal/repository/nornapi"
-	"github.com/usenorn/norn/internal/repository/notification"
+	notification2 "github.com/usenorn/norn/internal/repository/notification"
 	"github.com/usenorn/norn/internal/repository/notificationevent"
 	"github.com/usenorn/norn/internal/repository/notificationsetting"
 	oidcprovider2 "github.com/usenorn/norn/internal/repository/oidcprovider"
@@ -199,11 +202,12 @@ import (
 	"github.com/usenorn/norn/internal/service/licensing"
 	memory2 "github.com/usenorn/norn/internal/service/memory"
 	"github.com/usenorn/norn/internal/service/memoryevidence"
-	notification2 "github.com/usenorn/norn/internal/service/notification"
+	"github.com/usenorn/norn/internal/service/notification"
 	preview2 "github.com/usenorn/norn/internal/service/preview"
 	previewgateway2 "github.com/usenorn/norn/internal/service/previewgateway"
 	"github.com/usenorn/norn/internal/service/previewproxy"
 	project2 "github.com/usenorn/norn/internal/service/project"
+	"github.com/usenorn/norn/internal/service/readiness"
 	"github.com/usenorn/norn/internal/service/retrieval"
 	roadmap2 "github.com/usenorn/norn/internal/service/roadmap"
 	runner2 "github.com/usenorn/norn/internal/service/runner"
@@ -234,45 +238,49 @@ func InitApp(cfgFile string) (*App, func(), error) {
 		return nil, nil, err
 	}
 	http := config.NewHTTP(configConfig)
-	configSession := config.NewSession(configConfig)
-	attachments := config.NewAttachments(configConfig)
+	observability := config.NewObservability(configConfig)
 	app := config.NewApp(configConfig)
-	mcp := config.NewMCP(configConfig)
-	configValkey := config.NewValkey(configConfig)
-	client, cleanup, err := valkey.New(configValkey)
+	logger, err := logging.New(app)
 	if err != nil {
 		return nil, nil, err
 	}
-	repositorySession := session.New(client, configSession)
+	tracer, cleanup, err := tracing.New(observability, app, logger)
+	if err != nil {
+		return nil, nil, err
+	}
+	configSession := config.NewSession(configConfig)
+	attachments := config.NewAttachments(configConfig)
+	mcp := config.NewMCP(configConfig)
 	configPostgres := config.NewPostgres(configConfig)
-	postgresClient, cleanup2, err := postgres.New(configPostgres)
+	client, cleanup2, err := postgres.New(configPostgres)
 	if err != nil {
 		cleanup()
 		return nil, nil, err
 	}
-	repositoryAccount := account.New(postgresClient)
-	repositoryMembership := membership.New(postgresClient)
-	geoIP := config.NewGeoIP(configConfig)
-	geoipClient, cleanup3, err := geoip.New(geoIP)
+	registry := metrics.New(client)
+	configValkey := config.NewValkey(configConfig)
+	valkeyClient, cleanup3, err := valkey.New(configValkey)
 	if err != nil {
 		cleanup2()
 		cleanup()
 		return nil, nil, err
 	}
-	geoLocator := geolocation.New(geoipClient)
-	signInThrottle := signinthrottle.New(client)
-	signInChallenge := signinchallenge.New(client)
-	configSMTP := config.NewSMTP(configConfig)
-	smtpClient, cleanup4, err := smtp.New(configSMTP)
+	repositorySession := session.New(valkeyClient, configSession)
+	repositoryAccount := account.New(client)
+	repositoryMembership := membership.New(client)
+	geoIP := config.NewGeoIP(configConfig)
+	geoipClient, cleanup4, err := geoip.New(geoIP)
 	if err != nil {
 		cleanup3()
 		cleanup2()
 		cleanup()
 		return nil, nil, err
 	}
-	repositoryMailer := mailer.New(smtpClient)
-	asynq := config.NewAsynq(configConfig)
-	taskqueueClient, cleanup5, err := taskqueue.NewClient(asynq)
+	geoLocator := geolocation.New(geoipClient)
+	signInThrottle := signinthrottle.New(valkeyClient)
+	signInChallenge := signinchallenge.New(valkeyClient)
+	configSMTP := config.NewSMTP(configConfig)
+	smtpClient, cleanup5, err := smtp.New(configSMTP)
 	if err != nil {
 		cleanup4()
 		cleanup3()
@@ -280,8 +288,20 @@ func InitApp(cfgFile string) (*App, func(), error) {
 		cleanup()
 		return nil, nil, err
 	}
-	inspector, cleanup6, err := taskqueue.NewInspector(asynq)
+	repositoryMailer := mailer.New(smtpClient)
+	asynq := config.NewAsynq(configConfig)
+	taskqueueClient, cleanup6, err := taskqueue.NewClient(asynq)
 	if err != nil {
+		cleanup5()
+		cleanup4()
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	inspector, cleanup7, err := taskqueue.NewInspector(asynq)
+	if err != nil {
+		cleanup6()
 		cleanup5()
 		cleanup4()
 		cleanup3()
@@ -293,29 +313,7 @@ func InitApp(cfgFile string) (*App, func(), error) {
 	jobqueueClient := jobqueue.NewClient(taskqueueClient, inspector, asynq, configImports)
 	jobProducer := jobqueue.AsProducer(jobqueueClient)
 	casbin := config.NewCasbin(configConfig)
-	enforcer, cleanup7, err := authz.New(casbin, postgresClient, client)
-	if err != nil {
-		cleanup6()
-		cleanup5()
-		cleanup4()
-		cleanup3()
-		cleanup2()
-		cleanup()
-		return nil, nil, err
-	}
-	workspaceAuthPolicy := workspaceauthpolicy.New(postgresClient)
-	repositoryWorkspace := workspace.New(postgresClient)
-	repositoryTeam := team.New(postgresClient)
-	agentThrottle := agentthrottle.New(client)
-	repositoryAudit := audit.New(postgresClient)
-	serviceAudit := audit2.NewRecorder(repositoryAudit, repositoryAccount, repositoryWorkspace)
-	serviceAuthorizer := authorizer.New(enforcer, repositoryMembership, workspaceAuthPolicy, repositoryWorkspace, repositoryTeam, repositoryAccount, agentThrottle, serviceAudit)
-	sessions := session2.New(repositorySession, repositoryAccount, repositoryMembership, geoLocator, signInThrottle, signInChallenge, repositoryMailer, jobProducer, configSession, app, serviceAuthorizer, serviceAudit)
-	apiToken := apitoken.New(postgresClient)
-	repositoryAgent := agent.New(postgresClient)
-	apiTokens := apitoken2.New(apiToken, repositoryAccount, repositoryAgent, repositoryWorkspace, repositoryMailer, serviceAuthorizer, postgresClient, app, serviceAudit)
-	repositoryRunner := runner.New(postgresClient)
-	readClient, cleanup8, err := eventstream.NewReadClient(configValkey)
+	enforcer, cleanup8, err := authz.New(casbin, client, valkeyClient)
 	if err != nil {
 		cleanup7()
 		cleanup6()
@@ -326,24 +324,49 @@ func InitApp(cfgFile string) (*App, func(), error) {
 		cleanup()
 		return nil, nil, err
 	}
-	runnerChannel := runnerchannel.New(client, readClient)
+	repositoryWorkspace := workspace.New(client)
+	repositoryTeam := team.New(client)
+	agentThrottle := agentthrottle.New(valkeyClient)
+	repositoryAudit := audit.New(client)
+	serviceAudit := audit2.NewRecorder(repositoryAudit)
+	serviceAuthorizer := authorizer.New(enforcer, repositoryWorkspace, repositoryTeam, repositoryAccount, agentThrottle, serviceAudit)
+	sessions := session2.New(repositorySession, repositoryAccount, repositoryMembership, geoLocator, signInThrottle, signInChallenge, repositoryMailer, jobProducer, configSession, app, serviceAuthorizer, serviceAudit)
+	apiToken := apitoken.New(client)
+	repositoryAgent := agent.New(client)
+	apiTokens := apitoken2.New(apiToken, repositoryAccount, repositoryAgent, repositoryWorkspace, repositoryMailer, serviceAuthorizer, client, app, serviceAudit)
+	repositoryRunner := runner.New(client)
+	readClient, cleanup9, err := eventstream.NewReadClient(configValkey)
+	if err != nil {
+		cleanup8()
+		cleanup7()
+		cleanup6()
+		cleanup5()
+		cleanup4()
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	runnerChannel := runnerchannel.New(valkeyClient, readClient)
 	configRunner := config.NewRunner(configConfig)
-	runnerSession := runnersession.New(client, configRunner)
+	runnerSession := runnersession.New(valkeyClient, configRunner)
 	gateway := config.NewGateway(configConfig)
 	previews := config.NewPreviews(configConfig)
 	runners := runner2.New(repositoryRunner, runnerChannel, runnerSession, repositoryAgent, serviceAuthorizer, serviceAudit, configRunner, gateway, previews)
-	mcpThrottle := mcpthrottle.New(client, mcp)
-	emailChange := emailchange.New(postgresClient)
-	passwordReset := passwordreset.New(postgresClient)
-	signUp := signup.New(postgresClient)
-	passwordHistory := passwordhistory.New(postgresClient)
+	mcpThrottle := mcpthrottle.New(valkeyClient, mcp)
+	emailChange := emailchange.New(client)
+	passwordReset := passwordreset.New(client)
+	signUp := signup.New(client)
+	passwordHistory := passwordhistory.New(client)
+	workspaceAuthPolicy := workspaceauthpolicy.New(client)
 	password := config.NewPassword(configConfig)
 	pwnedClient := pwned.New(password)
 	breachCheck := breachcheck.New(pwnedClient)
 	storage := config.NewStorage(configConfig)
-	blobGrant := blobgrant.New(client)
+	blobGrant := blobgrant.New(valkeyClient)
 	repositoryBlob, err := blob.New(storage, attachments, blobGrant)
 	if err != nil {
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -355,13 +378,14 @@ func InitApp(cfgFile string) (*App, func(), error) {
 		return nil, nil, err
 	}
 	instance := config.NewInstance(configConfig)
-	accounts := account2.New(repositoryAccount, emailChange, passwordReset, signUp, passwordHistory, repositoryMembership, repositoryWorkspace, workspaceAuthPolicy, breachCheck, signInThrottle, repositoryBlob, repositoryMailer, jobProducer, postgresClient, sessions, serviceAuthorizer, app, instance, attachments, serviceAudit)
-	teamMember := teammember.New(postgresClient)
-	workflowState := workflowstate.New(postgresClient)
-	scmTransitionRule := scm.NewSCMTransitionRule(postgresClient)
+	accounts := account2.New(repositoryAccount, emailChange, passwordReset, signUp, passwordHistory, repositoryMembership, repositoryWorkspace, workspaceAuthPolicy, breachCheck, signInThrottle, repositoryBlob, repositoryMailer, jobProducer, client, sessions, serviceAuthorizer, app, instance, attachments, serviceAudit)
+	teamMember := teammember.New(client)
+	workflowState := workflowstate.New(client)
+	scmTransitionRule := scm.NewSCMTransitionRule(client)
 	security := config.NewSecurity(configConfig)
 	crypterCrypter, err := crypter.New(security)
 	if err != nil {
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -372,17 +396,18 @@ func InitApp(cfgFile string) (*App, func(), error) {
 		cleanup()
 		return nil, nil, err
 	}
-	ssoConnection := ssoconnection.New(postgresClient, crypterCrypter)
-	ssoIdentity := ssoidentity.New(postgresClient)
-	breakGlass := breakglass.New(postgresClient)
+	ssoConnection := ssoconnection.New(client, crypterCrypter)
+	ssoIdentity := ssoidentity.New(client)
+	breakGlass := breakglass.New(client)
 	configWorkspace := config.NewWorkspace(configConfig)
-	eventStream := eventstream.New(client, readClient)
+	eventStream := eventstream.New(valkeyClient, readClient)
 	serviceEvents := event.New(eventStream, serviceAuthorizer)
-	webhookOutbox := webhook.NewOutbox(postgresClient)
+	webhookOutbox := webhook.NewOutbox(client)
 	webhookEmitter := webhook2.NewEmitter(webhookOutbox, jobProducer)
 	configLicence := config.NewLicence(configConfig)
 	entityLicence, err := licence.Resolve(configLicence)
 	if err != nil {
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -394,66 +419,68 @@ func InitApp(cfgFile string) (*App, func(), error) {
 		return nil, nil, err
 	}
 	serviceLicensing := licensing.New(entityLicence, configLicence)
-	workspaces := workspace2.New(repositoryWorkspace, repositoryMembership, repositoryAccount, repositoryTeam, teamMember, workflowState, scmTransitionRule, workspaceAuthPolicy, ssoConnection, ssoIdentity, breakGlass, signInThrottle, jobProducer, repositoryBlob, serviceAuthorizer, postgresClient, configWorkspace, attachments, serviceAudit, serviceEvents, webhookEmitter, serviceLicensing)
-	notificationEvent := notificationevent.New(postgresClient)
-	teams := team2.New(repositoryTeam, teamMember, repositoryWorkspace, repositoryMembership, repositoryAccount, workspaceAuthPolicy, workflowState, scmTransitionRule, notificationEvent, serviceAuthorizer, postgresClient, serviceAudit, serviceEvents, webhookEmitter)
-	repositoryInvitation := invitation.New(postgresClient)
-	invitations := invitation2.New(repositoryInvitation, repositoryMembership, repositoryWorkspace, repositoryAccount, repositoryTeam, teamMember, workspaceAuthPolicy, jobProducer, repositoryMailer, repositoryBlob, postgresClient, serviceAuthorizer, accounts, sessions, app, attachments, serviceAudit)
-	repositoryIssue := issue.New(postgresClient)
-	issueRevision := issuerevision.New(postgresClient)
-	issueTemplate := issuetemplate.New(postgresClient)
-	requestKey := requestkey.New(postgresClient)
-	repositoryActivity := activity.New(postgresClient)
-	repositoryLabel := label.New(postgresClient)
-	repositoryCycle := cycle.New(postgresClient)
-	cycleScopeChange := cycle.NewScopeChange(postgresClient)
-	repositoryProject := project.New(postgresClient)
-	repositoryTriage := triage.New(postgresClient)
-	repositoryMemory := memory.New(postgresClient)
-	memoryEvidenceChecks := memoryevidence.New(repositoryMemory, notificationEvent, jobProducer, postgresClient)
-	issueRelation := issuerelation.New(postgresClient)
-	issueRelations := issuerelation2.New(issueRelation, repositoryIssue, workflowState, repositoryActivity, serviceAuthorizer, postgresClient)
-	issueFollower := issuefollower.New(postgresClient)
-	agentSetting := agentsetting.New(postgresClient)
-	workspaceAgentSetting := workspaceagentsetting.New(postgresClient)
-	agentProposal := agentproposal.New(postgresClient)
-	issueDelegation := issuedelegation.New(postgresClient)
-	issueQuestion := issuequestion.New(postgresClient)
-	gate := agenthold.New(agentSetting, workspaceAgentSetting, agentProposal, repositoryAgent, workflowState, issueDelegation, issueQuestion, notificationEvent)
-	issues := issue2.New(repositoryIssue, issueRevision, issueTemplate, requestKey, workflowState, repositoryActivity, repositoryLabel, repositoryAccount, repositoryMembership, repositoryCycle, cycleScopeChange, repositoryProject, repositoryTeam, repositoryTriage, notificationEvent, serviceEvents, webhookEmitter, memoryEvidenceChecks, issueRelations, issueFollower, jobProducer, gate, serviceAuthorizer, postgresClient)
-	issueDraft := issuedraft.New(postgresClient)
+	workspaces := workspace2.New(repositoryWorkspace, repositoryMembership, repositoryAccount, repositoryTeam, teamMember, workflowState, scmTransitionRule, workspaceAuthPolicy, ssoConnection, ssoIdentity, breakGlass, signInThrottle, jobProducer, repositoryBlob, serviceAuthorizer, client, configWorkspace, attachments, serviceAudit, serviceEvents, webhookEmitter, serviceLicensing)
+	notificationEvent := notificationevent.New(client)
+	notificationEmitter := notification.NewEmitter(notificationEvent, jobProducer)
+	teams := team2.New(repositoryTeam, teamMember, repositoryWorkspace, repositoryMembership, repositoryAccount, workspaceAuthPolicy, workflowState, scmTransitionRule, notificationEmitter, serviceAuthorizer, client, serviceAudit, serviceEvents, webhookEmitter)
+	repositoryInvitation := invitation.New(client)
+	invitations := invitation2.New(repositoryInvitation, repositoryMembership, repositoryWorkspace, repositoryAccount, repositoryTeam, teamMember, workspaceAuthPolicy, jobProducer, repositoryMailer, repositoryBlob, client, serviceAuthorizer, accounts, sessions, app, attachments, serviceAudit)
+	repositoryIssue := issue.New(client)
+	issueRevision := issuerevision.New(client)
+	issueTemplate := issuetemplate.New(client)
+	requestKey := requestkey.New(client)
+	repositoryActivity := activity.New(client)
+	repositoryLabel := label.New(client)
+	repositoryCycle := cycle.New(client)
+	cycleScopeChange := cycle.NewScopeChange(client)
+	repositoryProject := project.New(client)
+	repositoryTriage := triage.New(client)
+	repositoryMemory := memory.New(client)
+	memoryEvidenceChecks := memoryevidence.New(repositoryMemory, notificationEmitter, jobProducer, client)
+	issueRelation := issuerelation.New(client)
+	issueRelations := issuerelation2.New(issueRelation, repositoryIssue, workflowState, repositoryActivity, serviceAuthorizer, client)
+	issueFollower := issuefollower.New(client)
+	agentSetting := agentsetting.New(client)
+	workspaceAgentSetting := workspaceagentsetting.New(client)
+	agentProposal := agentproposal.New(client)
+	issueDelegation := issuedelegation.New(client)
+	issueQuestion := issuequestion.New(client)
+	gate := agenthold.New(agentSetting, workspaceAgentSetting, agentProposal, repositoryAgent, workflowState, issueDelegation, issueQuestion, notificationEmitter)
+	issues := issue2.New(repositoryIssue, issueRevision, issueTemplate, requestKey, workflowState, repositoryActivity, repositoryLabel, repositoryAccount, repositoryMembership, repositoryCycle, cycleScopeChange, repositoryProject, repositoryTeam, repositoryTriage, notificationEmitter, serviceEvents, webhookEmitter, memoryEvidenceChecks, issueRelations, issueFollower, jobProducer, gate, serviceAuthorizer, client)
+	issueDraft := issuedraft.New(client)
 	issueDrafts := issuedraft2.New(issueDraft, serviceAuthorizer)
 	issueTemplates := issuetemplate2.New(issueTemplate, repositoryTeam, serviceAuthorizer)
-	issueCriterion := issuecriterion.New(postgresClient)
+	issueCriterion := issuecriterion.New(client)
 	issueCriteria := issuecriterion2.New(issueCriterion, repositoryIssue, issueRevision, serviceAuthorizer)
-	issueComment := issuecomment.New(postgresClient)
-	repositoryAttachment := attachment.New(postgresClient)
-	issueComments := issuecomment2.New(issueComment, repositoryAttachment, repositoryIssue, repositoryTeam, repositoryActivity, notificationEvent, serviceEvents, webhookEmitter, memoryEvidenceChecks, issueFollower, gate, serviceAuthorizer, postgresClient)
-	projectMember := project.NewMember(postgresClient)
-	repositoryExecution := execution.New(postgresClient)
-	changeSet := changeset.New(postgresClient)
-	executionPlan := executionplan.New(postgresClient)
-	executionReview := executionreview.New(postgresClient)
-	executionSnapshot := executionsnapshot.New(postgresClient)
-	repositoryPreview := preview.New(postgresClient)
-	executionService := executionservice.New(postgresClient)
-	repositoryCodebase := codebase.New(postgresClient)
-	scmConnection := scm.NewSCMConnection(postgresClient, crypterCrypter)
-	scmRepository := scm.NewSCMRepository(postgresClient, crypterCrypter)
-	scmRoute := scm.NewSCMRoute(postgresClient)
-	scmTeamSetting := scm.NewSCMTeamSetting(postgresClient)
-	scmIdentity := scm.NewSCMIdentity(postgresClient)
-	mirrorConflict := scm.NewMirrorConflict(postgresClient)
-	scmRelease := scm.NewSCMRelease(postgresClient)
-	scmDeployment := scm.NewSCMDeployment(postgresClient)
-	scmDelivery := scm.NewSCMDelivery(postgresClient)
-	codeLink := scm.NewCodeLink(postgresClient)
-	issueMirror := scm.NewIssueMirror(postgresClient)
-	scmApp := scm.NewSCMApp(postgresClient, crypterCrypter)
+	issueComment := issuecomment.New(client)
+	repositoryAttachment := attachment.New(client)
+	issueComments := issuecomment2.New(issueComment, repositoryAttachment, repositoryIssue, repositoryTeam, repositoryActivity, notificationEmitter, serviceEvents, webhookEmitter, memoryEvidenceChecks, issueFollower, gate, serviceAuthorizer, client)
+	projectMember := project.NewMember(client)
+	repositoryExecution := execution.New(client)
+	changeSet := changeset.New(client)
+	executionPlan := executionplan.New(client)
+	executionReview := executionreview.New(client)
+	executionSnapshot := executionsnapshot.New(client)
+	repositoryPreview := preview.New(client)
+	executionService := executionservice.New(client)
+	repositoryCodebase := codebase.New(client)
+	scmConnection := scm.NewSCMConnection(client, crypterCrypter)
+	scmRepository := scm.NewSCMRepository(client, crypterCrypter)
+	scmRoute := scm.NewSCMRoute(client)
+	scmTeamSetting := scm.NewSCMTeamSetting(client)
+	scmIdentity := scm.NewSCMIdentity(client)
+	mirrorConflict := scm.NewMirrorConflict(client)
+	scmRelease := scm.NewSCMRelease(client)
+	scmDeployment := scm.NewSCMDeployment(client)
+	scmDelivery := scm.NewSCMDelivery(client)
+	codeLink := scm.NewCodeLink(client)
+	issueMirror := scm.NewIssueMirror(client)
+	scmApp := scm.NewSCMApp(client, crypterCrypter)
 	sourceControl := config.NewSourceControl(configConfig)
-	scmAppState := scmappstate.New(client, sourceControl)
+	scmAppState := scmappstate.New(valkeyClient, sourceControl)
 	forgeClient, err := forge.New(sourceControl)
 	if err != nil {
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -469,13 +496,14 @@ func InitApp(cfgFile string) (*App, func(), error) {
 	giteaForge := gitea.New(forgeClient, sourceControl)
 	forges := scm2.NewForges(githubForge, gitlabForge, giteaForge)
 	credentials := forge.NewCredentials()
-	serviceSourceControl := scm2.NewConnections(scmConnection, scmRepository, scmRoute, scmTransitionRule, scmTeamSetting, scmIdentity, mirrorConflict, repositoryMembership, jobProducer, scmRelease, scmDeployment, scmDelivery, codeLink, issueMirror, workflowState, repositoryAccount, repositoryAgent, repositoryIssue, repositoryActivity, scmApp, scmAppState, forges, credentials, serviceAuthorizer, serviceAudit, postgresClient, app)
-	agentSkill := agentskill.New(postgresClient)
-	agentMCPServer := agentmcpserver.New(postgresClient, crypterCrypter)
-	agentMCPConnection := agentmcpconnection.New(postgresClient, crypterCrypter)
+	serviceSourceControl := scm2.NewConnections(scmConnection, scmRepository, scmRoute, scmTransitionRule, scmTeamSetting, scmIdentity, mirrorConflict, repositoryMembership, jobProducer, scmRelease, scmDeployment, scmDelivery, codeLink, issueMirror, workflowState, repositoryAccount, repositoryAgent, repositoryIssue, repositoryActivity, scmApp, scmAppState, forges, credentials, serviceAuthorizer, serviceAudit, client, app)
+	agentSkill := agentskill.New(client)
+	agentMCPServer := agentmcpserver.New(client, crypterCrypter)
+	agentMCPConnection := agentmcpconnection.New(client, crypterCrypter)
 	agentTooling := config.NewAgentTooling(configConfig)
 	toolingclientClient, err := toolingclient.New(agentTooling)
 	if err != nil {
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -488,28 +516,29 @@ func InitApp(cfgFile string) (*App, func(), error) {
 	}
 	mcpAuthorizer := mcpauthorizer.New(toolingclientClient)
 	agentToolkits := agentcapability.NewToolkits(repositoryWorkspace, repositoryProject, repositoryAgent, agentSkill, agentMCPServer, agentMCPConnection, mcpAuthorizer, repositoryBlob, instance, agentTooling)
-	executions := execution2.New(repositoryExecution, changeSet, executionPlan, executionReview, executionSnapshot, repositoryAgent, issueQuestion, issueDelegation, notificationEvent, repositoryPreview, executionService, repositoryRunner, repositoryCodebase, repositoryIssue, issueRevision, workflowState, runnerChannel, jobProducer, issues, serviceSourceControl, serviceEvents, agentToolkits, serviceAuthorizer, serviceAudit, postgresClient)
-	delegations := delegation.New(issueDelegation, repositoryIssue, repositoryAgent, projectMember, repositoryActivity, webhookEmitter, executions, serviceAuthorizer, postgresClient)
-	issueQuestions := issuequestion2.New(issueQuestion, repositoryIssue, issueDelegation, repositoryActivity, notificationEvent, executions, serviceEvents, jobProducer, postgresClient, serviceAuthorizer)
-	codebases := codebase2.New(repositoryCodebase, repositoryRunner, repositoryAgent, serviceAuthorizer, serviceAudit, postgresClient)
-	executionServices := executionservice2.New(executionService, repositoryExecution, executions, serviceEvents, postgresClient)
-	executionUpload := executionupload.New(postgresClient)
+	executions := execution2.New(repositoryExecution, changeSet, executionPlan, executionReview, executionSnapshot, repositoryAgent, issueQuestion, issueDelegation, notificationEmitter, repositoryPreview, executionService, repositoryRunner, repositoryCodebase, repositoryIssue, issueRevision, workflowState, runnerChannel, jobProducer, issues, serviceSourceControl, serviceEvents, agentToolkits, serviceAuthorizer, serviceAudit, client)
+	delegations := delegation.New(issueDelegation, repositoryIssue, repositoryAgent, projectMember, repositoryActivity, webhookEmitter, executions, serviceAuthorizer, client)
+	issueQuestions := issuequestion2.New(issueQuestion, repositoryIssue, issueDelegation, repositoryActivity, notificationEmitter, executions, serviceEvents, jobProducer, client, serviceAuthorizer)
+	codebases := codebase2.New(repositoryCodebase, repositoryRunner, repositoryAgent, serviceAuthorizer, serviceAudit, client)
+	executionServices := executionservice2.New(executionService, repositoryExecution, executions, serviceEvents, client)
+	executionUpload := executionupload.New(client)
 	configExecutions := config.NewExecutions(configConfig)
 	executionUploads := executionupload2.New(executionUpload, repositoryBlob, runners, executions, serviceAuthorizer, configExecutions, attachments)
-	changeSets := changeset2.New(changeSet, executionSnapshot, repositoryIssue, executions, serviceSourceControl, serviceEvents, serviceAuthorizer, postgresClient, jobProducer)
-	previewShare := previewshare.New(postgresClient)
-	previewGrant := previewgrant.New(client)
-	servicePreviews := preview2.New(repositoryPreview, previewShare, previewGrant, repositoryExecution, executions, serviceEvents, serviceAuthorizer, serviceAudit, postgresClient, app, previews)
-	serviceAttachments := attachment2.New(repositoryAttachment, repositoryActivity, repositoryIssue, repositoryBlob, jobProducer, serviceAuthorizer, postgresClient, attachments)
-	bulkAction := bulkaction.New(postgresClient)
-	bulkOperations := bulkoperation.New(bulkAction, repositoryAgent, repositoryIssue, workflowState, repositoryLabel, repositoryActivity, repositoryMembership, repositoryAccount, repositoryCycle, cycleScopeChange, jobProducer, serviceAuthorizer, postgresClient)
-	workflowStates := workflowstate2.New(workflowState, repositoryIssue, repositoryActivity, repositoryTeam, serviceAuthorizer, postgresClient)
-	labelGroup := labelgroup.New(postgresClient)
-	labels := label2.New(repositoryLabel, labelGroup, repositoryTeam, serviceAuthorizer, postgresClient)
-	repositoryWebhook := webhook.New(postgresClient, crypterCrypter)
+	changeSets := changeset2.New(changeSet, executionSnapshot, repositoryIssue, executions, serviceSourceControl, serviceEvents, serviceAuthorizer, client, jobProducer)
+	previewShare := previewshare.New(client)
+	previewGrant := previewgrant.New(valkeyClient)
+	servicePreviews := preview2.New(repositoryPreview, previewShare, previewGrant, repositoryExecution, executions, serviceEvents, serviceAuthorizer, serviceAudit, client, app, previews)
+	serviceAttachments := attachment2.New(repositoryAttachment, repositoryActivity, repositoryIssue, repositoryBlob, jobProducer, serviceAuthorizer, client, attachments)
+	bulkAction := bulkaction.New(client)
+	bulkOperations := bulkoperation.New(bulkAction, repositoryAgent, repositoryIssue, workflowState, repositoryLabel, repositoryActivity, repositoryMembership, repositoryAccount, repositoryCycle, cycleScopeChange, jobProducer, serviceEvents, serviceAuthorizer, client)
+	workflowStates := workflowstate2.New(workflowState, repositoryIssue, repositoryActivity, repositoryTeam, serviceAuthorizer, client)
+	labelGroup := labelgroup.New(client)
+	labels := label2.New(repositoryLabel, labelGroup, repositoryTeam, serviceAuthorizer, client)
+	repositoryWebhook := webhook.New(client, crypterCrypter)
 	webhooks := config.NewWebhooks(configConfig)
 	outboundClient, err := outbound.New(webhooks)
 	if err != nil {
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -521,18 +550,19 @@ func InitApp(cfgFile string) (*App, func(), error) {
 		return nil, nil, err
 	}
 	webhookSender := webhooksender.New(outboundClient)
-	serviceWebhooks := webhook2.NewRegistry(repositoryWebhook, webhookSender, serviceAuthorizer, serviceAudit, postgresClient, webhooks)
-	webhookDelivery := webhook.NewDeliveries(postgresClient)
-	webhookDeliveries := webhook2.NewLog(repositoryWebhook, webhookDelivery, jobProducer, serviceAuthorizer, postgresClient)
-	repositoryDoc := doc.New(postgresClient)
-	docRevision := docrevision.New(postgresClient)
-	docPassage := docpassage.New(postgresClient)
+	serviceWebhooks := webhook2.NewRegistry(repositoryWebhook, webhookSender, serviceAuthorizer, serviceAudit, client, webhooks)
+	webhookDelivery := webhook.NewDeliveries(client)
+	webhookDeliveries := webhook2.NewLog(repositoryWebhook, webhookDelivery, jobProducer, serviceAuthorizer, client)
+	repositoryDoc := doc.New(client)
+	docRevision := docrevision.New(client)
+	docPassage := docpassage.New(client)
 	knowledgeAuthorizer := knowledgeauthorizer.New(serviceAuthorizer, repositoryProject)
-	knowledgeEmbedding := knowledge.NewEmbeddings(postgresClient)
-	aiProvider := aiprovider.New(postgresClient, crypterCrypter)
+	knowledgeEmbedding := knowledge.NewEmbeddings(client)
+	aiProvider := aiprovider.New(client, crypterCrypter)
 	openAI := config.NewOpenAI(configConfig)
 	openaiClient, err := openai.New(openAI)
 	if err != nil {
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -544,80 +574,83 @@ func InitApp(cfgFile string) (*App, func(), error) {
 		return nil, nil, err
 	}
 	aiModel := aimodel.New(openaiClient)
-	knowledgeIndexes := knowledgeindex.New(repositoryDoc, docPassage, knowledgeEmbedding, aiProvider, aiModel, jobProducer, postgresClient)
-	docs := doc2.New(repositoryDoc, docRevision, docPassage, repositoryProject, knowledgeAuthorizer, knowledgeIndexes, memoryEvidenceChecks, gate, postgresClient)
-	agents := agent2.New(repositoryAgent, repositoryRunner, agentSetting, workspaceAgentSetting, agentProposal, repositoryAccount, repositoryMembership, repositoryProject, projectMember, apiToken, repositoryTeam, repositoryActivity, workflowState, issues, issueComments, docs, issueQuestion, serviceAuthorizer, postgresClient, serviceAudit)
+	knowledgeIndexes := knowledgeindex.New(repositoryDoc, docPassage, knowledgeEmbedding, aiProvider, aiModel, jobProducer, client)
+	docs := doc2.New(repositoryDoc, docRevision, docPassage, repositoryProject, knowledgeAuthorizer, knowledgeIndexes, memoryEvidenceChecks, gate, client)
+	agents := agent2.New(repositoryAgent, repositoryRunner, agentSetting, workspaceAgentSetting, agentProposal, repositoryAccount, repositoryMembership, repositoryProject, projectMember, apiToken, repositoryTeam, repositoryActivity, workflowState, issues, issueComments, docs, issueQuestion, serviceAuthorizer, client, serviceAudit)
 	oidc := config.NewOIDC(configConfig)
-	oidcState := oidcstate.New(client, oidc)
+	oidcState := oidcstate.New(valkeyClient, oidc)
 	saml := config.NewSAML(configConfig)
-	samlRequest := samlrequest.New(client, saml)
-	samlReplay := samlreplay.New(client, saml)
+	samlRequest := samlrequest.New(valkeyClient, saml)
+	samlReplay := samlreplay.New(valkeyClient, saml)
 	oidcproviderClient := oidcprovider.New(oidc)
 	oidcProvider := oidcprovider2.New(oidcproviderClient, app)
 	samlproviderClient := samlprovider.New(saml)
-	ssoConnections := ssoconnection2.New(ssoConnection, ssoIdentity, oidcState, samlRequest, samlReplay, repositoryWorkspace, repositoryAccount, repositoryMembership, oidcProvider, samlproviderClient, repositoryMailer, sessions, app, serviceAuthorizer, postgresClient, serviceAudit)
-	workspaceDomain := workspacedomain.New(postgresClient)
+	ssoConnections := ssoconnection2.New(ssoConnection, ssoIdentity, oidcState, samlRequest, samlReplay, repositoryWorkspace, repositoryAccount, repositoryMembership, oidcProvider, samlproviderClient, repositoryMailer, sessions, app, serviceAuthorizer, client, serviceAudit)
+	workspaceDomain := workspacedomain.New(client)
 	signInMethods := signinmethod.New(repositoryWorkspace, workspaceAuthPolicy, ssoConnection, workspaceDomain, signInThrottle, instance)
 	domainOwnership := domainownership.New()
 	workspaceDomains := workspacedomain2.New(workspaceDomain, domainOwnership, serviceAuthorizer, serviceAudit)
-	cycleCadence := cycle.NewCadence(postgresClient)
-	cycleResult := cycle.NewResult(postgresClient)
-	cycles := cycle2.New(repositoryCycle, cycleCadence, cycleScopeChange, cycleResult, repositoryActivity, workflowState, teamMember, repositoryIssue, repositoryTeam, repositoryWorkspace, serviceAuthorizer, webhookEmitter, postgresClient)
-	projectStatusUpdate := project.NewStatusUpdate(postgresClient)
-	projectLink := project.NewLink(postgresClient)
-	projects := project2.New(repositoryProject, projectMember, repositoryAgent, projectStatusUpdate, projectLink, repositoryActivity, repositoryAccount, repositoryMembership, notificationEvent, serviceAuthorizer, webhookEmitter, postgresClient)
-	repositoryRoadmap := roadmap.New(postgresClient)
+	cycleCadence := cycle.NewCadence(client)
+	cycleResult := cycle.NewResult(client)
+	cycles := cycle2.New(repositoryCycle, cycleCadence, cycleScopeChange, cycleResult, repositoryActivity, workflowState, teamMember, repositoryIssue, repositoryTeam, serviceAuthorizer, webhookEmitter, client)
+	projectStatusUpdate := project.NewStatusUpdate(client)
+	projectLink := project.NewLink(client)
+	projects := project2.New(repositoryProject, projectMember, repositoryAgent, projectStatusUpdate, projectLink, repositoryIssue, repositoryActivity, repositoryAccount, repositoryMembership, notificationEmitter, serviceAuthorizer, webhookEmitter, client)
+	repositoryRoadmap := roadmap.New(client)
 	roadmaps := config.NewRoadmaps(configConfig)
-	serviceRoadmaps := roadmap2.New(repositoryRoadmap, repositoryProject, repositoryIssue, serviceAuthorizer, serviceAudit, postgresClient, app, roadmaps)
+	serviceRoadmaps := roadmap2.New(repositoryRoadmap, repositoryProject, repositoryIssue, serviceAuthorizer, serviceAudit, client, app, roadmaps)
 	publicRoadmaps := roadmap2.NewPublic(repositoryRoadmap, roadmaps)
-	docLink := doclink.New(postgresClient)
+	docLink := doclink.New(client)
 	docLinks := doclink2.New(repositoryDoc, docLink, repositoryIssue, repositoryProject, knowledgeAuthorizer, serviceAuthorizer)
-	memoryRevision := memoryrevision.New(postgresClient)
-	repositoryKnowledge := knowledge.New(postgresClient)
+	memoryRevision := memoryrevision.New(client)
+	repositoryKnowledge := knowledge.New(client)
 	configKnowledge := config.NewKnowledge(configConfig)
 	knowledgeEmbeddings := knowledgeembedding.New(aiProvider, aiModel, configKnowledge)
-	memories := memory2.New(repositoryMemory, memoryRevision, repositoryProject, repositoryIssue, issueComment, repositoryDoc, docRevision, repositoryKnowledge, notificationEvent, repositoryMembership, knowledgeAuthorizer, serviceAuthorizer, knowledgeIndexes, knowledgeEmbeddings, postgresClient, configKnowledge)
-	savedView := savedview.New(postgresClient)
-	issueFilterReference := issuefilterreference.New(postgresClient)
-	savedViews := savedview2.New(savedView, issueFilterReference, repositoryTeam, serviceAuthorizer, postgresClient)
-	triages := triage2.New(repositoryTriage, repositoryIssue, workflowState, repositoryActivity, repositoryTeam, repositoryCycle, cycleScopeChange, issueRelations, issues, issueComments, serviceAuthorizer, webhookEmitter, postgresClient)
-	repositoryIntake := intake.New(postgresClient)
+	memories := memory2.New(repositoryMemory, memoryRevision, repositoryProject, repositoryIssue, issueComment, repositoryDoc, docRevision, repositoryKnowledge, notificationEmitter, repositoryMembership, knowledgeAuthorizer, serviceAuthorizer, knowledgeIndexes, knowledgeEmbeddings, client, configKnowledge)
+	savedView := savedview.New(client)
+	issueFilterReference := issuefilterreference.New(client)
+	savedViews := savedview2.New(savedView, issueFilterReference, repositoryTeam, serviceAuthorizer, client)
+	triages := triage2.New(repositoryTriage, repositoryIssue, workflowState, repositoryActivity, repositoryTeam, repositoryCycle, cycleScopeChange, issueRelations, issues, issueComments, serviceAuthorizer, webhookEmitter, client)
+	repositoryIntake := intake.New(client)
 	epostix := config.NewEpostix(configConfig)
 	inboundMail := inboundmail.New(epostix)
 	configIntake := config.NewIntake(configConfig)
-	intakes := intake2.New(repositoryIntake, inboundMail, repositoryTeam, jobProducer, issues, serviceAttachments, serviceAuthorizer, postgresClient, configIntake)
-	repositoryNotification := notification.New(postgresClient)
-	notificationSetting := notificationsetting.New(postgresClient)
-	notifications := notification2.New(repositoryNotification, notificationEvent, issueFollower, notificationSetting, repositoryIssue, issueComment, teamMember, repositoryWorkspace, repositoryMailer, serviceEvents, serviceAuthorizer, app)
-	repositorySearch := search.New(postgresClient)
-	searches := search2.New(repositorySearch, repositoryIssue, serviceAuthorizer, knowledgeAuthorizer, postgresClient)
+	intakes := intake2.New(repositoryIntake, inboundMail, repositoryTeam, jobProducer, issues, serviceAttachments, serviceAuthorizer, client, configIntake)
+	repositoryNotification := notification2.New(client)
+	notificationSetting := notificationsetting.New(client)
+	notifications := notification.New(repositoryNotification, notificationEvent, issueFollower, notificationSetting, repositoryIssue, issueComment, teamMember, repositoryWorkspace, repositoryMailer, serviceEvents, serviceAuthorizer, client, app)
+	repositorySearch := search.New(client)
+	searches := search2.New(repositorySearch, repositoryIssue, serviceAuthorizer, knowledgeAuthorizer, client)
 	configAudit := config.NewAudit(configConfig)
 	auditLog := audit2.NewReader(repositoryAudit, repositoryMembership, serviceAuthorizer, serviceAudit, serviceLicensing, configAudit)
-	repositoryDirectory := directory.New(postgresClient)
-	directorySync := directory.NewSync(postgresClient)
-	directories := directory2.New(repositoryDirectory, directorySync, repositoryMembership, repositoryAccount, repositoryWorkspace, repositoryTeam, teamMember, repositoryIssue, repositoryProject, serviceAuthorizer, serviceAudit, serviceEvents, webhookEmitter, postgresClient, serviceLicensing)
-	importRun := imports.NewImportRun(postgresClient, crypterCrypter)
-	importCursor := imports.NewImportCursor(postgresClient)
-	importRecord := imports.NewImportRecord(postgresClient)
-	importMapping := imports.NewImportMapping(postgresClient)
-	importLedger := imports.NewImportLedger(postgresClient)
-	importReport := imports.NewImportReport(postgresClient)
+	repositoryDirectory := directory.New(client)
+	directorySync := directory.NewSync(client)
+	directories := directory2.New(repositoryDirectory, directorySync, repositoryMembership, repositoryAccount, repositoryWorkspace, repositoryTeam, teamMember, repositoryIssue, repositoryProject, serviceAuthorizer, serviceAudit, serviceEvents, webhookEmitter, client, serviceLicensing)
+	repositoryDependency := dependency.New(client, valkeyClient)
+	serviceReadiness := readiness.New(repositoryDependency)
+	importRun := imports.NewImportRun(client, crypterCrypter)
+	importCursor := imports.NewImportCursor(client)
+	importRecord := imports.NewImportRecord(client)
+	importMapping := imports.NewImportMapping(client)
+	importLedger := imports.NewImportLedger(client)
+	importReport := imports.NewImportReport(client)
 	configLinear := config.NewLinear(configConfig)
 	lineargraphClient := lineargraph.New(configLinear)
 	source := linear.New(lineargraphClient, repositoryBlob, serviceAttachments, configLinear, configImports)
 	csvfileSource := csvfile.New(repositoryBlob)
 	importSources := imports2.NewSourceRegistry(source, csvfileSource)
-	importsService := imports2.New(importRun, importCursor, importRecord, importMapping, importLedger, importReport, repositoryMembership, repositoryTeam, workflowState, repositoryLabel, repositoryProject, repositoryCycle, repositoryIssue, issueComment, issueRelation, labelGroup, teamMember, repositoryTriage, repositoryAttachment, repositoryBlob, issues, projects, cycles, labels, workflowStates, issueComments, teams, issueRelations, serviceAttachments, importSources, serviceAuthorizer, jobProducer, postgresClient, configImports)
+	importsService := imports2.New(importRun, importCursor, importRecord, importMapping, importLedger, importReport, repositoryMembership, repositoryTeam, workflowState, repositoryLabel, repositoryProject, repositoryCycle, repositoryIssue, issueComment, issueRelation, labelGroup, teamMember, repositoryTriage, repositoryAttachment, repositoryBlob, issues, projects, cycles, labels, workflowStates, issueComments, teams, issueRelations, serviceAttachments, importSources, serviceAuthorizer, jobProducer, client, configImports)
 	serviceImports := imports2.NewImports(importsService)
 	sourceControlApps := scm2.NewApps(scmApp, scmConnection, scmAppState, forges, serviceAuthorizer, sourceControl)
 	aiProviders := aiprovider2.New(aiProvider, aiModel, serviceAuthorizer, serviceAudit, knowledgeIndexes, instance)
-	agentMCPOAuthState := agentmcpoauthstate.New(client, agentTooling)
+	agentMCPOAuthState := agentmcpoauthstate.New(valkeyClient, agentTooling)
 	skillSource := skillsource.New(toolingclientClient)
-	mcpRegistry := mcpregistry.New(toolingclientClient)
-	agentCapabilities := agentcapability.New(repositoryAgent, agentSkill, agentMCPServer, agentMCPConnection, agentMCPOAuthState, skillSource, mcpRegistry, mcpAuthorizer, repositoryBlob, serviceAuthorizer, serviceAudit, postgresClient, instance)
+	mcpRegistry := mcpregistry.New(toolingclientClient, valkeyClient)
+	agentCapabilities := agentcapability.New(repositoryAgent, agentSkill, agentMCPServer, agentMCPConnection, agentMCPOAuthState, skillSource, mcpRegistry, mcpAuthorizer, repositoryBlob, serviceAuthorizer, serviceAudit, client, instance)
 	retrievals := retrieval.New(repositoryKnowledge, repositoryMemory, memoryRevision, repositoryIssue, knowledgeEmbeddings, knowledgeAuthorizer, serviceAuthorizer, configKnowledge)
 	tools, err := mcpserver.NewTools(issues, issueRelations, issueQuestions, agents, issueComments, projects, cycles, teams, workspaces, workflowStates, labels, searches, serviceSourceControl, docs, docLinks, memories, retrievals, app)
 	if err != nil {
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -630,13 +663,13 @@ func InitApp(cfgFile string) (*App, func(), error) {
 	}
 	agentHosting := config.NewAgentHosting(configConfig)
 	hostedAgents := hostedagent.New(repositoryAgent, apiToken, repositoryWorkspace, repositoryProject, aiProvider, aiModel, serviceAuthorizer, tools, agentHosting)
-	telegramBot := telegrambot.New(postgresClient, crypterCrypter)
-	telegramAudience := telegramaudience.New(postgresClient)
+	telegramBot := telegrambot.New(client, crypterCrypter)
+	telegramAudience := telegramaudience.New(client)
 	configTelegram := config.NewTelegram(configConfig)
 	telegramClient := telegram.New(configTelegram)
 	telegramMessenger := telegrammessenger.New(telegramClient)
-	telegramBots := telegrambot2.NewBots(telegramBot, telegramAudience, telegramMessenger, repositoryAgent, postgresClient, serviceAuthorizer, serviceAudit, app, configTelegram)
-	strictServerInterface := dashboard.New(accounts, workspaces, teams, invitations, issues, issueDrafts, issueTemplates, issueCriteria, issueRelations, issueComments, delegations, issueQuestions, runners, codebases, executions, executionServices, executionUploads, changeSets, servicePreviews, serviceAttachments, bulkOperations, workflowStates, labels, apiTokens, serviceWebhooks, webhookDeliveries, agents, sessions, ssoConnections, signInMethods, workspaceDomains, cycles, projects, serviceRoadmaps, publicRoadmaps, docs, docLinks, memories, savedViews, triages, intakes, notifications, searches, auditLog, directories, serviceLicensing, serviceImports, serviceSourceControl, sourceControlApps, aiProviders, agentCapabilities, hostedAgents, telegramBots, sourceControl, app, instance, password, configSession, configImports, previews)
+	telegramBots := telegrambot2.NewBots(telegramBot, telegramAudience, telegramMessenger, repositoryAgent, client, serviceAuthorizer, serviceAudit, app, configTelegram)
+	strictServerInterface := dashboard.New(accounts, workspaces, teams, invitations, issues, issueDrafts, issueTemplates, issueCriteria, issueRelations, issueComments, delegations, issueQuestions, runners, codebases, executions, executionServices, executionUploads, changeSets, servicePreviews, serviceAttachments, bulkOperations, workflowStates, labels, apiTokens, serviceWebhooks, webhookDeliveries, agents, sessions, ssoConnections, signInMethods, workspaceDomains, cycles, projects, serviceRoadmaps, publicRoadmaps, docs, docLinks, memories, savedViews, triages, intakes, notifications, searches, auditLog, directories, serviceLicensing, serviceReadiness, serviceImports, serviceSourceControl, sourceControlApps, aiProviders, agentCapabilities, hostedAgents, telegramBots, sourceControl, app, instance, password, configSession, configImports, previews)
 	callback := sso.NewCallback(ssoConnections, configSession)
 	mcpoauthCallback := mcpoauth.NewCallback(agentCapabilities, app)
 	ssoSAML := sso.NewSAML(ssoConnections, configSession)
@@ -646,34 +679,23 @@ func InitApp(cfgFile string) (*App, func(), error) {
 	auditexportEdge := auditexport.New(auditLog)
 	scimEdge := scim.New(directories)
 	inboundmailEdge := inboundmail2.New(intakes, configIntake, epostix)
-	telegramConversation := telegramconversation.New(postgresClient)
-	telegramUpdate := telegramupdate.New(postgresClient)
-	telegramUpdates := telegrambot2.NewUpdates(telegramBot, telegramAudience, telegramConversation, telegramUpdate, telegramMessenger, repositoryAgent, issueQuestion, repositoryExecution, executionPlan, executionReview, executionSnapshot, repositoryPreview, changeSet, repositoryIssue, issueDelegation, notificationSetting, repositoryWorkspace, jobProducer, postgresClient, issueQuestions, executions, hostedAgents, serviceAudit, app, previews, configTelegram)
+	telegramConversation := telegramconversation.New(client)
+	telegramUpdate := telegramupdate.New(client)
+	telegramUpdates := telegrambot2.NewUpdates(telegramBot, telegramAudience, telegramConversation, telegramUpdate, telegramMessenger, repositoryAgent, issueQuestion, repositoryExecution, executionPlan, executionReview, executionSnapshot, repositoryPreview, changeSet, repositoryIssue, issueDelegation, notificationSetting, repositoryWorkspace, jobProducer, client, issueQuestions, executions, hostedAgents, serviceAudit, app, previews, configTelegram)
 	telegramEdge := telegram2.New(telegramUpdates, configTelegram)
-	sourceControlSync := scm2.NewSync(scmConnection, scmRepository, scmRoute, scmTransitionRule, scmTeamSetting, scmIdentity, mirrorConflict, repositoryLabel, repositoryAgent, gate, scmRelease, scmDeployment, scmDelivery, codeLink, issueMirror, workflowState, repositoryIssue, repositoryWorkspace, repositoryActivity, repositoryMembership, scmApp, forges, credentials, serviceAuthorizer, issues, issueComments, jobProducer, postgresClient, sourceControl, app)
+	sourceControlSync := scm2.NewSync(scmConnection, scmRepository, scmRoute, scmTransitionRule, scmTeamSetting, scmIdentity, mirrorConflict, repositoryLabel, repositoryAgent, gate, scmRelease, scmDeployment, scmDelivery, codeLink, issueMirror, workflowState, repositoryIssue, repositoryWorkspace, repositoryActivity, repositoryMembership, scmApp, forges, credentials, serviceAuthorizer, issues, issueComments, jobProducer, client, sourceControl, app)
 	sourcecontrolEdge := sourcecontrol.New(sourceControlSync, sourceControl)
 	appEdge := sourcecontrol.NewAppEdge(sourceControlApps, app)
 	mcpserverEdge := mcpserver.New(tools, app, mcp)
 	runnerChannels := runnerchannel2.New(runnerChannel, runnerSession, repositoryRunner, runners, executions, issueQuestions, changeSets, servicePreviews, executionServices)
 	runnerchannelEdge := runnerchannel3.New(runnerChannels, configRunner)
-	previewGateway := previewgateway.New(postgresClient)
+	previewGateway := previewgateway.New(client)
 	previewGateways := previewgateway2.New(previewGateway, previewGrant, previews)
 	previewgatewayEdge := previewgateway3.New(servicePreviews, previewGateways, runners)
-	handler := router.New(http, configSession, attachments, app, mcp, sessions, apiTokens, runners, mcpThrottle, strictServerInterface, callback, mcpoauthCallback, ssoSAML, edge, eventsEdge, auditexportEdge, scimEdge, inboundmailEdge, telegramEdge, sourcecontrolEdge, appEdge, mcpserverEdge, runnerchannelEdge, previewgatewayEdge)
-	logger, err := logging.New(app)
-	if err != nil {
-		cleanup8()
-		cleanup7()
-		cleanup6()
-		cleanup5()
-		cleanup4()
-		cleanup3()
-		cleanup2()
-		cleanup()
-		return nil, nil, err
-	}
-	internalApp := NewApp(http, handler, serviceLicensing, logger)
+	handler := router.New(tracer, http, configSession, attachments, app, mcp, registry, sessions, apiTokens, runners, mcpThrottle, strictServerInterface, callback, mcpoauthCallback, ssoSAML, edge, eventsEdge, auditexportEdge, scimEdge, inboundmailEdge, telegramEdge, sourcecontrolEdge, appEdge, mcpserverEdge, runnerchannelEdge, previewgatewayEdge)
+	internalApp := NewApp(http, observability, handler, registry, serviceLicensing, logger)
 	return internalApp, func() {
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -704,15 +726,13 @@ func InitWorker(cfgFile string) (*Worker, func(), error) {
 	questions := config.NewQuestions(configConfig)
 	configTelegram := config.NewTelegram(configConfig)
 	configKnowledge := config.NewKnowledge(configConfig)
-	asynq := config.NewAsynq(configConfig)
+	observability := config.NewObservability(configConfig)
 	app := config.NewApp(configConfig)
 	logger, err := logging.New(app)
 	if err != nil {
 		return nil, nil, err
 	}
-	server := taskqueue.NewServer(asynq, logger)
-	scheduler := taskqueue.NewScheduler(asynq, logger)
-	inspector, cleanup, err := taskqueue.NewInspector(asynq)
+	tracer, cleanup, err := tracing.New(observability, app, logger)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -759,8 +779,18 @@ func InitWorker(cfgFile string) (*Worker, func(), error) {
 		return nil, nil, err
 	}
 	repositoryMailer := mailer.New(smtpClient)
+	asynq := config.NewAsynq(configConfig)
 	taskqueueClient, cleanup5, err := taskqueue.NewClient(asynq)
 	if err != nil {
+		cleanup4()
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	inspector, cleanup6, err := taskqueue.NewInspector(asynq)
+	if err != nil {
+		cleanup5()
 		cleanup4()
 		cleanup3()
 		cleanup2()
@@ -772,8 +802,9 @@ func InitWorker(cfgFile string) (*Worker, func(), error) {
 	configSession := config.NewSession(configConfig)
 	repositorySession := session.New(valkeyClient, configSession)
 	geoIP := config.NewGeoIP(configConfig)
-	geoipClient, cleanup6, err := geoip.New(geoIP)
+	geoipClient, cleanup7, err := geoip.New(geoIP)
 	if err != nil {
+		cleanup6()
 		cleanup5()
 		cleanup4()
 		cleanup3()
@@ -784,8 +815,9 @@ func InitWorker(cfgFile string) (*Worker, func(), error) {
 	geoLocator := geolocation.New(geoipClient)
 	signInChallenge := signinchallenge.New(valkeyClient)
 	casbin := config.NewCasbin(configConfig)
-	enforcer, cleanup7, err := authz.New(casbin, client, valkeyClient)
+	enforcer, cleanup8, err := authz.New(casbin, client, valkeyClient)
 	if err != nil {
+		cleanup7()
 		cleanup6()
 		cleanup5()
 		cleanup4()
@@ -797,8 +829,8 @@ func InitWorker(cfgFile string) (*Worker, func(), error) {
 	repositoryTeam := team.New(client)
 	agentThrottle := agentthrottle.New(valkeyClient)
 	repositoryAudit := audit.New(client)
-	serviceAudit := audit2.NewRecorder(repositoryAudit, repositoryAccount, repositoryWorkspace)
-	serviceAuthorizer := authorizer.New(enforcer, repositoryMembership, workspaceAuthPolicy, repositoryWorkspace, repositoryTeam, repositoryAccount, agentThrottle, serviceAudit)
+	serviceAudit := audit2.NewRecorder(repositoryAudit)
+	serviceAuthorizer := authorizer.New(enforcer, repositoryWorkspace, repositoryTeam, repositoryAccount, agentThrottle, serviceAudit)
 	sessions := session2.New(repositorySession, repositoryAccount, repositoryMembership, geoLocator, signInThrottle, signInChallenge, repositoryMailer, jobProducer, configSession, app, serviceAuthorizer, serviceAudit)
 	instance := config.NewInstance(configConfig)
 	accounts := account2.New(repositoryAccount, emailChange, passwordReset, signUp, passwordHistory, repositoryMembership, repositoryWorkspace, workspaceAuthPolicy, breachCheck, signInThrottle, repositoryBlob, repositoryMailer, jobProducer, client, sessions, serviceAuthorizer, app, instance, attachments, serviceAudit)
@@ -816,6 +848,7 @@ func InitWorker(cfgFile string) (*Worker, func(), error) {
 	security := config.NewSecurity(configConfig)
 	crypterCrypter, err := crypter.New(security)
 	if err != nil {
+		cleanup8()
 		cleanup7()
 		cleanup6()
 		cleanup5()
@@ -829,8 +862,9 @@ func InitWorker(cfgFile string) (*Worker, func(), error) {
 	ssoIdentity := ssoidentity.New(client)
 	breakGlass := breakglass.New(client)
 	configWorkspace := config.NewWorkspace(configConfig)
-	readClient, cleanup8, err := eventstream.NewReadClient(configValkey)
+	readClient, cleanup9, err := eventstream.NewReadClient(configValkey)
 	if err != nil {
+		cleanup8()
 		cleanup7()
 		cleanup6()
 		cleanup5()
@@ -847,6 +881,7 @@ func InitWorker(cfgFile string) (*Worker, func(), error) {
 	configLicence := config.NewLicence(configConfig)
 	entityLicence, err := licence.Resolve(configLicence)
 	if err != nil {
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -871,8 +906,9 @@ func InitWorker(cfgFile string) (*Worker, func(), error) {
 	repositoryProject := project.New(client)
 	repositoryTriage := triage.New(client)
 	notificationEvent := notificationevent.New(client)
+	notificationEmitter := notification.NewEmitter(notificationEvent, jobProducer)
 	repositoryMemory := memory.New(client)
-	memoryEvidenceChecks := memoryevidence.New(repositoryMemory, notificationEvent, jobProducer, client)
+	memoryEvidenceChecks := memoryevidence.New(repositoryMemory, notificationEmitter, jobProducer, client)
 	issueRelation := issuerelation.New(client)
 	issueRelations := issuerelation2.New(issueRelation, repositoryIssue, workflowState, repositoryActivity, serviceAuthorizer, client)
 	issueFollower := issuefollower.New(client)
@@ -882,11 +918,11 @@ func InitWorker(cfgFile string) (*Worker, func(), error) {
 	repositoryAgent := agent.New(client)
 	issueDelegation := issuedelegation.New(client)
 	issueQuestion := issuequestion.New(client)
-	gate := agenthold.New(agentSetting, workspaceAgentSetting, agentProposal, repositoryAgent, workflowState, issueDelegation, issueQuestion, notificationEvent)
-	issues := issue2.New(repositoryIssue, issueRevision, issueTemplate, requestKey, workflowState, repositoryActivity, repositoryLabel, repositoryAccount, repositoryMembership, repositoryCycle, cycleScopeChange, repositoryProject, repositoryTeam, repositoryTriage, notificationEvent, serviceEvents, webhookEmitter, memoryEvidenceChecks, issueRelations, issueFollower, jobProducer, gate, serviceAuthorizer, client)
+	gate := agenthold.New(agentSetting, workspaceAgentSetting, agentProposal, repositoryAgent, workflowState, issueDelegation, issueQuestion, notificationEmitter)
+	issues := issue2.New(repositoryIssue, issueRevision, issueTemplate, requestKey, workflowState, repositoryActivity, repositoryLabel, repositoryAccount, repositoryMembership, repositoryCycle, cycleScopeChange, repositoryProject, repositoryTeam, repositoryTriage, notificationEmitter, serviceEvents, webhookEmitter, memoryEvidenceChecks, issueRelations, issueFollower, jobProducer, gate, serviceAuthorizer, client)
 	issuePurgeHandler := job.NewIssuePurgeHandler(issues)
 	bulkAction := bulkaction.New(client)
-	bulkOperations := bulkoperation.New(bulkAction, repositoryAgent, repositoryIssue, workflowState, repositoryLabel, repositoryActivity, repositoryMembership, repositoryAccount, repositoryCycle, cycleScopeChange, jobProducer, serviceAuthorizer, client)
+	bulkOperations := bulkoperation.New(bulkAction, repositoryAgent, repositoryIssue, workflowState, repositoryLabel, repositoryActivity, repositoryMembership, repositoryAccount, repositoryCycle, cycleScopeChange, jobProducer, serviceEvents, serviceAuthorizer, client)
 	bulkApplyHandler := job.NewBulkApplyHandler(bulkOperations)
 	oidc := config.NewOIDC(configConfig)
 	oidcState := oidcstate.New(valkeyClient, oidc)
@@ -899,15 +935,15 @@ func InitWorker(cfgFile string) (*Worker, func(), error) {
 	ssoCertificateSweepHandler := job.NewSSOCertificateSweepHandler(ssoConnections)
 	cycleCadence := cycle.NewCadence(client)
 	cycleResult := cycle.NewResult(client)
-	serviceCycles := cycle2.New(repositoryCycle, cycleCadence, cycleScopeChange, cycleResult, repositoryActivity, workflowState, teamMember, repositoryIssue, repositoryTeam, repositoryWorkspace, serviceAuthorizer, webhookEmitter, client)
+	serviceCycles := cycle2.New(repositoryCycle, cycleCadence, cycleScopeChange, cycleResult, repositoryActivity, workflowState, teamMember, repositoryIssue, repositoryTeam, serviceAuthorizer, webhookEmitter, client)
 	cycleGenerationHandler := job.NewCycleGenerationHandler(serviceCycles)
 	repositoryAttachment := attachment.New(client)
 	serviceAttachments := attachment2.New(repositoryAttachment, repositoryActivity, repositoryIssue, repositoryBlob, jobProducer, serviceAuthorizer, client, attachments)
 	attachmentReclaimHandler := job.NewAttachmentReclaimHandler(serviceAttachments)
-	repositoryNotification := notification.New(client)
+	repositoryNotification := notification2.New(client)
 	notificationSetting := notificationsetting.New(client)
 	issueComment := issuecomment.New(client)
-	serviceNotifications := notification2.New(repositoryNotification, notificationEvent, issueFollower, notificationSetting, repositoryIssue, issueComment, teamMember, repositoryWorkspace, repositoryMailer, serviceEvents, serviceAuthorizer, app)
+	serviceNotifications := notification.New(repositoryNotification, notificationEvent, issueFollower, notificationSetting, repositoryIssue, issueComment, teamMember, repositoryWorkspace, repositoryMailer, serviceEvents, serviceAuthorizer, client, app)
 	notificationFanOutHandler := job.NewNotificationFanOutHandler(serviceNotifications)
 	notificationDigestHandler := job.NewNotificationDigestHandler(serviceNotifications)
 	apiToken := apitoken.New(client)
@@ -921,6 +957,7 @@ func InitWorker(cfgFile string) (*Worker, func(), error) {
 	webhookFanOut := webhook2.NewFanOut(webhookOutbox, repositoryWebhook, webhookDelivery, repositoryMembership, jobProducer, serviceAuthorizer, client, webhooks)
 	outboundClient, err := outbound.New(webhooks)
 	if err != nil {
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -948,11 +985,11 @@ func InitWorker(cfgFile string) (*Worker, func(), error) {
 	projectMember := project.NewMember(client)
 	projectStatusUpdate := project.NewStatusUpdate(client)
 	projectLink := project.NewLink(client)
-	projects := project2.New(repositoryProject, projectMember, repositoryAgent, projectStatusUpdate, projectLink, repositoryActivity, repositoryAccount, repositoryMembership, notificationEvent, serviceAuthorizer, webhookEmitter, client)
+	projects := project2.New(repositoryProject, projectMember, repositoryAgent, projectStatusUpdate, projectLink, repositoryIssue, repositoryActivity, repositoryAccount, repositoryMembership, notificationEmitter, serviceAuthorizer, webhookEmitter, client)
 	labels := label2.New(repositoryLabel, labelGroup, repositoryTeam, serviceAuthorizer, client)
 	workflowStates := workflowstate2.New(workflowState, repositoryIssue, repositoryActivity, repositoryTeam, serviceAuthorizer, client)
-	issueComments := issuecomment2.New(issueComment, repositoryAttachment, repositoryIssue, repositoryTeam, repositoryActivity, notificationEvent, serviceEvents, webhookEmitter, memoryEvidenceChecks, issueFollower, gate, serviceAuthorizer, client)
-	teams := team2.New(repositoryTeam, teamMember, repositoryWorkspace, repositoryMembership, repositoryAccount, workspaceAuthPolicy, workflowState, scmTransitionRule, notificationEvent, serviceAuthorizer, client, serviceAudit, serviceEvents, webhookEmitter)
+	issueComments := issuecomment2.New(issueComment, repositoryAttachment, repositoryIssue, repositoryTeam, repositoryActivity, notificationEmitter, serviceEvents, webhookEmitter, memoryEvidenceChecks, issueFollower, gate, serviceAuthorizer, client)
+	teams := team2.New(repositoryTeam, teamMember, repositoryWorkspace, repositoryMembership, repositoryAccount, workspaceAuthPolicy, workflowState, scmTransitionRule, notificationEmitter, serviceAuthorizer, client, serviceAudit, serviceEvents, webhookEmitter)
 	configLinear := config.NewLinear(configConfig)
 	lineargraphClient := lineargraph.New(configLinear)
 	source := linear.New(lineargraphClient, repositoryBlob, serviceAttachments, configLinear, configImports)
@@ -979,6 +1016,7 @@ func InitWorker(cfgFile string) (*Worker, func(), error) {
 	scmApp := scm.NewSCMApp(client, crypterCrypter)
 	forgeClient, err := forge.New(sourceControl)
 	if err != nil {
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -1017,6 +1055,7 @@ func InitWorker(cfgFile string) (*Worker, func(), error) {
 	agentTooling := config.NewAgentTooling(configConfig)
 	toolingclientClient, err := toolingclient.New(agentTooling)
 	if err != nil {
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -1029,9 +1068,9 @@ func InitWorker(cfgFile string) (*Worker, func(), error) {
 	}
 	mcpAuthorizer := mcpauthorizer.New(toolingclientClient)
 	agentToolkits := agentcapability.NewToolkits(repositoryWorkspace, repositoryProject, repositoryAgent, agentSkill, agentMCPServer, agentMCPConnection, mcpAuthorizer, repositoryBlob, instance, agentTooling)
-	serviceExecutions := execution2.New(repositoryExecution, changeSet, executionPlan, executionReview, executionSnapshot, repositoryAgent, issueQuestion, issueDelegation, notificationEvent, repositoryPreview, executionService, repositoryRunner, repositoryCodebase, repositoryIssue, issueRevision, workflowState, runnerChannel, jobProducer, issues, serviceSourceControl, serviceEvents, agentToolkits, serviceAuthorizer, serviceAudit, client)
+	serviceExecutions := execution2.New(repositoryExecution, changeSet, executionPlan, executionReview, executionSnapshot, repositoryAgent, issueQuestion, issueDelegation, notificationEmitter, repositoryPreview, executionService, repositoryRunner, repositoryCodebase, repositoryIssue, issueRevision, workflowState, runnerChannel, jobProducer, issues, serviceSourceControl, serviceEvents, agentToolkits, serviceAuthorizer, serviceAudit, client)
 	executionLeaseSweepHandler := job.NewExecutionLeaseSweepHandler(serviceExecutions)
-	issueQuestions := issuequestion2.New(issueQuestion, repositoryIssue, issueDelegation, repositoryActivity, notificationEvent, serviceExecutions, serviceEvents, jobProducer, client, serviceAuthorizer)
+	issueQuestions := issuequestion2.New(issueQuestion, repositoryIssue, issueDelegation, repositoryActivity, notificationEmitter, serviceExecutions, serviceEvents, jobProducer, client, serviceAuthorizer)
 	questionExpirySweepHandler := job.NewQuestionExpirySweepHandler(issueQuestions)
 	repositoryIntake := intake.New(client)
 	epostix := config.NewEpostix(configConfig)
@@ -1049,6 +1088,7 @@ func InitWorker(cfgFile string) (*Worker, func(), error) {
 	openAI := config.NewOpenAI(configConfig)
 	openaiClient, err := openai.New(openAI)
 	if err != nil {
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -1075,10 +1115,11 @@ func InitWorker(cfgFile string) (*Worker, func(), error) {
 	memoryRevision := memoryrevision.New(client)
 	repositoryKnowledge := knowledge.New(client)
 	knowledgeEmbeddings := knowledgeembedding.New(aiProvider, aiModel, configKnowledge)
-	memories := memory2.New(repositoryMemory, memoryRevision, repositoryProject, repositoryIssue, issueComment, repositoryDoc, docRevision, repositoryKnowledge, notificationEvent, repositoryMembership, knowledgeAuthorizer, serviceAuthorizer, knowledgeIndexes, knowledgeEmbeddings, client, configKnowledge)
+	memories := memory2.New(repositoryMemory, memoryRevision, repositoryProject, repositoryIssue, issueComment, repositoryDoc, docRevision, repositoryKnowledge, notificationEmitter, repositoryMembership, knowledgeAuthorizer, serviceAuthorizer, knowledgeIndexes, knowledgeEmbeddings, client, configKnowledge)
 	retrievals := retrieval.New(repositoryKnowledge, repositoryMemory, memoryRevision, repositoryIssue, knowledgeEmbeddings, knowledgeAuthorizer, serviceAuthorizer, configKnowledge)
 	tools, err := mcpserver.NewTools(issues, issueRelations, issueQuestions, agents, issueComments, projects, serviceCycles, teams, workspaces, workflowStates, labels, searches, serviceSourceControl, docs, docLinks, memories, retrievals, app)
 	if err != nil {
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -1101,9 +1142,12 @@ func InitWorker(cfgFile string) (*Worker, func(), error) {
 	knowledgeSweepHandler := job.NewKnowledgeSweepHandler(knowledgeIndexes)
 	memoryEvidenceCheckHandler := job.NewMemoryEvidenceCheckHandler(memoryEvidenceChecks)
 	memoryEvidenceSweepHandler := job.NewMemoryEvidenceSweepHandler(memoryEvidenceChecks)
-	serveMux := NewServeMux(signUpVerificationHandler, emailChangeConfirmationHandler, signInCodeHandler, passwordResetHandler, passwordResetSSONoticeHandler, invitationHandler, workspacePurgeHandler, issuePurgeHandler, bulkApplyHandler, ssoCertificateSweepHandler, cycleGenerationHandler, attachmentReclaimHandler, notificationFanOutHandler, notificationDigestHandler, apiTokenExpirySweepHandler, auditSweepHandler, webhookFanOutHandler, webhookDeliverHandler, webhookSweepHandler, importStageHandler, importExecuteHandler, importRevertHandler, importRescueHandler, scmDeliveryHandler, scmReconcileHandler, scmBackfillHandler, scmResumeHandler, executionLeaseSweepHandler, questionExpirySweepHandler, intakeDeliveryHandler, telegramUpdateHandler, telegramDecisionHandler, telegramSettlementHandler, telegramSweepHandler, knowledgeRefreshHandler, knowledgeSweepHandler, memoryEvidenceCheckHandler, memoryEvidenceSweepHandler)
-	internalWorker := NewWorker(worker, saml, cycles, attachments, notifications, apiTokens, configAudit, webhooks, configImports, sourceControl, executions, questions, configTelegram, configKnowledge, server, scheduler, inspector, serveMux, logger)
+	serveMux := NewServeMux(tracer, signUpVerificationHandler, emailChangeConfirmationHandler, signInCodeHandler, passwordResetHandler, passwordResetSSONoticeHandler, invitationHandler, workspacePurgeHandler, issuePurgeHandler, bulkApplyHandler, ssoCertificateSweepHandler, cycleGenerationHandler, attachmentReclaimHandler, notificationFanOutHandler, notificationDigestHandler, apiTokenExpirySweepHandler, auditSweepHandler, webhookFanOutHandler, webhookDeliverHandler, webhookSweepHandler, importStageHandler, importExecuteHandler, importRevertHandler, importRescueHandler, scmDeliveryHandler, scmReconcileHandler, scmBackfillHandler, scmResumeHandler, executionLeaseSweepHandler, questionExpirySweepHandler, intakeDeliveryHandler, telegramUpdateHandler, telegramDecisionHandler, telegramSettlementHandler, telegramSweepHandler, knowledgeRefreshHandler, knowledgeSweepHandler, memoryEvidenceCheckHandler, memoryEvidenceSweepHandler)
+	server := taskqueue.NewServer(asynq, logger)
+	scheduler := taskqueue.NewScheduler(asynq, logger)
+	internalWorker := NewWorker(worker, saml, cycles, attachments, notifications, apiTokens, configAudit, webhooks, configImports, sourceControl, executions, questions, configTelegram, configKnowledge, serveMux, server, scheduler, inspector, logger)
 	return internalWorker, func() {
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -1121,7 +1165,7 @@ func InitMigrator(cfgFile string) (*Migrator, func(), error) {
 		return nil, nil, err
 	}
 	configPostgres := config.NewPostgres(configConfig)
-	client, cleanup, err := postgres.New(configPostgres)
+	unboundedClient, cleanup, err := postgres.NewUnbounded(configPostgres)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1131,7 +1175,7 @@ func InitMigrator(cfgFile string) (*Migrator, func(), error) {
 		cleanup()
 		return nil, nil, err
 	}
-	migrator, err := NewMigrator(client, logger)
+	migrator, err := NewMigrator(unboundedClient, logger)
 	if err != nil {
 		cleanup()
 		return nil, nil, err
@@ -1164,15 +1208,13 @@ func InitSeeder(cfgFile string) (*Seeder, func(), error) {
 		cleanup()
 		return nil, nil, err
 	}
-	repositoryMembership := membership.New(client)
-	workspaceAuthPolicy := workspaceauthpolicy.New(client)
 	repositoryWorkspace := workspace.New(client)
 	repositoryTeam := team.New(client)
 	repositoryAccount := account.New(client)
 	agentThrottle := agentthrottle.New(valkeyClient)
 	repositoryAudit := audit.New(client)
-	serviceAudit := audit2.NewRecorder(repositoryAudit, repositoryAccount, repositoryWorkspace)
-	serviceAuthorizer := authorizer.New(enforcer, repositoryMembership, workspaceAuthPolicy, repositoryWorkspace, repositoryTeam, repositoryAccount, agentThrottle, serviceAudit)
+	serviceAudit := audit2.NewRecorder(repositoryAudit)
+	serviceAuthorizer := authorizer.New(enforcer, repositoryWorkspace, repositoryTeam, repositoryAccount, agentThrottle, serviceAudit)
 	previewGateway := previewgateway.New(client)
 	previewGrant := previewgrant.New(valkeyClient)
 	previews := config.NewPreviews(configConfig)
@@ -1247,32 +1289,39 @@ func InitGatewaysAdmin(cfgFile string) (*GatewaysAdmin, func(), error) {
 	}, nil
 }
 
-func InitGateway(cfgFile string) (*Gateway, error) {
+func InitGateway(cfgFile string) (*Gateway, func(), error) {
 	configConfig, err := config.New(cfgFile)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	gateway := config.NewGateway(configConfig)
 	previews := config.NewPreviews(configConfig)
+	observability := config.NewObservability(configConfig)
+	app := config.NewApp(configConfig)
+	logger, err := logging.New(app)
+	if err != nil {
+		return nil, nil, err
+	}
+	tracer, cleanup, err := tracing.New(observability, app, logger)
+	if err != nil {
+		return nil, nil, err
+	}
 	http := config.NewHTTP(configConfig)
 	norn := nornapi.New(gateway)
 	repositoryTunnel := tunnel.New(gateway)
 	previewProxy := previewproxy.New(norn, repositoryTunnel, gateway)
 	edge := preview3.New(previewProxy, previews, gateway)
 	previewtunnelEdge := previewtunnel.New(previewProxy, gateway)
-	handler := gatewayrouter.New(gateway, http, previews, edge, previewtunnelEdge)
-	app := config.NewApp(configConfig)
-	logger, err := logging.New(app)
-	if err != nil {
-		return nil, err
-	}
+	handler := gatewayrouter.New(tracer, gateway, http, previews, edge, previewtunnelEdge)
 	internalGateway := NewGateway(gateway, previews, handler, previewProxy, logger)
-	return internalGateway, nil
+	return internalGateway, func() {
+		cleanup()
+	}, nil
 }
 
 // wire.go:
 
-var baseSet = wire.NewSet(config.Set, logging.Set, postgres.Set, valkey.Set, taskqueue.Set, smtp.Set, authz.Set, geoip.Set, pwned.Set, crypter.Set, licence.Set, lineargraph.Set, openai.Set, telegram.Set, toolingclient.Set, forge.Set, outbound.Set, oidcprovider.Set, samlprovider.Set, wire.Bind(new(repository.Transactor), new(*postgres.Client)), account.Set, emailchange.Set, workspace.Set, membership.Set, session.Set, blob.Set, mailer.Set, jobqueue.Set, geolocation.Set, workspaceauthpolicy.Set, passwordreset.Set, signup.Set, issue.Set, issuedraft.Set, issuecriterion.Set, issuerevision.Set, issuetemplate.Set, requestkey.Set, activity.Set, issuedelegation.Set, issuequestion.Set, runner.Set, codebase.Set, execution.Set, executionplan.Set, executionreview.Set, executionsnapshot.Set, executionservice.Set, executionupload.Set, changeset.Set, preview.Set, previewshare.Set, previewgrant.Set, previewgateway.Set, runnerchannel.Set, runnersession.Set, issuerelation.Set, bulkaction.Set, cycle.Set, project.Set, roadmap.Set, doc.Set, doclink.Set, docrevision.Set, memory.Set, memoryrevision.Set, docpassage.Set, knowledge.Set, attachment.Set, blobgrant.Set, issuecomment.Set, issuefollower.Set, notification.Set, notificationevent.Set, notificationsetting.Set, savedview.Set, eventstream.Set, search.Set, triage.Set, intake.Set, inboundmail.Set, issuefilterreference.Set, label.Set, labelgroup.Set, workflowstate.Set, agent.Set, agentproposal.Set, agentsetting.Set, workspaceagentsetting.Set, agentthrottle.Set, apitoken.Set, audit.Set, directory.Set, passwordhistory.Set, signinthrottle.Set, breachcheck.Set, invitation.Set, team.Set, teammember.Set, ssoconnection.Set, ssoidentity.Set, breakglass.Set, samlrequest.Set, samlreplay.Set, oidcstate.Set, signinchallenge.Set, scmappstate.Set, oidcprovider2.Set, aimodel.Set, aiprovider.Set, workspacedomain.Set, domainownership.Set, telegrambot.Set, telegramaudience.Set, telegramconversation.Set, telegramupdate.Set, telegrammessenger.Set, agentskill.Set, agentmcpserver.Set, agentmcpconnection.Set, agentmcpoauthstate.Set, skillsource.Set, mcpregistry.Set, mcpauthorizer.Set, mcpthrottle.Set, webhook.Set, webhooksender.Set, imports.Set, scm.Set, account2.Set, workspace2.Set, invitation2.Set, team2.Set, issue2.Set, delegation.Set, issuerelation2.Set, bulkoperation.Set, cycle2.Set, project2.Set, roadmap2.Set, doc2.Set, doclink2.Set, memory2.Set, attachment2.Set, issuecomment2.Set, issuedraft2.Set, issuecriterion2.Set, issuetemplate2.Set, issuequestion2.Set, runner2.Set, codebase2.Set, execution2.Set, executionservice2.Set, executionupload2.Set, changeset2.Set, preview2.Set, previewgateway2.Set, previewgateway3.Set, runnerchannel2.Set, notification2.Set, savedview2.Set, knowledgeauthorizer.Set, knowledgeembedding.Set, knowledgeindex.Set, memoryevidence.Set, retrieval.Set, event.Set, search2.Set, triage2.Set, intake2.Set, label2.Set, workflowstate2.Set, agent2.Set, agenthold.Set, apitoken2.Set, webhook2.Set, session2.Set, authorizer.Set, jobs.Set, ssoconnection2.Set, signinmethod.Set, workspacedomain2.Set, aiprovider2.Set, hostedagent.Set, telegrambot2.Set, agentcapability.Set, audit2.Set, licensing.Set, directory2.Set, imports2.Set, linear.Set, csvfile.Set, scm2.Set, github.Set, gitea.Set, gitlab.Set, dashboard.Set, sso.Set, mcpoauth.Set, blob2.Set, events.Set, runnerchannel3.Set, auditexport.Set, scim.Set, sourcecontrol.Set, inboundmail2.Set, telegram2.Set, mcpserver.Set, router.Set, job.Set, NewApp,
+var baseSet = wire.NewSet(config.Set, logging.Set, metrics.Set, tracing.Set, postgres.Set, valkey.Set, taskqueue.Set, smtp.Set, authz.Set, geoip.Set, pwned.Set, crypter.Set, licence.Set, lineargraph.Set, openai.Set, telegram.Set, toolingclient.Set, forge.Set, outbound.Set, oidcprovider.Set, samlprovider.Set, wire.Bind(new(repository.Transactor), new(*postgres.Client)), wire.Bind(new(metrics.Pool), new(*postgres.Client)), account.Set, emailchange.Set, workspace.Set, membership.Set, session.Set, blob.Set, mailer.Set, jobqueue.Set, geolocation.Set, workspaceauthpolicy.Set, passwordreset.Set, signup.Set, issue.Set, issuedraft.Set, issuecriterion.Set, issuerevision.Set, issuetemplate.Set, requestkey.Set, activity.Set, issuedelegation.Set, issuequestion.Set, runner.Set, codebase.Set, execution.Set, executionplan.Set, executionreview.Set, executionsnapshot.Set, executionservice.Set, executionupload.Set, changeset.Set, preview.Set, previewshare.Set, previewgrant.Set, previewgateway.Set, runnerchannel.Set, runnersession.Set, issuerelation.Set, bulkaction.Set, cycle.Set, project.Set, roadmap.Set, doc.Set, doclink.Set, docrevision.Set, memory.Set, memoryrevision.Set, docpassage.Set, knowledge.Set, attachment.Set, blobgrant.Set, issuecomment.Set, issuefollower.Set, notification2.Set, notificationevent.Set, notificationsetting.Set, savedview.Set, eventstream.Set, search.Set, triage.Set, intake.Set, inboundmail.Set, issuefilterreference.Set, label.Set, labelgroup.Set, workflowstate.Set, agent.Set, agentproposal.Set, agentsetting.Set, workspaceagentsetting.Set, agentthrottle.Set, apitoken.Set, audit.Set, dependency.Set, directory.Set, passwordhistory.Set, signinthrottle.Set, breachcheck.Set, invitation.Set, team.Set, teammember.Set, ssoconnection.Set, ssoidentity.Set, breakglass.Set, samlrequest.Set, samlreplay.Set, oidcstate.Set, signinchallenge.Set, scmappstate.Set, oidcprovider2.Set, aimodel.Set, aiprovider.Set, workspacedomain.Set, domainownership.Set, telegrambot.Set, telegramaudience.Set, telegramconversation.Set, telegramupdate.Set, telegrammessenger.Set, agentskill.Set, agentmcpserver.Set, agentmcpconnection.Set, agentmcpoauthstate.Set, skillsource.Set, mcpregistry.Set, mcpauthorizer.Set, mcpthrottle.Set, webhook.Set, webhooksender.Set, imports.Set, scm.Set, account2.Set, workspace2.Set, invitation2.Set, team2.Set, issue2.Set, delegation.Set, issuerelation2.Set, bulkoperation.Set, cycle2.Set, project2.Set, readiness.Set, roadmap2.Set, doc2.Set, doclink2.Set, memory2.Set, attachment2.Set, issuecomment2.Set, issuedraft2.Set, issuecriterion2.Set, issuetemplate2.Set, issuequestion2.Set, runner2.Set, codebase2.Set, execution2.Set, executionservice2.Set, executionupload2.Set, changeset2.Set, preview2.Set, previewgateway2.Set, previewgateway3.Set, runnerchannel2.Set, notification.Set, savedview2.Set, knowledgeauthorizer.Set, knowledgeembedding.Set, knowledgeindex.Set, memoryevidence.Set, retrieval.Set, event.Set, search2.Set, triage2.Set, intake2.Set, label2.Set, workflowstate2.Set, agent2.Set, agenthold.Set, apitoken2.Set, webhook2.Set, session2.Set, authorizer.Set, jobs.Set, ssoconnection2.Set, signinmethod.Set, workspacedomain2.Set, aiprovider2.Set, hostedagent.Set, telegrambot2.Set, agentcapability.Set, audit2.Set, licensing.Set, directory2.Set, imports2.Set, linear.Set, csvfile.Set, scm2.Set, github.Set, gitea.Set, gitlab.Set, dashboard.Set, sso.Set, mcpoauth.Set, blob2.Set, events.Set, runnerchannel3.Set, auditexport.Set, scim.Set, sourcecontrol.Set, inboundmail2.Set, telegram2.Set, mcpserver.Set, router.Set, job.Set, NewApp,
 	NewServeMux,
 	NewWorker,
 	NewMigrator,
@@ -1281,4 +1330,4 @@ var baseSet = wire.NewSet(config.Set, logging.Set, postgres.Set, valkey.Set, tas
 	NewGatewaysAdmin,
 )
 
-var gatewaySet = wire.NewSet(config.Set, logging.Set, nornapi.Set, tunnel.Set, previewproxy.Set, preview3.Set, previewtunnel.Set, gatewayrouter.Set, NewGateway)
+var gatewaySet = wire.NewSet(config.Set, logging.Set, tracing.Set, nornapi.Set, tunnel.Set, previewproxy.Set, preview3.Set, previewtunnel.Set, gatewayrouter.Set, NewGateway)

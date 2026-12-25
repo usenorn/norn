@@ -17,13 +17,3 @@ export const labelSchema = z.object({
 });
 
 export type LabelInput = z.infer<typeof labelSchema>;
-
-export const labelGroupSchema = z.object({
-	name: z
-		.string()
-		.trim()
-		.min(1, "Enter a group name.")
-		.max(40, "Keep the name under 40 characters."),
-});
-
-export type LabelGroupInput = z.infer<typeof labelGroupSchema>;

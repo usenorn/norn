@@ -210,6 +210,20 @@ func (mr *MockJobProducerMockRecorder) EnqueueMemoryEvidenceCheck(ctx, payload a
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "EnqueueMemoryEvidenceCheck", reflect.TypeOf((*MockJobProducer)(nil).EnqueueMemoryEvidenceCheck), ctx, payload)
 }
 
+// EnqueueNotificationFanOut mocks base method.
+func (m *MockJobProducer) EnqueueNotificationFanOut(ctx context.Context) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "EnqueueNotificationFanOut", ctx)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// EnqueueNotificationFanOut indicates an expected call of EnqueueNotificationFanOut.
+func (mr *MockJobProducerMockRecorder) EnqueueNotificationFanOut(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "EnqueueNotificationFanOut", reflect.TypeOf((*MockJobProducer)(nil).EnqueueNotificationFanOut), ctx)
+}
+
 // EnqueuePasswordReset mocks base method.
 func (m *MockJobProducer) EnqueuePasswordReset(ctx context.Context, payload entity.PasswordResetPayload) error {
 	m.ctrl.T.Helper()

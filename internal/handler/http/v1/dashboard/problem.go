@@ -184,7 +184,7 @@ func problemFor(err error) (problemResponse, bool) {
 	var childrenOpen entity.IssueChildrenOpenError
 	if errors.As(err, &childrenOpen) {
 		base := baseProblem(http.StatusConflict, childrenOpen.Error())
-		children := issueDTOs(childrenOpen.Children)
+		children := issueSummaryDTOs(childrenOpen.Children)
 
 		return problemResponse{
 			status: http.StatusConflict,
@@ -915,8 +915,14 @@ func problemFor(err error) (problemResponse, bool) {
 	case errors.Is(err, entity.ErrWorkspaceLogoTooSmall):
 		return newProblem(http.StatusUnprocessableEntity, err.Error()), true
 
-	case errors.Is(err, entity.ErrSignInRateLimited):
+	case errors.Is(err, entity.ErrSignInRateLimited),
+		errors.Is(err, entity.ErrSignInCodeJustSent):
 		base := baseProblem(http.StatusTooManyRequests, err.Error())
+		wait := entity.SignInAddressCooldown
+
+		if errors.Is(err, entity.ErrSignInCodeJustSent) {
+			wait = entity.SignInCodeResendWait
+		}
 
 		return problemResponse{
 			status: http.StatusTooManyRequests,
@@ -928,7 +934,7 @@ func problemFor(err error) (problemResponse, bool) {
 				Title:    base.Title,
 				Type:     base.Type,
 			},
-			retryAfter: int(entity.SignInAddressCooldown.Seconds()),
+			retryAfter: int(wait.Seconds()),
 		}, true
 
 	case errors.Is(err, entity.ErrDirectoryUnlicensed):
@@ -1415,6 +1421,12 @@ func problemFor(err error) (problemResponse, bool) {
 	case errors.Is(err, entity.ErrWorkflowStateIsCompletion):
 		return workflowStateConflictProblem(api.StateIsCompletion, err), true
 
+	case errors.Is(err, entity.ErrIssueTemplateNameUsed):
+		return issueTemplateConflictProblem(api.TemplateNameTaken, err), true
+
+	case errors.Is(err, entity.ErrTooManyIssueTemplates):
+		return issueTemplateConflictProblem(api.TemplateLimitReached, err), true
+
 	case errors.Is(err, entity.ErrSignUpsClosed):
 		base := baseProblem(http.StatusForbidden, err.Error())
 
@@ -1612,6 +1624,22 @@ func workflowStateConflictProblem(code api.WorkflowStateConflictProblemCode, err
 	return problemResponse{
 		status: http.StatusConflict,
 		body: api.WorkflowStateConflictProblem{
+			Code:     code,
+			Detail:   base.Detail,
+			Instance: base.Instance,
+			Status:   base.Status,
+			Title:    base.Title,
+			Type:     base.Type,
+		},
+	}
+}
+
+func issueTemplateConflictProblem(code api.IssueTemplateConflictProblemCode, err error) problemResponse {
+	base := baseProblem(http.StatusConflict, err.Error())
+
+	return problemResponse{
+		status: http.StatusConflict,
+		body: api.IssueTemplateConflictProblem{
 			Code:     code,
 			Detail:   base.Detail,
 			Instance: base.Instance,
@@ -1934,6 +1962,10 @@ func (r problemResponse) VisitListWorkflowStatesResponse(w http.ResponseWriter) 
 	return r.write(w)
 }
 
+func (r problemResponse) VisitListWorkspaceWorkflowStatesResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
+
 func (r problemResponse) VisitUpdateWorkspaceIssueResponse(w http.ResponseWriter) error {
 	return r.write(w)
 }
@@ -2226,6 +2258,10 @@ func (r problemResponse) VisitCreateWorkspaceProjectResponse(w http.ResponseWrit
 	return r.write(w)
 }
 
+func (r problemResponse) VisitGetWorkspaceProjectBySlugResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
+
 func (r problemResponse) VisitGetWorkspaceProjectResponse(w http.ResponseWriter) error {
 	return r.write(w)
 }
@@ -2263,6 +2299,10 @@ func (r problemResponse) VisitUpdateWorkspaceRoadmapEntryResponse(w http.Respons
 }
 
 func (r problemResponse) VisitDeleteWorkspaceRoadmapEntryResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
+
+func (r problemResponse) VisitGetWorkspaceDocOutlineResponse(w http.ResponseWriter) error {
 	return r.write(w)
 }
 
@@ -2406,7 +2446,7 @@ func (r problemResponse) VisitSetWorkspaceCycleOwnerResponse(w http.ResponseWrit
 	return r.write(w)
 }
 
-func (r problemResponse) VisitGetWorkspaceCycleScopeResponse(w http.ResponseWriter) error {
+func (r problemResponse) VisitGetWorkspaceCycleOutcomeResponse(w http.ResponseWriter) error {
 	return r.write(w)
 }
 
@@ -2431,6 +2471,10 @@ func (r problemResponse) VisitRequestSignUpResponse(w http.ResponseWriter) error
 func (r problemResponse) VisitConfirmSignUpResponse(w http.ResponseWriter) error { return r.write(w) }
 
 func (r problemResponse) VisitSignInResponse(w http.ResponseWriter) error { return r.write(w) }
+
+func (r problemResponse) VisitResendSignInCodeResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
 
 func (r problemResponse) VisitVerifySignInCodeResponse(w http.ResponseWriter) error {
 	return r.write(w)
@@ -2509,6 +2553,10 @@ func (r problemResponse) VisitListWorkspaceMembersResponse(w http.ResponseWriter
 }
 
 func (r problemResponse) VisitAddWorkspaceMemberResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
+
+func (r problemResponse) VisitGetWorkspaceMemberResponse(w http.ResponseWriter) error {
 	return r.write(w)
 }
 
@@ -2974,11 +3022,19 @@ func (r problemResponse) VisitListWorkspaceNotificationsResponse(w http.Response
 	return r.write(w)
 }
 
+func (r problemResponse) VisitCountUnreadWorkspaceNotificationsResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
+
 func (r problemResponse) VisitReadAllWorkspaceNotificationsResponse(w http.ResponseWriter) error {
 	return r.write(w)
 }
 
 func (r problemResponse) VisitReadWorkspaceNotificationResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
+
+func (r problemResponse) VisitWakeWorkspaceNotificationResponse(w http.ResponseWriter) error {
 	return r.write(w)
 }
 

@@ -1,20 +1,17 @@
 package event
 
 import (
-	"context"
 	"sync"
 	"sync/atomic"
-	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/usenorn/norn/internal/entity"
-	"github.com/usenorn/norn/internal/observability/logging"
-	"github.com/usenorn/norn/internal/repository"
 )
 
 type subscriber struct {
 	accountID    uuid.UUID
+	seen         entity.EventPosition
 	subscription entity.EventSubscription
 	scope        atomic.Pointer[entity.TeamScope]
 	events       chan entity.Event
@@ -24,6 +21,12 @@ type subscriber struct {
 }
 
 func (s *subscriber) deliver(event entity.Event) bool {
+	if !entity.EventPosition(event.ID).Follows(s.seen) {
+		return true
+	}
+
+	s.seen = entity.EventPosition(event.ID)
+
 	scope := s.scope.Load()
 
 	if scope == nil {
@@ -59,72 +62,12 @@ func (s *subscriber) close() {
 }
 
 type hub struct {
-	workspaceID uuid.UUID
-	stream      repository.EventStream
-
-	mu          sync.Mutex
+	cursor      string
 	subscribers map[*subscriber]struct{}
-	stop        context.CancelFunc
-	stopped     chan struct{}
-}
-
-func newHub(workspaceID uuid.UUID, stream repository.EventStream) *hub {
-	return &hub{
-		workspaceID: workspaceID,
-		stream:      stream,
-		subscribers: map[*subscriber]struct{}{},
-		stopped:     make(chan struct{}),
-	}
-}
-
-func (h *hub) start(ctx context.Context, cursor string) {
-	reading, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	h.stop = cancel
-
-	go h.read(reading, cursor)
-}
-
-func (h *hub) read(ctx context.Context, cursor string) {
-	defer close(h.stopped)
-
-	for {
-		if ctx.Err() != nil {
-			return
-		}
-
-		events, next, err := h.stream.Read(ctx, h.workspaceID, cursor)
-		if err != nil {
-			if ctx.Err() != nil {
-				return
-			}
-
-			logging.From(ctx).ErrorContext(
-				ctx,
-				"reading the workspace event stream failed",
-				"workspace_id", h.workspaceID.String(),
-				"error", err.Error(),
-			)
-
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(entity.EventRetryDelay):
-			}
-
-			continue
-		}
-
-		cursor = next
-
-		for _, event := range events {
-			h.fan(event)
-		}
-	}
 }
 
 func (h *hub) fan(event entity.Event) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
+	h.cursor = event.ID
 
 	for target := range h.subscribers {
 		if event.Kind.Rescopes() && event.AccountID == target.accountID {
@@ -136,23 +79,4 @@ func (h *hub) fan(event entity.Event) {
 			target.close()
 		}
 	}
-}
-
-func (h *hub) add(target *subscriber) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-
-	h.subscribers[target] = struct{}{}
-}
-
-func (h *hub) remove(target *subscriber) int {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-
-	if _, present := h.subscribers[target]; present {
-		delete(h.subscribers, target)
-		target.close()
-	}
-
-	return len(h.subscribers)
 }

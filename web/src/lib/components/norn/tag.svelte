@@ -13,7 +13,7 @@
 <span
 	title={name}
 	class={cn(
-		"inline-flex h-5 max-w-36 min-w-0 shrink items-center rounded-sm bg-surface-hover px-1.5 gap-1.5 text-xs font-medium text-ink-700",
+		"tag",
 		className
 	)}
 >

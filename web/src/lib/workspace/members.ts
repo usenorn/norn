@@ -67,14 +67,11 @@ export type MemberListing =
 	| { kind: "no_matches"; query: string }
 	| { kind: "unavailable" };
 
-export type MemberPaging = { kind: "idle" } | { kind: "loading" } | { kind: "unavailable" };
-
 export type MemberRemoval =
 	| { kind: "closed" }
 	| { kind: "loading"; accountId: string }
 	| { kind: "not_in_view"; accountId: string }
 	| { kind: "ready"; member: Membership; teams: MemberTeam[]; soleAdmin: boolean }
-	| { kind: "removing"; member: Membership; teams: MemberTeam[]; soleAdmin: boolean }
 	| { kind: "unavailable"; accountId: string };
 
 export type MembershipFailure =
@@ -83,15 +80,6 @@ export type MembershipFailure =
 	| { kind: "directory_managed"; name: string }
 	| { kind: "forbidden" }
 	| { kind: "unavailable" };
-
-export type MembershipNotice =
-	| { kind: "role_changed"; name: string; role: MembershipRole }
-	| { kind: "removed"; name: string; reassigned: string | null };
-
-export type MemberAction =
-	| { kind: "idle" }
-	| { kind: "changing_role"; accountId: string }
-	| { kind: "removing"; accountId: string };
 
 type ChangeRoleResponses = operations["changeWorkspaceMemberRole"]["responses"];
 type RemoveResponses = operations["removeWorkspaceMember"]["responses"];
@@ -112,12 +100,53 @@ export function listingFor(page: MemberPage | undefined, query: string): MemberL
 	return query ? { kind: "no_matches", query } : { kind: "empty" };
 }
 
-export function membersOf(listing: MemberListing): Membership[] {
-	return listing.kind === "results" ? listing.members : [];
+export function removalFor(
+	accountId: string,
+	preview: MemberRemovalPreview | undefined,
+	status: number
+): MemberRemoval {
+	if (preview) {
+		return {
+			kind: "ready",
+			member: preview.member,
+			teams: preview.teams,
+			soleAdmin: preview.soleAdmin,
+		};
+	}
+
+	return status === 404 ? { kind: "not_in_view", accountId } : { kind: "unavailable", accountId };
 }
 
-export function hasMore(listing: MemberListing): boolean {
-	return listing.kind === "results" && listing.nextCursor !== undefined;
+export type FoundMember =
+	| { kind: "member"; member: Membership }
+	| { kind: "nobody" }
+	| { kind: "unavailable" };
+
+export type MemberRows = { members: Membership[]; elsewhere: Membership | null };
+
+export function withMember(
+	rows: MemberRows,
+	accountId: string,
+	change: (member: Membership) => Membership
+): MemberRows {
+	const changed = (member: Membership) =>
+		member.accountId === accountId ? change(member) : member;
+
+	return {
+		members: rows.members.map(changed),
+		elsewhere: rows.elsewhere && changed(rows.elsewhere),
+	};
+}
+
+export function withoutMember(rows: MemberRows, accountId: string): MemberRows {
+	return {
+		members: rows.members.filter((member) => member.accountId !== accountId),
+		elsewhere: rows.elsewhere?.accountId === accountId ? null : rows.elsewhere,
+	};
+}
+
+export function membersOf(listing: MemberListing): Membership[] {
+	return listing.kind === "results" ? listing.members : [];
 }
 
 export function roleOf(members: Membership[], accountId: string): MembershipRole | null {
@@ -128,7 +157,9 @@ export function managesTeams(members: Membership[], accountId: string): boolean 
 	return roleOf(members, accountId) === "admin";
 }
 
-export function memberName(member: Membership): string {
+export function memberName(
+	member: Pick<Membership, "accountId" | "displayName" | "email">
+): string {
 	return member.displayName || member.email || member.accountId;
 }
 
@@ -234,6 +265,10 @@ export function membershipFailureMessage(failure: MembershipFailure): string {
 		default:
 			return retryLine;
 	}
+}
+
+export function membershipFailureLine(failure: MembershipFailure): string {
+	return `${membershipFailureTitle(failure)}. ${membershipFailureMessage(failure)}`;
 }
 
 export function roleMessage(code: string): string {

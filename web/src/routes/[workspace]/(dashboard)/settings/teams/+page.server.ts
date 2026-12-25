@@ -16,10 +16,13 @@ import type { Actions, PageServerLoad } from "./$types";
 type CreateTeamForm = Infer<typeof createTeamSchema>;
 type CreateTeamOutcome = { kind: "created"; team: Team } | TeamCreationFailure;
 
-export const load: PageServerLoad = async ({ depends, route, parent }) => {
+export const load: PageServerLoad = async ({ depends, route, locals, params, url }) => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { teams } = await parent();
+	const [{ workspace }, teams] = await Promise.all([scope.reach(), scope.teams()]);
+	depends(keys.teams(workspace.id));
 
 	return {
 		listing: listingFor(teams),

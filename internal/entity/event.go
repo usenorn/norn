@@ -17,6 +17,7 @@ const (
 	EventScopeRefresh     = 2 * time.Minute
 	EventRetryDelay       = 2 * time.Second
 	EventHandshakeTimeout = 10 * time.Second
+	EventWakeLifetime     = time.Minute
 )
 
 var (

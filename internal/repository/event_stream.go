@@ -13,6 +13,7 @@ import (
 type EventStream interface {
 	Publish(ctx context.Context, event entity.Event) error
 	Since(ctx context.Context, workspaceID uuid.UUID, cursor string) ([]entity.Event, error)
-	Read(ctx context.Context, workspaceID uuid.UUID, cursor string) ([]entity.Event, string, error)
+	Read(ctx context.Context, readerID uuid.UUID, cursors map[uuid.UUID]string) ([]entity.Event, error)
+	Wake(ctx context.Context, readerID uuid.UUID) error
 	Latest(ctx context.Context, workspaceID uuid.UUID) (string, error)
 }

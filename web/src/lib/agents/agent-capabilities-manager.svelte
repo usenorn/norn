@@ -1,12 +1,15 @@
 <script lang="ts">
-	import Notice from "#lib/components/norn/notice.svelte";
-	import { invalidate } from "$app/navigation";
+	import { afterNavigate, goto } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
+	import { page } from "$app/state";
 	import type { Infer, SuperValidated } from "sveltekit-superforms";
 	import { api } from "#lib/api/index.js";
+	import { attempt, outcomeLine, type Outcome } from "#lib/api/attempt.js";
+	import { Pending } from "#lib/api/pending.svelte.js";
 	import { keys } from "#lib/api/keys.js";
 	import { holdShortcuts } from "#lib/shortcuts/registry.svelte.js";
-	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
-	import { Button } from "#lib/components/ui/button/index.js";
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
+	import { showSuccess } from "#lib/toast/toasts.js";
 	import AgentCapabilitiesPanel from "./agent-capabilities-panel.svelte";
 	import LibraryPickerDialog from "./library-picker-dialog.svelte";
 	import McpConnectForm from "./mcp-connect-form.svelte";
@@ -15,7 +18,15 @@
 	import {
 		capabilityFailure,
 		capabilityFailureMessage,
+		mcpSignIn,
+		pulledLine,
 		unattached,
+		withServer,
+		withSkill,
+		withoutCapability,
+		type AgentMcpServer,
+		type AgentSkill,
+		type ListedRows,
 		type AgentCapabilityFailure,
 		type AgentCapabilityKind,
 		type AgentLibraryListing,
@@ -41,7 +52,7 @@
 	let {
 		workspace,
 		agentId,
-		rows,
+		rows: given,
 		library,
 		canManage,
 		canManageLibrary,
@@ -68,13 +79,36 @@
 	let serverMode = $state.raw<McpServerDialogMode>({ kind: "add" });
 	let pickerOpen = $state(false);
 	let pickerKind = $state<AgentCapabilityKind>("skill");
-	let busyId = $state<string | null>(null);
-	let failure = $state<AgentCapabilityFailure | null>(null);
 	let confirmation = $state.raw<Confirmation | null>(null);
+	let confirming = $state(false);
 	let connecting = $state(false);
-	let connector = $state<{ choose: (serverId: string) => void } | null>(null);
+	let connectingId = $state<string | null>(null);
+	let connector = $state<{
+		choose: (serverId: string) => void;
+		start: (serverId: string) => void;
+	} | null>(null);
+	let changed = $state.raw<{ over: CapabilityRows; rows: ListedRows } | null>(null);
+	let pullFailures = $state.raw<Record<string, string>>({});
+	let told = $state.raw<McpConnectOutcome>({ kind: "none" });
 
-	holdShortcuts(() => skillOpen || serverOpen || pickerOpen || confirmation !== null);
+	const pulling = new Pending();
+
+	holdShortcuts(() => skillOpen || serverOpen || pickerOpen || confirming);
+
+	const loaded = $derived(given);
+	const rows = $derived<CapabilityRows>(changed?.over === loaded ? changed.rows : loaded);
+	const shownOutcome = $derived(outcome.kind === "none" ? told : outcome);
+
+	afterNavigate(() => {
+		if (!page.url.searchParams.has("connection")) return;
+
+		const next = new URL(page.url.href);
+
+		told = outcome;
+		next.searchParams.delete("connection");
+		next.searchParams.delete("reference");
+		void goto(next, { replace: true, reset: false });
+	});
 
 	const listedSkills = $derived(rows.kind === "listed" ? rows.skills.map((entry) => entry.skill) : []);
 	const listedServers = $derived(rows.kind === "listed" ? rows.servers.map((entry) => entry.server) : []);
@@ -96,26 +130,58 @@
 		}
 	});
 
-	async function refresh() {
-		await Promise.all([
-			agentId ? invalidate(keys.agentCapabilities(workspace.id, agentId)) : Promise.resolve(),
+	function apply(change: (rows: ListedRows) => ListedRows) {
+		if (rows.kind === "listed") changed = { over: loaded, rows: change(rows) };
+	}
+
+	function refresh() {
+		void Promise.all([
+			agentId ? invalidate(keys.agentCapabilities(workspace.id, agentId)) : null,
 			invalidate(keys.agentLibrary(workspace.id)),
 		]);
 	}
 
-	function saved() {
-		failure = null;
-		void refresh().catch(() => undefined);
+	function skillSaved(skill: AgentSkill) {
+		apply((held) => withSkill(held, skill));
+		showSuccess(`${skill.name} is saved.`);
+		if (agentId && skill.library) refresh();
+	}
+
+	function serverSaved(server: AgentMcpServer) {
+		const signedOut = mcpSignIn(server).kind === "signed_out";
+
+		apply((held) => withServer(held, server));
+		showSuccess(`${server.name} is saved.`, {
+			detail: signedOut ? "Runs leave it out until someone signs in." : undefined,
+			action: signedOut ? "Sign in" : undefined,
+			onaction: signedOut ? () => signIn(server.id) : undefined,
+		});
+		if (agentId && server.library) refresh();
+	}
+
+	function skillAttached(skill: AgentSkill) {
+		apply((held) => ({ ...held, skills: [...held.skills, { skill, shared: true }] }));
+		showSuccess(`${skill.name} is now in use.`);
+	}
+
+	function serverAttached(server: AgentMcpServer) {
+		apply((held) => ({ ...held, servers: [...held.servers, { server, shared: true }] }));
+		showSuccess(`${server.name} is now in use.`);
 	}
 
 	function addSkill() {
-		skillMode = { kind: "add" };
+		if (skillMode.kind !== "add") skillMode = { kind: "add" };
 		skillOpen = true;
 	}
 
 	function addServer() {
-		serverMode = { kind: "add" };
+		if (serverMode.kind !== "add") serverMode = { kind: "add" };
 		serverOpen = true;
+	}
+
+	function ask(next: Confirmation) {
+		confirmation = next;
+		confirming = true;
 	}
 
 	function attach(kind: AgentCapabilityKind) {
@@ -132,17 +198,13 @@
 				skillOpen = true;
 				return;
 			case "pull":
-				void mutate(skill.id, () =>
-					api.POST("/workspaces/{workspaceId}/agent-skills/{skillId}/pull", {
-						params: { path: { workspaceId: workspace.id, skillId: skill.id } },
-					})
-				);
+				void pull(skill);
 				return;
 			case "detach":
-				confirmation = { kind: "detach-skill", id: skill.id, name: skill.name };
+				ask({ kind: "detach-skill", id: skill.id, name: skill.name });
 				return;
 			case "delete":
-				confirmation = { kind: "delete-skill", id: skill.id, name: skill.name, shared: skill.library };
+				ask({ kind: "delete-skill", id: skill.id, name: skill.name, shared: skill.library });
 				return;
 		}
 	}
@@ -156,95 +218,119 @@
 				serverOpen = true;
 				return;
 			case "disconnect":
-				confirmation = { kind: "disconnect", id: server.id, name: server.name };
+				ask({ kind: "disconnect", id: server.id, name: server.name });
 				return;
 			case "detach":
-				confirmation = { kind: "detach-server", id: server.id, name: server.name };
+				ask({ kind: "detach-server", id: server.id, name: server.name });
 				return;
 			case "delete":
-				confirmation = { kind: "delete-server", id: server.id, name: server.name, shared: server.library };
+				ask({ kind: "delete-server", id: server.id, name: server.name, shared: server.library });
 				return;
 		}
 	}
 
-	async function mutate(id: string, call: () => Promise<{ error?: unknown; response: Response }>) {
-		busyId = id;
-		failure = null;
+	function pull(skill: AgentSkill) {
+		return pulling.once(skill.id, async () => {
+			pullFailures = { ...pullFailures, [skill.id]: "" };
 
-		try {
-			const { error, response } = await call();
+			const outcome = await attempt({
+				run: () =>
+					api.POST("/workspaces/{workspaceId}/agent-skills/{skillId}/pull", {
+						params: { path: { workspaceId: workspace.id, skillId: skill.id } },
+					}),
+			});
 
-			if (error) {
-				failure = capabilityFailure(error, response.status);
+			if (outcome.kind !== "done") {
+				pullFailures = { ...pullFailures, [skill.id]: refusal(outcome) };
 
-				return false;
+				return;
 			}
 
-			saved();
+			const pulled = outcome.value;
 
-			return true;
-		} catch {
-			failure = { kind: "unavailable" };
-
-			return false;
-		} finally {
-			busyId = null;
-		}
+			apply((held) => withSkill(held, pulled));
+			showSuccess(pulledLine(skill, pulled));
+		});
 	}
 
-	async function confirm() {
-		const chosen = confirmation;
-		if (!chosen) return;
+	function refusal(outcome: Outcome<unknown>): string {
+		return outcomeLine(
+			outcome,
+			outcome.kind === "refused"
+				? capabilityFailureMessage(capabilityFailure(outcome.problem, outcome.status))
+				: ""
+		);
+	}
 
+	function carryOut(chosen: Confirmation) {
 		const path = { workspaceId: workspace.id };
 
 		switch (chosen.kind) {
 			case "delete-skill":
-				await mutate(chosen.id, () =>
-					api.DELETE("/workspaces/{workspaceId}/agent-skills/{skillId}", {
-						params: { path: { ...path, skillId: chosen.id } },
-					})
-				);
-				break;
+				return api.DELETE("/workspaces/{workspaceId}/agent-skills/{skillId}", {
+					params: { path: { ...path, skillId: chosen.id } },
+				});
 			case "delete-server":
-				await mutate(chosen.id, () =>
-					api.DELETE("/workspaces/{workspaceId}/agent-mcp-servers/{serverId}", {
-						params: { path: { ...path, serverId: chosen.id } },
-					})
-				);
-				break;
+				return api.DELETE("/workspaces/{workspaceId}/agent-mcp-servers/{serverId}", {
+					params: { path: { ...path, serverId: chosen.id } },
+				});
 			case "disconnect":
-				await mutate(chosen.id, () =>
-					api.DELETE("/workspaces/{workspaceId}/agent-mcp-servers/{serverId}/connection", {
-						params: { path: { ...path, serverId: chosen.id } },
-					})
-				);
-				break;
+				return api.DELETE("/workspaces/{workspaceId}/agent-mcp-servers/{serverId}/connection", {
+					params: { path: { ...path, serverId: chosen.id } },
+				});
 			case "detach-skill":
-				if (agentId) {
-					await mutate(chosen.id, () =>
-						api.DELETE("/workspaces/{workspaceId}/agents/{agentId}/library-skills/{skillId}", {
-							params: { path: { ...path, agentId, skillId: chosen.id } },
-						})
-					);
-				}
-				break;
+				return api.DELETE("/workspaces/{workspaceId}/agents/{agentId}/library-skills/{skillId}", {
+					params: { path: { ...path, agentId: agentId ?? "", skillId: chosen.id } },
+				});
 			case "detach-server":
-				if (agentId) {
-					await mutate(chosen.id, () =>
-						api.DELETE("/workspaces/{workspaceId}/agents/{agentId}/library-mcp-servers/{serverId}", {
-							params: { path: { ...path, agentId, serverId: chosen.id } },
-						})
-					);
-				}
-				break;
+				return api.DELETE(
+					"/workspaces/{workspaceId}/agents/{agentId}/library-mcp-servers/{serverId}",
+					{ params: { path: { ...path, agentId: agentId ?? "", serverId: chosen.id } } }
+				);
+		}
+	}
+
+	async function confirm(): Promise<string | null> {
+		const chosen = confirmation;
+
+		if (!chosen) return null;
+
+		const outcome = await attempt<unknown>({ run: () => carryOut(chosen) });
+
+		if (outcome.kind !== "done") return refusal(outcome);
+
+		if (chosen.kind === "disconnect") {
+			apply((held) => ({
+				...held,
+				servers: held.servers.map((entry) =>
+					entry.server.id === chosen.id
+						? { ...entry, server: { ...entry.server, connection: undefined } }
+						: entry
+				),
+			}));
+			showSuccess(`${chosen.name} is signed out.`);
+
+			return null;
 		}
 
-		confirmation = null;
+		apply((held) => withoutCapability(held, chosen.id));
+		showSuccess(
+			chosen.kind === "delete-skill" || chosen.kind === "delete-server"
+				? `${chosen.name} is deleted.`
+				: `This agent no longer uses ${chosen.name}.`
+		);
+
+		return null;
 	}
 
 	function connect(serverId: string) {
+		connectingId = serverId;
 		connector?.choose(serverId);
+	}
+
+	function signIn(serverId: string) {
+		connectingId = serverId;
+		connector?.start(serverId);
 	}
 
 	const confirmationTitle = $derived.by(() => {
@@ -290,21 +376,20 @@
 </script>
 
 <div class="flex flex-col gap-4">
-	<McpConnectForm bind:this={connector} data={connectForm} {outcome} bind:submitting={connecting} />
-
-	{#if failure}
-		<Notice variant="destructive" title="Couldn’t update agent capabilities">
-			{capabilityFailureMessage(failure)}
-		</Notice>
-	{/if}
+	<McpConnectForm bind:this={connector} data={connectForm} outcome={shownOutcome} bind:submitting={connecting} />
 
 	<AgentCapabilitiesPanel
 		{rows}
 		scope={agentId ? "agent" : "library"}
 		{canManage}
 		{canManageLibrary}
-		{busyId}
-		locked={connecting}
+		pulling={(id) => pulling.busy(id)}
+		failureOf={(id) => pullFailures[id] || null}
+		{connecting}
+		{connectingId}
+		source={agentId
+			? keys.agentCapabilities(workspace.id, agentId)
+			: keys.agentLibrary(workspace.id)}
 		connectForm={mcpConnectFormId}
 		onaddskill={addSkill}
 		onaddserver={addServer}
@@ -315,7 +400,7 @@
 	/>
 </div>
 
-<SkillDialog bind:open={skillOpen} workspaceId={workspace.id} {agentId} mode={skillMode} onsaved={saved} />
+<SkillDialog bind:open={skillOpen} workspaceId={workspace.id} {agentId} mode={skillMode} onsaved={skillSaved} />
 
 <McpServerDialog
 	bind:open={serverOpen}
@@ -323,48 +408,29 @@
 	{agentId}
 	mode={serverMode}
 	{selfHosted}
-	onsaved={saved}
+	onsaved={serverSaved}
 />
 
 {#if agentId}
 	<LibraryPickerDialog
 		bind:open={pickerOpen}
 		kind={pickerKind}
+		listing={library?.kind ?? "loading"}
 		workspaceId={workspace.id}
 		workspaceSlug={workspace.slug}
 		{agentId}
 		skills={librarySkills}
 		servers={libraryServers}
-		onattached={saved}
+		onskill={skillAttached}
+		onserver={serverAttached}
 	/>
 {/if}
 
-<AlertDialog.Root
-	open={confirmation !== null}
-	onOpenChange={(open) => {
-		if (!open && busyId === null) confirmation = null;
-	}}
->
-	<AlertDialog.Content>
-		<AlertDialog.Header>
-			<AlertDialog.Title>{confirmationTitle}</AlertDialog.Title>
-			<AlertDialog.Description>{confirmationBody}</AlertDialog.Description>
-		</AlertDialog.Header>
-		<AlertDialog.Footer>
-			{#if busyId !== null}
-				<Button variant="outline" disabled>Cancel</Button>
-			{:else}
-				<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
-			{/if}
-			<AlertDialog.Action
-				variant={confirmation?.kind === "delete-skill" || confirmation?.kind === "delete-server"
-					? "destructive"
-					: "default"}
-				disabled={busyId !== null}
-				onclick={confirm}
-			>
-				{busyId !== null ? "Working…" : confirmationAction}
-			</AlertDialog.Action>
-		</AlertDialog.Footer>
-	</AlertDialog.Content>
-</AlertDialog.Root>
+<ConfirmDialog
+	bind:open={confirming}
+	title={confirmationTitle}
+	description={confirmationBody}
+	action={confirmationAction}
+	destructive={confirmation?.kind === "delete-skill" || confirmation?.kind === "delete-server"}
+	onconfirm={confirm}
+/>

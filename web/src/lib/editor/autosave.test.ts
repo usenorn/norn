@@ -39,6 +39,22 @@ describe("Autosave", () => {
 		expect(started).toBe(2);
 	});
 
+	it("answers a flush asked for mid-save only once the later writing has landed", async () => {
+		const first = deferred<"saved">();
+		const second = deferred<"conflict">();
+		const saves = [first.promise, second.promise];
+		const autosave = new Autosave(() => saves.shift()!);
+
+		void autosave.flush();
+
+		const leaving = autosave.flush();
+
+		first.settle("saved");
+		second.settle("conflict");
+
+		expect(await leaving).toBe("conflict");
+	});
+
 	it("says it is saving while a save is in the air and saved once it lands", async () => {
 		const held = deferred<"saved">();
 		const autosave = new Autosave(() => held.promise);
@@ -70,6 +86,26 @@ describe("Autosave", () => {
 		await autosave.flush();
 
 		expect(autosave.state.kind).toBe("unknown");
+	});
+
+	it("keeps saying a save is coming when more was typed while one ran", async () => {
+		vi.useFakeTimers();
+
+		const first = deferred<"saved">();
+		const saves = [first.promise, Promise.resolve("saved" as const)];
+		const autosave = new Autosave(() => saves.shift()!);
+
+		void autosave.flush();
+		autosave.schedule();
+		first.settle("saved");
+		await vi.advanceTimersByTimeAsync(0);
+		expect(autosave.state.kind).toBe("waiting");
+
+		await vi.runAllTimersAsync();
+		expect(autosave.state.kind).toBe("saved");
+		expect(saves).toHaveLength(0);
+
+		vi.useRealTimers();
 	});
 
 	it("waits before saving and saves once when typing stops", async () => {

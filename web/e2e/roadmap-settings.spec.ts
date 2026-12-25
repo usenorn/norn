@@ -9,6 +9,7 @@ import {
 } from "@playwright/test";
 import type { components } from "../src/lib/api/dashboard.gen";
 import { at, fixture, ordinaryStatePath, statePath } from "./fixture";
+import { hold, refuse } from "./queues";
 
 type Roadmap = components["schemas"]["Roadmap"];
 type RoadmapVisibility = components["schemas"]["RoadmapVisibility"];
@@ -562,6 +563,120 @@ test.describe("the public roadmap settings", () => {
 				return { title, description: saved };
 			})
 			.toEqual({ title: `${copy.roadmapTitle}, revised`, description: copy.typedDuringConflict });
+	});
+
+	test("a change settles from its own answer, and a refused one says so where it was asked", async ({ page }) => {
+		await page.goto(at("/settings/roadmap"));
+		await page.waitForLoadState("networkidle");
+
+		let loads = 0;
+
+		page.on("request", (request) => {
+			if (request.url().includes("__data.json")) loads += 1;
+		});
+
+		const option = page.getByRole("radio", { name: /^Projects with selected issues/ });
+		const release = await hold(page, /\/roadmap$/);
+
+		await option.click();
+		await expect(option).toBeChecked();
+		await expect(page.getByRole("button", { name: `Edit ${copy.walletRetitled}`, exact: true })).toBeEnabled();
+		release();
+		await expect.poll(async () => (await roadmap()).visibility.issueLists).toBe(true);
+
+		const row = entryRow(page, copy.walletRetitled);
+		const more = page.getByRole("button", { name: `More for ${copy.walletRetitled}`, exact: true });
+
+		await refuse(page, /\/refresh$/, 403);
+		await more.click();
+		await page.getByRole("menuitem", { name: "Refresh status and date" }).click();
+		await expect(row.getByRole("alert")).toContainText("You need to administer this workspace");
+		await page.unroute(/\/refresh$/);
+		await more.click();
+		await page.getByRole("menuitem", { name: "Refresh status and date" }).click();
+		await expect(page.getByText("Status and date refreshed in the draft")).toBeVisible();
+		await expect(row.getByRole("alert")).toHaveCount(0);
+
+		await refuse(page, /\/roadmap\/entries\/[^/]+$/, 403);
+		await more.click();
+		await page.getByRole("menuitem", { name: "Remove from roadmap" }).click();
+
+		const removal = page.getByRole("alertdialog", { name: `Remove ${copy.walletRetitled}` });
+
+		await removal.getByRole("button", { name: "Remove", exact: true }).click();
+		await expect(removal.getByRole("alert")).toContainText("You need to administer this workspace");
+		await removal.getByRole("button", { name: "Cancel" }).click();
+		await expect(removal).toBeHidden();
+
+		expect(loads).toBe(0);
+	});
+
+	test("closing an entry with unsaved copy asks first", async ({ page }) => {
+		await page.goto(at("/settings/roadmap"));
+
+		const open = page.getByRole("button", { name: `Edit ${copy.walletRetitled}`, exact: true });
+
+		await open.click();
+		await page.keyboard.press("Escape");
+		await expect(page.getByRole("dialog")).toHaveCount(0);
+
+		await open.click();
+
+		const title = page.getByRole("dialog").getByRole("textbox", { name: "Public title" });
+
+		await title.fill("Half a thought");
+		await page.keyboard.press("Escape");
+
+		const asking = page.getByRole("alertdialog", { name: "Discard what you typed?" });
+
+		await asking.getByRole("button", { name: "Cancel" }).click();
+		await expect(title).toHaveValue("Half a thought");
+		await page.keyboard.press("Escape");
+		await asking.getByRole("button", { name: "Discard" }).click();
+		await expect(page.getByRole("dialog")).toHaveCount(0);
+		await expect(entryRow(page, copy.walletRetitled)).toBeVisible();
+	});
+
+	test("a refused entry still asks before its words are thrown away", async ({ page }) => {
+		await page.goto(at("/settings/roadmap"));
+		await page.waitForLoadState("networkidle");
+		await refuse(page, /\/roadmap\/entries\/[^/]+$/, 403);
+		await page.getByRole("button", { name: `Edit ${copy.walletRetitled}`, exact: true }).click();
+
+		const editor = page.getByRole("dialog", { name: `Edit ${copy.walletRetitled}` });
+		const title = editor.getByRole("textbox", { name: "Public title" });
+
+		await title.fill("Refused words");
+		await editor.getByRole("button", { name: "Save changes" }).click();
+		await expect(editor.getByText("You need to administer this workspace")).toBeVisible();
+		await page.keyboard.press("Escape");
+
+		const asking = page.getByRole("alertdialog", { name: "Discard what you typed?" });
+
+		await asking.getByRole("button", { name: "Cancel" }).click();
+		await expect(title).toHaveValue("Refused words");
+		await page.keyboard.press("Escape");
+		await asking.getByRole("button", { name: "Discard" }).click();
+		await expect(page.getByRole("dialog")).toHaveCount(0);
+	});
+
+	test("roadmap copy whose save never lands stays editable and says so by the save bar", async ({ page }) => {
+		await page.goto(at("/settings/roadmap"));
+		await page.waitForLoadState("networkidle");
+
+		const description = page.getByRole("textbox", { name: "Public description" });
+		const before = await description.inputValue();
+
+		await description.fill("Written while offline");
+		await page.route(/\/settings\/roadmap/, (route) =>
+			route.request().method() === "POST" ? route.abort("connectionfailed") : route.fallback()
+		);
+		await page.getByRole("button", { name: "Save roadmap page" }).click();
+		await expect(page.getByText("Couldn’t save. Check your connection and try again.")).toBeVisible();
+		await expect(description).toBeEnabled();
+		await expect(description).toHaveValue("Written while offline");
+		await page.getByRole("button", { name: "Discard", exact: true }).click();
+		await expect(description).toHaveValue(before);
 	});
 
 	test("the settings and the draft preview fit a 360px phone", async ({ browser }) => {

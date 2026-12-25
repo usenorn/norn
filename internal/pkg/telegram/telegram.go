@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/usenorn/norn/internal/config"
+	"github.com/usenorn/norn/internal/observability/tracing"
 )
 
 const (
@@ -42,13 +43,13 @@ func New(cfg config.Telegram) *Client {
 	return &Client{
 		http: &http.Client{
 			Timeout: cfg.RequestTimeout,
-			Transport: &http.Transport{
+			Transport: &tracing.Transport{Inner: &http.Transport{
 				Proxy:                 http.ProxyFromEnvironment,
 				DialContext:           dialer.DialContext,
 				TLSHandshakeTimeout:   cfg.DialTimeout,
 				ResponseHeaderTimeout: cfg.RequestTimeout,
 				ForceAttemptHTTP2:     true,
-			},
+			}},
 			CheckRedirect: func(*http.Request, []*http.Request) error {
 				return http.ErrUseLastResponse
 			},

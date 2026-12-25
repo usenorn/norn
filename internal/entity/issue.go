@@ -15,7 +15,9 @@ const (
 	IssueTitleMaxLen      = 200
 	IssuePageDefaultSize  = 50
 	IssuePageMaxSize      = 200
+	CycleMembershipPage   = 2000
 	IssueGroupPageMaxSize = 50
+	IssueGroupSeekFloor   = 4000
 )
 
 var (
@@ -36,6 +38,10 @@ type IssueProgress struct {
 	Active     int
 	Complete   int
 	Abandoned  int
+}
+
+func (p IssueProgress) Total() int {
+	return p.NotStarted + p.Active + p.Complete + p.Abandoned
 }
 
 type ProjectIssueProgress struct {
@@ -80,6 +86,7 @@ type Issue struct {
 	DescriptionDoc          Document
 	Priority                IssuePriority
 	AssigneeAccountID       uuid.UUID
+	AssigneeName            string
 	Estimate                int
 	DueOn                   string
 	StateEnteredAt          time.Time
@@ -170,12 +177,14 @@ type IssuePage struct {
 	CycleID   *uuid.UUID
 	ProjectID *uuid.UUID
 
-	Text        SearchQuery
-	Filter      *IssueFilter
-	Sort        []IssueSort
-	QueryCursor *IssueQueryCursor
-	PerGroup    int
-	Waiting     bool
+	Text         SearchQuery
+	Filter       *IssueFilter
+	Sort         []IssueSort
+	QueryCursor  *IssueQueryCursor
+	PerGroup     int
+	Waiting      bool
+	Brief        bool
+	MarkdownOnly bool
 }
 
 func (p IssuePage) Normalized() IssuePage {

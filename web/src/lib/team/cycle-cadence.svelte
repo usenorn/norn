@@ -3,14 +3,17 @@
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import Heading from "#lib/components/norn/heading.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
-	import Notice from "#lib/components/norn/notice.svelte";
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import { invalidate } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { page } from "$app/state";
 	import { keys } from "#lib/api/keys.js";
 	import * as Select from "#lib/components/ui/select/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { api } from "#lib/api/index.js";
+	import { SettingEdits } from "#lib/api/setting-edits.svelte.js";
+	import { showSuccess } from "#lib/toast/toasts.js";
 	import {
 		cycleFailureMessage,
 		cycleLengths,
@@ -20,7 +23,7 @@
 		weekdayLabel,
 		weekdays,
 		type CadenceSetting,
-		type CycleFailure,
+		type CycleCadence,
 	} from "#lib/cycles/cycles.js";
 	import { cycleWindow } from "#lib/time.js";
 	import type { Team } from "#lib/team/teams.js";
@@ -37,77 +40,58 @@
 		locked?: boolean;
 	} = $props();
 
-	let saved = $state<CadenceSetting | null>(null);
-	let failure = $state<CycleFailure | null>(null);
-	let working = $state(false);
+	const edits = new SettingEdits<CadenceSetting>(refresh);
+	const defaultCadence = { lengthWeeks: 2, startsOn: 1 };
 
-	const current = $derived<CadenceSetting>(saved ?? setting);
-	const enabled = $derived(current.kind === "enabled");
+	let stopping = $state(false);
+
+	const current = $derived(edits.over(setting));
 	const cadence = $derived(current.kind === "enabled" ? current.cadence : null);
-	const disabled = $derived(locked || working);
+	const path = $derived({ workspaceId: workspace.id, teamId: team.id });
 
-	let length = $state(2);
-	let weekday = $state(1);
-
-	$effect(() => {
-		if (cadence) {
-			length = cadence.lengthWeeks;
-			weekday = cadence.startsOn;
-		}
-	});
-
-	async function save(lengthWeeks: number, startsOn: number) {
-		working = true;
-		failure = null;
-
-		try {
-			const { data, error } = await api.PUT(
-				"/workspaces/{workspaceId}/teams/{teamId}/cycle-cadence",
-				{
-					params: { path: { workspaceId: workspace.id, teamId: team.id } },
-					body: { lengthWeeks, startsOn },
-				}
-			);
-
-			if (error) {
-				failure = readCycleFailure(error);
-
-				return;
-			}
-
-			if (data) saved = { kind: "enabled", cadence: data };
-
-			await invalidate(keys.page(page.route.id));
-		} catch {
-			failure = { kind: "unavailable" };
-		} finally {
-			working = false;
-		}
+	async function refresh() {
+		await Promise.all([
+			invalidate(keys.page(page.route.id)),
+			invalidate(keys.cycles(workspace.id)),
+		]);
 	}
 
-	async function stop() {
-		working = true;
-		failure = null;
+	function save(
+		control: "start" | "length" | "weekday",
+		next: Partial<Pick<CycleCadence, "lengthWeeks" | "startsOn">>
+	) {
+		void edits.perform({
+			control,
+			loaded: () => setting,
+			change: (value) =>
+				value.kind === "enabled" ? { ...value, cadence: { ...value.cadence, ...next } } : value,
+			run: (value) => {
+				const { lengthWeeks, startsOn } =
+					value.kind === "enabled" ? value.cadence : { ...defaultCadence, ...next };
 
-		try {
-			const { error } = await api.DELETE("/workspaces/{workspaceId}/teams/{teamId}/cycle-cadence", {
-				params: { path: { workspaceId: workspace.id, teamId: team.id } },
-			});
+				return api.PUT("/workspaces/{workspaceId}/teams/{teamId}/cycle-cadence", {
+					params: { path },
+					body: { lengthWeeks, startsOn },
+				});
+			},
+			confirmed: (answer) => () => ({ kind: "enabled", cadence: answer }),
+			refused: (problem) => cycleFailureMessage(readCycleFailure(problem)),
+		});
+	}
 
-			if (error) {
-				failure = readCycleFailure(error);
+	async function stop(): Promise<string | null> {
+		const line = await edits.perform({
+			control: "stop",
+			loaded: () => setting,
+			run: () =>
+				api.DELETE("/workspaces/{workspaceId}/teams/{teamId}/cycle-cadence", { params: { path } }),
+			confirmed: () => () => ({ kind: "disabled" }),
+			refused: (problem) => cycleFailureMessage(readCycleFailure(problem)),
+		});
 
-				return;
-			}
+		if (line === null) showSuccess(`${team.name} no longer uses cycles`);
 
-			saved = { kind: "disabled" };
-
-			await invalidate(keys.page(page.route.id));
-		} catch {
-			failure = { kind: "unavailable" };
-		} finally {
-			working = false;
-		}
+		return line;
 	}
 </script>
 
@@ -120,40 +104,40 @@
 		</SupportingText>
 	</div>
 
-	{#if failure}
-		<Notice variant="destructive" title="Couldn’t update the cycle schedule">
-			{cycleFailureMessage(failure)}
-		</Notice>
-	{/if}
-
 	{#if current.kind === "loading"}
 		<Skeleton class="h-24" aria-busy="true" />
 	{:else if current.kind === "unavailable"}
-		<LoadFailure resource="cycle settings" />
-	{:else if !enabled}
+		<LoadFailure resource="cycle settings" retry />
+	{:else if !cadence}
 		<div class="flex flex-col gap-3 rounded-lg border border-line-subtle p-3">
 			<SupportingText>
 				{team.name} does not use cycles. Everything else about the team works exactly the same either
 				way.
 			</SupportingText>
 			<div>
-				<Button variant="secondary" disabled={disabled} onclick={() => save(length, weekday)}>
-					{working ? "Starting" : "Use cycles for this team"}
+				<Button
+					variant="secondary"
+					disabled={locked}
+					loading={edits.saving("start")}
+					onclick={() => save("start", {})}
+				>
+					Use cycles for this team
 				</Button>
 			</div>
+			<ControlFailure line={edits.failure("start")} />
 		</div>
-	{:else if cadence}
+	{:else}
 		<div class="grid gap-4 rounded-lg border border-line-subtle p-3 sm:grid-cols-[minmax(0,14rem)_minmax(0,14rem)] sm:[&>:nth-child(n+3)]:col-span-full">
 			<div class="flex flex-col gap-1.5">
 				<span class="text-sm text-ink-900" id="cycle-length-label">Length</span>
 				<Select.Root
 					type="single"
-					value={String(length)}
-					onValueChange={(value) => save(Number(value), weekday)}
-					disabled={disabled}
+					value={String(cadence.lengthWeeks)}
+					onValueChange={(value) => save("length", { lengthWeeks: Number(value) })}
+					disabled={locked}
 				>
 					<Select.Trigger aria-labelledby="cycle-length-label">
-						{lengthLabel(length)}
+						{lengthLabel(cadence.lengthWeeks)}
 					</Select.Trigger>
 					<Select.Content>
 						{#each cycleLengths as weeks (weeks)}
@@ -161,18 +145,19 @@
 						{/each}
 					</Select.Content>
 				</Select.Root>
+				<ControlFailure line={edits.failure("length")} />
 			</div>
 
 			<div class="flex flex-col gap-1.5">
 				<span class="text-sm text-ink-900" id="cycle-weekday-label">Starts on</span>
 				<Select.Root
 					type="single"
-					value={String(weekday)}
-					onValueChange={(value) => save(length, Number(value))}
-					disabled={disabled}
+					value={String(cadence.startsOn)}
+					onValueChange={(value) => save("weekday", { startsOn: Number(value) })}
+					disabled={locked}
 				>
 					<Select.Trigger aria-labelledby="cycle-weekday-label">
-						{weekdayLabel(weekday)}
+						{weekdayLabel(cadence.startsOn)}
 					</Select.Trigger>
 					<Select.Content>
 						{#each weekdays as day (day.value)}
@@ -180,6 +165,7 @@
 						{/each}
 					</Select.Content>
 				</Select.Root>
+				<ControlFailure line={edits.failure("weekday")} />
 			</div>
 			<SupportingText>
 				Changing either of these leaves cycles that have already started alone.
@@ -205,10 +191,18 @@
 				<Button variant="secondary" size="sm" href={teamCyclesPath(workspace.slug, team.key)}>
 					All cycles
 				</Button>
-				<Button variant="ghost" size="sm" disabled={disabled} onclick={stop}>
-					{working ? "Stopping" : "Stop using cycles"}
+				<Button variant="ghost" size="sm" disabled={locked} onclick={() => (stopping = true)}>
+					Stop using cycles
 				</Button>
 			</div>
 		</div>
 	{/if}
 </section>
+
+<ConfirmDialog
+	bind:open={stopping}
+	title="Stop using cycles in {team.name}?"
+	description="Upcoming cycles with no issues in them are removed. Every other cycle keeps its issues, and you can turn cycles back on later."
+	action="Stop using cycles"
+	onconfirm={stop}
+/>

@@ -5,7 +5,7 @@ MIGRATIONS_DIR := db/migrations/postgres
 .DEFAULT_GOAL := infra
 
 .PHONY: env infra infra-up infra-down infra-reset infra-ps infra-logs garage-cors \
-	psql valkey-cli garage migration db-gen gen wire build test test-race lint vuln fmt
+	psql valkey-cli garage migration db-gen gen wire build test test-race bench lint vuln fmt
 
 env:
 	@test -f .env || cp .env.example .env
@@ -65,6 +65,12 @@ test:
 
 test-race:
 	go test -race ./...
+
+bench: infra
+	NORN_ENV=test NORN_TEST_INTEGRATION=true NORN_BENCH_ISSUES="$(or $(issues),120000)" \
+	NORN_VALKEY_DB="$(or $(valkey),11)" NORN_ASYNQ_DB="$(or $(queue),12)" \
+	NORN_TEST_POSTGRES_DSN="$${NORN_TEST_POSTGRES_DSN:-$$(sed -n 's/^NORN_POSTGRES_DSN=//p' .env)}" \
+	go test ./internal/ -run TestTheDashboardStaysWithinItsBudgets -count=1 -timeout 30m -v
 
 lint:
 	go tool golangci-lint run

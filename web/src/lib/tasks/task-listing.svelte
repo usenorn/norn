@@ -11,16 +11,23 @@
 	import ShortcutBar from "#lib/shortcuts/shortcut-bar.svelte";
 	import { listCursor } from "#lib/shortcuts/list-cursor.svelte.js";
 	import { bindShortcuts } from "#lib/shortcuts/registry.svelte.js";
-	import { nthState, setStatus, statusIndexOf, statusMessage } from "#lib/issues/set-status.js";
+	import { nthState, sendStatus, statusIndexOf, statusMessage } from "#lib/issues/set-status.js";
 	import { showFailure, showSuccess } from "#lib/toast/toasts.js";
 	import Retry from "#lib/components/norn/retry.svelte";
 	import TaskRow from "#lib/components/norn/task-row.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { goto, invalidate } from "$app/navigation";
+	import { untrack } from "svelte";
+	import { goto } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
+	import { navigating, page } from "$app/state";
 	import { keys } from "#lib/api/keys.js";
 	import { attempt } from "#lib/api/attempt.js";
-	import { Pending } from "#lib/api/pending.svelte.js";
-	import { cursorOf, grew, moreFailedLine, rowsOf, type Listed } from "#lib/api/listed.js";
+	import { Tentative } from "#lib/api/tentative.svelte.js";
+	import { Turns } from "#lib/api/turns.js";
+	import { offerUndo, withdrawUndo } from "#lib/issues/undo.js";
+	import { edited, perIssue, type PendingEdit } from "#lib/issues/pending.js";
+	import { useRealtime } from "#lib/realtime/connection.svelte.js";
+	import { cursorOf, gather, joined, moreFailedLine, rowsOf, type Listed, type Page } from "#lib/api/listed.js";
 	import { workspacePath } from "#lib/workspace/navigation.js";
 	import { bucketsOf, groupsOf } from "#lib/tasks/tasks.js";
 	import type { MyTasksPreview, TaskBucket } from "#lib/tasks/types.js";
@@ -29,10 +36,23 @@
 	import FilterBar from "#lib/issues/filter-bar.svelte";
 	import { clearedLink, dueEntries, type FacetCatalogue } from "#lib/issues/facet-options.js";
 	import { priorities } from "#lib/issues/issues.js";
-	import { linkTo } from "#lib/issues/linking.js";
+	import { linkTo, type Changes } from "#lib/issues/linking.js";
 	import { withReturn } from "#lib/issues/return-to-list.js";
+	import { handOver } from "#lib/issues/queue.js";
 	import { rememberOrder } from "#lib/issues/visit-order.js";
-	import { surfaceDefaults, surfaceGroupings, surfaceOrderings, writeDisplay } from "#lib/issues/display.js";
+	import {
+		carriesDisplay,
+		displayCookie,
+		keepDisplay,
+		presentationOf,
+		readDisplay,
+		surfaceDefaults,
+		surfaceGroupings,
+		surfaceOrderings,
+		writeDisplay,
+	} from "#lib/issues/display.js";
+	import { announceCreated, answerRefusal } from "#lib/issues/created-toast.js";
+	import { settledWith, unsettled, withDraft, type IssueCreation } from "#lib/issues/creating.js";
 	import { pickableFacets, type FacetKind } from "#lib/issues/facets.js";
 	import { registerNewIssue, useNewIssue } from "#lib/issues/new-issue.svelte.js";
 	import type { ColumnPaging } from "#lib/issues/paging.js";
@@ -54,32 +74,117 @@
 		preview?: MyTasksPreview;
 	} = $props();
 
-	let accumulated = $state.raw<{ source: Listed<Issue>; rows: Listed<Issue> } | null>(null);
-	let localPaging = $state<ColumnPaging>({ kind: "idle" });
-	const moving = new Pending();
+	type Extra = Page<Issue> & { signature: string };
 
-	const rows = $derived<Listed<Issue>>(
-		preview?.rows ??
-			(accumulated && accumulated.source === data.rows ? accumulated.rows : data.rows)
-	);
-	const loaded = $derived(rowsOf(rows));
+	let extra = $state.raw<Extra | null>(null);
+	let creations = $state.raw<IssueCreation[]>([]);
+	let localPaging = $state<ColumnPaging>({ kind: "idle" });
+	const edits = new Tentative<PendingEdit>();
+	const turns = new Turns();
+	const realtime = useRealtime();
+
+	const signature = $derived(JSON.stringify(data.query));
+	const grown = $derived(extra?.signature === signature ? extra : null);
+	const rows = $derived.by<Listed<Issue>>(() => {
+		if (preview?.rows) return preview.rows;
+
+		const first = data.rows;
+		const drafts = creations.map((creation) => creation.issue);
+
+		if (first.kind !== "ready") {
+			return drafts.length > 0 && first.kind !== "unavailable"
+				? { kind: "ready", rows: drafts }
+				: first;
+		}
+
+		return {
+			kind: "ready",
+			rows: joined(joined(drafts, first.rows), grown?.rows ?? []),
+			nextCursor: grown ? grown.nextCursor : first.nextCursor,
+		};
+	});
+
+	$effect(() => {
+		void data.rows;
+		creations = unsettled(untrack(() => creations));
+		untrack(() => void refreshExtra());
+	});
+	const loaded = $derived.by(() => {
+		const waiting = perIssue(edits.over(data.rows));
+
+		return rowsOf(rows).map((issue) => edited(issue, waiting));
+	});
 	const nextCursor = $derived(cursorOf(rows));
 	const paging = $derived<ColumnPaging>(preview?.paging ?? localPaging);
 
 	const raising = useNewIssue();
 
-	registerNewIssue(() => ({ seed: { assigneeId: data.assigneeId } }));
+	registerNewIssue(() => ({
+		seed: { assigneeId: data.assigneeId },
+		onraising: (key, draft) => {
+			if (draft.assigneeAccountId !== data.assigneeId) return false;
+
+			creations = withDraft(creations, key, draft);
+
+			return true;
+		},
+		onsettled: (outcome) => {
+			creations = settledWith(creations, outcome);
+
+			if (outcome.kind === "refused") {
+				answerRefusal(outcome, (input) => raising.raise(input));
+
+				return;
+			}
+
+			announceCreated(
+				outcome.issue,
+				workspacePath(data.workspace.slug, `/issues/${outcome.issue.reference}`),
+				page.url.origin
+			);
+			catchUp();
+		},
+	}));
 
 	const basePath = $derived(workspacePath(data.workspace.slug, "/my-tasks"));
 
 	const facets = $derived(preview ? {} : data.facets);
+
+	const inPlace = $derived(
+		!current && page.shallow?.url.pathname === basePath ? page.shallow.url.searchParams : null
+	);
+	const display = $derived.by(() => {
+		if (!inPlace) return data.display;
+
+		const shown = readDisplay(inPlace, surfaceDefaults.tasks);
+
+		return { ...data.display, ...presentationOf(shown), grouping: shown.grouping };
+	});
+	const arrivingAt = $derived(
+		!current && navigating.to && !navigating.shallow && navigating.to.url.pathname === basePath
+			? navigating.to.url.searchParams
+			: null
+	);
+	const chosenDisplay = $derived(
+		arrivingAt && carriesDisplay(arrivingAt) ? readDisplay(arrivingAt, surfaceDefaults.tasks) : display
+	);
+
+	$effect(() => {
+		if (current || preview || !carriesDisplay(inPlace ?? page.url.searchParams)) return;
+
+		keepDisplay(displayCookie("tasks", data.assigneeId, data.workspace.id), writeDisplay(display));
+	});
+
+	function present(changes: Changes) {
+		void goto(linkWith(changes), { shallow: !current, replace: !current, reset: false });
+	}
 
 	const params = $derived.by(() => {
 		const q = new URLSearchParams();
 
 		for (const [kind, value] of Object.entries(facets)) if (value) q.set(kind, value);
 
-		for (const [key, value] of writeDisplay(data.display)) q.set(key, value);
+		for (const [key, value] of writeDisplay(display)) q.set(key, value);
 
 		return q;
 	});
@@ -128,48 +233,66 @@
 
 	const buckets = $derived<TaskBucket[]>(
 		preview?.buckets ??
-			(data.display.grouping === "due"
+			(display.grouping === "due"
 				? bucketsOf(loaded, data.assignee, data.now, data.workspace.timezone)
-				: groupsOf(loaded, data.assignee, data.display.grouping, {
+				: groupsOf(loaded, data.assignee, display.grouping, {
 						states: data.states,
 						projects: data.projects ?? [],
 					}))
 	);
 	const total = $derived(buckets.reduce((sum, bucket) => sum + bucket.tasks.length, 0));
 
-	async function loadMore() {
-		if (!nextCursor) return;
-
-		const source = data.rows;
-
-		localPaging = { kind: "loading" };
-
+	async function readRows(cursor: string): Promise<Page<Issue> | null> {
 		const outcome = await attempt({
 			run: () =>
 				api.POST("/workspaces/{workspaceId}/issues/query", {
 					params: { path: { workspaceId: data.workspace.id } },
-					body: { ...data.query, cursor: nextCursor },
+					body: { ...data.query, cursor },
 				}),
 		});
 
-		if (outcome.kind !== "done") {
-			localPaging = { kind: "unavailable" };
-
-			return;
-		}
-
-		accumulated = {
-			source,
-			rows: grew(rows, {
-				rows: outcome.value.issues,
-				nextCursor: outcome.value.nextCursor,
-			}),
-		};
-		localPaging = { kind: "idle" };
+		return outcome.kind === "done"
+			? { rows: outcome.value.issues, nextCursor: outcome.value.nextCursor }
+			: null;
 	}
 
-	const flat = $derived(buckets.flatMap((bucket) => bucket.tasks));
+	async function refreshExtra() {
+		const held = grown;
+		const source = data.rows;
+
+		if (!held || held.rows.length === 0) return;
+
+		const fresh = await gather(readRows, cursorOf(source), held.rows.length);
+
+		if (fresh && data.rows === source && extra === held) extra = { ...fresh, signature: held.signature };
+	}
+
+	async function loadMore() {
+		if (!nextCursor || localPaging.kind === "loading") return;
+
+		const from = signature;
+
+		localPaging = { kind: "loading" };
+
+		const next = await readRows(nextCursor);
+
+		localPaging = next ? { kind: "idle" } : { kind: "unavailable" };
+
+		if (!next || from !== signature) return;
+
+		extra = {
+			signature: from,
+			rows: joined(grown?.rows ?? [], next.rows),
+			nextCursor: next.nextCursor,
+		};
+	}
+
+	const flat = $derived(buckets.flatMap((bucket) => bucket.tasks).filter((task) => !task.draftKey));
 	const referenceWidth = $derived(Math.max(5, ...flat.map((task) => task.id.length)) + 1);
+
+	$effect(() => {
+		if (!current && !preview) handOver(returnTo, { kind: "tasks", listing: { ...data, display } });
+	});
 
 	$effect(() => {
 		if (!current) rememberOrder(returnTo, flat.map((task) => task.id));
@@ -178,6 +301,7 @@
 	const cursor = listCursor(() => ({
 		rows: flat,
 		referenceOf: (task) => task.id,
+		hrefOf: (task) => issueHref(task.id),
 		open: (task) => void goto(issueHref(task.id)),
 	}));
 
@@ -199,21 +323,50 @@
 		const issue = task && issueOf.get(task.id);
 		const state = issue && nthState(data.states, issue.teamId, nth);
 
-		if (!issue || !state || moving.busy(issue.id)) return;
+		if (!issue || !state || issue.state.id === state.id) return;
 
-		const outcome = await moving.once(issue.id, () => setStatus(data.workspace.id, issue, state));
+		const before = issue.state;
 
-		if (!outcome) return;
-		const href = workspacePath(data.workspace.slug, `/issues/${issue.reference}`);
+		if (!(await move(issue, state))) return;
+
+		offerUndo(
+			issue.id,
+			["state"],
+			showSuccess(statusMessage({ kind: "changed", state }, issue.reference), {
+				href: workspacePath(data.workspace.slug, `/issues/${issue.reference}`),
+				onaction: () =>
+					void move(issue, before).then((undone) => {
+						if (undone) showSuccess(`Put ${issue.reference} back`);
+					}),
+			})
+		);
+	}
+
+	async function move(issue: Issue, state: Issue["state"]): Promise<boolean> {
+		withdrawUndo([issue.id], ["state"]);
+
+		const id = edits.begin({ issueId: issue.id, fields: { state } });
+		const outcome = await turns.take(issue.id, () =>
+			sendStatus(data.workspace.id, rowsOf(rows).find((each) => each.id === issue.id) ?? issue, state)
+		);
 
 		if (outcome.kind === "changed") {
-			showSuccess(statusMessage(outcome, issue.reference), { href });
-			await invalidate(keys.issues(data.workspace.id));
-
-			return;
+			edits.settle(id, data.rows);
+		} else {
+			edits.drop(id);
+			showFailure(statusMessage(outcome, issue.reference), {
+				href: workspacePath(data.workspace.slug, `/issues/${issue.reference}`),
+			});
 		}
 
-		if (outcome.kind !== "unchanged") showFailure(statusMessage(outcome, issue.reference), { href });
+		catchUp();
+
+		return outcome.kind === "changed";
+	}
+
+	function catchUp() {
+		if (realtime?.connected) realtime.refetch(keys.issues(data.workspace.id));
+		else void invalidate(keys.issues(data.workspace.id));
 	}
 </script>
 
@@ -241,7 +394,9 @@
 
 			<div class="flex shrink-0 items-center gap-1">
 				<DisplayMenu
-					display={data.display}
+					display={chosenDisplay}
+					onpresent={present}
+					regroups={false}
 					defaults={surfaceDefaults.tasks}
 					groupings={surfaceGroupings.tasks}
 					orderings={surfaceOrderings.tasks}
@@ -253,7 +408,7 @@
 	</div>
 
 
-	<div class="flex-1 overflow-auto px-1.5">
+	<div aria-busy={arrivingAt !== null} class="flex-1 overflow-auto px-1.5 motion-stale">
 		{#if rows.kind === "loading"}
 			<div class="flex flex-col gap-1.5 p-3.5" aria-busy="true">
 				{#each [0, 1, 2] as row (row)}
@@ -303,12 +458,12 @@
 						</Metadata>
 						<span class="h-px flex-1 bg-line-default" aria-hidden="true"></span>
 					</div>
-					{#each bucket.tasks as task (task.id)}
+					{#each bucket.tasks as task (task.draftKey ?? task.id)}
 						<TaskRow
 							{task}
 							href={issueHref(task.id)}
 							cursor={current ? current === task.id : cursor.holds(task)}
-							shown={data.display.shown}
+							shown={display.shown}
 							now={data.now}
 							timezone={data.workspace.timezone}
 							showAssignee={false}

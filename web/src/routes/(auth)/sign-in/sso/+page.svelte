@@ -8,16 +8,20 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import InstanceLine from "#lib/components/norn/instance-line.svelte";
+	import DroppedSubmission, { Dropped } from "#lib/auth/dropped-submission.svelte";
 	import { workspaceEntrySchema } from "#lib/auth/workspace-entry-schema.js";
 	import type { PageProps } from "./$types";
 
 	let { data }: PageProps = $props();
+
+	const dropped = new Dropped();
 
 	// svelte-ignore state_referenced_locally
 	const form = superForm(data.form, {
 		id: "workspace-entry",
 		validators: zod4Client(workspaceEntrySchema),
 		resetForm: false,
+		...dropped.events,
 	});
 
 	const { form: formData, enhance, submitting } = form;
@@ -30,6 +34,8 @@
 	description="Enter your workspace address to continue with your sign-in provider."
 >
 	{#snippet content()}
+		<DroppedSubmission {dropped} />
+
 		<form method="POST" use:enhance class="flex flex-col gap-1">
 			<Form.Field {form} name="workspace" class="gap-1.5">
 				<Form.Control>

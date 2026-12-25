@@ -37,6 +37,28 @@ export type RunnersView =
 	| { kind: "forbidden" }
 	| { kind: "unavailable" };
 
+function withGroups(view: RunnersView, change: (group: AgentMachines) => AgentMachines): RunnersView {
+	return view.kind === "ready" || view.kind === "empty"
+		? { ...view, groups: view.groups.map(change) }
+		: view;
+}
+
+export function withMachine(id: string, change: (machine: Runner) => Runner) {
+	return (view: RunnersView): RunnersView =>
+		withGroups(view, (group) => ({
+			...group,
+			machines: group.machines.map((machine) => (machine.id === id ? change(machine) : machine)),
+		}));
+}
+
+export function withFolder(folder: Codebase) {
+	return (view: RunnersView): RunnersView =>
+		withGroups(view, (group) => ({
+			...group,
+			codebases: group.codebases.map((held) => (held.id === folder.id ? folder : held)),
+		}));
+}
+
 export function agentOf(registered: WorkspaceAgent): MachineAgent {
 	return {
 		id: registered.agent.id,
@@ -57,6 +79,8 @@ export type RunnerFailure =
 	| { kind: "unavailable" };
 
 export const liveRefreshMs = 15_000;
+
+export const awaitedRefreshMs = 4_000;
 
 export const installCommand = "curl -fsSL https://get.norn.so/runner | bash";
 

@@ -1,131 +1,143 @@
+import type { RequestEvent } from "@sveltejs/kit";
 import type { ActivityFeed } from "#lib/activity/activity.js";
 import { keys } from "#lib/api/keys.js";
-import { reachInstance } from "#lib/auth/instance.js";
 import {
 	listedCapabilities,
 	listedLibrary,
 	type AgentCapabilities,
 	type AgentLibraryListing,
 } from "#lib/agents/agent-capabilities.js";
-import { connectMcpServer, mcpConnectForm, type McpConnectForm } from "#lib/agents/mcp-connect.server.js";
-import { connectTelegram, telegramConnectForm, type TelegramConnectForm } from "#lib/agents/telegram-connect.server.js";
+import { agentActivityPage } from "#lib/agents/agent-record.js";
+import { agentTab } from "#lib/agents/agent-tabs.js";
+import {
+	connectMcpServer,
+	mcpConnectForm,
+	type McpConnectForm,
+} from "#lib/agents/mcp-connect.server.js";
+import {
+	connectTelegram,
+	telegramConnectForm,
+	type TelegramConnectForm,
+} from "#lib/agents/telegram-connect.server.js";
 import type { TelegramPanel } from "#lib/agents/telegram.js";
-import type { AgentRecord } from "#lib/agents/agent-record.js";
-import type { APIScope } from "#lib/agents/agents.js";
-import type { Project } from "#lib/projects/projects.js";
+import { agentRecordPreviewStates } from "./preview";
 import type { Actions, PageServerLoad } from "./$types";
 
-export type AgentRecordData = {
-	record: AgentRecord;
-	activity: ActivityFeed;
-	capabilities: AgentCapabilities;
-	library: AgentLibraryListing;
-	selfHosted: boolean;
-	connectForm: McpConnectForm;
-	telegram: TelegramPanel;
-	telegramForm: TelegramConnectForm;
-	projects: Project[];
-	grantable: APIScope[] | null;
-};
+export type AgentPanel =
+	| { kind: "record" }
+	| {
+			kind: "capabilities";
+			capabilities: AgentCapabilities;
+			library: AgentLibraryListing;
+			connectForm: McpConnectForm;
+	  }
+	| { kind: "telegram"; telegram: TelegramPanel; connectForm: TelegramConnectForm }
+	| { kind: "activity"; feed: ActivityFeed };
+
+type AgentPath = { workspaceId: string; agentId: string };
 
 export const load: PageServerLoad = async ({
 	depends,
 	locals,
 	params,
-	parent,
+	route,
 	url,
-}): Promise<AgentRecordData> => {
-	const { workspace, projects } = await parent();
-	depends(keys.agent(workspace.id, params.agentId));
-	depends(keys.agentCapabilities(workspace.id, params.agentId));
-	depends(keys.agentLibrary(workspace.id));
-	depends(keys.agentTelegram(workspace.id, params.agentId));
+}): Promise<{ panel: AgentPanel }> => {
+	const scope = locals.scope({ params, url });
 
+	depends(keys.page(route.id));
+
+	const preview = import.meta.env.DEV
+		? agentRecordPreviewStates[url.searchParams.get("state") ?? ""]
+		: undefined;
+	const tab = preview?.tab ?? agentTab(url.searchParams);
+	const { workspace } = await scope.reach();
 	const path = { workspaceId: workspace.id, agentId: params.agentId };
 
-	const [agent, activity, capabilities, library, instance, connectForm, telegram, telegramForm, grants] = await Promise.all([
-		locals.api.GET("/workspaces/{workspaceId}/agents/{agentId}", { params: { path } }),
-		locals.api.GET("/workspaces/{workspaceId}/agents/{agentId}/activity", {
-			params: { path, query: { limit: 50 } },
+	switch (tab) {
+		case "capabilities":
+			depends(keys.agentCapabilities(workspace.id, params.agentId));
+			depends(keys.agentLibrary(workspace.id));
+
+			return { panel: await capabilitiesPanel(locals.api, path, url.pathname) };
+		case "telegram":
+			depends(keys.agentTelegram(workspace.id, params.agentId));
+
+			return { panel: await telegramPanel(locals.api, path) };
+		case "activity":
+			return { panel: await activityPanel(locals.api, path) };
+		default:
+			return { panel: { kind: "record" } };
+	}
+};
+
+async function capabilitiesPanel(
+	api: RequestEvent["locals"]["api"],
+	path: AgentPath,
+	pathname: string
+): Promise<AgentPanel> {
+	const [capabilities, library, connectForm] = await Promise.all([
+		api.GET("/workspaces/{workspaceId}/agents/{agentId}/capabilities", { params: { path } }),
+		api.GET("/workspaces/{workspaceId}/agent-library", {
+			params: { path: { workspaceId: path.workspaceId } },
 		}),
-		locals.api.GET("/workspaces/{workspaceId}/agents/{agentId}/capabilities", { params: { path } }),
-		locals.api.GET("/workspaces/{workspaceId}/agent-library", {
-			params: { path: { workspaceId: workspace.id } },
-		}),
-		reachInstance(locals.api, url),
-		mcpConnectForm(workspace.id, `${url.pathname}?tab=capabilities`),
-		locals.api.GET("/workspaces/{workspaceId}/agents/{agentId}/telegram", { params: { path } }),
-		telegramConnectForm(workspace.id, params.agentId),
-		locals.api.GET("/workspaces/{workspaceId}/agents/grantable-scopes", {
-			params: { path: { workspaceId: workspace.id } },
-		}),
+		mcpConnectForm(path.workspaceId, `${pathname}?tab=capabilities`),
 	]);
 
-	const listedCapability: AgentCapabilities = capabilities.data
-		? listedCapabilities(capabilities.data.skills, capabilities.data.mcpServers)
-		: capabilities.response.status === 403 || capabilities.response.status === 404
-			? { kind: "forbidden" }
-			: { kind: "unavailable" };
-
-	const listedLibraryItems: AgentLibraryListing = library.data
-		? listedLibrary(library.data)
-		: library.response.status === 403
-			? { kind: "forbidden" }
-			: { kind: "unavailable" };
-
-	const telegramPanel: TelegramPanel = telegram.data
-		? { kind: "connected", bot: telegram.data }
-		: telegram.response.status === 404
-			? { kind: "disconnected" }
-			: telegram.response.status === 403
+	return {
+		kind: "capabilities",
+		capabilities: capabilities.data
+			? listedCapabilities(capabilities.data.skills, capabilities.data.mcpServers)
+			: capabilities.response.status === 403 || capabilities.response.status === 404
 				? { kind: "forbidden" }
-				: { kind: "unavailable" };
-
-	const shared = {
-		capabilities: listedCapability,
-		library: listedLibraryItems,
-		selfHosted: instance.selfHosted,
+				: { kind: "unavailable" },
+		library: library.data
+			? listedLibrary(library.data)
+			: library.response.status === 403
+				? { kind: "forbidden" }
+				: { kind: "unavailable" },
 		connectForm,
-		telegram: telegramPanel,
-		telegramForm,
-		projects: projects.filter((project) => !project.archived),
-		grantable: grants.data?.scopes ?? null,
 	};
+}
 
-	if (agent.error || !agent.data) {
-		const status = agent.response.status;
-		const record: AgentRecord =
-			status === 403
-				? { kind: "forbidden" }
-				: status === 404
-					? { kind: "missing" }
-					: status === 409
-						? { kind: "authority_missing" }
-						: { kind: "unavailable" };
-
-		return { record, activity: { kind: "unavailable" }, ...shared };
-	}
-
-	const record: AgentRecord = { kind: "ready", value: agent.data };
-
-	if (activity.error || !activity.data) {
-		return { record, activity: { kind: "unavailable" }, ...shared };
-	}
-
-	if (activity.data.events.length === 0) {
-		return { record, activity: { kind: "empty" }, ...shared };
-	}
+async function telegramPanel(
+	api: RequestEvent["locals"]["api"],
+	path: AgentPath
+): Promise<AgentPanel> {
+	const [telegram, connectForm] = await Promise.all([
+		api.GET("/workspaces/{workspaceId}/agents/{agentId}/telegram", { params: { path } }),
+		telegramConnectForm(path.workspaceId, path.agentId),
+	]);
 
 	return {
-		record,
-		activity: {
-			kind: "ready",
-			events: activity.data.events,
-			nextCursor: activity.data.nextCursor,
-		},
-		...shared,
+		kind: "telegram",
+		telegram: telegram.data
+			? { kind: "connected", bot: telegram.data }
+			: telegram.response.status === 404
+				? { kind: "disconnected" }
+				: telegram.response.status === 403
+					? { kind: "forbidden" }
+					: { kind: "unavailable" },
+		connectForm,
 	};
-};
+}
+
+async function activityPanel(
+	api: RequestEvent["locals"]["api"],
+	path: AgentPath
+): Promise<AgentPanel> {
+	const { data } = await api.GET("/workspaces/{workspaceId}/agents/{agentId}/activity", {
+		params: { path, query: { limit: agentActivityPage } },
+	});
+
+	if (!data) return { kind: "activity", feed: { kind: "unavailable" } };
+	if (data.events.length === 0) return { kind: "activity", feed: { kind: "empty" } };
+
+	return {
+		kind: "activity",
+		feed: { kind: "ready", events: data.events, nextCursor: data.nextCursor },
+	};
+}
 
 export const actions: Actions = {
 	connect: connectMcpServer,

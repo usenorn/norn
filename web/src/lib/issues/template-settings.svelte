@@ -1,120 +1,105 @@
 <script lang="ts">
+	import { invalidate } from "#lib/api/invalidate.js";
+	import { page } from "$app/state";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import Chisel from "#lib/components/norn/chisel.svelte";
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
 	import Heading from "#lib/components/norn/heading.svelte";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
-	import Notice from "#lib/components/norn/notice.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import * as Dialog from "#lib/components/ui/dialog/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
-	import { Input } from "#lib/components/ui/input/index.js";
-	import { Label } from "#lib/components/ui/label/index.js";
-	import Editor from "#lib/editor/editor.svelte";
-	import { asDocument, emptyDocument, type Document } from "#lib/editor/document.js";
+	import { api } from "#lib/api/index.js";
+	import { keys } from "#lib/api/keys.js";
+	import { SettingEdits } from "#lib/api/setting-edits.svelte.js";
+	import { showSuccess } from "#lib/toast/toasts.js";
+	import TemplateDialog, { type TemplateRefusal } from "./template-dialog.svelte";
+	import type { TemplateInput } from "./template-schema";
 	import {
-		readTemplates,
-		removeTemplate,
-		saveTemplate,
+		readTemplateFailure,
 		templateFailureMessage,
-		templateFields,
-		templatesFor,
+		templateRequest,
 		templatesOf,
+		withoutTemplate,
+		withTemplate,
 		type IssueTemplate,
-		type TemplateFailure,
-		type TemplateField,
 		type TemplateList,
-	} from "#lib/issues/templates.js";
+	} from "./templates";
 
 	let {
 		workspaceId,
 		workspace,
 		teamId,
 		teamName,
+		list,
 		locked = false,
 	}: {
 		workspaceId: string;
 		workspace: string;
 		teamId: string;
 		teamName: string;
+		list: TemplateList;
 		locked?: boolean;
 	} = $props();
 
-	let list = $state.raw<TemplateList>({ kind: "loading" });
-	let failure = $state.raw<TemplateFailure | null>(null);
-	let editing = $state(false);
-	let working = $state(false);
+	const edits = new SettingEdits<TemplateList>(() => invalidate(keys.page(page.route.id)));
 
-	let templateId = $state("");
-	let name = $state("");
-	let description = $state("");
-	let title = $state("");
-	let body = $state.raw<Document>(emptyDocument);
-	let required = $state.raw<TemplateField[]>([]);
+	let dialog = $state<TemplateDialog>();
+	let removing = $state.raw<IssueTemplate | null>(null);
 
-	const templates = $derived(templatesOf(list).filter((template) => template.teamId === teamId));
+	const current = $derived(edits.over(list));
+	const templates = $derived(templatesOf(current).filter((template) => template.teamId === teamId));
 
-	$effect(() => {
-		void refresh();
-	});
+	async function save(
+		input: TemplateInput,
+		stored: IssueTemplate | null
+	): Promise<TemplateRefusal | null> {
+		let field: TemplateRefusal["field"] = "";
 
-	async function refresh() {
-		list = templatesFor(await readTemplates(workspaceId, teamId));
-	}
+		const line = await edits.perform({
+			control: "save",
+			loaded: () => list,
+			run: () =>
+				api.PUT("/workspaces/{workspaceId}/issue-templates", {
+					params: { path: { workspaceId } },
+					body: templateRequest(teamId, input, stored),
+				}),
+			confirmed: (saved) => (value) => withTemplate(value, saved),
+			refused: (problem) => {
+				const failure = readTemplateFailure(problem);
 
-	function start(template?: IssueTemplate) {
-		templateId = template?.id ?? "";
-		name = template?.name ?? "";
-		description = template?.description ?? "";
-		title = template?.title ?? "";
-		body = asDocument(template?.bodyDoc ?? emptyDocument);
-		required = template?.requiredFields ?? [];
-		failure = null;
-		editing = true;
-	}
+				if (failure.kind === "name_used") field = "name";
 
-	function insist(field: TemplateField, on: boolean) {
-		required = on ? [...required, field] : required.filter((held) => held !== field);
-	}
-
-	async function keep() {
-		if (name.trim() === "") return;
-
-		working = true;
-		failure = null;
-
-		const outcome = await saveTemplate(workspaceId, {
-			templateId: templateId || undefined,
-			teamId,
-			name: name.trim(),
-			description,
-			title,
-			body,
-			requiredFields: required,
+				return templateFailureMessage(failure);
+			},
 		});
 
-		working = false;
+		if (line !== null) return { field, line };
 
-		if (outcome.failure) {
-			failure = outcome.failure;
+		showSuccess(stored ? `Saved ${input.name}` : `Added ${input.name}`);
 
-			return;
-		}
-
-		editing = false;
-		await refresh();
+		return null;
 	}
 
-	async function forget(template: IssueTemplate) {
-		working = true;
-		failure = null;
+	async function forget(): Promise<string | null> {
+		const template = removing;
 
-		if (!(await removeTemplate(workspaceId, template.id))) {
-			failure = { kind: "unavailable" };
-		}
+		if (!template) return null;
 
-		working = false;
-		await refresh();
+		const line = await edits.perform({
+			control: "remove",
+			loaded: () => list,
+			run: () =>
+				api.DELETE("/workspaces/{workspaceId}/issue-templates/{templateId}", {
+					params: { path: { workspaceId, templateId: template.id } },
+				}),
+			confirmed: () => (value) => withoutTemplate(value, template.id),
+			refused: (problem) => templateFailureMessage(readTemplateFailure(problem)),
+		});
+
+		if (line === null) showSuccess(`Removed ${template.name}`);
+
+		return line;
 	}
 </script>
 
@@ -126,17 +111,13 @@
 		</SupportingText>
 	</div>
 
-	{#if failure}
-		<Notice variant="destructive" title="Couldn’t update the template">
-			{templateFailureMessage(failure)}
-		</Notice>
-	{/if}
-
-	{#if list.kind === "loading"}
+	{#if current.kind === "loading"}
 		<Skeleton class="h-16" aria-busy="true" />
-	{:else if list.kind === "unavailable"}
-		<SupportingText size="body">We could not read this team's templates.</SupportingText>
-	{:else if templates.length > 0}
+	{:else if current.kind === "unavailable"}
+		<LoadFailure resource="this team’s templates" retry />
+	{:else if templates.length === 0}
+		<SupportingText size="body">{teamName} keeps no templates yet.</SupportingText>
+	{:else}
 		<ul class="flex flex-col rounded-md border border-line-default">
 			{#each templates as template (template.id)}
 				<li
@@ -153,10 +134,10 @@
 							</Metadata>
 						{/if}
 					</span>
-					<Button variant="ghost" size="sm" disabled={locked || working} onclick={() => start(template)}>
+					<Button variant="ghost" size="sm" disabled={locked} onclick={() => dialog?.open(template)}>
 						Edit
 					</Button>
-					<Button variant="ghost" size="sm" disabled={locked || working} onclick={() => forget(template)}>
+					<Button variant="ghost" size="sm" disabled={locked} onclick={() => (removing = template)}>
 						Remove
 					</Button>
 				</li>
@@ -165,91 +146,24 @@
 	{/if}
 
 	<div>
-		<Button variant="secondary" disabled={locked || working} onclick={() => start()}>
+		<Button variant="secondary" disabled={locked} onclick={() => dialog?.open(null)}>
 			<Chisel name="add" />
 			Add a template
 		</Button>
 	</div>
 </section>
 
-<Dialog.Root bind:open={editing}>
-	<Dialog.Content class="max-h-[calc(100dvh-6rem)] overflow-y-auto sm:max-w-2xl">
-		<Dialog.Header>
-			<Dialog.Title>{templateId ? "Change this template" : "A new template"}</Dialog.Title>
-			<Dialog.Description>
-				What an issue raised from this starts with. Anything the person raising it chooses wins
-				over what the template offers.
-			</Dialog.Description>
-		</Dialog.Header>
+<TemplateDialog bind:this={dialog} {workspaceId} {workspace} onsave={save} />
 
-		<div class="flex flex-col gap-3.5">
-			<div class="flex flex-col gap-1.5">
-				<Label for="template-name">Name</Label>
-				<Input id="template-name" bind:value={name} placeholder="Bug report" disabled={working} />
-			</div>
-
-			<div class="flex flex-col gap-1.5">
-				<Label for="template-description">What it is for</Label>
-				<Input
-					id="template-description"
-					bind:value={description}
-					placeholder="Shown beside the name when choosing one"
-					disabled={working}
-				/>
-			</div>
-
-			<div class="flex flex-col gap-1.5">
-				<Label for="template-title">The title it starts with</Label>
-				<Input
-					id="template-title"
-					bind:value={title}
-					placeholder="Left empty, the person writes their own"
-					disabled={working}
-				/>
-			</div>
-
-			<div class="flex flex-col gap-1.5">
-				<span class="text-sm font-medium text-ink-900">The description it starts with</span>
-				<div class="rounded-md border border-line-default px-2.5 pb-1 motion-control focus-within:border-ring">
-					<Editor
-						bind:document={body}
-						{workspaceId}
-						{workspace}
-						disabled={working}
-						placeholder="The headings and prompts an issue of this kind starts with"
-						label="The description this template starts with"
-					/>
-				</div>
-			</div>
-
-			<fieldset class="flex flex-col gap-1.5">
-				<legend class="text-sm font-medium text-ink-900">What it insists on</legend>
-				<SupportingText>
-					An issue raised from this template is refused until these are chosen.
-				</SupportingText>
-				<div class="flex flex-wrap gap-x-4 gap-y-1.5 pt-1">
-					{#each templateFields as choice (choice.field)}
-						<div class="flex items-center gap-1.5">
-							<Checkbox
-								id="template-requires-{choice.field}"
-								checked={required.includes(choice.field)}
-								disabled={working}
-								onCheckedChange={(on) => insist(choice.field, on === true)}
-							/>
-							<Label for="template-requires-{choice.field}" class="font-normal">
-								{choice.label}
-							</Label>
-						</div>
-					{/each}
-				</div>
-			</fieldset>
-		</div>
-
-		<Dialog.Footer>
-			<Button variant="ghost" disabled={working} onclick={() => (editing = false)}>Cancel</Button>
-			<Button disabled={working || name.trim() === ""} onclick={keep}>
-				{working ? "Saving" : "Save template"}
-			</Button>
-		</Dialog.Footer>
-	</Dialog.Content>
-</Dialog.Root>
+<ConfirmDialog
+	bind:open={
+		() => removing !== null,
+		(open) => {
+			if (!open) removing = null;
+		}
+	}
+	title="Remove {removing?.name ?? "this template"}?"
+	description="Nobody can start an issue from it any more. Issues already raised from it stay as they are."
+	action="Remove template"
+	onconfirm={forget}
+/>

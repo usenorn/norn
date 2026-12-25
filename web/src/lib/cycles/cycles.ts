@@ -12,6 +12,7 @@ export type CycleScopeChange = components["schemas"]["CycleScopeChange"];
 export type CycleScope = components["schemas"]["CycleScope"];
 export type TeamCycle = components["schemas"]["TeamCycle"];
 export type CycleReport = components["schemas"]["CycleReport"];
+export type CycleOutcome = components["schemas"]["CycleOutcome"];
 export type CycleBurndown = components["schemas"]["CycleBurndown"];
 export type CycleBurndownPoint = components["schemas"]["CycleBurndownPoint"];
 export type CycleResult = components["schemas"]["CycleResult"];
@@ -87,10 +88,9 @@ export type CycleDetail =
 	| {
 			kind: "ready";
 			cycle: Cycle;
-			scope: CycleScope;
 			report: CycleReport;
 			others: Cycle[];
-			previous: CycleReport | undefined;
+			previous: CycleOutcome | undefined;
 			nextNumber: number | null;
 	  };
 

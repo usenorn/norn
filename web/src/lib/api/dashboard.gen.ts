@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Report whether the service can reach its stores */
+        get: operations["getReadiness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/instance": {
         parameters: {
             query?: never;
@@ -100,6 +117,26 @@ export interface paths {
         put?: never;
         /** Finish a sign-in with the code that was sent */
         post: operations["verifySignInCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/login/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace the code of a sign-in that is still open and send the new one
+         * @description The code sent before stops working. Wrong answers already given still count, so asking again buys time and not guesses.
+         */
+        post: operations["resendSignInCode"];
         delete?: never;
         options?: never;
         head?: never;
@@ -816,7 +853,8 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /** Find one member of the workspace */
+        get: operations["getWorkspaceMember"];
         put?: never;
         post?: never;
         /** Remove a member, optionally handing their work to another member */
@@ -1906,6 +1944,23 @@ export interface paths {
         post?: never;
         /** Revoke a token reaching this workspace, as one of its administrators */
         delete: operations["revokeWorkspaceAPIToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/states": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the workflow states of every team the caller can see */
+        get: operations["listWorkspaceWorkflowStates"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3262,15 +3317,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/cycles/{cycleId}/scope": {
+    "/workspaces/{workspaceId}/cycles/{cycleId}/outcome": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Separate the cycle's original scope from what changed after it started */
-        get: operations["getWorkspaceCycleScope"];
+        /** Read what a cycle achieved, without the work it held */
+        get: operations["getWorkspaceCycleOutcome"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3327,6 +3382,23 @@ export interface paths {
         put?: never;
         /** Start a project */
         post: operations["createWorkspaceProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/projects/by-slug/{projectSlug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read one project and what its page shows, by the slug in its address */
+        get: operations["getWorkspaceProjectBySlug"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3488,6 +3560,25 @@ export interface paths {
         put?: never;
         /** Write a doc for an audience, optionally beneath another doc */
         post: operations["createWorkspaceDoc"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/docs/outline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+            };
+            cookie?: never;
+        };
+        /** The whole tree of active docs this caller may read, by title and place only */
+        get: operations["getWorkspaceDocOutline"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4199,6 +4290,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/notifications/unread-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Count the inbox entries you have not read */
+        get: operations["countUnreadWorkspaceNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/notifications/read": {
         parameters: {
             query?: never;
@@ -4244,7 +4352,8 @@ export interface paths {
         put?: never;
         /** Hide one thread until a chosen time */
         post: operations["snoozeWorkspaceNotification"];
-        delete?: never;
+        /** Bring a hidden thread back before its time */
+        delete: operations["wakeWorkspaceNotification"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4737,7 +4846,8 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /** Read one connected repository */
+        get: operations["getWorkspaceSourceControlRepository"];
         put?: never;
         post?: never;
         /** Disconnect a repository, leaving every link and mirror it made readable */
@@ -6406,7 +6516,7 @@ export interface components {
             parentId: string | null;
         };
         IssueChildren: {
-            issues: components["schemas"]["Issue"][];
+            issues: components["schemas"]["IssueSummary"][];
             progress: components["schemas"]["IssueProgress"];
         };
         IssueQuestionList: {
@@ -6653,6 +6763,10 @@ export interface components {
         WorkflowStateConflictProblem: components["schemas"]["Problem"] & {
             /** @enum {string} */
             code: "state_name_taken" | "state_last_in_category" | "state_is_default" | "state_is_completion";
+        };
+        IssueTemplateConflictProblem: components["schemas"]["Problem"] & {
+            /** @enum {string} */
+            code: "template_name_taken" | "template_limit_reached";
         };
         /** @enum {string} */
         IssuePriority: "urgent" | "high" | "medium" | "low" | "none";
@@ -7746,7 +7860,7 @@ export interface components {
             version?: number;
             conflicts?: string[];
             labels?: components["schemas"]["Label"][];
-            children?: components["schemas"]["Issue"][];
+            children?: components["schemas"]["IssueSummary"][];
             relation?: components["schemas"]["IssueRelation"];
         };
         CycleConflictProblem: components["schemas"]["Problem"] & {
@@ -7774,16 +7888,13 @@ export interface components {
         ProjectState: "planned" | "active" | "paused" | "completed" | "cancelled";
         /** @enum {string} */
         ProjectHealth: "on_track" | "at_risk" | "off_track";
-        Project: {
+        ProjectSummary: {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
             workspaceId: string;
             slug: string;
             name: string;
-            description: string;
-            /** @description Standing instructions for agents at this level, written the way an AGENTS.md file is. The workspace's, the project's and the agent's own instructions are added together rather than replacing one another, the workspace's carrying the most weight. */
-            agentInstructions?: string;
             state: components["schemas"]["ProjectState"];
             /** Format: uuid */
             leadAccountId?: string;
@@ -7800,6 +7911,19 @@ export interface components {
             concealedWork: boolean;
             /** Format: date-time */
             createdAt: string;
+        };
+        Project: components["schemas"]["ProjectSummary"] & {
+            description: string;
+            /** @description Standing instructions for agents at this level, written the way an AGENTS.md file is. The workspace's, the project's and the agent's own instructions are added together rather than replacing one another, the workspace's carrying the most weight. */
+            agentInstructions?: string;
+        };
+        ProjectHome: {
+            project: components["schemas"]["Project"];
+            members: components["schemas"]["ProjectMember"][];
+            links: components["schemas"]["ProjectLink"][];
+            updates: components["schemas"]["ProjectStatusUpdate"][];
+            progress: components["schemas"]["IssueProgress"];
+            activity: components["schemas"]["ActivityPage"];
         };
         CreateProjectRequest: {
             slug: string;
@@ -8082,6 +8206,19 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+        };
+        DocOutlineItem: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            parentId?: string;
+            title: string;
+            audience: components["schemas"]["DocAudience"];
+        };
+        DocOutline: {
+            docs: components["schemas"]["DocOutlineItem"][];
+            /** @description There are more docs than an outline carries, and the least recently changed are left out. */
+            partial: boolean;
         };
         /** @description What the caller may do with this doc under the permission model. */
         DocViewer: {
@@ -8579,6 +8716,10 @@ export interface components {
             projects: components["schemas"]["PublicRoadmapItem"][];
             issues: components["schemas"]["PublicRoadmapItem"][];
         };
+        PublicRoadmapEntry: {
+            roadmapTitle: string;
+            item: components["schemas"]["PublicRoadmapItem"];
+        };
         PublicRoadmapItem: {
             id: string;
             kind: components["schemas"]["RoadmapEntryKind"];
@@ -8691,7 +8832,8 @@ export interface components {
         CycleReport: {
             cycle: components["schemas"]["Cycle"];
             phase: components["schemas"]["CyclePhase"];
-            issues: components["schemas"]["Issue"][];
+            issues: components["schemas"]["IssueSummary"][];
+            scope: components["schemas"]["CycleScope"];
             results: components["schemas"]["CycleResult"][];
             burndown: components["schemas"]["CycleBurndown"];
             /** @description Unfinished issues of a running or ended cycle that have not changed status for five calendar days. */
@@ -8715,9 +8857,20 @@ export interface components {
             changedAt: string;
         };
         CycleScope: {
-            original: components["schemas"]["Issue"][];
-            added: components["schemas"]["Issue"][];
+            /** @description The issues the cycle holds that joined after it started. */
+            addedIssueIds: string[];
             changes: components["schemas"]["CycleScopeChange"][];
+        };
+        CycleOutcome: {
+            /** @description Whether this cycle's results were recorded when it closed. The counts mean nothing otherwise. */
+            frozen: boolean;
+            /** Format: int32 */
+            complete: number;
+            /**
+             * Format: int32
+             * @description How many unfinished issues went to the next cycle.
+             */
+            carriedOn: number;
         };
         CloseCycleRequest: {
             rollover?: components["schemas"]["CycleRollover"];
@@ -8910,7 +9063,15 @@ export interface components {
             events: components["schemas"]["ActivityEvent"][];
             nextCursor?: string;
         };
-        Issue: {
+        IssueLabel: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            color: components["schemas"]["LabelColor"];
+            /** Format: uuid */
+            groupId?: string;
+        };
+        IssueSummary: {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -8921,12 +9082,10 @@ export interface components {
             referenceKey: string;
             /** Format: int32 */
             version: number;
-            /** @description The text as markdown, rendered from `descriptionDoc`. */
-            description: string;
-            descriptionDoc?: components["schemas"]["Document"];
             priority: components["schemas"]["IssuePriority"];
             /** Format: uuid */
             assigneeAccountId?: string;
+            assigneeName?: string;
             /** Format: int32 */
             estimate?: number;
             /** Format: date */
@@ -8941,7 +9100,12 @@ export interface components {
             /** Format: uuid */
             parentId?: string;
             parentReference?: string;
-            /** Format: int32 */
+            /** @description True when source control no longer moves this issue */
+            automationPaused?: boolean;
+            /**
+             * Format: int32
+             * @description Left out of a list when the issue has no parent.
+             */
             depth?: number;
             /** Format: uuid */
             cycleId?: string;
@@ -8951,10 +9115,12 @@ export interface components {
             projectId?: string;
             projectName?: string;
             projectSlug?: string;
+            /** @description Left out of a list when the issue has no children. */
             childProgress?: components["schemas"]["IssueProgress"];
+            /** @description Left out of a list when nothing blocks the issue. */
             blocked?: boolean;
             state: components["schemas"]["IssueState"];
-            labels: components["schemas"]["Label"][];
+            labels: components["schemas"]["IssueLabel"][];
             /** Format: int32 */
             number: number;
             reference: string;
@@ -8970,6 +9136,11 @@ export interface components {
             triageDecidedAt?: string;
             /** Format: date-time */
             createdAt: string;
+        };
+        Issue: components["schemas"]["IssueSummary"] & {
+            /** @description The text as markdown, rendered from `descriptionDoc`. */
+            description: string;
+            descriptionDoc?: components["schemas"]["Document"];
         };
         IssueState: {
             /** Format: uuid */
@@ -8990,6 +9161,7 @@ export interface components {
          */
         TriageSource: "user" | "token" | "agent" | "email";
         TriageQueue: {
+            /** @description Each carries its description as markdown only, without `descriptionDoc`. */
             issues: components["schemas"]["Issue"][];
             nextCursor?: string;
             /** @description How many are waiting on each team, within the caller's own visibility */
@@ -9163,14 +9335,14 @@ export interface components {
             cursor?: string;
         };
         IssueQueryResult: {
-            issues: components["schemas"]["Issue"][];
+            issues: components["schemas"]["IssueSummary"][];
             /** @description Absent when `perGroup` was asked for, since each group carries its own. */
             nextCursor?: string;
             /** @description Present when a grouping was asked for, one entry per group holding at least one match, counted over the whole filtered set. With `perGroup`, the rows a group contributed to `issues` are the first rows of that group in the requested order, so a group counting more than it contributed was cut short by a limit rather than by a filter. Grouping by label counts an issue once per label it carries, though `issues` still lists it once. */
             groups?: components["schemas"]["IssueGroupTally"][];
         };
         IssuePage: {
-            issues: components["schemas"]["Issue"][];
+            issues: components["schemas"]["IssueSummary"][];
             nextCursor?: string;
         };
         CreateIssueRequest: {
@@ -9199,6 +9371,11 @@ export interface components {
              * @description A cycle on the same team; the issue is filed into it as it is raised
              */
             cycleId?: string;
+            /**
+             * Format: uuid
+             * @description An active issue this one is filed under as it is raised
+             */
+            parentId?: string;
             labelIds?: string[];
             /**
              * Format: uuid
@@ -10232,6 +10409,8 @@ export interface components {
             settledAt?: string;
             /** Format: date-time */
             createdAt: string;
+            /** @description The latest attempt, without its response excerpt; read the delivery for that */
+            lastAttempt?: components["schemas"]["WebhookAttempt"];
         };
         WebhookAttempt: {
             /** Format: int32 */
@@ -10277,6 +10456,11 @@ export interface components {
         ImportDecision: "map" | "create" | "unattributed" | "skip";
         ImportSource: {
             kind: string;
+            /**
+             * Format: int64
+             * @description The largest file this instance takes for an import
+             */
+            maxFileBytes: number;
         };
         /** @description Staged and processed are counters and nothing here says how many there will be. A source is asked for its backlog a page at a time and never for its size. */
         ImportRun: {
@@ -10550,6 +10734,10 @@ export interface components {
         ConfirmPasswordResetRequest: {
             token: string;
             password: string;
+        };
+        Readiness: {
+            /** @enum {string} */
+            status: "ready" | "unavailable";
         };
         Health: {
             /** @enum {string} */
@@ -10961,6 +11149,14 @@ export interface components {
             email: string;
             /** Format: date-time */
             expiresAt: string;
+            /**
+             * Format: date-time
+             * @description Asking for another code is refused before this moment.
+             */
+            resendableAt: string;
+        };
+        ResendSignInCodeRequest: {
+            challengeId: string;
         };
         VerifySignInCodeRequest: {
             challengeId: string;
@@ -11092,9 +11288,19 @@ export interface components {
             /** @description The session this call issued. Name it to act as the account the link created. */
             slot: string;
         };
+        NotificationUnreadCount: {
+            /**
+             * Format: int32
+             * @description Unread threads, counted no further than 1000. A thousand means at least that many.
+             */
+            unread: number;
+        };
         NotificationPage: {
             notifications: components["schemas"]["Notification"][];
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Unread threads, counted no further than 1000. A thousand means at least that many.
+             */
             unread: number;
             nextCursor?: string;
         };
@@ -11325,6 +11531,15 @@ export interface components {
             };
             content: {
                 "application/problem+json": components["schemas"]["WorkflowStateConflictProblem"];
+            };
+        };
+        /** @description The team already keeps a template with that name, or as many as it can */
+        IssueTemplateConflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["IssueTemplateConflictProblem"];
             };
         };
         /** @description The file is too big, or the workspace has no room for it */
@@ -11844,6 +12059,35 @@ export interface operations {
             };
         };
     };
+    getReadiness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The service can take traffic */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Readiness"];
+                };
+            };
+            /** @description A store the service depends on is out of reach */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Readiness"];
+                };
+            };
+        };
+    };
     getInstance: {
         parameters: {
             query?: never;
@@ -11973,6 +12217,33 @@ export interface operations {
                 };
             };
             401: components["responses"]["SignInCodeRejected"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["TooManyAttempts"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    resendSignInCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResendSignInCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description A new code is on its way */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInChallenge"];
+                };
+            };
             409: components["responses"]["Problem"];
             429: components["responses"]["TooManyAttempts"];
             500: components["responses"]["Problem"];
@@ -13449,6 +13720,33 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+                accountId: components["parameters"]["AccountId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The membership */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Membership"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
@@ -15577,6 +15875,32 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    listWorkspaceWorkflowStates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The states of each visible team, ordered within their team */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowState"][];
+                };
             };
             401: components["responses"]["Problem"];
             403: components["responses"]["Forbidden"];
@@ -17735,7 +18059,7 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
+            409: components["responses"]["IssueTemplateConflict"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
@@ -18529,7 +18853,7 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
-    getWorkspaceCycleScope: {
+    getWorkspaceCycleOutcome: {
         parameters: {
             query?: never;
             header?: never;
@@ -18541,13 +18865,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The cycle's scope and its changes */
+            /** @description The cycle's outcome */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CycleScope"];
+                    "application/json": components["schemas"]["CycleOutcome"];
                 };
             };
             401: components["responses"]["Problem"];
@@ -18698,7 +19022,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Project"][];
+                    "application/json": components["schemas"]["ProjectSummary"][];
                 };
             };
             401: components["responses"]["Problem"];
@@ -18734,6 +19058,33 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             409: components["responses"]["ProjectConflict"];
             422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceProjectBySlug: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+                projectSlug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The project with its people, links, updates, progress and latest activity */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectHome"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
@@ -19171,6 +19522,31 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             409: components["responses"]["DocConflict"];
             422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceDocOutline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The docs, most recently changed first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocOutline"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Forbidden"];
             500: components["responses"]["Problem"];
         };
     };
@@ -20327,7 +20703,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PublicRoadmapItem"];
+                    "application/json": components["schemas"]["PublicRoadmapEntry"];
                 };
             };
             401: components["responses"]["Problem"];
@@ -20377,7 +20753,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PublicRoadmapItem"];
+                    "application/json": components["schemas"]["PublicRoadmapEntry"];
                 };
             };
             404: components["responses"]["Problem"];
@@ -20411,6 +20787,31 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Forbidden"];
             422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    countUnreadWorkspaceNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The number of unread entries in your inbox */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationUnreadCount"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Forbidden"];
             500: components["responses"]["Problem"];
         };
     };
@@ -20491,6 +20892,32 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    wakeWorkspaceNotification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+                subjectKind: components["parameters"]["NotificationSubjectKind"];
+                subjectId: components["parameters"]["NotificationSubjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The thread is back in the inbox */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
@@ -21547,6 +21974,33 @@ export interface operations {
             429: components["responses"]["SourceControlRateLimited"];
             500: components["responses"]["Problem"];
             503: components["responses"]["SourceControlSealingUnavailable"];
+        };
+    };
+    getWorkspaceSourceControlRepository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+                repositoryId: components["parameters"]["SourceControlRepositoryId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The repository */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceControlRepository"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
         };
     };
     removeWorkspaceSourceControlRepository: {

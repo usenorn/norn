@@ -19,6 +19,7 @@ import (
 
 	"github.com/usenorn/norn/internal/config"
 	"github.com/usenorn/norn/internal/entity"
+	"github.com/usenorn/norn/internal/observability/tracing"
 	"github.com/usenorn/norn/internal/pkg/outbound"
 )
 
@@ -54,14 +55,14 @@ func New(cfg config.SourceControl) (*Client, error) {
 		granted: make(map[string]*http.Client, 2),
 		http: &http.Client{
 			Timeout: cfg.RequestTimeout,
-			Transport: &http.Transport{
+			Transport: &tracing.Transport{Inner: &http.Transport{
 				Proxy:                 http.ProxyFromEnvironment,
 				DialContext:           dialer.DialContext,
 				TLSHandshakeTimeout:   cfg.DialTimeout,
 				ResponseHeaderTimeout: cfg.RequestTimeout,
 				ForceAttemptHTTP2:     true,
 				MaxIdleConnsPerHost:   4,
-			},
+			}},
 		},
 		limit: cfg.MaxResponseSize,
 	}, nil
@@ -181,7 +182,7 @@ func (c *Client) clientFor(trust entity.SCMTrust) (*http.Client, error) {
 		return nil, err
 	}
 
-	built := &http.Client{Timeout: c.cfg.RequestTimeout, Transport: transport}
+	built := &http.Client{Timeout: c.cfg.RequestTimeout, Transport: &tracing.Transport{Inner: transport}}
 	c.granted[key] = built
 
 	return built, nil

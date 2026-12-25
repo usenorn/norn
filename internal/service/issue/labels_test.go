@@ -72,6 +72,8 @@ func TestAnIssueMayCarrySeveralLabelsFromDifferentGroups(t *testing.T) {
 			applied.Version,
 		)
 	}
+
+	h.heard(t, entity.EventIssueUpdated)
 }
 
 func TestASubmissionCarryingTwoLabelsFromOneGroupIsRefusedAndNothingIsWritten(t *testing.T) {
@@ -244,25 +246,18 @@ func (h *harness) expectLabelLock(
 
 	h.issues.EXPECT().LockByID(gomock.Any(), workspaceID, issueID, gomock.Any()).Return(issue, nil)
 
-	read := h.issues.EXPECT().
-		GetVisible(gomock.Any(), workspaceID, issueID, gomock.Any()).
-		Return(issue, nil)
-
 	h.issues.EXPECT().
-		GetVisible(gomock.Any(), workspaceID, issueID, gomock.Any()).
-		DoAndReturn(func(_ context.Context, _, _ uuid.UUID, _ entity.TeamScope) (entity.Issue, error) {
+		StampLabels(gomock.Any(), issueID, 1, gomock.Any()).
+		DoAndReturn(func(_ context.Context, _ uuid.UUID, version int, _ time.Time) (entity.Issue, error) {
 			return entity.Issue{
 				ID:          issueID,
 				WorkspaceID: workspaceID,
 				TeamID:      teamID,
-				Version:     issue.Version + 1,
+				Version:     version + 1,
 				Labels:      h.labelled,
 			}, nil
 		}).
-		After(read).
 		AnyTimes()
-
-	h.issues.EXPECT().StampLabels(gomock.Any(), issueID, 1, gomock.Any()).Return(nil).AnyTimes()
 	h.activity.EXPECT().Record(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 }
 
@@ -284,10 +279,6 @@ func TestChangingTheLabelsIsWrittenIntoTheHistoryAndBumpsTheRow(t *testing.T) {
 
 	h.expectScope(workspaceID, entity.TeamScope{WorkspaceID: workspaceID, AllTeams: true})
 	h.issues.EXPECT().LockByID(gomock.Any(), workspaceID, issueID, gomock.Any()).Return(issue, nil)
-	h.issues.EXPECT().
-		GetVisible(gomock.Any(), workspaceID, issueID, gomock.Any()).
-		Return(issue, nil).
-		Times(2)
 	h.labels.EXPECT().
 		ListByIDs(gomock.Any(), workspaceID, []uuid.UUID{after.ID}).
 		Return([]entity.Label{after}, nil)
@@ -296,10 +287,10 @@ func TestChangingTheLabelsIsWrittenIntoTheHistoryAndBumpsTheRow(t *testing.T) {
 	stamped := 0
 	h.issues.EXPECT().
 		StampLabels(gomock.Any(), issueID, 4, gomock.Any()).
-		DoAndReturn(func(_ context.Context, _ uuid.UUID, _ int, _ time.Time) error {
+		DoAndReturn(func(_ context.Context, _ uuid.UUID, _ int, _ time.Time) (entity.Issue, error) {
 			stamped++
 
-			return nil
+			return entity.Issue{}, nil
 		})
 
 	var recorded entity.Activity
@@ -389,7 +380,6 @@ func TestReapplyingTheSameLabelsChangesNothingAndWritesNoHistory(t *testing.T) {
 
 	h.expectScope(workspaceID, entity.TeamScope{WorkspaceID: workspaceID, AllTeams: true})
 	h.issues.EXPECT().LockByID(gomock.Any(), workspaceID, issueID, gomock.Any()).Return(issue, nil)
-	h.issues.EXPECT().GetVisible(gomock.Any(), workspaceID, issueID, gomock.Any()).Return(issue, nil)
 	h.labels.EXPECT().
 		ListByIDs(gomock.Any(), workspaceID, []uuid.UUID{existing.ID}).
 		Return([]entity.Label{existing}, nil)

@@ -19,6 +19,7 @@ type CreateIssueInput struct {
 	StateID           uuid.UUID
 	CycleID           uuid.UUID
 	ProjectID         uuid.UUID
+	ParentID          uuid.UUID
 	LabelIDs          []uuid.UUID
 	TemplateID        uuid.UUID
 	Origin            *entity.ImportOrigin
@@ -35,6 +36,7 @@ type ListIssuesInput struct {
 	CycleID   *uuid.UUID
 	ProjectID *uuid.UUID
 	Statuses  []entity.IssueStatus
+	Brief     bool
 }
 
 type IssuePage struct {
@@ -50,6 +52,7 @@ type QueryIssuesInput struct {
 	Cursor   string
 	Limit    int
 	PerGroup int
+	Brief    bool
 }
 
 type IssueQueryResult struct {

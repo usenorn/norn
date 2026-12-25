@@ -9,7 +9,7 @@ import type { UploadTask } from "#lib/attachments/upload.js";
 import type { DelegationFailure, DelegationPanel } from "#lib/agents/delegation.js";
 import type { IssueQuestion } from "#lib/questions/questions.js";
 import type { MembershipRole } from "#lib/workspace/members.js";
-import type { IssueDetail } from "./+page.server";
+import type { IssueDetail } from "#lib/issues/detail.js";
 
 export type IssueDetailPreview = { detail: IssueDetail; role?: MembershipRole };
 
@@ -66,17 +66,13 @@ export const issueDetailPreviewStates: Record<string, IssueDetailPreview> = impo
 						labels: [
 							{
 								id: "00000000-0000-4000-8000-000000000702",
-								workspaceId: "00000000-0000-4000-8000-000000000000",
 								groupId: "00000000-0000-4000-8000-000000000601",
 								name: "Major",
-								description: "",
 								color: "orchid",
 							},
 							{
 								id: "00000000-0000-4000-8000-000000000704",
-								workspaceId: "00000000-0000-4000-8000-000000000000",
 								name: "Needs spec",
-								description: "",
 								color: "cyan",
 							},
 						],
@@ -114,13 +110,6 @@ export const issueDetailPreviewStates: Record<string, IssueDetailPreview> = impo
 							isCompletion: true,
 						},
 					],
-					groups: [
-						{
-							id: "00000000-0000-4000-8000-000000000601",
-							workspaceId: "00000000-0000-4000-8000-000000000000",
-							name: "Severity",
-						},
-					],
 					labels: [
 						{
 							id: "00000000-0000-4000-8000-000000000701",
@@ -154,15 +143,11 @@ export const issueDetailPreviewStates: Record<string, IssueDetailPreview> = impo
 						},
 					],
 					relations: [],
-					cycles: [],
-					projects: [],
 					children: [],
 					childProgress: { notStarted: 2, active: 1, complete: 3, abandoned: 0 },
-					candidates: [],
 					comments: { kind: "empty" },
 					attachments: { kind: "empty" },
 					delegation: { kind: "none" },
-					agents: [],
 					changeset: {
 						issueId: "00000000-0000-4000-8000-000000000501",
 						repositories: [
@@ -358,18 +343,13 @@ export const issueDetailPreviewStates: Record<string, IssueDetailPreview> = impo
 							isCompletion: false,
 						},
 					],
-					groups: [],
 					labels: [],
 					relations: [],
-					cycles: [],
-					projects: [],
 					children: [],
 					childProgress: { notStarted: 0, active: 0, complete: 0, abandoned: 0 },
-					candidates: [],
 					comments: { kind: "empty" },
 					attachments: { kind: "empty" },
 					delegation: { kind: "none" },
-					agents: [],
 			runs: [
 					{
 						id: "exec-01M0RCN1M3CGMBD9ZC12S4S5GF",
@@ -441,18 +421,13 @@ export const issueDetailPreviewStates: Record<string, IssueDetailPreview> = impo
 							isCompletion: false,
 						},
 					],
-					groups: [],
 					labels: [],
 					relations: [],
-					cycles: [],
-					projects: [],
 					children: [],
 					childProgress: { notStarted: 0, active: 0, complete: 0, abandoned: 0 },
-					candidates: [],
 					comments: { kind: "empty" },
 					attachments: { kind: "empty" },
 					delegation: { kind: "none" },
-					agents: [],
 			runs: [
 					{
 						id: "exec-01M0RCN1M3CGMBD9ZC12S4S5GF",
@@ -514,18 +489,13 @@ export const issueDetailPreviewStates: Record<string, IssueDetailPreview> = impo
 						createdAt: "2026-07-20T09:00:00Z",
 					},
 					states: [],
-					groups: [],
 					labels: [],
 					relations: [],
-					cycles: [],
-					projects: [],
 					children: [],
 					childProgress: { notStarted: 0, active: 0, complete: 0, abandoned: 0 },
-					candidates: [],
 					comments: { kind: "empty" },
 					attachments: { kind: "empty" },
 					delegation: { kind: "none" },
-					agents: [],
 			runs: [
 					{
 						id: "exec-01M0RCN1M3CGMBD9ZC12S4S5GF",
@@ -586,18 +556,13 @@ export const issueDetailPreviewStates: Record<string, IssueDetailPreview> = impo
 						createdAt: "2026-07-18T09:00:00Z",
 					},
 					states: [],
-					groups: [],
 					labels: [],
 					relations: [],
-					cycles: [],
-					projects: [],
 					children: [],
 					childProgress: { notStarted: 0, active: 0, complete: 0, abandoned: 0 },
-					candidates: [],
 					comments: { kind: "empty" },
 					attachments: { kind: "empty" },
 					delegation: { kind: "none" },
-					agents: [],
 			runs: [
 					{
 						id: "exec-01M0RCN1M3CGMBD9ZC12S4S5GF",
@@ -662,14 +627,11 @@ export const issueDetailPreviewStates: Record<string, IssueDetailPreview> = impo
 						createdAt: "2026-08-01T09:00:00Z",
 					},
 					states: [],
-					groups: [],
 					labels: [],
 					members: [],
-					candidates: [],
 					comments: { kind: "empty" },
 					attachments: { kind: "empty" },
 					delegation: { kind: "none" },
-					agents: [],
 			runs: [
 					{
 						id: "exec-01M0RCN1M3CGMBD9ZC12S4S5GF",
@@ -701,8 +663,6 @@ export const issueDetailPreviewStates: Record<string, IssueDetailPreview> = impo
 					codeLinks: [],
 					childProgress: { notStarted: 1, active: 0, complete: 2, abandoned: 0 },
 					relations: [],
-					cycles: [],
-					projects: [],
 					children: [
 						{
 							id: "00000000-0000-4000-8000-000000000511",
@@ -713,7 +673,6 @@ export const issueDetailPreviewStates: Record<string, IssueDetailPreview> = impo
 							status: "active" as const,
 							version: 1,
 							depth: 3,
-							description: "",
 							priority: "none" as const,
 							stateEnteredAt: "2026-08-01T09:00:00Z",
 							state: {
@@ -737,7 +696,6 @@ export const issueDetailPreviewStates: Record<string, IssueDetailPreview> = impo
 							status: "active" as const,
 							version: 1,
 							depth: 3,
-							description: "",
 							priority: "high" as const,
 							stateEnteredAt: "2026-08-01T09:00:00Z",
 							state: {
@@ -785,14 +743,11 @@ export const issueDetailPreviewStates: Record<string, IssueDetailPreview> = impo
 						createdAt: "2026-08-02T09:00:00Z",
 					},
 					states: [],
-					groups: [],
 					labels: [],
 					members: [],
-					candidates: [],
 					comments: { kind: "empty" },
 					attachments: { kind: "empty" },
 					delegation: { kind: "none" },
-					agents: [],
 			runs: [
 					{
 						id: "exec-01M0RCN1M3CGMBD9ZC12S4S5GF",
@@ -926,43 +881,6 @@ export const issueDetailPreviewStates: Record<string, IssueDetailPreview> = impo
 						},
 					],
 					activity: { kind: "empty" },
-					cycles: [
-						{
-							id: "00000000-0000-4000-8000-000000000531",
-							workspaceId: "00000000-0000-4000-8000-000000000000",
-							teamId: "00000000-0000-4000-8000-000000000102",
-							teamKey: "DSG",
-							number: 7,
-							name: "Cycle 7",
-							startsOn: "2026-07-27",
-							endsOn: "2026-08-09",
-							phase: "current" as const,
-						},
-						{
-							id: "00000000-0000-4000-8000-000000000532",
-							workspaceId: "00000000-0000-4000-8000-000000000000",
-							teamId: "00000000-0000-4000-8000-000000000102",
-							teamKey: "DSG",
-							number: 8,
-							name: "Cycle 8",
-							startsOn: "2026-08-10",
-							endsOn: "2026-08-23",
-							phase: "upcoming" as const,
-						},
-					],
-					projects: [
-						{
-							id: "00000000-0000-4000-8000-000000000801",
-							workspaceId: "00000000-0000-4000-8000-000000000000",
-							slug: "checkout-rebuild",
-							name: "Checkout rebuild",
-							description: "",
-							state: "active" as const,
-							archived: false,
-							concealedWork: false,
-							createdAt: "2026-06-01T09:00:00Z",
-						},
-					],
 				},
 			},
 			with_docs: {
@@ -994,14 +912,11 @@ export const issueDetailPreviewStates: Record<string, IssueDetailPreview> = impo
 						createdAt: "2026-08-02T09:00:00Z",
 					},
 					states: [],
-					groups: [],
 					labels: [],
 					members: [],
-					candidates: [],
 					comments: { kind: "empty" },
 					attachments: { kind: "empty" },
 					delegation: { kind: "none" },
-					agents: [],
 			runs: [
 					{
 						id: "exec-01M0RCN1M3CGMBD9ZC12S4S5GF",
@@ -1161,43 +1076,6 @@ export const issueDetailPreviewStates: Record<string, IssueDetailPreview> = impo
 						},
 					],
 					activity: { kind: "empty" },
-					cycles: [
-						{
-							id: "00000000-0000-4000-8000-000000000531",
-							workspaceId: "00000000-0000-4000-8000-000000000000",
-							teamId: "00000000-0000-4000-8000-000000000102",
-							teamKey: "DSG",
-							number: 7,
-							name: "Cycle 7",
-							startsOn: "2026-07-27",
-							endsOn: "2026-08-09",
-							phase: "current" as const,
-						},
-						{
-							id: "00000000-0000-4000-8000-000000000532",
-							workspaceId: "00000000-0000-4000-8000-000000000000",
-							teamId: "00000000-0000-4000-8000-000000000102",
-							teamKey: "DSG",
-							number: 8,
-							name: "Cycle 8",
-							startsOn: "2026-08-10",
-							endsOn: "2026-08-23",
-							phase: "upcoming" as const,
-						},
-					],
-					projects: [
-						{
-							id: "00000000-0000-4000-8000-000000000801",
-							workspaceId: "00000000-0000-4000-8000-000000000000",
-							slug: "checkout-rebuild",
-							name: "Checkout rebuild",
-							description: "",
-							state: "active" as const,
-							archived: false,
-							concealedWork: false,
-							createdAt: "2026-06-01T09:00:00Z",
-						},
-					],
 				},
 			},
 			docs_unavailable: {
@@ -1229,14 +1107,11 @@ export const issueDetailPreviewStates: Record<string, IssueDetailPreview> = impo
 						createdAt: "2026-08-02T09:00:00Z",
 					},
 					states: [],
-					groups: [],
 					labels: [],
 					members: [],
-					candidates: [],
 					comments: { kind: "empty" },
 					attachments: { kind: "empty" },
 					delegation: { kind: "none" },
-					agents: [],
 			runs: [
 					{
 						id: "exec-01M0RCN1M3CGMBD9ZC12S4S5GF",
@@ -1370,43 +1245,6 @@ export const issueDetailPreviewStates: Record<string, IssueDetailPreview> = impo
 						},
 					],
 					activity: { kind: "empty" },
-					cycles: [
-						{
-							id: "00000000-0000-4000-8000-000000000531",
-							workspaceId: "00000000-0000-4000-8000-000000000000",
-							teamId: "00000000-0000-4000-8000-000000000102",
-							teamKey: "DSG",
-							number: 7,
-							name: "Cycle 7",
-							startsOn: "2026-07-27",
-							endsOn: "2026-08-09",
-							phase: "current" as const,
-						},
-						{
-							id: "00000000-0000-4000-8000-000000000532",
-							workspaceId: "00000000-0000-4000-8000-000000000000",
-							teamId: "00000000-0000-4000-8000-000000000102",
-							teamKey: "DSG",
-							number: 8,
-							name: "Cycle 8",
-							startsOn: "2026-08-10",
-							endsOn: "2026-08-23",
-							phase: "upcoming" as const,
-						},
-					],
-					projects: [
-						{
-							id: "00000000-0000-4000-8000-000000000801",
-							workspaceId: "00000000-0000-4000-8000-000000000000",
-							slug: "checkout-rebuild",
-							name: "Checkout rebuild",
-							description: "",
-							state: "active" as const,
-							archived: false,
-							concealedWork: false,
-							createdAt: "2026-06-01T09:00:00Z",
-						},
-					],
 				},
 			},
 		}

@@ -19,11 +19,33 @@ type candidate struct {
 }
 
 func (s *notificationsService) FanOut(ctx context.Context) (int, error) {
-	events, err := s.events.ClaimPending(ctx, entity.NotificationFanOutBatchSize)
-	if err != nil {
-		return 0, err
-	}
+	delivered := 0
 
+	var failures []error
+
+	for {
+		events, err := s.events.ClaimPending(ctx, entity.NotificationFanOutBatchSize)
+		if err != nil {
+			return delivered, errors.Join(append(failures, err)...)
+		}
+
+		count, err := s.fanOutBatch(ctx, events)
+		delivered += count
+
+		if err != nil {
+			failures = append(failures, err)
+		}
+
+		if len(events) < entity.NotificationFanOutBatchSize {
+			return delivered, errors.Join(failures...)
+		}
+	}
+}
+
+func (s *notificationsService) fanOutBatch(
+	ctx context.Context,
+	events []entity.NotificationEvent,
+) (int, error) {
 	delivered := 0
 
 	var failures []error
@@ -108,7 +130,9 @@ func (s *notificationsService) fanOut(ctx context.Context, event entity.Notifica
 		return strings.Compare(a.AccountID.String(), b.AccountID.String())
 	})
 
-	if err := s.notifications.Deliver(ctx, event.WorkspaceID, deliveries); err != nil {
+	if err := s.transactor.WithTx(ctx, func(ctx context.Context) error {
+		return s.notifications.Deliver(ctx, event.WorkspaceID, deliveries)
+	}); err != nil {
 		return 0, err
 	}
 

@@ -195,9 +195,9 @@ export const teamIssuesPreviewStates: Record<string, IssuesPreview> = import.met
 						referenceKey: "DSG",
 						status: "active" as const,
 						version: 1,
-						description: "",
 						priority: "urgent",
 						assigneeAccountId: "00000000-0000-4000-8000-000000000801",
+						assigneeName: "Rae Okafor",
 						dueOn: "2026-08-04",
 						stateEnteredAt: "2026-07-30T09:00:00Z",
 						state: {
@@ -209,9 +209,7 @@ export const teamIssuesPreviewStates: Record<string, IssuesPreview> = import.met
 						labels: [
 							{
 								id: "00000000-0000-4000-8000-000000000702",
-								workspaceId: "00000000-0000-4000-8000-000000000000",
 								name: "Blocker",
-								description: "",
 								color: "magenta",
 							},
 						],
@@ -228,9 +226,9 @@ export const teamIssuesPreviewStates: Record<string, IssuesPreview> = import.met
 						referenceKey: "DSG",
 						status: "active" as const,
 						version: 1,
-						description: "",
 						priority: "medium",
 						assigneeAccountId: "00000000-0000-4000-8000-000000000802",
+						assigneeName: "Jun Park",
 						stateEnteredAt: "2026-07-30T09:00:00Z",
 						state: {
 							id: "00000000-0000-4000-8000-000000000402",
@@ -241,9 +239,7 @@ export const teamIssuesPreviewStates: Record<string, IssuesPreview> = import.met
 						labels: [
 							{
 								id: "00000000-0000-4000-8000-000000000701",
-								workspaceId: "00000000-0000-4000-8000-000000000000",
 								name: "Needs spec",
-								description: "",
 								color: "cyan",
 							},
 						],
@@ -260,7 +256,6 @@ export const teamIssuesPreviewStates: Record<string, IssuesPreview> = import.met
 						referenceKey: "DSG",
 						status: "active" as const,
 						version: 1,
-						description: "",
 						priority: "none",
 						stateEnteredAt: "2026-07-30T09:00:00Z",
 						state: {
@@ -357,7 +352,6 @@ export const teamIssuesPreviewStates: Record<string, IssuesPreview> = import.met
 						referenceKey: "DSG",
 						status: "active" as const,
 						version: 1,
-						description: "",
 						priority: "none",
 						stateEnteredAt: "2026-07-30T09:00:00Z",
 						state: {
@@ -369,9 +363,7 @@ export const teamIssuesPreviewStates: Record<string, IssuesPreview> = import.met
 						labels: [
 							{
 								id: "00000000-0000-4000-8000-000000000701",
-								workspaceId: "00000000-0000-4000-8000-000000000000",
 								name: "Needs spec",
-								description: "",
 								color: "cyan",
 							},
 						],
@@ -388,7 +380,6 @@ export const teamIssuesPreviewStates: Record<string, IssuesPreview> = import.met
 						referenceKey: "DSG",
 						status: "active" as const,
 						version: 1,
-						description: "",
 						priority: "none",
 						stateEnteredAt: "2026-07-30T09:00:00Z",
 						state: {
@@ -400,10 +391,8 @@ export const teamIssuesPreviewStates: Record<string, IssuesPreview> = import.met
 						labels: [
 							{
 								id: "00000000-0000-4000-8000-000000000702",
-								workspaceId: "00000000-0000-4000-8000-000000000000",
 								groupId: "00000000-0000-4000-8000-000000000601",
 								name: "Blocker",
-								description: "",
 								color: "magenta",
 							},
 						],
@@ -420,7 +409,6 @@ export const teamIssuesPreviewStates: Record<string, IssuesPreview> = import.met
 						referenceKey: "DSG",
 						status: "active" as const,
 						version: 1,
-						description: "",
 						priority: "none",
 						stateEnteredAt: "2026-07-30T09:00:00Z",
 						state: {
@@ -443,7 +431,6 @@ export const teamIssuesPreviewStates: Record<string, IssuesPreview> = import.met
 						referenceKey: "DSG",
 						status: "active" as const,
 						version: 1,
-						description: "",
 						priority: "none",
 						stateEnteredAt: "2026-07-30T09:00:00Z",
 						state: {
@@ -505,7 +492,6 @@ export const teamIssuesPreviewStates: Record<string, IssuesPreview> = import.met
 						referenceKey: "DSG",
 						status: "active" as const,
 						version: 1,
-						description: "",
 						priority: "none",
 						stateEnteredAt: "2026-07-30T09:00:00Z",
 						state: {
@@ -566,7 +552,6 @@ export const teamIssuesPreviewStates: Record<string, IssuesPreview> = import.met
 						referenceKey: "DSG",
 						status: "active" as const,
 						version: 1,
-						description: "",
 						priority: "none",
 						stateEnteredAt: "2026-07-30T09:00:00Z",
 						state: {
@@ -633,7 +618,6 @@ export const teamIssuesPreviewStates: Record<string, IssuesPreview> = import.met
 						referenceKey: "DSG",
 						status: "active" as const,
 						version: 1,
-						description: "",
 						priority: "none",
 						stateEnteredAt: "2026-07-30T09:00:00Z",
 						state: {
@@ -709,7 +693,6 @@ export const teamIssuesPreviewStates: Record<string, IssuesPreview> = import.met
 						referenceKey: "DSG",
 						status: "active" as const,
 						version: 1,
-						description: "",
 						priority: "none",
 						stateEnteredAt: "2026-07-30T09:00:00Z",
 						state: {

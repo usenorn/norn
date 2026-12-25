@@ -1,21 +1,20 @@
 import type {
-	MemberAction,
 	MemberListing,
-	MemberPaging,
 	MemberRemoval,
 	MembershipFailure,
-	MembershipNotice,
 	MemberSegment,
 } from "#lib/workspace/members.js";
 
 export type MembersPreview = {
 	listing: MemberListing;
 	segment?: MemberSegment;
-	paging?: MemberPaging;
+	paging?: "loading" | "unavailable";
 	removal?: MemberRemoval;
-	action?: MemberAction;
+	removing?: boolean;
+	selected?: string;
+	changing?: boolean;
 	failure?: MembershipFailure;
-	notice?: MembershipNotice;
+	notice?: string;
 	viewerId?: string;
 };
 
@@ -160,7 +159,7 @@ export const membersPreviewStates: Record<string, MembersPreview> = import.meta.
 				listing: { kind: "no_matches", query: "zzz" },
 			},
 			loading_more: {
-				paging: { kind: "loading" },
+				paging: "loading",
 				listing: {
 					kind: "results",
 					members: [
@@ -180,7 +179,7 @@ export const membersPreviewStates: Record<string, MembersPreview> = import.meta.
 				},
 			},
 			more_unavailable: {
-				paging: { kind: "unavailable" },
+				paging: "unavailable",
 				listing: {
 					kind: "results",
 					members: [
@@ -201,7 +200,8 @@ export const membersPreviewStates: Record<string, MembersPreview> = import.meta.
 			},
 			unavailable: { listing: { kind: "unavailable" } },
 			role_changing: {
-				action: { kind: "changing_role", accountId: "00000000-0000-4000-8000-000000000302" },
+				selected: "00000000-0000-4000-8000-000000000302",
+				changing: true,
 				listing: {
 					kind: "results",
 					members: [
@@ -220,7 +220,7 @@ export const membersPreviewStates: Record<string, MembersPreview> = import.meta.
 				},
 			},
 			role_changed: {
-				notice: { kind: "role_changed", name: "Jun Watanabe", role: "admin" },
+				notice: "Jun Watanabe is now Admin",
 				listing: {
 					kind: "results",
 					members: [
@@ -239,6 +239,7 @@ export const membersPreviewStates: Record<string, MembersPreview> = import.meta.
 				},
 			},
 			last_admin_demote: {
+				selected: "00000000-0000-4000-8000-000000000301",
 				failure: { kind: "last_admin", name: "Rae Okafor", intent: "demote" },
 				listing: {
 					kind: "results",
@@ -259,6 +260,22 @@ export const membersPreviewStates: Record<string, MembersPreview> = import.meta.
 			},
 			last_admin_remove: {
 				failure: { kind: "last_admin", name: "Rae Okafor", intent: "remove" },
+				removal: {
+					kind: "ready",
+					soleAdmin: false,
+					teams: [],
+					member: {
+						workspaceId: "00000000-0000-4000-8000-000000000000",
+						accountId: "00000000-0000-4000-8000-000000000301",
+						role: "admin",
+						source: "manual",
+						displayName: "Rae Okafor",
+						email: "rae@meridian.co",
+						joinedAt: "2026-01-05T09:00:00Z",
+						lastActiveAt: "2026-08-02T09:00:00Z",
+						lastAuthMethod: "password",
+					},
+				},
 				listing: {
 					kind: "results",
 					members: [
@@ -277,6 +294,7 @@ export const membersPreviewStates: Record<string, MembersPreview> = import.meta.
 				},
 			},
 			self_role: {
+				selected: "00000000-0000-4000-8000-000000000301",
 				failure: { kind: "self_role" },
 				viewerId: "00000000-0000-4000-8000-000000000301",
 				listing: {
@@ -539,8 +557,9 @@ export const membersPreviewStates: Record<string, MembersPreview> = import.meta.
 				},
 			},
 			removing: {
+				removing: true,
 				removal: {
-					kind: "removing",
+					kind: "ready",
 					soleAdmin: false,
 					teams: [],
 					member: {
@@ -573,7 +592,7 @@ export const membersPreviewStates: Record<string, MembersPreview> = import.meta.
 				},
 			},
 			removed: {
-				notice: { kind: "removed", name: "Jun Watanabe", reassigned: "Sana Ali" },
+				notice: "Jun Watanabe was removed",
 				listing: {
 					kind: "results",
 					members: [

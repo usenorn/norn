@@ -3,7 +3,8 @@
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import Notice from "#lib/components/norn/notice.svelte";
 	import { untrack } from "svelte";
-	import { goto, invalidate } from "$app/navigation";
+	import { goto } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { page } from "$app/state";
 	import ChevronLeft from "@lucide/svelte/icons/chevron-left";
 	import CircleAlert from "@lucide/svelte/icons/circle-alert";
@@ -53,10 +54,11 @@
 		type PaletteCommand,
 		type PaletteEntry,
 		type RecentEntry,
+		type StepKind,
 		type StepOption,
 	} from "#lib/command/model.js";
 	import { readRecents, referenceOf, rememberRecent, resolveRecents } from "#lib/command/recents.js";
-	import { useCommandTargets } from "#lib/command/scope.svelte.js";
+	import { useCommandTargets, type CommandSurface } from "#lib/command/scope.svelte.js";
 	import {
 		appliedLine,
 		changeFor,
@@ -64,17 +66,17 @@
 		queuedLine,
 		stepOptions,
 	} from "#lib/command/steps.js";
-	import { cyclingTeams, type Cycle, type TeamCycle } from "#lib/cycles/cycles.js";
+	import { cyclingTeams, type TeamCycle, type TeamCyclesRead } from "#lib/cycles/cycles.js";
 	import { useNewIssue } from "#lib/issues/new-issue.svelte.js";
 	import LabelDot from "#lib/labels/label-dot.svelte";
 	import type { Label } from "#lib/labels/labels.js";
 	import { toggleDensity } from "#lib/layout/density.js";
-	import type { Project } from "#lib/projects/projects.js";
+	import type { ProjectSummary } from "#lib/projects/projects.js";
 	import { chordOf, holdShortcuts, useShortcuts } from "#lib/shortcuts/registry.svelte.js";
 	import { isApplePlatform, shortcutOf } from "#lib/shortcuts/shortcuts.js";
 	import type { WorkflowState } from "#lib/team/states.js";
 	import type { Team } from "#lib/team/teams.js";
-	import { showSuccess, showToast } from "#lib/toast/toasts.js";
+	import { showFailure, showPending, showSuccess } from "#lib/toast/toasts.js";
 	import type { SavedView } from "#lib/views/views.js";
 	import type { Membership } from "#lib/workspace/members.js";
 	import { workspacePath } from "#lib/workspace/navigation.js";
@@ -105,7 +107,7 @@
 		teams: Team[];
 		cycles: TeamCycle[];
 		views: SavedView[];
-		projects: Project[];
+		projects: ProjectSummary[];
 		members: Membership[];
 		labels: Label[];
 		states: WorkflowState[];
@@ -135,11 +137,19 @@
 	let run = $state.raw<CommandRun>({ kind: "idle" });
 	let recents = $state.raw<RecentEntry[]>([]);
 	let recentIssues = $state.raw(new Map<string, Destination>());
-	let teamCycles = $state.raw<{ teamId: string; cycles: Cycle[] } | null>(null);
+	let teamCycles = $state.raw<TeamCyclesRead | null>(null);
 	let highlighted = $state("");
-	let asked: StepOption | null = null;
+	let failedOrder: Order | null = null;
 	let timer: ReturnType<typeof setTimeout> | undefined;
-	let inflight = 0;
+	let asking: AbortController | undefined;
+
+	type Order = {
+		kind: StepKind;
+		option: StepOption;
+		subject: string;
+		issueIds: string[];
+		surface: CommandSurface | undefined;
+	};
 
 	const glyphs: Record<SearchKind, typeof CircleDot> = {
 		issue: CircleDot,
@@ -167,17 +177,22 @@
 		paletteCommands(scope, apple, cyclingTeams(cycles), (id) => shortcuts.bound(id))
 	);
 
+	const stepCycles = $derived.by((): TeamCyclesRead | null => {
+		if (preview || shownStep?.kind !== "cycle" || !team) return null;
+
+		return teamCycles?.teamId === team ? teamCycles : { kind: "loading", teamId: team };
+	});
+
+	const cyclesPending = $derived(stepCycles !== null && stepCycles.kind !== "ready");
+
 	const options = $derived(
-		shownStep
+		shownStep && !cyclesPending
 			? stepOptions(shownStep.kind, {
 					teamId: team,
 					members,
 					states,
 					labels,
-					cycles:
-						teamCycles && teamCycles.teamId === team
-							? teamCycles.cycles
-							: cycles.map((entry) => entry.cycle),
+					cycles: stepCycles?.kind === "ready" ? stepCycles.cycles : [],
 				})
 			: []
 	);
@@ -205,7 +220,7 @@
 
 	const groups = $derived(groupsOf(listing));
 	const searching = $derived(
-		running || listing.kind === "searching" || listing.kind === "slow"
+		running || stepCycles?.kind === "loading" || listing.kind === "searching" || listing.kind === "slow"
 	);
 
 	$effect(() => {
@@ -221,56 +236,68 @@
 	}
 
 	function reset() {
-		clearTimeout(timer);
 		typed = "";
 		step = null;
+		stopAsking();
 		search = { kind: "idle" };
 		run = { kind: "idle" };
-		asked = null;
+		teamCycles = null;
+	}
+
+	function stopAsking() {
+		clearTimeout(timer);
+		asking?.abort();
+		asking = undefined;
 	}
 
 	async function resolveIssueRecents(entries: RecentEntry[]) {
-		const wanted = entries.filter(
-			(entry) => entry.id.startsWith("issue:") && !recentIssues.has(entry.id)
-		);
+		const wanted = entries.flatMap((entry) => {
+			const reference = entry.id.startsWith("issue:") ? referenceOf(entry.href) : null;
 
-		const found = await Promise.all(
-			wanted.map(async (entry): Promise<Destination | null> => {
-				const reference = referenceOf(entry.href);
+			return reference ? [{ ...entry, reference }] : [];
+		});
 
-				if (!reference) return null;
+		const known = new Map(recentIssues);
 
+		for (const { id, href, reference } of wanted) {
+			if (!known.has(id)) known.set(id, { id, label: reference, href, icon: CircleDot });
+		}
+
+		recentIssues = known;
+
+		await Promise.all(
+			wanted.map(async ({ id, reference }) => {
 				const read = await api
 					.GET("/workspaces/{workspaceId}/issues/by-reference/{reference}", {
 						params: { path: { workspaceId, reference } },
 					})
 					.catch(() => undefined);
 
-				if (!read?.data) return null;
+				if (!read || (!read.data && read.response.status !== 404)) return;
 
-				return {
-					id: entry.id,
-					label: read.data.title,
-					href: workspacePath(workspaceSlug, `/issues/${read.data.reference}`),
-					context: read.data.reference,
-					icon: CircleDot,
-				};
+				const next = new Map(recentIssues);
+
+				if (read.data) {
+					next.set(id, {
+						id,
+						label: read.data.title,
+						href: workspacePath(workspaceSlug, `/issues/${read.data.reference}`),
+						context: read.data.reference,
+						icon: CircleDot,
+					});
+				} else {
+					next.delete(id);
+				}
+
+				recentIssues = next;
 			})
 		);
-
-		const next = new Map(recentIssues);
-
-		for (const destination of found) {
-			if (destination) next.set(destination.id, destination);
-		}
-
-		recentIssues = next;
 	}
 
 	function type(value: string) {
 		typed = value;
 		run = { kind: "idle" };
-		clearTimeout(timer);
+		stopAsking();
 
 		const next = modeOf(value, step);
 
@@ -285,14 +312,20 @@
 	}
 
 	async function find(query: string) {
-		const sequence = ++inflight;
+		stopAsking();
+
+		const asked = new AbortController();
+
+		asking = asked;
+		search = { kind: "searching" };
 
 		try {
 			const { data, error } = await api.GET("/workspaces/{workspaceId}/search", {
 				params: { path: { workspaceId }, query: { q: query } },
+				signal: asked.signal,
 			});
 
-			if (sequence !== inflight) return;
+			if (asked.signal.aborted) return;
 
 			search = error || !data
 				? { kind: "unavailable" }
@@ -302,7 +335,7 @@
 						fuzzy: data.fuzzy,
 					};
 		} catch {
-			if (sequence === inflight) search = { kind: "unavailable" };
+			if (!asked.signal.aborted) search = { kind: "unavailable" };
 		}
 	}
 
@@ -315,13 +348,13 @@
 		step = null;
 		typed = "";
 		run = { kind: "idle" };
-		asked = null;
 	}
 
 	async function command(entry: PaletteCommand) {
 		if (entry.step) {
 			step = { kind: entry.step, label: stepLabel(entry) };
 			typed = "";
+			stopAsking();
 			search = { kind: "idle" };
 
 			if (entry.step === "cycle" && team) void loadCycles(team);
@@ -353,46 +386,86 @@
 	}
 
 	async function loadCycles(teamId: string) {
+		if (teamCycles?.teamId === teamId && teamCycles.kind !== "failed") return;
+
+		const loading: TeamCyclesRead = { kind: "loading", teamId };
+
+		teamCycles = loading;
+
 		const read = await api
 			.GET("/workspaces/{workspaceId}/cycles", {
 				params: { path: { workspaceId }, query: { teamId } },
 			})
 			.catch(() => undefined);
 
-		if (read?.data) teamCycles = { teamId, cycles: read.data };
+		if (teamCycles !== loading) return;
+
+		teamCycles = read?.data
+			? { kind: "ready", teamId, cycles: read.data }
+			: { kind: "failed", teamId };
 	}
 
-	async function apply(option: StepOption) {
-		if (!step || running) return;
+	function apply(option: StepOption) {
+		if (!step) return;
 
-		const kind = step.kind;
-		const issues = scopedIssues(scope);
-		const surface = targets.surface;
+		const order: Order = {
+			kind: step.kind,
+			option,
+			subject,
+			issueIds: scopedIssues(scope).map((issue) => issue.id),
+			surface: targets.surface,
+		};
 
-		asked = option;
-		run = { kind: "running", entry: option.value };
+		open = false;
+		void carryOut(order);
+	}
 
-		const outcome = await applyChange(
-			workspaceId,
-			issues.map((issue) => issue.id),
-			changeFor(kind, option.value)
-		);
+	async function carryOut(order: Order) {
+		const { kind, option, issueIds } = order;
+		const change = changeFor(kind, option.value);
+		const shown = order.surface?.show?.(change, issueIds) ?? null;
 
-		if (outcome.kind === "refused") {
-			run = { kind: "failed", title: failedTitle(kind, subject), detail: outcome.detail };
+		let settlePending = shown ? undefined : showPending(`Changing ${order.subject}`);
 
-			return;
+		const outcome = await applyChange(workspaceId, issueIds, change, () => {
+			settlePending?.();
+			settlePending = showPending(queuedLine(order.subject));
+		});
+
+		settlePending?.();
+
+		const unchanged = outcome.kind === "refused" ? outcome.unchanged : [];
+
+		if (unchanged.length === issueIds.length) shown?.drop();
+
+		if (outcome.kind === "applied") {
+			showSuccess(appliedLine(kind, order.subject, option.label));
+		} else {
+			const title = failedTitle(kind, order.subject);
+
+			failedOrder = order;
+			if (!open) run = { kind: "failed", title, detail: outcome.detail };
+
+			showFailure(title, {
+				detail: outcome.detail,
+				action: "Try again",
+				onaction: () => retry(order),
+			});
 		}
 
-		if (outcome.kind === "applied") showSuccess(appliedLine(kind, subject, option.label));
-		else showToast(queuedLine(subject));
-		open = false;
-
 		await Promise.all([
-			surface?.onapplied?.(),
 			invalidate(keys.issues(workspaceId)),
-			...issues.map((issue) => invalidate(keys.issue(issue.id))),
+			...issueIds.map((issueId) => invalidate(keys.issue(issueId))),
 		]);
+
+		if (unchanged.length < issueIds.length) await shown?.settle(unchanged);
+	}
+
+	function retry(order: Order) {
+		run = { kind: "idle" };
+		failedOrder = null;
+		open = false;
+		void carryOut(order);
 	}
 
 	function create() {
@@ -404,7 +477,7 @@
 
 	function select(entry: PaletteEntry) {
 		if (entry.kind === "command") void command(entry.command);
-		if (entry.kind === "option") void apply(entry.option);
+		if (entry.kind === "option") apply(entry.option);
 	}
 
 	function keydown(event: KeyboardEvent) {
@@ -539,7 +612,7 @@
 						<Alert.Title>{shownRun.title}</Alert.Title>
 						<Alert.Description>{shownRun.detail}</Alert.Description>
 						<Alert.Action placement="below">
-							<Button variant="secondary" size="sm" onclick={() => asked && apply(asked)}>Retry</Button>
+							<Button variant="secondary" size="sm" onclick={() => failedOrder && retry(failedOrder)}>Retry</Button>
 							<Button variant="ghost" size="sm" onclick={popStep}>Cancel</Button>
 						</Alert.Action>
 					</Alert.Root>
@@ -549,6 +622,7 @@
 					<Notice variant="warning" title="Search is unavailable">
 						The search service isn’t responding. Recent items and commands still work.
 					</Notice>
+					<Button variant="ghost" size="sm" onclick={() => find(mode.query)}>Try again</Button>
 				</div>
 			{:else if listing.kind === "slow"}
 				<div class="px-3 pt-2.5 pb-0.5">
@@ -575,6 +649,21 @@
 							</Button>
 						{/if}
 					</div>
+				{:else if stepCycles?.kind === "loading"}
+					<div class="px-2.5 py-5 text-center text-md text-muted-foreground" role="status">
+						Loading cycles…
+					</div>
+				{:else if stepCycles?.kind === "failed"}
+					<div class="flex flex-col items-center gap-3 px-2.5 py-5 text-center">
+						<Metadata size="body">We could not load this team’s cycles.</Metadata>
+						<Button
+							variant="outline"
+							size="sm"
+							onclick={() => stepCycles && loadCycles(stepCycles.teamId)}
+						>
+							Try again
+						</Button>
+					</div>
 				{:else if listing.kind === "step" && groups[0]?.entries.length === 0}
 					<div class="px-2.5 py-5 text-center text-md text-muted-foreground">
 						Nothing matches “{mode.query}”.
@@ -584,7 +673,7 @@
 						No exact match. Showing the closest titles instead.
 					</div>
 				{/if}
-				{#each groups as group (group.id)}
+				{#each cyclesPending ? [] : groups as group (group.id)}
 					<Command.Group heading={group.heading || undefined} meta={group.meta}>
 						{#each group.entries as entry (entryId(entry))}
 							{#if entry.kind === "destination" || entry.kind === "result"}

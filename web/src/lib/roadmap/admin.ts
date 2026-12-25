@@ -1,9 +1,9 @@
 import type { components } from "#lib/api/dashboard.gen.js";
 import { documentExcerpt } from "#lib/editor/document.js";
-import type { Project } from "#lib/projects/projects.js";
+import type { Project, ProjectSummary } from "#lib/projects/projects.js";
 import { onCalendarDay } from "#lib/time.js";
 import { workspacePath } from "#lib/workspace/navigation.js";
-import { statusLabels, type PublicRoadmapItem } from "./public-roadmap";
+import { statusLabels, type PublicRoadmapEntry, type PublicRoadmapItem } from "./public-roadmap";
 import type { RoadmapEntryInput } from "./roadmap-entry-schema";
 import { roadmapDescriptionMaxLength, type RoadmapSettingsInput } from "./roadmap-settings-schema";
 
@@ -26,7 +26,7 @@ export type RoadmapSettingsView =
 	| { kind: "loading" }
 	| { kind: "forbidden" }
 	| { kind: "unavailable" }
-	| { kind: "ready"; roadmap: Roadmap; projects: Project[] };
+	| { kind: "ready"; roadmap: Roadmap; projects: ProjectSummary[] | null };
 
 export type RoadmapPreviewView =
 	| { kind: "loading" }
@@ -519,15 +519,12 @@ export function readRoadmapPreview(
 	return { kind: "ready", preview: preview.data, entries };
 }
 
-export function readRoadmapPreviewEntry(
-	preview: PreviewAnswer<RoadmapPreview>,
-	item: PreviewAnswer<PublicRoadmapItem>
-): RoadmapPreviewEntryView {
-	if (preview.response.status === forbidden || item.response.status === forbidden) return { kind: "forbidden" };
-	if (item.response.status === notFound) return { kind: "not_found" };
-	if (!preview.response.ok || !item.response.ok || !preview.data || !item.data) return { kind: "unavailable" };
+export function readRoadmapPreviewEntry(answer: PreviewAnswer<PublicRoadmapEntry>): RoadmapPreviewEntryView {
+	if (answer.response.status === forbidden) return { kind: "forbidden" };
+	if (answer.response.status === notFound) return { kind: "not_found" };
+	if (!answer.response.ok || !answer.data) return { kind: "unavailable" };
 
-	return { kind: "ready", roadmapTitle: preview.data.roadmap.title, item: item.data };
+	return { kind: "ready", ...answer.data };
 }
 
 export function failureMessage(failure: RoadmapFailure): string {
@@ -551,6 +548,20 @@ export function failureMessage(failure: RoadmapFailure): string {
 		case "unavailable":
 			return "The roadmap did not change. Check your connection and try again.";
 	}
+}
+
+export function changeFailureLine(failure: RoadmapFailure): string {
+	return failure.kind === "stale"
+		? "Someone else changed the roadmap at the same moment. It now shows their version; try again if you still want the change."
+		: failureMessage(failure);
+}
+
+export type SettledRoadmap = { over: Roadmap; roadmap: Roadmap };
+
+export function latestRoadmap(read: Roadmap, settled: SettledRoadmap | null): Roadmap {
+	if (!settled) return read;
+
+	return settled.over === read || settled.roadmap.version > read.version ? settled.roadmap : read;
 }
 
 export type RoadmapAnswer = { kind: "done"; roadmap: Roadmap } | { kind: "refused"; failure: RoadmapFailure };
@@ -588,7 +599,9 @@ export function roadmapFieldMessage(error: FieldError): string {
 	return fieldMessages[`${error.field}:${error.code}`] ?? "Check this value.";
 }
 
-export type RoadmapSettingsOutcome = { kind: "saved" } | { kind: "failed"; failure: RoadmapFailure };
+export type RoadmapSettingsOutcome =
+	| { kind: "saved"; roadmap: Roadmap }
+	| { kind: "failed"; failure: RoadmapFailure };
 
 export type RoadmapSettingsField = Exclude<keyof RoadmapSettingsInput, "expectedVersion">;
 

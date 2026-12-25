@@ -2,6 +2,7 @@
 	export type PickerOption = {
 		value: string;
 		label: string;
+		keywords?: string[];
 		href?: string;
 		checked?: boolean;
 		hint?: string;
@@ -13,6 +14,7 @@
 <script lang="ts">
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import type { Snippet } from "svelte";
+	import { computeCommandScore } from "bits-ui";
 	import Check from "@lucide/svelte/icons/check";
 	import ChevronRight from "@lucide/svelte/icons/chevron-right";
 	import * as Command from "#lib/components/ui/command/index.js";
@@ -31,6 +33,7 @@
 		filter = true,
 		onpick,
 		trigger,
+		anchor,
 		mark,
 		shortcut,
 		action,
@@ -46,7 +49,8 @@
 		closeOnPick?: boolean;
 		filter?: boolean;
 		onpick?: (value: string) => void;
-		trigger: Snippet<[Record<string, unknown>]>;
+		trigger?: Snippet<[Record<string, unknown>]>;
+		anchor?: HTMLElement;
 		mark?: Snippet<[PickerOption]>;
 		shortcut?: Snippet;
 		action?: Snippet<[string]>;
@@ -54,24 +58,42 @@
 		class?: string;
 	} = $props();
 
+	const identity = (option: PickerOption) => `option:${option.value}`;
+
+	function byLabel(value: string, sought: string, keywords: string[] = []): number {
+		return computeCommandScore(keywords.join(" ") || value, sought);
+	}
+
 	$effect(() => {
 		if (!open) search = "";
 	});
+
+	function returnFocus(event: Event) {
+		if (!anchor) return;
+
+		event.preventDefault();
+
+		if (!open) anchor.focus({ preventScroll: true });
+	}
 </script>
 
 <Popover.Root bind:open>
-	<Popover.Trigger>
-		{#snippet child({ props })}
-			{@render trigger(props)}
-		{/snippet}
-	</Popover.Trigger>
+	{#if trigger}
+		<Popover.Trigger>
+			{#snippet child({ props })}
+				{@render trigger(props)}
+			{/snippet}
+		</Popover.Trigger>
+	{/if}
 	<Popover.Content
 		{align}
+		customAnchor={anchor}
+		onCloseAutoFocus={returnFocus}
 		sideOffset={4}
 		collisionPadding={8}
 		class={cn("w-max max-w-[min(20rem,calc(100vw-1rem))] min-w-51.5", className)}
 	>
-		<Command.Root shouldFilter={filter}>
+		<Command.Root shouldFilter={filter} filter={byLabel}>
 			<Command.Input {placeholder} bind:value={search}>
 				{#if shortcut}
 					{@render shortcut()}
@@ -110,7 +132,8 @@
 						{#if option.href}
 							<Command.LinkItem
 								href={option.href}
-								value={option.label}
+								value={identity(option)}
+								keywords={[option.label, ...(option.keywords ?? [])]}
 								disabled={option.disabled}
 								onSelect={() => (open = false)}
 							>
@@ -118,7 +141,8 @@
 							</Command.LinkItem>
 						{:else}
 							<Command.Item
-								value={option.label}
+								value={identity(option)}
+								keywords={[option.label, ...(option.keywords ?? [])]}
 								disabled={option.disabled}
 								onSelect={() => {
 									if (closeOnPick) open = false;

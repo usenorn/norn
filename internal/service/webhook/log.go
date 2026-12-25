@@ -206,6 +206,7 @@ func (s *deliveryLog) queue(
 	})
 
 	delivery.State = entity.WebhookDeliveryPending
+	delivery.CreatedAt = delivery.NextAttempt
 
 	return delivery, nil
 }

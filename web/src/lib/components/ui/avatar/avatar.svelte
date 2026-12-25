@@ -2,7 +2,7 @@
 	import { tv, type VariantProps } from "#lib/utils.js";
 
 	export const avatarVariants = tv({
-		base: "group/avatar relative flex shrink-0 items-center justify-center overflow-hidden tabular-nums font-medium select-none",
+		base: "group/avatar avatar-base",
 		variants: {
 			size: {
 				xs: "size-5 text-2xs tracking-tight",

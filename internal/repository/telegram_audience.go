@@ -18,6 +18,11 @@ type TelegramAudience interface {
 	Link(ctx context.Context, account entity.TelegramAccount) error
 	AccountOf(ctx context.Context, botID uuid.UUID, telegramUserID int64) (entity.TelegramAccount, error)
 	AccountFor(ctx context.Context, botID, accountID uuid.UUID) (entity.TelegramAccount, error)
+	AccountsFor(
+		ctx context.Context,
+		botIDs []uuid.UUID,
+		accountID uuid.UUID,
+	) (map[uuid.UUID]entity.TelegramAccount, error)
 	Accounts(ctx context.Context, botID uuid.UUID) ([]entity.TelegramAccount, error)
 	Unlink(ctx context.Context, botID, accountID uuid.UUID) error
 	Bind(ctx context.Context, group entity.TelegramGroup) (entity.TelegramGroup, error)

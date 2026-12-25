@@ -19,6 +19,7 @@ type Label interface {
 	UpdateSettings(ctx context.Context, id uuid.UUID, name, description string, color entity.LabelColor, groupID uuid.UUID) (entity.Label, error)
 	SyncApplicationGroup(ctx context.Context, labelID, groupID uuid.UUID) error
 	Delete(ctx context.Context, id uuid.UUID) error
+	Apply(ctx context.Context, workspaceID uuid.UUID, label entity.Label, issueIDs []uuid.UUID) error
 	SetForIssue(ctx context.Context, issue entity.Issue, labels []entity.Label) error
 	Usage(ctx context.Context, labelID uuid.UUID, scope entity.TeamScope) (entity.LabelUsage, error)
 	MoveApplications(ctx context.Context, source, target entity.Label) error

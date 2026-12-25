@@ -33,7 +33,7 @@ func (h *handler) ListWorkspaceProjects(
 		return nil, err
 	}
 
-	return api.ListWorkspaceProjects200JSONResponse(projectDTOs(views)), nil
+	return api.ListWorkspaceProjects200JSONResponse(projectSummaryDTOs(views)), nil
 }
 
 func (h *handler) CreateWorkspaceProject(
@@ -85,6 +85,29 @@ func (h *handler) GetWorkspaceProject(
 	}
 
 	return api.GetWorkspaceProject200JSONResponse(projectDTO(view)), nil
+}
+
+func (h *handler) GetWorkspaceProjectBySlug(
+	ctx context.Context,
+	request api.GetWorkspaceProjectBySlugRequestObject,
+) (api.GetWorkspaceProjectBySlugResponseObject, error) {
+	home, err := h.projects.Home(ctx, request.WorkspaceId, request.ProjectSlug)
+	if err != nil {
+		if problem, ok := problemFor(err); ok {
+			return problem, nil
+		}
+
+		return nil, err
+	}
+
+	return api.GetWorkspaceProjectBySlug200JSONResponse{
+		Project:  projectDTO(home.ProjectView),
+		Members:  projectMemberDTOs(home.Members),
+		Links:    projectLinkDTOs(home.Links),
+		Updates:  projectStatusDTOs(home.Updates),
+		Progress: projectProgressDTO(home.Progress),
+		Activity: activityPageDTO(home.Activity),
+	}, nil
 }
 
 func (h *handler) UpdateWorkspaceProject(

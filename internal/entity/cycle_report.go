@@ -166,6 +166,28 @@ func (p CycleBurndownPoint) Known() bool {
 	return !p.Unrecorded && p.Unknown == 0
 }
 
+type CycleOutcome struct {
+	Frozen    bool
+	Complete  int
+	CarriedOn int
+}
+
+func OutcomeOf(results []CycleResult) CycleOutcome {
+	outcome := CycleOutcome{Frozen: true}
+
+	for _, result := range results {
+		if result.Category == StateCategoryComplete {
+			outcome.Complete++
+		}
+
+		if result.Decision == CycleRolloverNext {
+			outcome.CarriedOn++
+		}
+	}
+
+	return outcome
+}
+
 type CycleBurndown struct {
 	Points []CycleBurndownPoint
 }

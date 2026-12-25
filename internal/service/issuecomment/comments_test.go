@@ -47,6 +47,7 @@ type harness struct {
 	authorizer  *authorizersvc.MockAuthorizer
 	service     service.IssueComments
 	checked     []uuid.UUID
+	followed    []uuid.UUID
 
 	workspaceID uuid.UUID
 	issueID     uuid.UUID
@@ -110,7 +111,15 @@ func newHarness(t *testing.T) *harness {
 
 	h.notify.EXPECT().Record(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 	h.events.EXPECT().Publish(gomock.Any(), gomock.Any()).AnyTimes()
-	h.followers.EXPECT().Follow(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+	h.teams.EXPECT().ListByIDs(gomock.Any(), gomock.Len(0)).Return(nil, nil).AnyTimes()
+	h.followers.EXPECT().
+		FollowAll(gomock.Any(), h.workspaceID, h.issueID, gomock.Any()).
+		DoAndReturn(func(_ context.Context, _, _ uuid.UUID, accountIDs []uuid.UUID) error {
+			h.followed = append(h.followed, accountIDs...)
+
+			return nil
+		}).
+		AnyTimes()
 
 	return h
 }
@@ -128,15 +137,23 @@ func (h *harness) actAs(accountID uuid.UUID, role entity.MembershipRole) {
 
 func (h *harness) seesTheIssue() {
 	h.issues.EXPECT().
-		GetVisible(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		GetVisibleBrief(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
 		Return(entity.Issue{ID: h.issueID, WorkspaceID: h.workspaceID, TeamID: h.teamID}, nil).
+		AnyTimes()
+	h.issues.EXPECT().
+		VisibleExists(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(nil).
 		AnyTimes()
 }
 
 func (h *harness) cannotSeeTheIssue() {
 	h.issues.EXPECT().
-		GetVisible(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		GetVisibleBrief(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
 		Return(entity.Issue{}, entity.ErrIssueNotFound).
+		AnyTimes()
+	h.issues.EXPECT().
+		VisibleExists(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(entity.ErrIssueNotFound).
 		AnyTimes()
 }
 
@@ -144,6 +161,14 @@ func (h *harness) holds(comment entity.IssueComment) {
 	h.comments.EXPECT().
 		GetByID(gomock.Any(), gomock.Any(), gomock.Any()).
 		Return(comment, nil).
+		AnyTimes()
+
+	brief := comment
+	brief.Mentions, brief.Reactions = nil, nil
+
+	h.comments.EXPECT().
+		GetBrief(gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(brief, nil).
 		AnyTimes()
 }
 
@@ -424,8 +449,8 @@ func TestMentioningATeamOutsideYourScopeIsRefused(t *testing.T) {
 
 	h.comments.EXPECT().Audience(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil, nil)
 	h.teams.EXPECT().
-		GetByID(gomock.Any(), foreign).
-		Return(entity.Team{ID: foreign, WorkspaceID: h.workspaceID, Name: "Security"}, nil)
+		ListByIDs(gomock.Any(), []uuid.UUID{foreign}).
+		Return([]entity.Team{{ID: foreign, WorkspaceID: h.workspaceID, Name: "Security"}}, nil)
 
 	_, err := h.service.Post(context.Background(), h.workspaceID, h.issueID, service.PostCommentInput{
 		Body:     "whose call is this?",
@@ -440,6 +465,108 @@ func TestMentioningATeamOutsideYourScopeIsRefused(t *testing.T) {
 				"name of a team nobody said they could know about.",
 			err,
 		)
+	}
+}
+
+func TestEveryoneACommentReachesIsRecordedAndFollowsTheIssue(t *testing.T) {
+	h := newHarness(t)
+	h.actAs(h.authorID, entity.MembershipRoleMember)
+	h.seesTheIssue()
+	h.accepts()
+
+	reader, outsider := uuid.New(), uuid.New()
+	platform, design := uuid.New(), uuid.New()
+
+	h.comments.EXPECT().
+		Audience(gomock.Any(), h.workspaceID, h.teamID, []uuid.UUID{h.otherID, outsider, reader}).
+		Return([]repository.CommentAudience{
+			{AccountID: outsider, Name: "Ines Duarte", Visible: false},
+			{AccountID: reader, Name: "Noor Haddad", Visible: true},
+			{AccountID: h.otherID, Name: "Rae Whitfield", Visible: true},
+		}, nil)
+	h.teams.EXPECT().
+		ListByIDs(gomock.Any(), []uuid.UUID{platform, design}).
+		Return([]entity.Team{
+			{ID: design, WorkspaceID: h.workspaceID, Name: "Design"},
+			{ID: platform, WorkspaceID: h.workspaceID, Name: "Platform"},
+		}, nil)
+
+	var recorded []string
+
+	h.comments.EXPECT().
+		RecordMentions(gomock.Any(), h.commentID, gomock.Any()).
+		DoAndReturn(func(_ context.Context, _ uuid.UUID, mentions []entity.CommentMention) error {
+			for _, mention := range mentions {
+				recorded = append(recorded, mention.Name)
+			}
+
+			return nil
+		})
+
+	if _, err := h.service.Post(context.Background(), h.workspaceID, h.issueID, service.PostCommentInput{
+		Body: "who owns this?",
+		Mentions: []service.CommentMentionInput{
+			{Kind: entity.MentionKindAccount, AccountID: h.otherID},
+			{Kind: entity.MentionKindTeam, TeamID: platform},
+			{Kind: entity.MentionKindAccount, AccountID: outsider},
+			{Kind: entity.MentionKindTeam, TeamID: design},
+			{Kind: entity.MentionKindAccount, AccountID: reader},
+		},
+	}); err != nil {
+		t.Fatalf("Post: %v", err)
+	}
+
+	if want := []string{"Rae Whitfield", "Platform", "Ines Duarte", "Design", "Noor Haddad"}; !slices.Equal(recorded, want) {
+		t.Errorf("recorded %v, want %v in the order they were named", recorded, want)
+	}
+
+	if want := []uuid.UUID{h.otherID, reader, h.authorID}; !slices.Equal(h.followed, want) {
+		t.Errorf("followers = %v, want the people who can read the issue and its author %v", h.followed, want)
+	}
+}
+
+func TestMentioningATeamThatDoesNotExistSaysSo(t *testing.T) {
+	h := newHarness(t)
+	h.actAs(h.authorID, entity.MembershipRoleMember)
+	h.seesTheIssue()
+
+	h.comments.EXPECT().Audience(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil, nil)
+	h.teams.EXPECT().ListByIDs(gomock.Any(), gomock.Any()).Return(nil, nil)
+
+	_, err := h.service.Post(context.Background(), h.workspaceID, h.issueID, service.PostCommentInput{
+		Body:     "whose call is this?",
+		Mentions: []service.CommentMentionInput{{Kind: entity.MentionKindTeam, TeamID: uuid.New()}},
+	})
+
+	if !errors.Is(err, entity.ErrTeamNotFound) {
+		t.Fatalf("mentioning a missing team returned %v, want %v", err, entity.ErrTeamNotFound)
+	}
+}
+
+func TestReactingAnswersWithEveryReactionTheCommentHolds(t *testing.T) {
+	h := newHarness(t)
+	h.actAs(h.otherID, entity.MembershipRoleMember)
+	h.seesTheIssue()
+
+	held := h.comment()
+	held.Reactions = []entity.CommentReactionTally{{
+		Reaction: entity.CommentReactionUp, Accounts: []uuid.UUID{h.authorID, h.otherID},
+	}}
+	h.holds(held)
+
+	h.comments.EXPECT().
+		React(gomock.Any(), h.commentID, h.otherID, entity.CommentReactionUp).
+		Return(nil)
+
+	answered, err := h.service.React(
+		context.Background(), h.workspaceID, h.issueID, h.commentID, entity.CommentReactionUp,
+	)
+	if err != nil {
+		t.Fatalf("React: %v", err)
+	}
+
+	if len(answered.Reactions) != 1 || len(answered.Reactions[0].Accounts) != 2 {
+		t.Errorf("answered with %+v, want both people's reactions", answered.Reactions)
 	}
 }
 
@@ -561,7 +688,7 @@ func TestOnlyTheAuthorMayEdit(t *testing.T) {
 			if actor.allowed {
 				h.comments.EXPECT().
 					Edit(gomock.Any(), h.commentID, "now with a stack trace", gomock.Any(), gomock.Any()).
-					Return(nil)
+					Return(h.comment(), nil)
 			}
 
 			_, err := h.service.Edit(
@@ -922,7 +1049,7 @@ func TestEditingANameOutOfACommentTakesTheMentionWithIt(t *testing.T) {
 
 	h.comments.EXPECT().
 		Edit(gomock.Any(), h.commentID, gomock.Any(), gomock.Any(), gomock.Any()).
-		Return(nil)
+		Return(held, nil)
 
 	cleared := false
 

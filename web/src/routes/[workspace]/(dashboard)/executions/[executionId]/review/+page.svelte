@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from "svelte";
 	import Heading from "#lib/components/norn/heading.svelte";
 	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import Chisel from "#lib/components/norn/chisel.svelte";
@@ -6,7 +7,7 @@
 	import PageBar from "#lib/components/norn/page-bar.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { page } from "$app/state";
-	import { invalidate } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import ArrowLeft from "@lucide/svelte/icons/arrow-left";
 	import CircleAlert from "@lucide/svelte/icons/circle-alert";
 	import FolderTree from "@lucide/svelte/icons/folder-tree";
@@ -18,20 +19,21 @@
 	import Markdown from "#lib/issues/markdown.svelte";
 	import { api } from "#lib/api/index.js";
 	import { keys } from "#lib/api/keys.js";
-	import { attempt, unknownLine, type ApiResult } from "#lib/api/attempt.js";
+	import { attempt, unknownLine, type ApiResult, type Outcome } from "#lib/api/attempt.js";
+	import { Drafts } from "#lib/drafts.svelte.js";
+	import { Tentative } from "#lib/api/tentative.svelte.js";
+	import { showSuccess } from "#lib/toast/toasts.js";
 	import { useRealtime } from "#lib/realtime/connection.svelte.js";
 	import { workspacePath } from "#lib/workspace/navigation.js";
 	import { onDateAndTime } from "#lib/time.js";
 	import RunState from "#lib/executions/run-state.svelte";
 	import ReviewFile from "#lib/executions/review-file.svelte";
 	import ReviewFiles from "#lib/executions/review-files.svelte";
-	import { waitingOnLine } from "#lib/executions/reviews.js";
 	import ReviewSubmit from "#lib/executions/review-submit.svelte";
 	import ReviewCommits from "#lib/executions/review-commits.svelte";
 	import ReviewPreviews from "#lib/executions/review-previews.svelte";
 	import ReviewRevisions from "#lib/executions/review-revisions.svelte";
 	import {
-		blockingQuestion,
 		changeStatLine,
 		readRunFailure,
 		runFailureMessage,
@@ -39,10 +41,10 @@
 	} from "#lib/executions/executions.js";
 	import type { DiffAnchor } from "#lib/executions/diff.js";
 	import {
+		decisionHold,
 		draftCount,
 		fileId,
 		olderRevisionLine,
-		questionsOpenLine,
 		readingLatest,
 		repositoryNote,
 		reviewClosedLine,
@@ -51,6 +53,7 @@
 		moreFilesLabel,
 		reviewFilesStep,
 		snapshotTotals,
+		submittedLine,
 		unchangedLine,
 		unchangedTitle,
 		threadsOf,
@@ -58,6 +61,7 @@
 		verdictLabel,
 		viewedKey,
 		type ListedRepository,
+		type ReviewComment,
 		type ReviewLayout,
 		type ReviewVerdict,
 		type ReviewView,
@@ -66,6 +70,8 @@
 	import { reviewPreviewStates } from "./preview";
 	import type { PageProps } from "./$types";
 
+	type CommentChange = (held: ReviewComment[]) => ReviewComment[];
+
 	let { data }: PageProps = $props();
 
 	const preview = $derived(
@@ -73,7 +79,34 @@
 	);
 
 	const workspace = $derived(data.workspace);
-	const view = $derived<ReviewView>(preview?.review ?? data.review);
+	const base = $derived<ReviewView>(preview?.review ?? data.review);
+	const changes = new Tentative<CommentChange>();
+	const writing = new Drafts();
+
+	let sought = $state.raw<ReviewView | null>(null);
+
+	const view = $derived.by((): ReviewView => {
+		if (base.kind !== "ready") return base;
+
+		return {
+			...base,
+			review: {
+				...base.review,
+				comments: changes
+					.over(base)
+					.reduce((held, change) => change(held), base.review.comments),
+			},
+			repositories: base.repositories.map((repository) => {
+				const diff = repository.artifactId ? data.diffs[repository.artifactId] : undefined;
+
+				if (diff) return { ...repository, diff };
+
+				return sought === base && repository.artifactId
+					? { ...repository, diff: { kind: "failed" as const } }
+					: repository;
+			}),
+		};
+	});
 	const ready = $derived(view.kind === "ready" ? view : undefined);
 	const execution = $derived(ready?.execution);
 
@@ -81,23 +114,13 @@
 
 	let layout = $state<ReviewLayout>("unified");
 	let viewed = $state<Record<string, boolean>>({});
-	let working = $state(false);
-	let failure = $state<string | null>(null);
 	let filesOpen = $state(false);
 
 	const latest = $derived(ready ? readingLatest(ready.review) : true);
 	const open = $derived(Boolean(execution) && reviewOpen(execution!) && latest);
 	const threads = $derived(threadsOf(ready?.review.comments ?? []));
 	const drafts = $derived(draftCount(ready?.review.comments ?? []));
-	const locked = $derived(
-		!ready
-			? undefined
-			: !ready.right.canDecide
-				? waitingOnLine(ready.right)
-				: blockingQuestion(ready.questions)
-					? questionsOpenLine
-					: undefined
-	);
+	const locked = $derived(ready && decisionHold(ready));
 	const runHref = $derived(
 		execution ? workspacePath(workspace.slug, `/executions/${execution.id}`) : ""
 	);
@@ -197,6 +220,18 @@
 
 	const realtime = useRealtime();
 
+	const unread = $derived(
+		!preview && (ready?.repositories.some(({ diff }) => diff.kind === "loading") ?? false)
+	);
+
+	$effect(() => {
+		if (!unread) return;
+
+		const source = untrack(() => base);
+
+		void invalidate(keys.executionDiffs(untrack(() => execution!.id))).then(() => (sought = source));
+	});
+
 	$effect(() => {
 		if (!realtime || !ready) return;
 
@@ -219,24 +254,45 @@
 		});
 	});
 
-	async function act(run: () => Promise<ApiResult<unknown>>): Promise<boolean> {
-		working = true;
-		failure = null;
-
+	async function act<T>(
+		run: () => Promise<ApiResult<T>>,
+		answered: (value: T) => CommentChange,
+		shown?: CommentChange
+	): Promise<string | null> {
+		const id = changes.begin(shown ?? ((held) => held));
 		const outcome = await attempt({ run });
 
-		working = false;
-
 		if (outcome.kind !== "done") {
-			failure =
-				outcome.kind === "refused" ? runFailureMessage(readRunFailure(outcome.problem)) : unknownLine;
+			changes.drop(id);
 
-			return false;
+			return refusalLine(outcome);
 		}
 
-		await invalidate(keys.executionReview(execution!.id));
+		changes.settle(id, base, answered(outcome.value));
+		catchUp();
 
-		return true;
+		return null;
+	}
+
+	function refusalLine(outcome: Outcome<unknown>): string {
+		return outcome.kind === "refused"
+			? runFailureMessage(readRunFailure(outcome.problem))
+			: unknownLine;
+	}
+
+	function catchUp() {
+		const key = keys.executionReview(execution!.id);
+
+		if (realtime?.connected) realtime.refetch(key);
+		else void invalidate(key);
+	}
+
+	function added(comment: ReviewComment): CommentChange {
+		return (held) => [...held.filter((other) => other.id !== comment.id), comment];
+	}
+
+	function replaced(comment: ReviewComment): CommentChange {
+		return (held) => held.map((other) => (other.id === comment.id ? comment : other));
 	}
 
 	function pathOf(current: Execution) {
@@ -250,8 +306,9 @@
 		hunk: string,
 		body: string,
 		publish: boolean
-	): Promise<boolean> {
-		return act(() =>
+	): Promise<string | null> {
+		return act(
+			() =>
 			api.POST("/workspaces/{workspaceId}/executions/{executionId}/review/comments", {
 				params: { path: pathOf(execution!) },
 				body: {
@@ -263,53 +320,83 @@
 					body,
 					publish,
 				},
-			})
+			}),
+			added
 		);
 	}
 
-	function reply(parentId: string, body: string, publish: boolean): Promise<boolean> {
-		return act(() =>
+	function reply(parentId: string, body: string, publish: boolean): Promise<string | null> {
+		return act(
+			() =>
 			api.POST("/workspaces/{workspaceId}/executions/{executionId}/review/comments", {
 				params: { path: pathOf(execution!) },
 				body: { parentId, body, publish },
-			})
+			}),
+			added
 		);
 	}
 
-	function edit(reviewCommentId: string, body: string): Promise<boolean> {
-		return act(() =>
+	function edit(reviewCommentId: string, body: string): Promise<string | null> {
+		return act(
+			() =>
 			api.PATCH(
 				"/workspaces/{workspaceId}/executions/{executionId}/review/comments/{reviewCommentId}",
 				{ params: { path: { ...pathOf(execution!), reviewCommentId } }, body: { body } }
-			)
+			),
+			replaced
 		);
 	}
 
-	function remove(reviewCommentId: string) {
-		void act(() =>
+	function remove(reviewCommentId: string): Promise<string | null> {
+		return act(
+			() =>
 			api.DELETE(
 				"/workspaces/{workspaceId}/executions/{executionId}/review/comments/{reviewCommentId}",
 				{ params: { path: { ...pathOf(execution!), reviewCommentId } } }
-			)
+			),
+			() => (held) =>
+				held.filter(
+					(other) => other.id !== reviewCommentId && other.parentId !== reviewCommentId
+				)
 		);
 	}
 
-	function resolve(reviewCommentId: string, resolved: boolean) {
-		void act(() =>
+	function resolve(reviewCommentId: string, resolved: boolean): Promise<string | null> {
+		return act(
+			() =>
 			api.POST(
 				"/workspaces/{workspaceId}/executions/{executionId}/review/comments/{reviewCommentId}/resolve",
 				{ params: { path: { ...pathOf(execution!), reviewCommentId } }, body: { resolved } }
-			)
+			),
+			replaced,
+			(held) =>
+				held.map((other) =>
+					other.id === reviewCommentId
+						? { ...other, resolvedAt: resolved ? data.now : undefined }
+						: other
+				)
 		);
 	}
 
-	function submit(verdict: ReviewVerdict, summary: string): Promise<boolean> {
-		return act(() =>
-			api.POST("/workspaces/{workspaceId}/executions/{executionId}/reviews", {
-				params: { path: pathOf(execution!) },
-				body: { verdict, summary, heads: ready!.review.heads },
-			})
-		);
+	async function submit(verdict: ReviewVerdict, summary: string): Promise<string | null> {
+		const { id, reference } = execution!;
+		const outcome = await attempt({
+			run: () =>
+				api.POST("/workspaces/{workspaceId}/executions/{executionId}/reviews", {
+					params: { path: pathOf(execution!) },
+					body: { verdict, summary, heads: ready!.review.heads },
+				}),
+		});
+
+		if (outcome.kind !== "done") return refusalLine(outcome);
+
+		await Promise.all([
+			invalidate(keys.executionReview(id)),
+			invalidate(keys.reviews(workspace.id)),
+		]);
+		showSuccess(submittedLine(verdict, reference));
+
+		return null;
 	}
 </script>
 
@@ -406,7 +493,7 @@
 				</ToggleGroup.Root>
 
 				{#if open}
-					<ReviewSubmit {drafts} {working} {locked} onsubmit={submit} />
+					<ReviewSubmit {drafts} {locked} onsubmit={submit} />
 				{/if}
 			</div>
 
@@ -420,14 +507,6 @@
 				</aside>
 
 				<div class="flex min-w-0 flex-col gap-4">
-					{#if failure}
-						<Alert.Root variant="destructive">
-							<CircleAlert aria-hidden="true" class="size-4" />
-							<Alert.Title>Couldn’t update the review</Alert.Title>
-							<Alert.Description>{failure}</Alert.Description>
-						</Alert.Root>
-					{/if}
-
 					{#if !latest}
 						<p class="rounded-sm border border-line-default bg-paper-1 px-3 py-2 text-sm text-ink-900 text-pretty">
 							{olderRevisionLine(ready.review)}
@@ -443,6 +522,15 @@
 							Nothing here has been pushed. Comment on any line; your comments stay drafts until you finish
 							your review. Approving pushes the branch and opens the pull request.
 						</p>
+					{/if}
+
+					{#if open && ready.questionsReach === "unavailable"}
+						<LoadFailure
+							resource="this run’s questions"
+							detail="You can comment, but approving and sending back wait until they are read."
+							retry
+							source={keys.executionReview(execution.id)}
+						/>
 					{/if}
 
 					{#if ready.review.revisions.length > 1}
@@ -476,7 +564,6 @@
 							review={ready.review}
 							agentName={execution?.agentName}
 							deciding={open && locked === undefined}
-							{working}
 							onfix={(request) => submit("request_changes", request)}
 						/>
 					{/if}
@@ -557,10 +644,11 @@
 											? { workspaceId: workspace.id, executionId: execution.id, artifactId: repository.artifactId }
 											: undefined}
 										threads={threadsOn(threads, repository.repository, file.path)}
+										drafts={writing}
+										subject={`${execution.id}:${repository.repository}:${file.path}`}
 										{layout}
 										viewed={isViewed(repository, file.path)}
 										{open}
-										{working}
 										timezone={workspace.timezone}
 										onviewed={(seen) => markViewed(repository, file.path, seen)}
 										oncomment={(anchor, hunk, body, publish) =>

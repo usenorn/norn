@@ -1,7 +1,8 @@
 <script lang="ts">
 	import Heading from "#lib/components/norn/heading.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import MachineState from "./machine-state.svelte";
@@ -19,7 +20,8 @@
 		machine,
 		now,
 		timezone,
-		working,
+		saving,
+		failure,
 		onpause,
 		onresume,
 		onrevoke,
@@ -27,10 +29,11 @@
 		machine: Runner;
 		now: string;
 		timezone: string;
-		working: boolean;
+		saving: boolean;
+		failure: string | null;
 		onpause: (machine: Runner) => void;
 		onresume: (machine: Runner) => void;
-		onrevoke: (machine: Runner) => void;
+		onrevoke: (machine: Runner) => Promise<string | null>;
 	} = $props();
 
 	let confirming = $state(false);
@@ -68,36 +71,26 @@
 	{#if !revoked}
 		<div class="flex flex-wrap gap-2">
 			{#if standing === "paused"}
-				<Button variant="secondary" size="sm" disabled={working} onclick={() => onresume(machine)}>
-					{working ? "Starting" : "Take work again"}
+				<Button variant="secondary" size="sm" loading={saving} onclick={() => onresume(machine)}>
+					Take work again
 				</Button>
 			{:else}
-				<Button variant="secondary" size="sm" disabled={working} onclick={() => onpause(machine)}>
-					{working ? "Pausing" : "Stop taking work"}
+				<Button variant="secondary" size="sm" loading={saving} onclick={() => onpause(machine)}>
+					Stop taking work
 				</Button>
 			{/if}
-			<Button variant="ghost" size="sm" disabled={working} onclick={() => (confirming = true)}>
+			<Button variant="ghost" size="sm" disabled={saving} onclick={() => (confirming = true)}>
 				Revoke
 			</Button>
 		</div>
+		<ControlFailure line={failure} />
 	{/if}
 </li>
 
-<AlertDialog.Root bind:open={confirming}>
-	<AlertDialog.Content>
-		<AlertDialog.Header>
-			<AlertDialog.Title>Revoke {machine.name}?</AlertDialog.Title>
-			<AlertDialog.Description>
-				This cuts {machine.name} off and cannot be undone — the machine has to be connected again
-				from scratch. It does not disable {machine.agentName}: the agent keeps working on its other
-				machines and over MCP. To stop this machine taking work for a while instead, pause it.
-			</AlertDialog.Description>
-		</AlertDialog.Header>
-		<AlertDialog.Footer>
-			<AlertDialog.Cancel>Keep it</AlertDialog.Cancel>
-			<AlertDialog.Action variant="destructive" onclick={() => onrevoke(machine)}>
-				Revoke this machine
-			</AlertDialog.Action>
-		</AlertDialog.Footer>
-	</AlertDialog.Content>
-</AlertDialog.Root>
+<ConfirmDialog
+	bind:open={confirming}
+	title="Revoke {machine.name}?"
+	description="This cuts {machine.name} off and cannot be undone — the machine has to be connected again from scratch. It does not disable {machine.agentName}: the agent keeps working on its other machines and over MCP. To stop this machine taking work for a while instead, pause it."
+	action="Revoke this machine"
+	onconfirm={() => onrevoke(machine)}
+/>

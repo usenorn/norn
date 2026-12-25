@@ -24,6 +24,7 @@ const (
 	AgentMCPReservedName        = "norn"
 	AgentMCPAuthorizationHeader = "Authorization"
 	AgentMCPRegistrySearchMax   = 30
+	AgentMCPRegistryListingLife = 10 * time.Minute
 	agentMCPBearerPrefix        = "Bearer "
 )
 

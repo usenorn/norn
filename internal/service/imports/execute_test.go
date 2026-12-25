@@ -527,7 +527,7 @@ func applyingInto(h *harness, team entity.Team, made *applied) *applied {
 			_ *uuid.UUID,
 			_ int,
 			_ time.Time,
-		) error {
+		) (entity.Issue, error) {
 			issue := made.held[issueID]
 
 			h.followed("unlink " + issue.Reference())
@@ -536,7 +536,7 @@ func applyingInto(h *harness, team entity.Team, made *applied) *applied {
 			issue.Version++
 			made.held[issueID] = issue
 
-			return nil
+			return entity.Issue{}, nil
 		}).
 		AnyTimes()
 

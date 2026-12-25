@@ -36,27 +36,46 @@ SELECT unnest($1::uuid[]), unnest($2::uuid[]), $3, unnest($4::text[]),
        unnest($5::boolean[]), unnest($6::boolean[])
 ON CONFLICT (event_id, account_id) DO NOTHING`
 
-const visibleDeliveries = `
-SELECT d.event_id,
-       d.reason,
-       e.subject_kind,
-       e.subject_id,
-       e.kind,
-       e.created_at,
-       coalesce(e.actor_account_id::text, '') AS actor_id,
-       e.actor_kind,
-       coalesce(actor.display_name, '') AS actor_name,
-       coalesce(i.title, p.name, t.name, mem.statement, '') AS title,
-       coalesce(i.reference_key || '-' || i.number::text, '') AS reference,
-       coalesce(it.key, t.key, '') AS team_key,
-       coalesce(p.slug, '') AS project_slug,
-       r.read_through,
-       r.snoozed_until
-FROM workspace_notification_deliveries d
-JOIN workspace_notification_events e ON e.id = d.event_id
+const threadQuery = `
+INSERT INTO workspace_notification_threads (
+    workspace_id, account_id, subject_kind, subject_id, last_event_at, unread
+)
+SELECT DISTINCT ON (delivered.account_id, e.subject_kind, e.subject_id)
+       $3::uuid, delivered.account_id, e.subject_kind, e.subject_id, e.created_at,
+       r.read_through IS NULL OR e.created_at > r.read_through
+FROM unnest($1::uuid[], $2::uuid[], $4::boolean[]) AS delivered(event_id, account_id, inbox)
+JOIN workspace_notification_events e ON e.id = delivered.event_id
+LEFT JOIN workspace_notification_reads r
+    ON r.workspace_id = $3::uuid
+   AND r.account_id = delivered.account_id
+   AND r.subject_kind = e.subject_kind
+   AND r.subject_id = e.subject_id
+WHERE delivered.inbox
+ORDER BY delivered.account_id, e.subject_kind, e.subject_id, e.created_at DESC
+ON CONFLICT (workspace_id, account_id, subject_kind, subject_id)
+DO UPDATE SET last_event_at = greatest(workspace_notification_threads.last_event_at, excluded.last_event_at),
+              unread        = workspace_notification_threads.unread OR excluded.unread,
+              updated_at    = now()`
+
+const threadReadQuery = `
+UPDATE workspace_notification_threads
+SET unread = last_event_at > $5::timestamptz, updated_at = now()
+WHERE workspace_id = $1
+  AND account_id = $2
+  AND subject_kind = $3
+  AND subject_id = $4
+  AND unread`
+
+const threadsReadQuery = `
+UPDATE workspace_notification_threads
+SET unread = last_event_at > $3::timestamptz, updated_at = now()
+WHERE workspace_id = $1
+  AND account_id = $2
+  AND unread`
+
+const subjectJoins = `
 JOIN workspace_memberships m
     ON m.workspace_id = d.workspace_id AND m.account_id = d.account_id
-LEFT JOIN accounts actor ON actor.id = e.actor_account_id
 LEFT JOIN workspace_issues i ON i.id = e.issue_id AND i.status = 'active'
 LEFT JOIN workspace_teams it ON it.id = i.team_id AND it.status = 'active'
 LEFT JOIN workspace_team_members itm ON itm.team_id = it.id AND itm.account_id = d.account_id
@@ -64,14 +83,19 @@ LEFT JOIN workspace_projects p ON p.id = e.project_id AND p.archived_at IS NULL
 LEFT JOIN workspace_teams t ON t.id = e.team_id AND t.status = 'active'
 LEFT JOIN workspace_team_members tm ON tm.team_id = t.id AND tm.account_id = d.account_id
 LEFT JOIN workspace_memories mem ON mem.id = e.memory_id
-LEFT JOIN workspace_projects mp ON mp.id = mem.project_id
-LEFT JOIN workspace_notification_reads r
-    ON r.workspace_id = d.workspace_id
-   AND r.account_id = d.account_id
-   AND r.subject_kind = e.subject_kind
-   AND r.subject_id = e.subject_id
+LEFT JOIN workspace_projects mp ON mp.id = mem.project_id`
+
+const subjectColumns = `
+       coalesce(i.title, p.name, t.name, mem.statement, '') AS title,
+       coalesce(i.reference_key || '-' || i.number::text, '') AS reference,
+       coalesce(it.key, t.key, '') AS team_key,
+       coalesce(p.slug, '') AS project_slug,`
+
+const readersOwn = `
 WHERE d.workspace_id = $1
-  AND d.account_id = $2
+  AND d.account_id = $2`
+
+const subjectVisible = `
   AND (e.issue_id IS NULL
        OR (i.id IS NOT NULL
            AND (m.role = 'admin' OR it.visibility = 'public' OR itm.account_id IS NOT NULL)))
@@ -90,6 +114,27 @@ WHERE d.workspace_id = $1
                              SELECT 1 FROM workspace_project_members pm
                              WHERE pm.project_id = mem.project_id AND pm.account_id = d.account_id
                          ))))))`
+
+const visibleDeliveries = `
+SELECT d.event_id,
+       d.reason,
+       e.subject_kind,
+       e.subject_id,
+       e.kind,
+       e.created_at,
+       coalesce(e.actor_account_id::text, '') AS actor_id,
+       e.actor_kind,
+       coalesce(actor.display_name, '') AS actor_name,` + subjectColumns + `
+       r.read_through,
+       r.snoozed_until
+FROM workspace_notification_deliveries d
+JOIN workspace_notification_events e ON e.id = d.event_id
+LEFT JOIN accounts actor ON actor.id = e.actor_account_id` + subjectJoins + `
+LEFT JOIN workspace_notification_reads r
+    ON r.workspace_id = d.workspace_id
+   AND r.account_id = d.account_id
+   AND r.subject_kind = e.subject_kind
+   AND r.subject_id = e.subject_id` + readersOwn + subjectVisible
 
 const unreadRows = `read_through IS NULL OR created_at > read_through`
 
@@ -115,23 +160,94 @@ SELECT subject_kind,
 FROM visible
 GROUP BY subject_kind, subject_id`
 
-const inboxQuery = `
-WITH visible AS (` + visibleDeliveries + ` AND d.inbox
-)` + groupedSubjects + `
-HAVING (max(snoozed_until) IS NULL OR max(snoozed_until) <= now())
-   AND ($3::boolean IS NOT TRUE OR count(*) FILTER (WHERE ` + unreadRows + `) > 0)
-   AND ($4::boolean IS NOT TRUE
-        OR (max(created_at), subject_id) < ($5::timestamptz, $6::uuid))
-ORDER BY last_event_at DESC, subject_id DESC
-LIMIT $7`
+const visibleThreads = `
+FROM workspace_notification_threads d
+CROSS JOIN LATERAL (
+    SELECT CASE WHEN d.subject_kind = 'issue' THEN d.subject_id END AS issue_id,
+           CASE WHEN d.subject_kind = 'project' THEN d.subject_id END AS project_id,
+           CASE WHEN d.subject_kind = 'team' THEN d.subject_id END AS team_id,
+           CASE WHEN d.subject_kind = 'memory' THEN d.subject_id END AS memory_id
+) e` + subjectJoins + `
+LEFT JOIN workspace_notification_reads r
+    ON r.workspace_id = d.workspace_id
+   AND r.account_id = d.account_id
+   AND r.subject_kind = d.subject_kind
+   AND r.subject_id = d.subject_id`
+
+const awake = `
+  AND (r.snoozed_until IS NULL OR r.snoozed_until <= now())`
+
+const threadHoldsUnread = `
+  AND d.unread`
+
+const threadDeliveries = `
+    FROM workspace_notification_events n
+    JOIN workspace_notification_deliveries nd
+        ON nd.event_id = n.id AND nd.account_id = d.account_id AND nd.inbox
+    LEFT JOIN accounts actor ON actor.id = n.actor_account_id
+    WHERE n.workspace_id = d.workspace_id
+      AND n.subject_kind = d.subject_kind
+      AND n.subject_id = d.subject_id`
+
+const newest = `ORDER BY n.created_at DESC, n.id DESC))[1]`
+
+const unreadEvents = `r.read_through IS NULL OR n.created_at > r.read_through`
+
+const inboxRows = `
+SELECT d.subject_kind,
+       d.subject_id,
+       seen.kind,
+       seen.actor_id,
+       seen.actor_kind,
+       seen.actor_name,` + subjectColumns + `
+       seen.reasons,
+       seen.unread,
+       d.last_event_at,
+       r.read_through,
+       r.snoozed_until` + visibleThreads + `
+CROSS JOIN LATERAL (
+    SELECT (array_agg(n.kind ` + newest + ` AS kind,
+           (array_agg(coalesce(n.actor_account_id::text, '') ` + newest + ` AS actor_id,
+           (array_agg(n.actor_kind ` + newest + ` AS actor_kind,
+           (array_agg(coalesce(actor.display_name, '') ` + newest + ` AS actor_name,
+           coalesce(string_agg(DISTINCT nd.reason, ' ') FILTER (WHERE ` + unreadEvents + `),
+                    string_agg(DISTINCT nd.reason, ' ')) AS reasons,
+           count(*) FILTER (WHERE ` + unreadEvents + `) AS unread,
+           count(*) AS delivered` + threadDeliveries + `
+) seen` + readersOwn + subjectVisible + awake + `
+  AND seen.delivered > 0`
+
+const inboxOrder = `
+ORDER BY d.last_event_at DESC, d.subject_id DESC
+LIMIT `
+
+func inboxQuery(unreadOnly, after bool) string {
+	query := inboxRows
+	limit := "$3"
+
+	if unreadOnly {
+		query += threadHoldsUnread + `
+  AND seen.unread > 0`
+	}
+
+	if after {
+		query += `
+  AND (d.last_event_at, d.subject_id) < ($3::timestamptz, $4::uuid)`
+		limit = "$5"
+	}
+
+	return query + inboxOrder + limit
+}
 
 const unreadSubjectsQuery = `
-WITH visible AS (` + visibleDeliveries + ` AND d.inbox
-), grouped AS (` + groupedSubjects + `
-HAVING (max(snoozed_until) IS NULL OR max(snoozed_until) <= now())
-   AND count(*) FILTER (WHERE ` + unreadRows + `) > 0
-)
-SELECT count(*) FROM grouped`
+SELECT count(*) FROM (
+SELECT 1` + visibleThreads + readersOwn + subjectVisible + awake + threadHoldsUnread + `
+  AND EXISTS (
+    SELECT 1` + threadDeliveries + `
+      AND (` + unreadEvents + `)
+  )
+LIMIT $3
+) counted`
 
 const digestEntriesQuery = `
 WITH visible AS (` + visibleDeliveries + `
@@ -174,10 +290,10 @@ const markAllReadQuery = `
 INSERT INTO workspace_notification_reads (
     workspace_id, account_id, subject_kind, subject_id, read_through
 )
-SELECT DISTINCT d.workspace_id, d.account_id, e.subject_kind, e.subject_id, $3::timestamptz
-FROM workspace_notification_deliveries d
-JOIN workspace_notification_events e ON e.id = d.event_id
-WHERE d.workspace_id = $1 AND d.account_id = $2 AND d.inbox
+SELECT d.workspace_id, d.account_id, d.subject_kind, d.subject_id, $3::timestamptz
+FROM workspace_notification_threads d
+WHERE d.workspace_id = $1
+  AND d.account_id = $2` + threadHoldsUnread + `
 ON CONFLICT (workspace_id, account_id, subject_kind, subject_id)
 DO UPDATE SET read_through = excluded.read_through, updated_at = now()`
 
@@ -188,6 +304,15 @@ INSERT INTO workspace_notification_reads (
 VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (workspace_id, account_id, subject_kind, subject_id)
 DO UPDATE SET snoozed_until = excluded.snoozed_until, updated_at = now()`
+
+const wakeQuery = `
+UPDATE workspace_notification_reads
+SET snoozed_until = NULL, updated_at = now()
+WHERE workspace_id = $1
+  AND account_id = $2
+  AND subject_kind = $3
+  AND subject_id = $4
+  AND snoozed_until IS NOT NULL`
 
 const claimDigestQuery = `
 INSERT INTO workspace_notification_digests (workspace_id, account_id, window_started_at)
@@ -290,6 +415,12 @@ func (r *notificationRepository) Deliver(
 		return fmt.Errorf("deliver notifications: %w", err)
 	}
 
+	if _, err := r.db.Querier(ctx).ExecContext(
+		ctx, threadQuery, events, accounts, workspaceID.String(), inbox,
+	); err != nil {
+		return fmt.Errorf("thread notifications: %w", err)
+	}
+
 	return nil
 }
 
@@ -298,19 +429,16 @@ func (r *notificationRepository) ListInbox(
 	workspaceID, accountID uuid.UUID,
 	page entity.NotificationPage,
 ) ([]entity.Notification, error) {
-	cursorAt := time.Time{}
-	cursorID := uuid.Nil.String()
+	unreadOnly := page.Filter == entity.NotificationFilterUnread
+	args := []any{workspaceID.String(), accountID.String()}
 
 	if page.Cursor != nil {
-		cursorAt = page.Cursor.LastEventAt
-		cursorID = page.Cursor.SubjectID.String()
+		args = append(args, page.Cursor.LastEventAt, page.Cursor.SubjectID.String())
 	}
 
 	return r.grouped(
-		ctx, inboxQuery, workspaceID, accountID,
-		workspaceID.String(), accountID.String(),
-		page.Filter == entity.NotificationFilterUnread,
-		page.Cursor != nil, cursorAt, cursorID, page.Limit,
+		ctx, inboxQuery(unreadOnly, page.Cursor != nil), workspaceID, accountID,
+		append(args, page.Limit)...,
 	)
 }
 
@@ -329,7 +457,7 @@ func (r *notificationRepository) Unread(ctx context.Context, workspaceID, accoun
 	var unread int
 
 	if err := r.db.Querier(ctx).QueryRowContext(
-		ctx, unreadSubjectsQuery, workspaceID.String(), accountID.String(),
+		ctx, unreadSubjectsQuery, workspaceID.String(), accountID.String(), entity.NotificationUnreadCeiling,
 	).Scan(&unread); err != nil {
 		return 0, fmt.Errorf("count unread notifications: %w", err)
 	}
@@ -351,6 +479,14 @@ func (r *notificationRepository) MarkRead(
 		return fmt.Errorf("mark notification read: %w", err)
 	}
 
+	if _, err := r.db.Querier(ctx).ExecContext(
+		ctx, threadReadQuery,
+		workspaceID.String(), accountID.String(),
+		string(subject.Kind), subject.ID.String(), at,
+	); err != nil {
+		return fmt.Errorf("settle notification thread: %w", err)
+	}
+
 	return nil
 }
 
@@ -363,6 +499,12 @@ func (r *notificationRepository) MarkAllRead(
 		ctx, markAllReadQuery, workspaceID.String(), accountID.String(), at,
 	); err != nil {
 		return fmt.Errorf("mark notifications read: %w", err)
+	}
+
+	if _, err := r.db.Querier(ctx).ExecContext(
+		ctx, threadsReadQuery, workspaceID.String(), accountID.String(), at,
+	); err != nil {
+		return fmt.Errorf("settle notification threads: %w", err)
 	}
 
 	return nil
@@ -380,6 +522,22 @@ func (r *notificationRepository) Snooze(
 		string(subject.Kind), subject.ID.String(), until,
 	); err != nil {
 		return fmt.Errorf("snooze notification: %w", err)
+	}
+
+	return nil
+}
+
+func (r *notificationRepository) Wake(
+	ctx context.Context,
+	workspaceID, accountID uuid.UUID,
+	subject entity.NotificationSubject,
+) error {
+	if _, err := r.db.Querier(ctx).ExecContext(
+		ctx, wakeQuery,
+		workspaceID.String(), accountID.String(),
+		string(subject.Kind), subject.ID.String(),
+	); err != nil {
+		return fmt.Errorf("wake notification: %w", err)
 	}
 
 	return nil

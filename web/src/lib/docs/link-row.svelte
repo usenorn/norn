@@ -6,13 +6,11 @@
 	let {
 		href,
 		removeLabel,
-		working = false,
 		onremove,
 		children,
 	}: {
 		href: string;
 		removeLabel?: string;
-		working?: boolean;
 		onremove?: () => void;
 		children: Snippet;
 	} = $props();
@@ -26,7 +24,7 @@
 		{@render children()}
 	</a>
 	{#if onremove}
-		<Button variant="ghost" size="icon-sm" class="pointer-fine:opacity-0 pointer-fine:group-hover/link:opacity-100 pointer-fine:group-focus-within/link:opacity-100" disabled={working} aria-label={removeLabel} onclick={onremove}>
+		<Button variant="ghost" size="icon-sm" class="pointer-fine:opacity-0 pointer-fine:group-hover/link:opacity-100 pointer-fine:group-focus-within/link:opacity-100" aria-label={removeLabel} onclick={onremove}>
 			<X aria-hidden="true" />
 		</Button>
 	{/if}

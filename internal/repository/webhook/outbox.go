@@ -16,7 +16,11 @@ INSERT INTO webhook_outbox (
     id, workspace_id, event, subject_kind, subject_id, team_id,
     actor_account_id, actor_kind, actor_name, body
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`
+SELECT $1::uuid, $2::uuid, $3::text, $4::text, $5::uuid, $6::uuid, $7::uuid, $8::text, $9::text, $10::jsonb
+WHERE EXISTS (
+    SELECT 1 FROM workspace_webhooks w
+    WHERE w.workspace_id = $2::uuid AND w.enabled AND w.events @> ARRAY[$3::text]
+)`
 
 const claimOutboxQuery = `
 UPDATE webhook_outbox
@@ -42,12 +46,12 @@ func NewOutbox(db *postgres.Client) repository.WebhookOutbox {
 	return &outboxRepository{db: db}
 }
 
-func (r *outboxRepository) Record(ctx context.Context, entry entity.WebhookOutboxEntry) error {
+func (r *outboxRepository) Record(ctx context.Context, entry entity.WebhookOutboxEntry) (bool, error) {
 	if entry.ID == uuid.Nil {
 		entry.ID = uuid.New()
 	}
 
-	if _, err := r.db.Querier(ctx).ExecContext(
+	recorded, err := r.db.Querier(ctx).ExecContext(
 		ctx,
 		recordOutboxQuery,
 		entry.ID.String(),
@@ -60,11 +64,17 @@ func (r *outboxRepository) Record(ctx context.Context, entry entity.WebhookOutbo
 		string(entry.ActorKind),
 		entry.ActorName,
 		entry.Body,
-	); err != nil {
-		return fmt.Errorf("record webhook event: %w", err)
+	)
+	if err != nil {
+		return false, fmt.Errorf("record webhook event: %w", err)
 	}
 
-	return nil
+	written, err := recorded.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("count recorded webhook events: %w", err)
+	}
+
+	return written > 0, nil
 }
 
 func (r *outboxRepository) ClaimPending(

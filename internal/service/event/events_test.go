@@ -66,17 +66,17 @@ func (h *harness) feed(events ...entity.Event) {
 	batch := events
 	h.stream.EXPECT().
 		Read(gomock.Any(), gomock.Any(), gomock.Any()).
-		DoAndReturn(func(ctx context.Context, _ uuid.UUID, cursor string) ([]entity.Event, string, error) {
+		DoAndReturn(func(ctx context.Context, _ uuid.UUID, _ map[uuid.UUID]string) ([]entity.Event, error) {
 			if len(batch) == 0 {
 				<-ctx.Done()
 
-				return nil, cursor, ctx.Err()
+				return nil, ctx.Err()
 			}
 
 			sending := batch
 			batch = nil
 
-			return sending, sending[len(sending)-1].ID, nil
+			return sending, nil
 		}).
 		AnyTimes()
 }
@@ -86,12 +86,12 @@ func (h *harness) live() chan<- []entity.Event {
 
 	h.stream.EXPECT().
 		Read(gomock.Any(), gomock.Any(), gomock.Any()).
-		DoAndReturn(func(ctx context.Context, _ uuid.UUID, cursor string) ([]entity.Event, string, error) {
+		DoAndReturn(func(ctx context.Context, _ uuid.UUID, _ map[uuid.UUID]string) ([]entity.Event, error) {
 			select {
 			case batch := <-batches:
-				return batch, batch[len(batch)-1].ID, nil
+				return batch, nil
 			case <-ctx.Done():
-				return nil, cursor, ctx.Err()
+				return nil, ctx.Err()
 			}
 		}).
 		AnyTimes()
@@ -222,7 +222,7 @@ func TestAStalledSubscriberIsClosedRatherThanBufferedForever(t *testing.T) {
 
 	flood := make([]entity.Event, 0, entity.EventSubscriberBuffer*2)
 	for i := range cap(flood) {
-		flood = append(flood, h.event(string(rune('a'+i%26))+"-0", h.openTeam))
+		flood = append(flood, h.event(fmt.Sprintf("%d-0", i+1), h.openTeam))
 	}
 
 	h.feed(flood...)
@@ -354,5 +354,96 @@ func TestAResumedSubscriberOnlyReceivesMissedEventsItMaySee(t *testing.T) {
 				"see a private team's work.",
 			len(subscription.Missed),
 		)
+	}
+}
+
+func TestEveryWatchedWorkspaceSharesOneRead(t *testing.T) {
+	h := newHarness(t)
+	other := uuid.New()
+
+	asked := make(chan map[uuid.UUID]string)
+	answers := make(chan []entity.Event)
+	woken := make(chan struct{}, 1)
+
+	h.stream.EXPECT().Read(gomock.Any(), gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, _ uuid.UUID, cursors map[uuid.UUID]string) ([]entity.Event, error) {
+			asked <- cursors
+
+			return <-answers, nil
+		}).AnyTimes()
+	h.stream.EXPECT().Wake(gomock.Any(), gomock.Any()).
+		DoAndReturn(func(context.Context, uuid.UUID) error {
+			woken <- struct{}{}
+
+			return nil
+		})
+
+	h.subscribe(t)
+
+	if first := <-asked; len(first) != 1 {
+		t.Fatalf("the first read covered %d workspaces, want 1", len(first))
+	}
+
+	joined, err := h.service.Subscribe(context.Background(), service.SubscribeInput{
+		WorkspaceID:  other,
+		Subscription: entity.EventSubscription{Topics: []entity.EventTopic{entity.EventTopicWorkspace}},
+	})
+	if err != nil {
+		t.Fatalf("subscribing failed: %v", err)
+	}
+
+	t.Cleanup(joined.Close)
+
+	<-woken
+	answers <- nil
+
+	if second := <-asked; len(second) != 2 {
+		t.Fatalf("the next read covered %d workspaces, want both", len(second))
+	}
+
+	published := h.event("1-0", h.openTeam)
+	published.WorkspaceID = other
+	answers <- []entity.Event{published}
+
+	if event, _ := waitFor(t, joined.Events); event.ID != "1-0" {
+		t.Fatalf("received %q, want the second workspace's event", event.ID)
+	}
+}
+
+func TestAnEventBetweenCatchingUpAndJoiningIsStillDelivered(t *testing.T) {
+	h := newHarness(t)
+	published := h.event("5-0", h.openTeam)
+	woken := make(chan struct{})
+
+	h.stream.EXPECT().Read(gomock.Any(), gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, _ uuid.UUID, cursors map[uuid.UUID]string) ([]entity.Event, error) {
+			if cursors[h.workspaceID] == published.ID {
+				<-woken
+
+				return nil, nil
+			}
+
+			return []entity.Event{published}, nil
+		}).AnyTimes()
+	h.stream.EXPECT().Wake(gomock.Any(), gomock.Any()).
+		DoAndReturn(func(context.Context, uuid.UUID) error {
+			close(woken)
+
+			return nil
+		})
+
+	early := h.subscribe(t)
+	waitFor(t, early.Events)
+
+	late := h.subscribe(t)
+
+	if event, _ := waitFor(t, late.Events); event.ID != published.ID {
+		t.Fatalf("received %q, want the event published while joining", event.ID)
+	}
+
+	select {
+	case event := <-early.Events:
+		t.Fatalf("event %q was delivered twice to a subscriber that already had it", event.ID)
+	case <-time.After(100 * time.Millisecond):
 	}
 }

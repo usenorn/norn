@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import Chisel from "#lib/components/norn/chisel.svelte";
 	import CircleDot from "@lucide/svelte/icons/circle-dot";
 	import Folder from "@lucide/svelte/icons/folder";
@@ -15,7 +16,6 @@
 		flagEffectLabels,
 		visibilityLabels,
 		type EntryBadge,
-		type RoadmapActivity,
 		type RoadmapEntry,
 		type RoadmapVisibility,
 	} from "./admin";
@@ -23,14 +23,16 @@
 	let {
 		entry,
 		visibility,
-		activity,
+		refreshing,
+		failure,
 		onedit,
 		onrefresh,
 		onremove,
 	}: {
 		entry: RoadmapEntry;
 		visibility: RoadmapVisibility;
-		activity: RoadmapActivity;
+		refreshing: boolean;
+		failure: string | undefined;
 		onedit: (entry: RoadmapEntry) => void;
 		onrefresh: (entry: RoadmapEntry) => void;
 		onremove: (entry: RoadmapEntry) => void;
@@ -42,9 +44,6 @@
 		out_of_reach: "warning",
 	};
 
-	const busy = $derived(activity.kind !== "idle");
-	const refreshing = $derived(activity.kind === "refreshing" && activity.entryId === entry.id);
-	const removing = $derived(activity.kind === "removing" && activity.entryId === entry.id);
 	const badges = $derived(entryBadges(entry));
 	const fields = $derived(
 		entryFields(entry.kind)
@@ -85,7 +84,7 @@
 		</div>
 
 		<div class="flex shrink-0 items-center gap-1">
-			<Button size="sm" variant="ghost" disabled={busy} onclick={() => onedit(entry)}>
+			<Button size="sm" variant="ghost" onclick={() => onedit(entry)}>
 				<Chisel name="edit" />
 				<span class="sr-only sm:not-sr-only">Edit</span>
 				<span class="sr-only">{entry.publicTitle}</span>
@@ -93,13 +92,13 @@
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger>
 					{#snippet child({ props })}
-						<Button {...props} size="icon-sm" variant="ghost" disabled={busy} aria-label="More for {entry.publicTitle}">
+						<Button {...props} size="icon-sm" variant="ghost" aria-label="More for {entry.publicTitle}">
 							<Chisel name="more" />
 						</Button>
 					{/snippet}
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Content align="end">
-					<DropdownMenu.Item disabled={!entry.reachable} onSelect={() => onrefresh(entry)}>
+					<DropdownMenu.Item disabled={!entry.reachable || refreshing} onSelect={() => onrefresh(entry)}>
 						<Chisel name="retry" />
 						Refresh status and date
 					</DropdownMenu.Item>
@@ -125,8 +124,6 @@
 	<p class="text-xs text-muted-foreground tabular-nums" aria-live="polite">
 		{#if refreshing}
 			Refreshing from the source…
-		{:else if removing}
-			Removing…
 		{:else if datesShown && dates}
 			Readers see: {dates}
 		{:else if datesShown}
@@ -135,4 +132,5 @@
 			Dates are not shown
 		{/if}
 	</p>
+	<ControlFailure line={failure} />
 </div>

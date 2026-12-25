@@ -15,6 +15,7 @@ const (
 	NotificationCursorIDLen     = 36
 	NotificationDigestWindow    = 15 * time.Minute
 	NotificationFanOutBatchSize = 200
+	NotificationUnreadCeiling   = 1000
 )
 
 var (

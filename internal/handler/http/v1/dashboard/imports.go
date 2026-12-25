@@ -26,7 +26,7 @@ func (h *handler) ListImportSources(
 		return nil, err
 	}
 
-	return api.ListImportSources200JSONResponse(importSourceDTOs(kinds)), nil
+	return api.ListImportSources200JSONResponse(importSourceDTOs(kinds, h.importing.MaxUploadBytes)), nil
 }
 
 func (h *handler) ListWorkspaceImports(
@@ -343,10 +343,10 @@ func importMappingDecisions(decisions []api.ImportMappingDecision) []entity.Impo
 	return chosen
 }
 
-func importSourceDTOs(kinds []string) []api.ImportSource {
+func importSourceDTOs(kinds []string, maxFileBytes int64) []api.ImportSource {
 	sources := make([]api.ImportSource, 0, len(kinds))
 	for _, kind := range kinds {
-		sources = append(sources, api.ImportSource{Kind: kind})
+		sources = append(sources, api.ImportSource{Kind: kind, MaxFileBytes: maxFileBytes})
 	}
 
 	return sources

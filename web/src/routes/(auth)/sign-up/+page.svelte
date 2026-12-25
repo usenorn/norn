@@ -22,6 +22,7 @@
 	import { Input } from "#lib/components/ui/input/index.js";
 	import InstanceLine from "#lib/components/norn/instance-line.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
+	import DroppedSubmission, { Dropped } from "#lib/auth/dropped-submission.svelte";
 	import { minPasswordLength, signUpSchema } from "#lib/auth/sign-up-schema.js";
 	import type { SignUpOutcome } from "#lib/auth/types.js";
 	import { atClock } from "#lib/time.js";
@@ -40,14 +41,24 @@
 	let timezone = $state("UTC");
 	let secret = $state("");
 
+	const dropped = new Dropped();
+
 	const auth = $derived({ ...data.auth, ...preview?.auth });
 
 	// svelte-ignore state_referenced_locally
 	const form = superForm(data.form, {
 		validators: zod4Client(signUpSchema),
 		resetForm: false,
+		...dropped.events,
 		onSubmit: () => {
+			dropped.events.onSubmit();
 			secret = $formData.password;
+		},
+		onUpdated: ({ form: answered }) => {
+			if (answered.message?.outcome?.kind === "verification_sent") return;
+			formData.update((entered) => ({ ...entered, password: secret, passwordConfirm: secret }), {
+				taint: false,
+			});
 		},
 	});
 	const { form: formData, enhance, submitting, message, errors } = form;
@@ -227,6 +238,8 @@
 
 <SignInPanel bind:this={panel} {title} description={lede} step={eyebrow} compact={showForm}>
 	{#snippet content()}
+		<DroppedSubmission {dropped} />
+
 		{#if data.adding}
 			<Alert.Root variant="muted">
 				<Chisel name="invite" />
@@ -274,11 +287,13 @@
 					class="flex items-center justify-between"
 					use:resendEnhance={({ formData }) => {
 						resending = true;
+						dropped.current = false;
 						formData.set("password", secret);
 						formData.set("passwordConfirm", secret);
-						return async ({ update }) => {
+						return async ({ result, update }) => {
 							try {
-								await update({ reset: false });
+								if (result.type === "error") dropped.current = true;
+								else await update({ reset: false });
 							} finally {
 								resending = false;
 							}

@@ -48,11 +48,13 @@ func (s *executionsService) route(
 	waiting := entity.QueuedRunnersOffline
 	best := placement{}
 
+	presences, err := s.presences(ctx, reaching)
+	if err != nil {
+		return placement{}, err
+	}
+
 	for _, machine := range reaching {
-		presence, err := s.channels.Presence(ctx, machine.ID)
-		if err != nil {
-			return placement{}, err
-		}
+		presence := presences[machine.ID]
 
 		if !presence.Live() {
 			continue
@@ -92,6 +94,18 @@ func (s *executionsService) route(
 	}
 
 	return placement{waiting: waiting}, nil
+}
+
+func (s *executionsService) presences(
+	ctx context.Context,
+	machines []entity.Runner,
+) (map[uuid.UUID]entity.RunnerPresence, error) {
+	ids := make([]uuid.UUID, 0, len(machines))
+	for _, machine := range machines {
+		ids = append(ids, machine.ID)
+	}
+
+	return s.channels.Presences(ctx, ids)
 }
 
 func worse(held, found entity.ExecutionQueuedReason) entity.ExecutionQueuedReason {
@@ -155,13 +169,15 @@ func (s *executionsService) Placement(
 		return service.ExecutionPlacement{}, err
 	}
 
+	presences, err := s.presences(ctx, machines)
+	if err != nil {
+		return service.ExecutionPlacement{}, err
+	}
+
 	readiness := make([]service.RunnerReadiness, 0, len(machines))
 
 	for _, machine := range machines {
-		presence, err := s.channels.Presence(ctx, machine.ID)
-		if err != nil {
-			return service.ExecutionPlacement{}, err
-		}
+		presence := presences[machine.ID]
 
 		free, err := s.freeSlots(ctx, machine, presence)
 		if err != nil {

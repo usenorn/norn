@@ -19,6 +19,8 @@ const (
 	SessionSlotBytes    = 8
 	UserAgentMaxLen     = 512
 	MaxSignedInAccounts = 10
+
+	SessionActivityTimeout = 5 * time.Second
 )
 
 var (

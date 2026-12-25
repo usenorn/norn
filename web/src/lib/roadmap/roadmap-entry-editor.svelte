@@ -1,15 +1,13 @@
 <script lang="ts">
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
 	import LoadingStack from "#lib/components/norn/loading-stack.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import Notice from "#lib/components/norn/notice.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import { onMount } from "svelte";
-	import { invalidate } from "$app/navigation";
 	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 	import { defaults, setError, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
 	import { api } from "#lib/api/index.js";
-	import { keys } from "#lib/api/keys.js";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
 	import * as Form from "#lib/components/ui/form/index.js";
@@ -23,6 +21,7 @@
 	import { Switch } from "#lib/components/ui/switch/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 	import SettingRow from "#lib/settings/setting-row.svelte";
+	import { issueSource, projectSource } from "./source.remote";
 	import { statusLabels, timelineLabel } from "./public-roadmap";
 	import {
 		answerOf,
@@ -34,9 +33,7 @@
 		entryInputOf,
 		failureMessage,
 		flagEffectLabels,
-		issueSourceText,
 		progressCoverageLine,
-		projectSourceText,
 		roadmapFieldMessage,
 		staleStanding,
 		visibilityLabels,
@@ -53,7 +50,9 @@
 		standing,
 		roadmap,
 		workspaceId,
+		version = $bindable(),
 		source: shownSource,
+		onstale,
 		onstanding,
 		onclose,
 		onsaved,
@@ -62,7 +61,9 @@
 		standing: EntryEditorStanding;
 		roadmap: Roadmap;
 		workspaceId: string;
+		version: number;
 		source?: SourceText;
+		onstale: () => Promise<Roadmap | undefined>;
 		onstanding: (standing: EntryEditorStanding) => void;
 		onclose: () => void;
 		onsaved: (roadmap: Roadmap) => void;
@@ -92,12 +93,32 @@
 	const kind = target.kind === "edit" ? target.entry.kind : target.source.kind;
 	// svelte-ignore state_referenced_locally
 	const position = target.kind === "edit" ? target.entry.position : (target.content.position ?? roadmap.entries.length);
-	// svelte-ignore state_referenced_locally
-	let version = $state(roadmap.version);
-	let loaded = $state.raw<SourceText>({ kind: "loading" });
+	let discarding = $state(false);
 	let body = $state<HTMLFormElement | null>(null);
 
-	const sourceText = $derived(shownSource ?? loaded);
+	const projectId = $derived(
+		target.kind === "edit" ? target.entry.projectId : kind === "project" ? target.source.id : undefined
+	);
+	const issueId = $derived(
+		target.kind === "edit" ? target.entry.issueId : kind === "issue" ? target.source.id : undefined
+	);
+	const readable = $derived(!shownSource && (target.kind === "add" || target.entry.reachable));
+	const asked = $derived(
+		!readable
+			? null
+			: kind === "issue" && issueId
+				? issueSource({ workspaceId, issueId })
+				: kind === "project" && projectId
+					? projectSource({ workspaceId, projectId })
+					: null
+	);
+	const sourceText = $derived.by<SourceText>(() => {
+		if (shownSource) return shownSource;
+
+		if (asked) return asked.error ? { kind: "unreadable" } : (asked.current ?? { kind: "loading" });
+
+		return { kind: "unreadable" };
+	});
 
 	// svelte-ignore state_referenced_locally
 	const initial = entryInputOf(target.kind === "edit" ? entryContentOf(target.entry) : target.content);
@@ -108,6 +129,7 @@
 		dataType: "json",
 		validators: zod4Client(roadmapEntrySchema),
 		resetForm: false,
+		invalidateAll: false,
 		applyAction: false,
 		onUpdate: async ({ form: entered }) => {
 			if (!entered.valid) return;
@@ -128,7 +150,6 @@
 			);
 
 			if (answer.kind === "done") {
-				await invalidate(keys.roadmap(workspaceId));
 				onsaved(answer.roadmap);
 
 				return;
@@ -137,10 +158,9 @@
 			const { failure } = answer;
 
 			if (failure.kind === "stale") {
-				const latest = await answerOf(api.GET("/workspaces/{workspaceId}/roadmap", { params: { path: { workspaceId } } }));
+				const latest = await onstale();
 
-				await invalidate(keys.roadmap(workspaceId));
-				onstanding(latest.kind === "done" ? staleStanding(opened, latest.roadmap) : { kind: "failed", failure });
+				onstanding(latest ? staleStanding(opened, latest) : { kind: "failed", failure });
 				body?.scrollTo({ top: 0 });
 
 				return;
@@ -166,6 +186,9 @@
 	});
 
 	const { form: formData, enhance, submitting } = form;
+
+	const written = $derived(JSON.stringify(contentOfInput($formData, position)));
+	let opening = $state.raw(JSON.stringify(contentOfInput(initial, position)));
 
 	const busy = $derived($submitting);
 	const visibilityFields = $derived(entryFields(kind));
@@ -195,60 +218,29 @@
 	}
 
 	function useTheirs(current: RoadmapEntry, latest: number) {
-		form.reset({ data: entryInputOf(entryContentOf(current)) });
+		const theirs = entryInputOf(entryContentOf(current));
+
+		form.reset({ data: theirs });
+		opening = JSON.stringify(contentOfInput(theirs, position));
 		version = latest;
 		onstanding({ kind: "editing" });
 	}
 
-	async function readSource(): Promise<SourceText> {
-		const projectId = target.kind === "edit" ? target.entry.projectId : kind === "project" ? target.source.id : undefined;
-		const issueId = target.kind === "edit" ? target.entry.issueId : kind === "issue" ? target.source.id : undefined;
+	function leave() {
+		if (busy) return;
 
-		if (target.kind === "edit" && !target.entry.reachable) return { kind: "unreadable" };
-
-		try {
-			if (kind === "project" && projectId) {
-				const { data } = await api.GET("/workspaces/{workspaceId}/projects/{projectId}", {
-					params: { path: { workspaceId, projectId } },
-				});
-
-				return data ? projectSourceText(data) : { kind: "unreadable" };
-			}
-
-			if (issueId) {
-				const { data } = await api.GET("/workspaces/{workspaceId}/issues/{issueId}", {
-					params: { path: { workspaceId, issueId } },
-				});
-
-				return data ? issueSourceText(data) : { kind: "unreadable" };
-			}
-		} catch {
-			return { kind: "unreadable" };
-		}
-
-		return { kind: "unreadable" };
+		if (written !== opening) discarding = true;
+		else onclose();
 	}
-
-	onMount(() => {
-		if (shownSource) return;
-
-		let current = true;
-
-		readSource().then((text) => {
-			if (current) loaded = text;
-		});
-
-		return () => {
-			current = false;
-		};
-	});
 </script>
 
 <Dialog.Root
-	open
-	onOpenChange={(next) => {
-		if (!next && !busy) onclose();
-	}}
+	bind:open={
+		() => true,
+		(next) => {
+			if (!next) leave();
+		}
+	}
 >
 	<Dialog.Content
 		variant="scrollable"
@@ -524,7 +516,7 @@
 			</Form.Fieldset>
 
 			<Dialog.Footer>
-				<Button type="button" variant="secondary" disabled={busy} onclick={onclose}>Cancel</Button>
+				<Button type="button" variant="secondary" disabled={busy} onclick={leave}>Cancel</Button>
 				<Form.Button loading={busy} disabled={removedMeanwhile}>
 					{#if busy}
 						Saving…
@@ -538,3 +530,15 @@
 		</form>
 	</Dialog.Content>
 </Dialog.Root>
+
+<ConfirmDialog
+	bind:open={discarding}
+	title="Discard what you typed?"
+	description="The public copy and settings you changed here have not been saved."
+	action="Discard"
+	onconfirm={async () => {
+		onclose();
+
+		return null;
+	}}
+/>

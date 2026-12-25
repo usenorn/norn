@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -71,6 +72,7 @@ type harness struct {
 	delegatedBy  uuid.UUID
 	asked        []entity.IssueQuestion
 	events       *eventsvc.MockEvents
+	published    []entity.Event
 	followers    *issuefollowerrepo.MockIssueFollower
 	relations    *relationsvc.MockIssueRelations
 	mentioned    []mention
@@ -136,7 +138,19 @@ func newHarness(t *testing.T) *harness {
 
 	h.states.EXPECT().
 		ShareByIDs(gomock.Any(), gomock.Any()).
-		Return(nil, nil).
+		DoAndReturn(func(_ context.Context, stateIDs []uuid.UUID) ([]entity.WorkflowState, error) {
+			var shared []entity.WorkflowState
+
+			for _, states := range h.teamStates {
+				for _, state := range states {
+					if slices.Contains(stateIDs, state.ID) {
+						shared = append(shared, state)
+					}
+				}
+			}
+
+			return shared, nil
+		}).
 		AnyTimes()
 
 	h.states.EXPECT().
@@ -159,6 +173,31 @@ func newHarness(t *testing.T) *harness {
 		LockByID(gomock.Any(), gomock.Any()).
 		DoAndReturn(func(_ context.Context, cycleID uuid.UUID) (entity.Cycle, error) {
 			return h.lockedCycles[cycleID], nil
+		}).
+		AnyTimes()
+
+	h.cycles.EXPECT().
+		LockByIDs(gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, cycleIDs []uuid.UUID) (map[uuid.UUID]entity.Cycle, error) {
+			held := make(map[uuid.UUID]entity.Cycle, len(cycleIDs))
+
+			for _, cycleID := range cycleIDs {
+				cycle, found := h.lockedCycles[cycleID]
+				if !found {
+					return nil, entity.ErrCycleNotFound
+				}
+
+				held[cycleID] = cycle
+			}
+
+			return held, nil
+		}).
+		AnyTimes()
+
+	h.issues.EXPECT().
+		WithSurroundings(gomock.Any(), gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, issue entity.Issue, _ entity.TeamScope) (entity.Issue, error) {
+			return issue, nil
 		}).
 		AnyTimes()
 
@@ -234,7 +273,10 @@ func newHarness(t *testing.T) *harness {
 			return h.asked, nil
 		}).
 		AnyTimes()
-	h.events.EXPECT().Publish(gomock.Any(), gomock.Any()).AnyTimes()
+	h.events.EXPECT().
+		Publish(gomock.Any(), gomock.Any()).
+		Do(func(_ context.Context, event entity.Event) { h.published = append(h.published, event) }).
+		AnyTimes()
 	h.followers.EXPECT().Follow(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 
 	h.codeLinks.EXPECT().
@@ -825,8 +867,8 @@ func TestAssigningAnIssueToAnAgentIsRefused(t *testing.T) {
 		Get(gomock.Any(), workspaceID, agentID).
 		Return(entity.Membership{WorkspaceID: workspaceID, AccountID: agentID}, nil)
 	h.accounts.EXPECT().
-		GetByID(gomock.Any(), agentID).
-		Return(entity.Account{ID: agentID, Kind: entity.AccountKindAgent}, nil)
+		ListByIDs(gomock.Any(), []uuid.UUID{agentID}).
+		Return([]entity.Account{{ID: agentID, Kind: entity.AccountKindAgent}}, nil)
 
 	_, err := h.service.Update(context.Background(), workspaceID, issueID, service.UpdateIssueInput{
 		ExpectedVersion: 1,
@@ -963,10 +1005,10 @@ func TestDeletingAnIssueSchedulesItsPurgeForWhenTheGraceElapses(t *testing.T) {
 		SetStatus(gomock.Any(), issueID, 3, gomock.Any(), gomock.Any()).
 		DoAndReturn(func(
 			_ context.Context, _ uuid.UUID, _ int, lifecycle entity.IssueLifecycle, _ time.Time,
-		) error {
+		) (entity.Issue, error) {
 			scheduled = lifecycle
 
-			return nil
+			return entity.Issue{}, nil
 		})
 
 	h.activity.EXPECT().Record(gomock.Any(), gomock.Any()).Return(nil)
@@ -985,8 +1027,6 @@ func TestDeletingAnIssueSchedulesItsPurgeForWhenTheGraceElapses(t *testing.T) {
 			return nil
 		})
 
-	h.issues.EXPECT().GetVisible(gomock.Any(), workspaceID, issueID, gomock.Any()).Return(entity.Issue{}, nil)
-
 	if _, err := h.service.SetStatus(context.Background(), workspaceID, issueID, service.SetIssueStatusInput{
 		ExpectedVersion: 3,
 		Status:          entity.IssueStatusPendingDeletion,
@@ -1003,6 +1043,53 @@ func TestDeletingAnIssueSchedulesItsPurgeForWhenTheGraceElapses(t *testing.T) {
 	}
 }
 
+func (h *harness) heard(t *testing.T, want ...entity.EventKind) {
+	t.Helper()
+
+	kinds := make([]entity.EventKind, 0, len(h.published))
+	for _, event := range h.published {
+		kinds = append(kinds, event.Kind)
+	}
+
+	if !slices.Equal(kinds, want) {
+		t.Errorf("everybody else heard %v, want %v", kinds, want)
+	}
+}
+
+func TestEverybodyElseHearsWhenAnIssueLeavesOrReturns(t *testing.T) {
+	for name, move := range map[string]struct {
+		from entity.IssueStatus
+		to   entity.IssueStatus
+		want entity.EventKind
+	}{
+		"archived": {entity.IssueStatusActive, entity.IssueStatusArchived, entity.EventIssueUpdated},
+		"deleted":  {entity.IssueStatusActive, entity.IssueStatusPendingDeletion, entity.EventIssueDeleted},
+		"restored": {entity.IssueStatusPendingDeletion, entity.IssueStatusActive, entity.EventIssueCreated},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			workspaceID, teamID, issueID := uuid.New(), uuid.New(), uuid.New()
+			issue := entity.Issue{ID: issueID, TeamID: teamID, Version: 1, Status: move.from}
+			after := issue
+			after.Status = move.to
+
+			h.expectScope(workspaceID, entity.TeamScope{WorkspaceID: workspaceID, TeamIDs: []uuid.UUID{teamID}})
+			h.issues.EXPECT().LockByID(gomock.Any(), workspaceID, issueID, gomock.Any()).Return(issue, nil)
+			h.issues.EXPECT().SetStatus(gomock.Any(), issueID, 1, gomock.Any(), gomock.Any()).Return(after, nil)
+			h.activity.EXPECT().Record(gomock.Any(), gomock.Any()).Return(nil)
+			h.jobs.EXPECT().EnqueueIssuePurge(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+
+			if _, err := h.service.SetStatus(context.Background(), workspaceID, issueID, service.SetIssueStatusInput{
+				ExpectedVersion: 1, Status: move.to,
+			}); err != nil {
+				t.Fatalf("SetStatus: %v", err)
+			}
+
+			h.heard(t, move.want)
+		})
+	}
+}
+
 func TestArchivingAnIssueNeverSchedulesAPurge(t *testing.T) {
 	h := newHarness(t)
 
@@ -1013,9 +1100,8 @@ func TestArchivingAnIssueNeverSchedulesAPurge(t *testing.T) {
 	h.issues.EXPECT().
 		LockByID(gomock.Any(), workspaceID, issueID, gomock.Any()).
 		Return(entity.Issue{ID: issueID, TeamID: teamID, Version: 1, Status: entity.IssueStatusActive}, nil)
-	h.issues.EXPECT().SetStatus(gomock.Any(), issueID, 1, gomock.Any(), gomock.Any()).Return(nil)
+	h.issues.EXPECT().SetStatus(gomock.Any(), issueID, 1, gomock.Any(), gomock.Any()).Return(entity.Issue{}, nil)
 	h.activity.EXPECT().Record(gomock.Any(), gomock.Any()).Return(nil)
-	h.issues.EXPECT().GetVisible(gomock.Any(), workspaceID, issueID, gomock.Any()).Return(entity.Issue{}, nil)
 
 	if _, err := h.service.SetStatus(context.Background(), workspaceID, issueID, service.SetIssueStatusInput{
 		ExpectedVersion: 1,
@@ -1049,14 +1135,13 @@ func TestRestoringADeletedIssueThatWasArchivedReturnsItToTheArchive(t *testing.T
 		SetStatus(gomock.Any(), issueID, 5, gomock.Any(), gomock.Any()).
 		DoAndReturn(func(
 			_ context.Context, _ uuid.UUID, _ int, lifecycle entity.IssueLifecycle, _ time.Time,
-		) error {
+		) (entity.Issue, error) {
 			restored = lifecycle
 
-			return nil
+			return entity.Issue{}, nil
 		})
 
 	h.activity.EXPECT().Record(gomock.Any(), gomock.Any()).Return(nil)
-	h.issues.EXPECT().GetVisible(gomock.Any(), workspaceID, issueID, gomock.Any()).Return(entity.Issue{}, nil)
 
 	if _, err := h.service.SetStatus(context.Background(), workspaceID, issueID, service.SetIssueStatusInput{
 		ExpectedVersion: 5,
@@ -1122,11 +1207,8 @@ func TestAnIssueDroppedBetweenTwoOthersLandsBetweenTheirRanks(t *testing.T) {
 	above.Rank, below.Rank, dragged.Rank = "a", "b", "z"
 
 	h.issues.EXPECT().
-		GetVisible(gomock.Any(), workspaceID, above.ID, gomock.Any()).
-		Return(above, nil)
-	h.issues.EXPECT().
-		GetVisible(gomock.Any(), workspaceID, below.ID, gomock.Any()).
-		Return(below, nil)
+		RanksOf(gomock.Any(), workspaceID, []uuid.UUID{above.ID, below.ID}, scope).
+		Return(map[uuid.UUID]string{above.ID: above.Rank, below.ID: below.Rank}, nil)
 	h.issues.EXPECT().
 		LockByID(gomock.Any(), workspaceID, dragged.ID, gomock.Any()).
 		Return(dragged, nil)
@@ -1138,16 +1220,12 @@ func TestAnIssueDroppedBetweenTwoOthersLandsBetweenTheirRanks(t *testing.T) {
 		DoAndReturn(func(
 			_ context.Context, _ uuid.UUID, _ int,
 			change entity.IssueChange, _ *entity.StateTimestamps, _ time.Time,
-		) error {
+		) (entity.Issue, error) {
 			written = change
 
-			return nil
+			return entity.Issue{}, nil
 		})
 
-	h.issues.EXPECT().
-		GetVisible(gomock.Any(), workspaceID, dragged.ID, gomock.Any()).
-		Return(dragged, nil).
-		AnyTimes()
 	h.activity.EXPECT().Record(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 
 	if _, err := h.service.Update(context.Background(), workspaceID, dragged.ID, service.UpdateIssueInput{
@@ -1167,6 +1245,98 @@ func TestAnIssueDroppedBetweenTwoOthersLandsBetweenTheirRanks(t *testing.T) {
 			"the drop wrote rank %q, which does not sort between %q and %q",
 			*written.Rank, above.Rank, below.Rank,
 		)
+	}
+}
+
+func TestADropBesideAnIssueNobodyCanSeeIsRefused(t *testing.T) {
+	h := newHarness(t)
+
+	workspaceID, teamID := uuid.New(), uuid.New()
+	scope := entity.TeamScope{WorkspaceID: workspaceID, TeamIDs: []uuid.UUID{teamID}}
+
+	h.expectScope(workspaceID, scope)
+
+	board := issuesOf(workspaceID, teamID, 2)
+	above, dragged := board[0], board[1]
+	hidden := uuid.New()
+
+	h.issues.EXPECT().LockByID(gomock.Any(), workspaceID, dragged.ID, gomock.Any()).Return(dragged, nil).AnyTimes()
+	h.issues.EXPECT().
+		RanksOf(gomock.Any(), workspaceID, []uuid.UUID{above.ID, hidden}, scope).
+		Return(map[uuid.UUID]string{above.ID: "a"}, nil)
+
+	_, err := h.service.Update(context.Background(), workspaceID, dragged.ID, service.UpdateIssueInput{
+		ExpectedVersion: dragged.Version,
+		AfterIssueID:    &above.ID,
+		BeforeIssueID:   &hidden,
+	})
+
+	if !errors.Is(err, entity.ErrIssueNotFound) {
+		t.Fatalf("Update returned %v, want ErrIssueNotFound for a neighbour outside the scope", err)
+	}
+}
+
+func TestReassigningAnIssueNamesBothPeopleInItsHistory(t *testing.T) {
+	workspaceID, teamID, issueID := uuid.New(), uuid.New(), uuid.New()
+	leaving := entity.Account{ID: uuid.New(), Kind: entity.AccountKindPerson, DisplayName: "Rae"}
+	arriving := entity.Account{ID: uuid.New(), Kind: entity.AccountKindPerson, DisplayName: "Sol"}
+
+	for name, reassigned := range map[string]struct {
+		held     uuid.UUID
+		input    service.UpdateIssueInput
+		asked    []uuid.UUID
+		found    []entity.Account
+		from, to string
+	}{
+		"handed over": {
+			held: leaving.ID, input: service.UpdateIssueInput{AssigneeID: &arriving.ID},
+			asked: []uuid.UUID{leaving.ID, arriving.ID}, found: []entity.Account{arriving, leaving},
+			from: "Rae", to: "Sol",
+		},
+		"handed over from an account that is gone": {
+			held: leaving.ID, input: service.UpdateIssueInput{AssigneeID: &arriving.ID},
+			asked: []uuid.UUID{leaving.ID, arriving.ID}, found: []entity.Account{arriving},
+			to: "Sol",
+		},
+		"taken off": {
+			held: leaving.ID, input: service.UpdateIssueInput{Clear: []string{entity.IssueFieldAssignee}},
+			asked: []uuid.UUID{leaving.ID}, found: []entity.Account{leaving},
+			from: "Rae",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			h.expectScope(workspaceID, entity.TeamScope{WorkspaceID: workspaceID, TeamIDs: []uuid.UUID{teamID}})
+			h.issues.EXPECT().LockByID(gomock.Any(), workspaceID, issueID, gomock.Any()).Return(entity.Issue{
+				ID: issueID, WorkspaceID: workspaceID, TeamID: teamID, Version: 1, AssigneeAccountID: reassigned.held,
+			}, nil)
+			h.memberships.EXPECT().Get(gomock.Any(), workspaceID, arriving.ID).Return(entity.Membership{}, nil).AnyTimes()
+			h.accounts.EXPECT().ListByIDs(gomock.Any(), reassigned.asked).Return(reassigned.found, nil)
+			h.expectStateWrite(issueID)
+
+			var recorded []entity.Activity
+
+			h.activity.EXPECT().
+				Record(gomock.Any(), gomock.Any()).
+				DoAndReturn(func(_ context.Context, entry entity.Activity) error {
+					recorded = append(recorded, entry)
+
+					return nil
+				}).
+				AnyTimes()
+
+			input := reassigned.input
+			input.ExpectedVersion = 1
+
+			if _, err := h.service.Update(context.Background(), workspaceID, issueID, input); err != nil {
+				t.Fatalf("Update: %v", err)
+			}
+
+			if len(recorded) != 1 || recorded[0].Field != entity.IssueFieldAssignee ||
+				recorded[0].FromValue != reassigned.from || recorded[0].ToValue != reassigned.to {
+				t.Fatalf("history holds %+v, want the assignee going from %q to %q", recorded, reassigned.from, reassigned.to)
+			}
+		})
 	}
 }
 
@@ -1191,13 +1361,12 @@ func TestADropWithNoNeighboursLeavesTheOrderAlone(t *testing.T) {
 		DoAndReturn(func(
 			_ context.Context, _ uuid.UUID, _ int,
 			change entity.IssueChange, _ *entity.StateTimestamps, _ time.Time,
-		) error {
+		) (entity.Issue, error) {
 			written = change
 
-			return nil
+			return entity.Issue{}, nil
 		})
 
-	h.issues.EXPECT().GetVisible(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(held, nil).AnyTimes()
 	h.activity.EXPECT().Record(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 
 	if _, err := h.service.Update(context.Background(), workspaceID, held.ID, service.UpdateIssueInput{
@@ -1230,7 +1399,7 @@ func (h *harness) expectGateDecision() {
 func (h *harness) expectStateWrite(issueID uuid.UUID) {
 	h.issues.EXPECT().
 		Update(gomock.Any(), issueID, gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
-		Return(nil).
+		Return(entity.Issue{ID: issueID}, nil).
 		AnyTimes()
 }
 
@@ -1323,9 +1492,7 @@ func TestWorkKeptInAClosedCycleCanBeMovedOutAfterwards(t *testing.T) {
 	}
 
 	h.issues.EXPECT().LockByID(gomock.Any(), workspaceID, issueID, gomock.Any()).Return(kept, nil)
-	h.cycles.EXPECT().
-		GetVisible(gomock.Any(), workspaceID, shut.ID, gomock.Any()).
-		Return(shut, nil)
+	h.lockedCycles[shut.ID] = shut
 	h.lockedCycles[shut.ID] = shut
 	h.cycleOf[issueID] = shut.ID
 
@@ -1340,11 +1507,7 @@ func TestWorkKeptInAClosedCycleCanBeMovedOutAfterwards(t *testing.T) {
 		}).
 		AnyTimes()
 
-	h.issues.EXPECT().Update(gomock.Any(), issueID, 3, gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
-	h.issues.EXPECT().
-		GetVisible(gomock.Any(), workspaceID, issueID, gomock.Any()).
-		Return(kept, nil).
-		AnyTimes()
+	h.issues.EXPECT().Update(gomock.Any(), issueID, 3, gomock.Any(), gomock.Any(), gomock.Any()).Return(entity.Issue{}, nil)
 	h.activity.EXPECT().Record(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 
 	if _, err := h.service.Update(context.Background(), workspaceID, issueID, service.UpdateIssueInput{

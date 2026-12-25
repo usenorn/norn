@@ -6,7 +6,11 @@
 	import { Label } from "#lib/components/ui/label/index.js";
 	import { eventGroups, eventLabel } from "./webhooks";
 
-	let { events = $bindable(), disabled }: { events: string[]; disabled: boolean } = $props();
+	let {
+		name,
+		events = $bindable(),
+		disabled,
+	}: { name: string; events: string[]; disabled: boolean } = $props();
 
 	let collapsed = $state(eventGroups.slice(1).map((group) => group.subject));
 
@@ -27,6 +31,9 @@
 </script>
 
 <div class="flex flex-col">
+	{#each events as event (event)}
+		<input type="hidden" {name} value={event} />
+	{/each}
 	{#each eventGroups as group (group.subject)}
 		{@const count = group.events.filter((event) => events.includes(event)).length}
 		<div class="min-w-0 border-b border-line-subtle py-1.5">

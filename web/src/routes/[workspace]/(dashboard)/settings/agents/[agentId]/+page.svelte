@@ -2,14 +2,15 @@
 	import Chisel from "#lib/components/norn/chisel.svelte";
 	import ActionGroup from "#lib/components/norn/action-group.svelte";
 	import Heading from "#lib/components/norn/heading.svelte";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import Notice from "#lib/components/norn/notice.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import { invalidate } from "$app/navigation";
-	import { page, type ReadonlyURL } from "$app/state";
+	import { goto } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
+	import { navigating, page } from "$app/state";
 	import Gauge from "@lucide/svelte/icons/gauge";
 	import Power from "@lucide/svelte/icons/power";
 	import RotateCw from "@lucide/svelte/icons/rotate-cw";
-	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
 	import * as Tabs from "#lib/components/ui/tabs/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
@@ -23,8 +24,12 @@
 	import AgentScopeForm from "#lib/agents/agent-scope-form.svelte";
 	import AgentTelegramPanel from "#lib/agents/agent-telegram-panel.svelte";
 	import AgentTestConversation from "#lib/agents/agent-test-conversation.svelte";
-	import CredentialDialog from "#lib/agents/credential-dialog.svelte";
+	import AgentLifecycle from "#lib/agents/agent-lifecycle.svelte";
+	import { agentTab, agentTabs } from "#lib/agents/agent-tabs.js";
 	import { api } from "#lib/api/index.js";
+	import { attempt, unknownLine, type ApiResult } from "#lib/api/attempt.js";
+	import { Further } from "#lib/api/further.svelte.js";
+	import { showSuccess } from "#lib/toast/toasts.js";
 	import { keys } from "#lib/api/keys.js";
 	import { holdShortcuts } from "#lib/shortcuts/registry.svelte.js";
 	import { onDate, onDateAndTime } from "#lib/time.js";
@@ -37,11 +42,13 @@
 		type AgentScope,
 		agentsPath,
 		type Agent,
+		type WorkspaceAgent,
 	} from "#lib/agents/agents.js";
 	import {
 		agentLibraryPath,
 		agentRows,
 		connectOutcome,
+		fieldProblems,
 		type AgentCapabilities,
 		type AgentLibraryListing,
 	} from "#lib/agents/agent-capabilities.js";
@@ -50,15 +57,18 @@
 	import { deploymentPreview } from "#lib/auth/preview.js";
 	import {
 		agentAuthorityFailureMessage,
+		agentActivityPage,
+		agentAuthorityFailure,
+		agentLifecycleFailure,
 		agentLifecycleFailureMessage,
-		type AgentAuthorityFailure,
+		type AgentRecord,
+		type AgentSaveRefusal,
 		type AgentLifecycleAction,
-		type AgentLifecycleFailure,
 	} from "#lib/agents/agent-record.js";
 	import { runnersPath } from "#lib/runners/runners.js";
-	import type { ActivityFeed } from "#lib/activity/activity.js";
+	import type { ActivityEvent, ActivityFeed } from "#lib/activity/activity.js";
 	import type { TelegramPanel } from "#lib/agents/telegram.js";
-	import { agentRecordPreviewStates, type AgentDetailTab } from "./preview";
+	import { agentRecordPreviewStates } from "./preview";
 	import type { PageProps } from "./$types";
 	import SettingsBody from "#lib/settings/settings-body.svelte";
 	import SettingsBackBar from "#lib/settings/settings-back-bar.svelte";
@@ -71,31 +81,48 @@
 			: undefined
 	);
 
-	let loadedActivity = $state.raw<ActivityFeed | null>(null);
-	let selectedTab = $state<AgentDetailTab>(openingTab(page.url));
-	let working = $state(false);
-	let mutation = $state<AgentLifecycleAction | null>(null);
-	let confirmation = $state<AgentLifecycleAction | null>(null);
-	let lifecycleFailure = $state<AgentLifecycleFailure | null>(null);
-	let instructionsFailure = $state<AgentLifecycleFailure | { kind: "invalid"; message: string } | null>(null);
-	let savingInstructions = $state(false);
-	let scopeFailure = $state<AgentLifecycleFailure | { kind: "invalid"; message: string } | null>(null);
-	let savingScope = $state(false);
-	let authorityFailure = $state<AgentAuthorityFailure | null>(null);
-	let savingAuthority = $state(false);
-	let executionFailure = $state<AgentLifecycleFailure | null>(null);
-	let savingExecution = $state(false);
-	let issuedAgent = $state.raw<Agent | null>(null);
-	let issuedValue = $state("");
-	let stateAgentId = $state<string | undefined>(page.params.agentId);
+	let changed = $state.raw<{ over: AgentRecord; value: WorkspaceAgent } | null>(null);
+	let lifecycle = $state<AgentLifecycleAction>("rotate");
+	let confirming = $state(false);
 
 	const workspace = $derived(data.workspace);
-	const record = $derived(preview?.record ?? data.record);
+	const record = $derived<AgentRecord>(
+		preview?.record ??
+			(changed?.over === data.record ? { kind: "ready", value: changed.value } : data.record)
+	);
 	const agent = $derived(record.kind === "ready" ? record.value : null);
-	const activity = $derived<ActivityFeed>(loadedActivity ?? preview?.activity ?? data.activity);
-	const capabilities = $derived<AgentCapabilities>(preview?.capabilities ?? data.capabilities);
-	const library = $derived<AgentLibraryListing>(preview?.library ?? data.library);
-	const telegram = $derived<TelegramPanel>(preview?.telegram ?? data.telegram);
+	const arriving = $derived(
+		navigating.to && !navigating.shallow && navigating.to.url.pathname === page.url.pathname
+			? navigating.to.url.searchParams
+			: null
+	);
+	const tab = $derived(preview?.tab ?? agentTab(arriving ?? page.url.searchParams));
+	const panel = $derived(data.panel);
+	const capabilities = $derived<AgentCapabilities>(
+		preview?.capabilities ??
+			(panel.kind === "capabilities" ? panel.capabilities : { kind: "loading" })
+	);
+	const library = $derived<AgentLibraryListing>(
+		preview?.library ?? (panel.kind === "capabilities" ? panel.library : { kind: "loading" })
+	);
+	const telegram = $derived<TelegramPanel>(
+		preview?.telegram ?? (panel.kind === "telegram" ? panel.telegram : { kind: "loading" })
+	);
+	const feed = $derived<ActivityFeed>(
+		preview?.activity ?? (panel.kind === "activity" ? panel.feed : { kind: "loading" })
+	);
+	const history = new Further<ActivityEvent>(() => ({
+		source: feed,
+		scope: page.params.agentId ?? "",
+		nextCursor: feed.kind === "ready" ? feed.nextCursor : undefined,
+		read: readHistory,
+		keyOf: (event) => event.id,
+	}));
+	const activity = $derived<ActivityFeed>(
+		feed.kind === "ready"
+			? { kind: "ready", events: history.after(feed.events), nextCursor: history.nextCursor }
+			: feed
+	);
 	const outcome = $derived(preview?.outcome ?? connectOutcome(page.url));
 	const selfHosted = $derived(deploymentPreview(page.url)?.selfHosted ?? data.selfHosted);
 	const administrator = $derived(
@@ -104,373 +131,135 @@
 	const teams = $derived(data.teams ?? []);
 	const activeTeams = $derived(teams.filter((team) => team.status === "active"));
 	const grantable = $derived(preview?.grantable !== undefined ? preview.grantable : data.grantable);
-	const shownAuthorityFailure = $derived(authorityFailure ?? preview?.authorityFailure ?? null);
-	const projects = $derived(preview?.projects ?? data.projects);
-	const mutationAnnouncement = $derived(
-		mutation === "rotate"
-			? "Issuing a new credential."
-			: mutation === "disable"
-				? "Disabling the agent."
-				: mutation === "enable"
-					? "Enabling the agent."
-					: ""
+	const projects = $derived(
+		preview?.projects ?? data.projects.filter((project) => !project.archived)
 	);
 
-	holdShortcuts(() => confirmation !== null || issuedAgent !== null);
+	holdShortcuts(() => confirming);
 
-	$effect.pre(() => {
-		const nextAgentId = page.params.agentId;
+	function openTab(value: string) {
+		const next = new URL(page.url.href);
 
-		if (nextAgentId === stateAgentId) return;
+		next.search = "";
+		if (value !== "overview") next.searchParams.set("tab", value);
 
-		stateAgentId = nextAgentId;
-		loadedActivity = null;
-		selectedTab = openingTab(page.url);
-		working = false;
-		mutation = null;
-		confirmation = null;
-		lifecycleFailure = null;
-		instructionsFailure = null;
-		savingInstructions = false;
-		scopeFailure = null;
-		savingScope = false;
-		authorityFailure = null;
-		savingAuthority = false;
-		executionFailure = null;
-		savingExecution = false;
-		issuedAgent = null;
-		issuedValue = "";
-	});
-
-	$effect(() => {
-		page.params.agentId;
-		if (preview?.tab) selectedTab = preview.tab;
-	});
-
-	function openingTab(url: ReadonlyURL): AgentDetailTab {
-		if (url.searchParams.get("tab") === "telegram") return "telegram";
-
-		return url.searchParams.get("tab") === "capabilities" || url.searchParams.has("connection")
-			? "capabilities"
-			: "overview";
+		void goto(next, { replace: true, reset: false });
 	}
 
-	async function more() {
-		if (activity.kind !== "ready" || !activity.nextCursor || !agent) return;
-
-		working = true;
-
-		try {
-			const { data: next, error } = await api.GET(
-				"/workspaces/{workspaceId}/agents/{agentId}/activity",
-				{
+	async function readHistory(cursor: string) {
+		const outcome = await attempt({
+			run: () =>
+				api.GET("/workspaces/{workspaceId}/agents/{agentId}/activity", {
 					params: {
-						path: { workspaceId: workspace.id, agentId: agent.agent.id },
-						query: { limit: 50, cursor: activity.nextCursor },
+						path: { workspaceId: workspace.id, agentId: page.params.agentId ?? "" },
+						query: { limit: agentActivityPage, cursor },
 					},
-				}
-			);
+				}),
+		});
 
-			if (error || !next) return;
-
-			loadedActivity = {
-				kind: "ready",
-				events: [...activity.events, ...next.events],
-				nextCursor: next.nextCursor,
-			};
-		} finally {
-			working = false;
-		}
+		return outcome.kind === "done"
+			? { rows: outcome.value.events, nextCursor: outcome.value.nextCursor }
+			: null;
 	}
 
-	async function refreshAgent() {
+	function ask(action: AgentLifecycleAction) {
+		lifecycle = action;
+		confirming = true;
+	}
+
+	function apply(value: WorkspaceAgent) {
+		changed = { over: data.record, value };
+	}
+
+	function lifecycleChanged(next: Agent) {
 		if (!agent) return;
 
-		await Promise.all([
-			invalidate(keys.agent(workspace.id, agent.agent.id)),
-			invalidate(keys.agents(workspace.id)),
-		]);
+		apply({ ...agent, agent: next });
+		void invalidate(keys.agent(workspace.id, next.id));
+		void invalidate(keys.members(workspace.id));
 	}
 
-	function refreshAfterMutation() {
-		void refreshAgent().catch(() => undefined);
+	async function save(
+		said: string,
+		run: (path: { workspaceId: string; agentId: string }) => Promise<ApiResult<WorkspaceAgent>>,
+		refused: (problem: unknown, status: number) => AgentSaveRefusal = (problem, status) => ({
+			line: agentLifecycleFailureMessage(agentLifecycleFailure(problem, status)),
+		})
+	): Promise<AgentSaveRefusal | null> {
+		if (!agent) return null;
+
+		const path = { workspaceId: workspace.id, agentId: agent.agent.id };
+		const outcome = await attempt({ run: () => run(path) });
+
+		if (outcome.kind === "unknown") return { line: unknownLine };
+		if (outcome.kind === "refused") return refused(outcome.problem, outcome.status);
+
+		apply(outcome.value);
+		showSuccess(said);
+
+		return null;
 	}
 
-	function lifecycleProblem(error: object | undefined, status: number): AgentLifecycleFailure {
-		if (status === 403) return { kind: "forbidden" };
-
-		if (error && "code" in error) {
-			if (error.code === "agent_owner_invalid") return { kind: "owner_invalid" };
-			if (error.code === "agent_disabled") return { kind: "disabled" };
-			if (error.code === "agent_active") return { kind: "active" };
-			if (error.code === "agent_authority_missing") return { kind: "authority_missing" };
-		}
-
-		return { kind: "unavailable" };
+	function fieldCode(problem: unknown, field: string): string | undefined {
+		return fieldProblems(problem).find((entry) => entry.field === field)?.code;
 	}
 
-	async function rotateCredential() {
-		if (!agent) return;
+	function saveInstructions(body: { instructions: string }) {
+		return save(
+			"Instructions saved.",
+			(path) =>
+				api.PUT("/workspaces/{workspaceId}/agents/{agentId}/instructions", {
+					params: { path },
+					body,
+				}),
+			(problem, status) => {
+				const code = fieldCode(problem, "instructions");
 
-		mutation = "rotate";
-		lifecycleFailure = null;
-
-		try {
-			const { data: issued, error, response } = await api.POST(
-				"/workspaces/{workspaceId}/agents/{agentId}/credential",
-				{ params: { path: { workspaceId: workspace.id, agentId: agent.agent.id } } }
-			);
-
-			if (error || !issued) {
-				lifecycleFailure = lifecycleProblem(error, response.status);
-				return;
+				return code
+					? { line: agentInstructionsMessage(code), onField: true }
+					: { line: agentLifecycleFailureMessage(agentLifecycleFailure(problem, status)) };
 			}
-
-			confirmation = null;
-			issuedAgent = issued.agent;
-			issuedValue = issued.value;
-			refreshAfterMutation();
-		} catch {
-			lifecycleFailure = { kind: "unavailable" };
-		} finally {
-			mutation = null;
-		}
+		);
 	}
 
-	async function saveInstructions(input: { instructions: string }) {
-		if (!agent) return false;
-
-		instructionsFailure = null;
-		savingInstructions = true;
-
-		try {
-			const { data: saved, error, response } = await api.PUT(
-				"/workspaces/{workspaceId}/agents/{agentId}/instructions",
-				{
-					params: { path: { workspaceId: workspace.id, agentId: agent.agent.id } },
-					body: { instructions: input.instructions },
-				}
-			);
-
-			if (error || !saved) {
-				const field = error?.errors?.find((entry) => entry.field === "instructions");
-
-				instructionsFailure = field
-					? { kind: "invalid", message: agentInstructionsMessage(field.code) }
-					: lifecycleProblem(error, response.status);
-
-				return false;
-			}
-
-			refreshAfterMutation();
-
-			return true;
-		} catch {
-			instructionsFailure = { kind: "unavailable" };
-
-			return false;
-		} finally {
-			savingInstructions = false;
-		}
-	}
-
-	async function saveScope(input: { scope: AgentScope; projectId: string }) {
-		if (!agent) return false;
-
-		scopeFailure = null;
-		savingScope = true;
-
-		try {
-			const { data: saved, error, response } = await api.PUT(
-				"/workspaces/{workspaceId}/agents/{agentId}/scope",
-				{
-					params: { path: { workspaceId: workspace.id, agentId: agent.agent.id } },
-					body: {
-						scope: input.scope,
-						projectId: input.scope === "project" ? input.projectId : undefined,
-					},
-				}
-			);
-
-			if (error || !saved) {
-				scopeFailure = error?.errors?.some((entry) => entry.field === "projectId")
+	function saveScope({ scope, projectId }: { scope: AgentScope; projectId: string }) {
+		return save(
+			"Scope saved.",
+			(path) =>
+				api.PUT("/workspaces/{workspaceId}/agents/{agentId}/scope", {
+					params: { path },
+					body: { scope, projectId: scope === "project" ? projectId : undefined },
+				}),
+			(problem, status) =>
+				fieldCode(problem, "projectId")
 					? {
-							kind: "invalid",
-							message: "Choose the project whose members may hand this agent work.",
+							line: "Choose the project whose members may hand this agent work.",
+							onField: true,
 						}
-					: lifecycleProblem(error, response.status);
-
-				return false;
-			}
-
-			refreshAfterMutation();
-
-			return true;
-		} catch {
-			scopeFailure = { kind: "unavailable" };
-
-			return false;
-		} finally {
-			savingScope = false;
-		}
+					: { line: agentLifecycleFailureMessage(agentLifecycleFailure(problem, status)) }
+		);
 	}
 
-	function authorityProblem(
-		error: object | undefined,
-		status: number,
-		attempted: AgentAuthority
-	): AgentAuthorityFailure {
-		if (error && "code" in error) {
-			if (error.code === "token_scope_exceeds") {
-				return { kind: "scope_exceeds", scopes: beyondGrant(attempted.scopes, grantable) };
-			}
-
-			if (error.code === "token_scope_invalid") return { kind: "scope_invalid" };
-			if (error.code === "token_grant_invalid" || error.code === "token_grant_missing") {
-				return { kind: "grant_invalid" };
-			}
-		}
-
-		return lifecycleProblem(error, status);
+	function saveAuthority({ scopes, allTeams, teamIds }: AgentAuthority) {
+		return save(
+			"Permissions saved.",
+			(path) =>
+				api.PUT("/workspaces/{workspaceId}/agents/{agentId}/authority", {
+					params: { path },
+					body: { scopes, allTeams, teamIds: allTeams ? undefined : teamIds },
+				}),
+			(problem, status) => ({
+				line: agentAuthorityFailureMessage(
+					agentAuthorityFailure(problem, status, beyondGrant(scopes, grantable))
+				),
+			})
+		);
 	}
 
-	async function saveAuthority(input: AgentAuthority) {
-		if (!agent) return false;
-
-		authorityFailure = null;
-		savingAuthority = true;
-
-		try {
-			const { data: saved, error, response } = await api.PUT(
-				"/workspaces/{workspaceId}/agents/{agentId}/authority",
-				{
-					params: { path: { workspaceId: workspace.id, agentId: agent.agent.id } },
-					body: {
-						scopes: input.scopes,
-						allTeams: input.allTeams,
-						teamIds: input.allTeams ? undefined : input.teamIds,
-					},
-				}
-			);
-
-			if (error || !saved) {
-				authorityFailure = authorityProblem(error, response.status, input);
-
-				return false;
-			}
-
-			refreshAfterMutation();
-
-			return true;
-		} catch {
-			authorityFailure = { kind: "unavailable" };
-
-			return false;
-		} finally {
-			savingAuthority = false;
-		}
-	}
-
-	async function saveExecution(input: { execution: AgentExecution }) {
-		if (!agent) return false;
-
-		executionFailure = null;
-		savingExecution = true;
-
-		try {
-			const { data: saved, error, response } = await api.PUT(
-				"/workspaces/{workspaceId}/agents/{agentId}/execution",
-				{
-					params: { path: { workspaceId: workspace.id, agentId: agent.agent.id } },
-					body: { execution: input.execution },
-				}
-			);
-
-			if (error || !saved) {
-				executionFailure = lifecycleProblem(error, response.status);
-
-				return false;
-			}
-
-			refreshAfterMutation();
-
-			return true;
-		} catch {
-			executionFailure = { kind: "unavailable" };
-
-			return false;
-		} finally {
-			savingExecution = false;
-		}
-	}
-
-	async function disableAgent() {
-		if (!agent) return;
-
-		mutation = "disable";
-		lifecycleFailure = null;
-
-		try {
-			const { error, response } = await api.DELETE(
-				"/workspaces/{workspaceId}/agents/{agentId}",
-				{ params: { path: { workspaceId: workspace.id, agentId: agent.agent.id } } }
-			);
-
-			if (error) {
-				lifecycleFailure = lifecycleProblem(error, response.status);
-				return;
-			}
-
-			confirmation = null;
-			refreshAfterMutation();
-		} catch {
-			lifecycleFailure = { kind: "unavailable" };
-		} finally {
-			mutation = null;
-		}
-	}
-
-	async function enableAgent() {
-		if (!agent) return;
-
-		mutation = "enable";
-		lifecycleFailure = null;
-
-		try {
-			const { data: issued, error, response } = await api.POST(
-				"/workspaces/{workspaceId}/agents/{agentId}/enable",
-				{ params: { path: { workspaceId: workspace.id, agentId: agent.agent.id } } }
-			);
-
-			if (error || !issued) {
-				lifecycleFailure = lifecycleProblem(error, response.status);
-				return;
-			}
-
-			confirmation = null;
-			issuedAgent = issued.agent;
-			issuedValue = issued.value;
-			refreshAfterMutation();
-		} catch {
-			lifecycleFailure = { kind: "unavailable" };
-		} finally {
-			mutation = null;
-		}
-	}
-
-	async function confirmLifecycle() {
-		const action = confirmation;
-
-		if (action === "rotate") await rotateCredential();
-		if (action === "disable") await disableAgent();
-		if (action === "enable") await enableAgent();
-
-		confirmation = null;
-	}
-
-	function closeCredential() {
-		issuedAgent = null;
-		issuedValue = "";
+	function saveExecution(body: { execution: AgentExecution }) {
+		return save("Execution saved.", (path) =>
+			api.PUT("/workspaces/{workspaceId}/agents/{agentId}/execution", { params: { path }, body })
+		);
 	}
 
 	function when(instant: string): string {
@@ -503,7 +292,6 @@
 			</SettingsBackBar>
 			{#if !agent}<h1 class="sr-only">Agent details</h1>{/if}
 		{/snippet}
-		<p class="sr-only" aria-live="polite" aria-atomic="true">{mutationAnnouncement}</p>
 		{#if record.kind === "loading"}
 			<div class="flex flex-col gap-5" role="status" aria-busy="true" aria-label="Loading agent">
 				<div class="flex items-start gap-3">
@@ -537,9 +325,11 @@
 				{/snippet}
 			</Notice>
 		{:else if record.kind === "unavailable"}
-			<Notice variant="destructive" title="Could not load the agent">
-				Check your connection and reload.
-			</Notice>
+			<LoadFailure
+				resource="the agent"
+				retry
+				source={keys.agent(workspace.id, page.params.agentId ?? "")}
+			/>
 		{:else if agent}
 			<section class="flex flex-col gap-4 border-b border-line-subtle pb-5 sm:flex-row sm:items-start sm:justify-between">
 				<div class="flex min-w-0 items-start gap-3">
@@ -559,8 +349,7 @@
 						<Button
 							variant="secondary"
 							size="sm"
-							disabled={mutation !== null}
-							onclick={() => (confirmation = "rotate")}
+							onclick={() => ask("rotate")}
 						>
 							<RotateCw aria-hidden="true" />
 							New credential
@@ -568,8 +357,7 @@
 						<Button
 							variant="ghost"
 							size="sm"
-							disabled={mutation !== null}
-							onclick={() => (confirmation = "disable")}
+							onclick={() => ask("disable")}
 						>
 							<Power aria-hidden="true" />
 							Disable
@@ -577,8 +365,7 @@
 					{:else}
 						<Button
 							size="sm"
-							disabled={mutation !== null}
-							onclick={() => (confirmation = "enable")}
+							onclick={() => ask("enable")}
 						>
 							<Power aria-hidden="true" />
 							Enable agent
@@ -587,348 +374,277 @@
 				</div>
 			</section>
 
-			{#if lifecycleFailure}
-				<Notice variant="destructive" title="Couldn’t update the agent">
-					{agentLifecycleFailureMessage(lifecycleFailure)}
-				</Notice>
-			{/if}
+			{#key agent.agent.id}
+				<Tabs.Root value={tab} onValueChange={openTab} class="gap-0">
+					<Tabs.List variant="line" class="w-full justify-start overflow-x-auto">
+						{#each agentTabs as { value, label } (value)}
+							<Tabs.Trigger {value} class="flex-none">{label}</Tabs.Trigger>
+						{/each}
+					</Tabs.List>
 
-			<Tabs.Root bind:value={selectedTab} class="gap-0">
-				<Tabs.List variant="line" class="w-full justify-start overflow-x-auto">
-					<Tabs.Trigger value="overview" class="flex-none">Overview</Tabs.Trigger>
-					<Tabs.Trigger value="execution" class="flex-none">Execution</Tabs.Trigger>
-					<Tabs.Trigger value="capabilities" class="flex-none">Capabilities</Tabs.Trigger>
-					<Tabs.Trigger value="telegram" class="flex-none">Telegram</Tabs.Trigger>
-					<Tabs.Trigger value="scope" class="flex-none">Scope</Tabs.Trigger>
-					<Tabs.Trigger value="instructions" class="flex-none">Instructions</Tabs.Trigger>
-					<Tabs.Trigger value="activity" class="flex-none">Activity</Tabs.Trigger>
-				</Tabs.List>
+					<Tabs.Content value="overview" class="pt-5">
+						<div class="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(16rem,2fr)]">
+							<section class="min-w-0">
+								<Heading>Authority</Heading>
+								<p class="mt-1 text-sm leading-normal text-muted-foreground text-pretty">
+									Read-only summary of what the latest credential permits.
+								</p>
 
-				<Tabs.Content value="overview" class="pt-5">
-					<div class="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(16rem,2fr)]">
-						<section class="min-w-0">
-							<Heading>Authority</Heading>
-							<p class="mt-1 text-sm leading-normal text-muted-foreground text-pretty">
-								Read-only summary of what the latest credential permits.
-							</p>
-
-							<div class="mt-3 border border-line-subtle bg-paper-0">
-								<div class="border-b border-line-subtle p-4">
-									<div class="flex items-center gap-2 text-sm font-medium text-ink-900">
-										<Chisel name="api-key" />
-										Permissions
-									</div>
-									<ul class="mt-3 divide-y divide-line-subtle border border-line-subtle bg-paper-1">
-										{#each agent.authority.scopes as scope (scope)}
-											<li class="flex flex-col gap-0.5 p-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-												<span class="text-sm text-ink-900">{permissionLabel(scope)}</span>
-												<code class="font-mono text-xs text-muted-foreground">{scope}</code>
-											</li>
-										{/each}
-									</ul>
-								</div>
-
-								<div class="p-4">
-									<div class="flex items-center gap-2 text-sm font-medium text-ink-900">
-										<Chisel name="teams" />
-										Team reach
-									</div>
-									{#if agent.authority.allTeams}
-										<p class="mt-2 text-sm text-muted-foreground">Every team its owner may reach.</p>
-									{:else}
-										<ul class="mt-2 flex flex-col gap-1">
-											{#each agent.authority.teamIds as teamId (teamId)}
-												<li class="text-sm text-muted-foreground" title={teamId}>{teamName(teamId)}</li>
+								<div class="mt-3 border border-line-subtle bg-paper-0">
+									<div class="border-b border-line-subtle p-4">
+										<div class="flex items-center gap-2 text-sm font-medium text-ink-900">
+											<Chisel name="api-key" />
+											Permissions
+										</div>
+										<ul class="mt-3 divide-y divide-line-subtle border border-line-subtle bg-paper-1">
+											{#each agent.authority.scopes as scope (scope)}
+												<li class="flex flex-col gap-0.5 p-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+													<span class="text-sm text-ink-900">{permissionLabel(scope)}</span>
+													<code class="font-mono text-xs text-muted-foreground">{scope}</code>
+												</li>
 											{/each}
 										</ul>
-									{/if}
-								</div>
-							</div>
-						</section>
+									</div>
 
-						<div class="flex min-w-0 flex-col gap-4">
-							<section class="border border-line-subtle bg-paper-0 p-4">
-								<div class="flex items-center gap-2 text-sm font-medium text-ink-900">
-									<Gauge aria-hidden="true" />
-									Action allowance
-								</div>
-								<p class="mt-2 text-2xl font-medium tracking-snug text-ink-900">{agent.agent.actionLimit}</p>
-								<SupportingText size="caption">changes each minute</SupportingText>
-							</section>
-
-							<section class="border border-line-subtle bg-paper-0 p-4">
-								<Heading size="small">Record</Heading>
-								<dl class="mt-3 grid gap-3 text-sm">
-									<div>
-										<dt class="text-xs text-muted-foreground">Owner</dt>
-										<dd class="mt-0.5 text-ink-900">{agent.ownerName || agent.ownerEmail}</dd>
-									</div>
-									<div>
-										<dt class="text-xs text-muted-foreground">Execution</dt>
-										<dd class="mt-0.5 text-ink-900">{agentExecutionLabels[agent.agent.execution]}</dd>
-									</div>
-									<div>
-										<dt class="text-xs text-muted-foreground">Registered</dt>
-										<dd class="mt-0.5 text-ink-900">{onDate(agent.agent.createdAt, workspace.timezone)}</dd>
-									</div>
-									{#if agent.agent.disabledAt}
-										<div>
-											<dt class="text-xs text-muted-foreground">Disabled</dt>
-											<dd class="mt-0.5 text-ink-900">{onDate(agent.agent.disabledAt, workspace.timezone)}</dd>
+									<div class="p-4">
+										<div class="flex items-center gap-2 text-sm font-medium text-ink-900">
+											<Chisel name="teams" />
+											Team reach
 										</div>
-									{/if}
-								</dl>
+										{#if agent.authority.allTeams}
+											<p class="mt-2 text-sm text-muted-foreground">Every team its owner may reach.</p>
+										{:else}
+											<ul class="mt-2 flex flex-col gap-1">
+												{#each agent.authority.teamIds as teamId (teamId)}
+													<li class="text-sm text-muted-foreground" title={teamId}>{teamName(teamId)}</li>
+												{/each}
+											</ul>
+										{/if}
+									</div>
+								</div>
 							</section>
-						</div>
-					</div>
-				</Tabs.Content>
 
-				<Tabs.Content value="execution" class="pt-5">
-					<div class="flex flex-col gap-4">
-						<SupportingText>
-							{agent.agent.execution === "hosted"
-								? "Norn runs this agent itself, so it needs no runner. It cannot be handed issues while it is hosted."
-								: "This agent works on a runner its owner enrolled. Its computers are listed on the"}
-							{#if agent.agent.execution === "runner"}
-								<Button href={runnersPath(workspace.slug)} variant="link" size="inline">runners screen</Button>.
-							{/if}
-						</SupportingText>
+							<div class="flex min-w-0 flex-col gap-4">
+								<section class="border border-line-subtle bg-paper-0 p-4">
+									<div class="flex items-center gap-2 text-sm font-medium text-ink-900">
+										<Gauge aria-hidden="true" />
+										Action allowance
+									</div>
+									<p class="mt-2 text-2xl font-medium tracking-snug text-ink-900">{agent.agent.actionLimit}</p>
+									<SupportingText size="caption">changes each minute</SupportingText>
+								</section>
 
-						{#if executionFailure}
-							<Notice variant="destructive" title="Not saved">
-								{agentLifecycleFailureMessage(executionFailure)}
-							</Notice>
-						{/if}
-
-						<AgentExecutionForm
-							execution={agent.agent.execution}
-							locked={savingExecution}
-							onsave={saveExecution}
-						/>
-
-						{#if agent.agent.execution === "hosted"}
-							{#if agent.agent.status === "active"}
-								{#key preview?.conversation ?? agent.agent.id}
-									<AgentTestConversation
-										workspace={{ id: workspace.id, slug: workspace.slug }}
-										agentId={agent.agent.id}
-										{administrator}
-										{selfHosted}
-										opened={preview?.conversation}
-									/>
-								{/key}
-							{:else}
-								<Notice variant="muted" title="This agent is disabled">
-									Enable it to test it here.
-								</Notice>
-							{/if}
-						{/if}
-					</div>
-				</Tabs.Content>
-
-				<Tabs.Content value="capabilities" class="pt-5">
-					<div class="flex flex-col gap-4">
-						<SupportingText>
-							What this agent's runs start with. Skills and servers shared across agents live in the
-							<Button href={agentLibraryPath(workspace.slug)} variant="link" size="inline">agent library</Button>.
-						</SupportingText>
-						<AgentCapabilitiesManager
-							workspace={{ id: workspace.id, slug: workspace.slug }}
-							agentId={agent.agent.id}
-							rows={agentRows(capabilities)}
-							{library}
-							canManage
-							canManageLibrary={administrator}
-							{selfHosted}
-							connectForm={data.connectForm}
-							{outcome}
-							dialog={preview?.dialog}
-						/>
-					</div>
-				</Tabs.Content>
-
-				<Tabs.Content value="telegram" class="pt-5">
-					{#key preview?.telegramOutcome ?? agent.agent.id}
-						<AgentTelegramPanel
-							workspace={{ id: workspace.id, slug: workspace.slug }}
-							agentId={agent.agent.id}
-							agentName={agent.agent.name}
-							hosted={agent.agent.execution === "hosted"}
-							active={agent.agent.status === "active"}
-							panel={telegram}
-							connectForm={data.telegramForm}
-							{selfHosted}
-							timezone={workspace.timezone}
-							opened={preview?.telegramOutcome}
-						/>
-					{/key}
-				</Tabs.Content>
-
-				<Tabs.Content value="scope" class="pt-5">
-					<div class="flex flex-col gap-4">
-						<SupportingText>
-							{reachSummary(
-								agent.agent,
-								projects.find((project) => project.id === agent.agent.projectId)?.name
-							)}. Seeing this page, disabling the agent and rotating its credential stay with
-							its owner and the workspace's administrators whatever this says.
-						</SupportingText>
-
-						{#if scopeFailure}
-							<Notice variant="destructive" title="Not saved">
-								{scopeFailure.kind === "invalid"
-									? scopeFailure.message
-									: agentLifecycleFailureMessage(scopeFailure)}
-							</Notice>
-						{/if}
-
-						<AgentScopeForm
-							scope={agent.agent.scope}
-							projectId={agent.agent.projectId ?? ""}
-							{projects}
-							mayOpenToWorkspace={administrator}
-							locked={savingScope}
-							onsave={saveScope}
-						/>
-
-						<section class="flex flex-col gap-4" aria-labelledby="agent-authority-title">
-							<div>
-								<Heading id="agent-authority-title">
-									Authority
-								</Heading>
-								<p class="mt-1 text-sm leading-normal text-muted-foreground text-pretty">
-									What the agent may do and which teams it reaches. It keeps its credential, and its
-									next request is checked against what you save.
-								</p>
+								<section class="border border-line-subtle bg-paper-0 p-4">
+									<Heading size="small">Record</Heading>
+									<dl class="mt-3 grid gap-3 text-sm">
+										<div>
+											<dt class="text-xs text-muted-foreground">Owner</dt>
+											<dd class="mt-0.5 text-ink-900">{agent.ownerName || agent.ownerEmail}</dd>
+										</div>
+										<div>
+											<dt class="text-xs text-muted-foreground">Execution</dt>
+											<dd class="mt-0.5 text-ink-900">{agentExecutionLabels[agent.agent.execution]}</dd>
+										</div>
+										<div>
+											<dt class="text-xs text-muted-foreground">Registered</dt>
+											<dd class="mt-0.5 text-ink-900">{onDate(agent.agent.createdAt, workspace.timezone)}</dd>
+										</div>
+										{#if agent.agent.disabledAt}
+											<div>
+												<dt class="text-xs text-muted-foreground">Disabled</dt>
+												<dd class="mt-0.5 text-ink-900">{onDate(agent.agent.disabledAt, workspace.timezone)}</dd>
+											</div>
+										{/if}
+									</dl>
+								</section>
 							</div>
+						</div>
+					</Tabs.Content>
 
-							{#if shownAuthorityFailure}
-								<Notice variant="destructive" title="Not saved">
-									{agentAuthorityFailureMessage(shownAuthorityFailure)}
-								</Notice>
+					<Tabs.Content value="execution" class="pt-5">
+						<div class="flex flex-col gap-4">
+							<SupportingText>
+								{agent.agent.execution === "hosted"
+									? "Norn runs this agent itself, so it needs no runner. It cannot be handed issues while it is hosted."
+									: "This agent works on a runner its owner enrolled. Its computers are listed on the"}
+								{#if agent.agent.execution === "runner"}
+									<Button href={runnersPath(workspace.slug)} variant="link" size="inline">runners screen</Button>.
+								{/if}
+							</SupportingText>
+
+							<AgentExecutionForm
+								execution={agent.agent.execution}
+								onsave={saveExecution}
+							/>
+
+							{#if agent.agent.execution === "hosted"}
+								{#if agent.agent.status === "active"}
+									{#key preview?.conversation ?? agent.agent.id}
+										<AgentTestConversation
+											workspace={{ id: workspace.id, slug: workspace.slug }}
+											agentId={agent.agent.id}
+											{administrator}
+											{selfHosted}
+											opened={preview?.conversation}
+										/>
+									{/key}
+								{:else}
+									<Notice variant="muted" title="This agent is disabled">
+										Enable it to test it here.
+									</Notice>
+								{/if}
 							{/if}
+						</div>
+					</Tabs.Content>
 
-							{#if agent.agent.status !== "active"}
-								<SupportingText>
-									This agent is disabled. Enable it before changing what it may do.
-								</SupportingText>
+					<Tabs.Content value="capabilities" class="pt-5">
+						<div class="flex flex-col gap-4">
+							<SupportingText>
+								What this agent's runs start with. Skills and servers shared across agents live in the
+								<Button href={agentLibraryPath(workspace.slug)} variant="link" size="inline">agent library</Button>.
+							</SupportingText>
+							{#if panel.kind === "capabilities"}
+								<AgentCapabilitiesManager
+									workspace={{ id: workspace.id, slug: workspace.slug }}
+									agentId={agent.agent.id}
+									rows={agentRows(capabilities)}
+									{library}
+									canManage
+									canManageLibrary={administrator}
+									{selfHosted}
+									connectForm={panel.connectForm}
+									{outcome}
+									dialog={preview?.dialog}
+								/>
+							{:else}
+								{@render arrivingPanel()}
 							{/if}
+						</div>
+					</Tabs.Content>
 
-							{#key agent.agent.id}
-								<AgentAuthorityForm
-									scopes={agent.authority.scopes}
-									allTeams={agent.authority.allTeams}
-									teamIds={agent.authority.teamIds}
-									teams={activeTeams}
-									{grantable}
-									locked={savingAuthority || agent.agent.status !== "active"}
-									onsave={saveAuthority}
+					<Tabs.Content value="telegram" class="pt-5">
+						{#if panel.kind === "telegram"}
+							{#key preview?.telegramOutcome ?? agent.agent.id}
+								<AgentTelegramPanel
+									workspace={{ id: workspace.id, slug: workspace.slug }}
+									agentId={agent.agent.id}
+									agentName={agent.agent.name}
+									hosted={agent.agent.execution === "hosted"}
+									active={agent.agent.status === "active"}
+									panel={telegram}
+									connectForm={panel.connectForm}
+									{selfHosted}
+									timezone={workspace.timezone}
+									opened={preview?.telegramOutcome}
 								/>
 							{/key}
-						</section>
-					</div>
-				</Tabs.Content>
-
-				<Tabs.Content value="instructions" class="pt-5">
-					<div class="flex flex-col gap-4">
-						<SupportingText>
-							Kept against this agent, alongside the workspace's instructions and a project's.
-							Nothing hands them to the agent when it runs yet.
-						</SupportingText>
-
-						{#if instructionsFailure}
-							<Notice variant="destructive" title="Not saved">
-								{instructionsFailure.kind === "invalid"
-									? instructionsFailure.message
-									: agentLifecycleFailureMessage(instructionsFailure)}
-							</Notice>
+						{:else}
+							{@render arrivingPanel()}
 						{/if}
+					</Tabs.Content>
 
-						<AgentInstructionsForm
-							instructions={agent.agent.agentInstructions ?? ""}
-							locked={savingInstructions}
-							onsave={saveInstructions}
-						/>
-					</div>
-				</Tabs.Content>
+					<Tabs.Content value="scope" class="pt-5">
+						<div class="flex flex-col gap-4">
+							<SupportingText>
+								{reachSummary(
+									agent.agent,
+									projects.find((project) => project.id === agent.agent.projectId)?.name
+								)}. Seeing this page, disabling the agent and rotating its credential stay with
+								its owner and the workspace's administrators whatever this says.
+							</SupportingText>
 
-				<Tabs.Content value="activity" class="pt-5">
-					<div class="flex flex-col gap-4">
-						<SupportingText>
-							Everything this agent has done across the work it could reach. The computers it
-							acts on are listed on the
-							<Button href={runnersPath(workspace.slug)} variant="link" size="inline">runners screen</Button>.
-						</SupportingText>
-						<ActivityFeedView
-							feed={activity}
-							{when}
-							paging={working ? { kind: "loading" } : { kind: "idle" }}
-							emptyLine="This agent has not done anything yet."
-							onmore={more}
-						/>
-					</div>
-				</Tabs.Content>
-			</Tabs.Root>
+							<AgentScopeForm
+								scope={agent.agent.scope}
+								projectId={agent.agent.projectId ?? ""}
+								{projects}
+								mayOpenToWorkspace={administrator}
+								onsave={saveScope}
+							/>
+
+							<section class="flex flex-col gap-4" aria-labelledby="agent-authority-title">
+								<div>
+									<Heading id="agent-authority-title">
+										Authority
+									</Heading>
+									<p class="mt-1 text-sm leading-normal text-muted-foreground text-pretty">
+										What the agent may do and which teams it reaches. It keeps its credential, and its
+										next request is checked against what you save.
+									</p>
+								</div>
+
+								{#if agent.agent.status !== "active"}
+									<SupportingText>
+										This agent is disabled. Enable it before changing what it may do.
+									</SupportingText>
+								{/if}
+
+								<AgentAuthorityForm
+										scopes={agent.authority.scopes}
+										allTeams={agent.authority.allTeams}
+										teamIds={agent.authority.teamIds}
+										teams={activeTeams}
+										{grantable}
+										locked={agent.agent.status !== "active"}
+										refusal={preview?.authorityFailure
+											? agentAuthorityFailureMessage(preview.authorityFailure)
+											: null}
+										onsave={saveAuthority}
+									/>
+							</section>
+						</div>
+					</Tabs.Content>
+
+					<Tabs.Content value="instructions" class="pt-5">
+						<div class="flex flex-col gap-4">
+							<SupportingText>
+								Kept against this agent, alongside the workspace's instructions and a project's.
+								Nothing hands them to the agent when it runs yet.
+							</SupportingText>
+
+							<AgentInstructionsForm
+								instructions={agent.agent.agentInstructions ?? ""}
+								onsave={saveInstructions}
+							/>
+						</div>
+					</Tabs.Content>
+
+					<Tabs.Content value="activity" class="pt-5">
+						<div class="flex flex-col gap-4">
+							<SupportingText>
+								Everything this agent has done across the work it could reach. The computers it
+								acts on are listed on the
+								<Button href={runnersPath(workspace.slug)} variant="link" size="inline">runners screen</Button>.
+							</SupportingText>
+							{#if activity.kind === "unavailable"}
+								<LoadFailure resource="the activity history" retry />
+							{:else}
+								<ActivityFeedView
+									feed={activity}
+									{when}
+									paging={{ kind: history.loading ? "loading" : history.failed ? "unavailable" : "idle" }}
+									emptyLine="This agent has not done anything yet."
+									onmore={() => history.more()}
+								/>
+							{/if}
+						</div>
+					</Tabs.Content>
+				</Tabs.Root>
+			{/key}
 		{/if}
 	</SettingsBody>
 </div>
 
-<CredentialDialog
-	open={issuedAgent !== null}
-	agent={issuedAgent}
-	value={issuedValue}
-	origin={page.url.origin}
-	workspaceName={workspace.name}
-	rotated
-	onclose={closeCredential}
-/>
+{#snippet arrivingPanel()}
+	<div class="flex flex-col gap-3" aria-busy="true" aria-label="Loading">
+		<Skeleton class="h-28 w-full" />
+		<Skeleton class="h-28 w-full" />
+	</div>
+{/snippet}
 
-<AlertDialog.Root
-	open={confirmation !== null}
-	onOpenChange={(open) => {
-		if (!open && mutation === null) confirmation = null;
-	}}
->
-	<AlertDialog.Content>
-		<AlertDialog.Header>
-			<AlertDialog.Title>
-				{confirmation === "disable"
-					? `Disable ${agent?.agent.name}?`
-					: confirmation === "enable"
-						? `Enable ${agent?.agent.name}?`
-						: `Issue a new credential for ${agent?.agent.name}?`}
-			</AlertDialog.Title>
-			<AlertDialog.Description>
-				{confirmation === "disable"
-					? "Every current credential stops working immediately."
-					: confirmation === "enable"
-						? "The latest previous authority is restored and a new one-time credential is issued."
-						: "The current credential stops working as soon as the new one is issued."}
-			</AlertDialog.Description>
-		</AlertDialog.Header>
-		<AlertDialog.Footer>
-			{#if mutation !== null}
-				<Button variant="outline" disabled>Cancel</Button>
-			{:else}
-				<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
-			{/if}
-			<AlertDialog.Action
-				variant={confirmation === "disable" ? "destructive" : "default"}
-				disabled={mutation !== null}
-				onclick={confirmLifecycle}
-			>
-				{mutation === "disable"
-					? "Disabling…"
-					: mutation === "enable"
-						? "Enabling…"
-						: mutation === "rotate"
-							? "Issuing…"
-							: confirmation === "disable"
-								? "Disable agent"
-								: confirmation === "enable"
-									? "Enable agent"
-									: "Issue credential"}
-			</AlertDialog.Action>
-		</AlertDialog.Footer>
-	</AlertDialog.Content>
-</AlertDialog.Root>
+<AgentLifecycle
+	bind:open={confirming}
+	action={lifecycle}
+	agent={agent?.agent ?? null}
+	{workspace}
+	onchanged={lifecycleChanged}
+/>

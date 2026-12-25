@@ -1,30 +1,29 @@
 import type { Label } from "#lib/labels/labels.js";
-import type { Project } from "#lib/projects/projects.js";
+import type { ProjectSummary } from "#lib/projects/projects.js";
 import type { WorkflowState } from "#lib/team/states.js";
 import type { Team } from "#lib/team/teams.js";
-import type { Issue } from "./issues";
-import { documentText, type Document } from "#lib/editor/document.js";
+import type { DescribedIssue, Issue } from "./issues";
 import type { NewIssueInput, NewIssuePrefill } from "./new-issue-schema";
 
 export type IssueCreation = { key: string; issue: Issue; settled: boolean };
 
 export type CreationOutcome =
-	| { key: string; kind: "created"; issue: Issue }
-	| { key: string; kind: "refused"; failure: string; input?: NewIssuePrefill };
+	| { key: string; kind: "created"; issue: DescribedIssue }
+	| { key: string; kind: "refused"; failure: string; input?: NewIssuePrefill; kept?: boolean };
 
 export type DraftContext = {
 	workspaceId: string;
 	team: Team;
 	state: WorkflowState;
 	labels: Label[];
-	projects: Project[];
+	assigneeName?: string;
+	projects: Pick<ProjectSummary, "id" | "name" | "slug">[];
 	now: string;
 };
 
 export function draftIssue(
 	key: string,
 	input: NewIssueInput,
-	description: Document,
 	context: DraftContext
 ): Issue {
 	return {
@@ -37,10 +36,9 @@ export function draftIssue(
 		reference: context.team.key,
 		version: 0,
 		title: input.title.trim(),
-		description: documentText(description),
-		descriptionDoc: description,
 		priority: input.priority,
 		assigneeAccountId: input.assigneeId || undefined,
+		assigneeName: context.assigneeName || undefined,
 		dueOn: input.dueOn || undefined,
 		projectId: input.projectId || undefined,
 		projectName: context.projects.find((project) => project.id === input.projectId)?.name,

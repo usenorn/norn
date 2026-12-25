@@ -17,7 +17,6 @@
 		previews,
 		runner,
 		minted,
-		working,
 		now,
 		timezone,
 		onshare,
@@ -27,11 +26,10 @@
 		previews: ExecutionPreviewDetail[];
 		runner?: ExecutionRunner;
 		minted: Record<string, string>;
-		working: boolean;
 		now: string;
 		timezone: string;
-		onshare: (name: string, lifetimeSeconds: number, passcode: string) => void;
-		onrevoke: (name: string, linkId: string) => void;
+		onshare: (name: string, lifetimeSeconds: number, passcode: string) => Promise<string | null>;
+		onrevoke: (name: string, linkId: string) => Promise<string | null>;
 	} = $props();
 </script>
 
@@ -70,7 +68,6 @@
 							preview={held.preview}
 							links={held.shareLinks}
 							minted={minted[held.preview.name]}
-							{working}
 							{now}
 							{timezone}
 							{onshare}

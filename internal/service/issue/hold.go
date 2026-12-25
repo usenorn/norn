@@ -29,6 +29,7 @@ func (s *issuesService) heldCreation(
 		AssigneeID: set(input.AssigneeAccountID),
 		CycleID:    set(input.CycleID),
 		ProjectID:  set(input.ProjectID),
+		ParentID:   set(input.ParentID),
 	}
 
 	if input.Description != "" {

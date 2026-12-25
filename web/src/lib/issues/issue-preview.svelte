@@ -1,4 +1,8 @@
 <script lang="ts">
+	import { api } from "#lib/api/index.js";
+	import LoadingStack from "#lib/components/norn/loading-stack.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import { bindShortcut, useShortcuts } from "#lib/shortcuts/registry.svelte.js";
 	import ChevronDown from "@lucide/svelte/icons/chevron-down";
 	import ChevronUp from "@lucide/svelte/icons/chevron-up";
@@ -30,10 +34,59 @@
 		selecting?: boolean;
 	} = $props();
 
+	type Described = { kind: "loading" } | { kind: "ready"; text: string } | { kind: "unavailable" };
+
 	const shortcuts = useShortcuts();
 	const holdMs = 300;
+	const read = new Map<string, string>();
 	let peeking = $state(false);
 	let pressedAt = 0;
+	let attempt = $state(0);
+	let described = $state<Described>({ kind: "loading" });
+
+	const wanted = $derived(peeking && issue ? { id: issue.id, workspaceId: issue.workspaceId, version: issue.version } : null);
+
+	$effect(() => {
+		if (!wanted) return;
+
+		void attempt;
+
+		const { id, workspaceId, version } = wanted;
+		const key = `${id}:${version}`;
+		const held = read.get(key);
+
+		if (held !== undefined) {
+			described = { kind: "ready", text: held };
+
+			return;
+		}
+
+		const stale = new AbortController();
+
+		described = { kind: "loading" };
+
+		api.GET("/workspaces/{workspaceId}/issues/{issueId}", {
+			params: { path: { workspaceId, issueId: id } },
+			signal: stale.signal,
+		})
+			.then(({ data }) => {
+				if (stale.signal.aborted) return;
+
+				if (!data) {
+					described = { kind: "unavailable" };
+
+					return;
+				}
+
+				read.set(key, data.description);
+				described = { kind: "ready", text: data.description };
+			})
+			.catch(() => {
+				if (!stale.signal.aborted) described = { kind: "unavailable" };
+			});
+
+		return () => stale.abort();
+	});
 
 	function close() {
 		peeking = false;
@@ -79,8 +132,21 @@
 				<span class="flex items-center gap-2"><PriorityIcon priority={issue.priority} />{priorityLabel(issue.priority)}</span>
 				<span>{assignee || "Unassigned"}</span>
 			</div>
-			{#if issue.description.trim()}
-				<Markdown source={issue.description} />
+			{#if described.kind === "loading"}
+				<LoadingStack label="Loading the description">
+					<Skeleton class="h-4 w-full" />
+					<Skeleton class="h-4 w-full" />
+					<Skeleton class="h-4 w-2/3" />
+				</LoadingStack>
+			{:else if described.kind === "unavailable"}
+				<Notice variant="destructive" title="The description could not be loaded">
+					The rest of this issue is as the list shows it.
+					{#snippet actions()}
+						<Button variant="outline" size="sm" onclick={() => (attempt += 1)}>Try again</Button>
+					{/snippet}
+				</Notice>
+			{:else if described.text.trim()}
+				<Markdown source={described.text} />
 			{:else}
 				<Metadata>No description</Metadata>
 			{/if}

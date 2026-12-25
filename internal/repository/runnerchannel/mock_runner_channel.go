@@ -130,6 +130,21 @@ func (mr *MockRunnerChannelMockRecorder) Presence(ctx, runnerID any) *gomock.Cal
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Presence", reflect.TypeOf((*MockRunnerChannel)(nil).Presence), ctx, runnerID)
 }
 
+// Presences mocks base method.
+func (m *MockRunnerChannel) Presences(ctx context.Context, runnerIDs []uuid.UUID) (map[uuid.UUID]entity.RunnerPresence, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Presences", ctx, runnerIDs)
+	ret0, _ := ret[0].(map[uuid.UUID]entity.RunnerPresence)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Presences indicates an expected call of Presences.
+func (mr *MockRunnerChannelMockRecorder) Presences(ctx, runnerIDs any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Presences", reflect.TypeOf((*MockRunnerChannel)(nil).Presences), ctx, runnerIDs)
+}
+
 // Read mocks base method.
 func (m *MockRunnerChannel) Read(ctx context.Context, runnerID uuid.UUID, cursor string) ([]entity.SpooledMessage, string, error) {
 	m.ctrl.T.Helper()

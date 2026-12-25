@@ -12,6 +12,7 @@ import (
 
 type Sessions interface {
 	SignIn(ctx context.Context, input SignInInput) (IssuedChallenge, error)
+	ResendSignInCode(ctx context.Context, input ResendSignInCodeInput) (IssuedChallenge, error)
 	VerifySignInCode(ctx context.Context, input VerifySignInCodeInput) (IssuedSession, error)
 	SendSignInCode(ctx context.Context, challengeID, code string) error
 	Start(ctx context.Context, input StartSessionInput) (IssuedSession, error)

@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { grew, listed, rowsOf, taken } from "./listed";
+import { describe, expect, it, vi } from "vitest";
+import { gather, grew, joined, listed, rowsOf, taken } from "./listed";
 
 describe("listed", () => {
 	it("tells a failure apart from an empty result", () => {
@@ -40,5 +40,29 @@ describe("grew", () => {
 
 		expect(rowsOf(more)).toEqual(["a", "b", "c"]);
 		expect(more.kind === "ready" && more.nextCursor).toBeUndefined();
+	});
+});
+
+describe("bringing extra pages up to date", () => {
+	it("reads on until as many rows are held as before", async () => {
+		const read = vi.fn(async (cursor: string) => ({
+			rows: [`${cursor}1`, `${cursor}2`],
+			nextCursor: cursor === "a" ? "b" : "c",
+		}));
+
+		expect(await gather(read, "a", 3)).toEqual({ rows: ["a1", "a2", "b1", "b2"], nextCursor: "c" });
+		expect(read).toHaveBeenCalledTimes(2);
+	});
+
+	it("gives up as a whole when one page cannot be read", async () => {
+		expect(await gather(async () => null, "a", 1)).toBeNull();
+	});
+
+	it("never shows one row twice when it moved between pages", () => {
+		expect(joined([{ id: "a" }, { id: "b" }], [{ id: "b" }, { id: "c" }])).toEqual([
+			{ id: "a" },
+			{ id: "b" },
+			{ id: "c" },
+		]);
 	});
 });

@@ -646,10 +646,13 @@ func (s *importsService) Preview(
 		run.UnknownReferences.Or(entity.ImportUnknownSkip),
 	)
 
+	readers := make(map[entity.ImportResource]func(entity.ImportRecord) error)
 	for _, resource := range entity.ImportPhases() {
-		if err := s.eachRecord(ctx, run.ID, resource, walk.consider); err != nil {
-			return entity.ImportPreview{}, err
-		}
+		readers[resource] = walk.consider
+	}
+
+	if err := s.eachRecord(ctx, run.ID, readers); err != nil {
+		return entity.ImportPreview{}, err
 	}
 
 	view := walk.result()

@@ -1,6 +1,10 @@
 <script lang="ts">
 	import FormActions from "#lib/components/norn/form-actions.svelte";
-	import CodeBlock from "#lib/components/norn/code-block.svelte";
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
+	import LoadMore from "#lib/components/norn/load-more.svelte";
+	import LoadingStack from "#lib/components/norn/loading-stack.svelte";
+	import OneTimeSecret from "#lib/components/norn/one-time-secret.svelte";
 	import Pill from "#lib/components/norn/pill.svelte";
 	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import SectionPanel from "#lib/components/norn/section-panel.svelte";
@@ -9,10 +13,12 @@
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import Notice from "#lib/components/norn/notice.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
+	import { onDestroy, untrack } from "svelte";
 	import { goto } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { page } from "$app/state";
-	import { defaults, setError, superForm } from "sveltekit-superforms";
-	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
+	import { superForm } from "sveltekit-superforms";
+	import { zod4Client } from "sveltekit-superforms/adapters";
 	import ChevronDown from "@lucide/svelte/icons/chevron-down";
 	import ChevronRight from "@lucide/svelte/icons/chevron-right";
 	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
@@ -23,31 +29,46 @@
 	import EventPicker from "#lib/webhooks/event-picker.svelte";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import Tag from "#lib/components/norn/tag.svelte";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import { attempt, outcomeLine, retryLine, unknownLine } from "#lib/api/attempt.js";
+	import { Further } from "#lib/api/further.svelte.js";
 	import { api } from "#lib/api/index.js";
+	import { keys } from "#lib/api/keys.js";
+	import { pollWhileVisible } from "#lib/api/polling.js";
+	import { SettingEdits } from "#lib/api/setting-edits.svelte.js";
+	import { showFailure, showSuccess } from "#lib/toast/toasts.js";
+	import DeliveryAttempts from "#lib/webhooks/delivery-attempts.svelte";
 	import { onDateAndTime } from "#lib/time.js";
 	import { editWebhookSchema } from "#lib/webhooks/webhook-schema.js";
 	import {
+		attemptDuration,
+		attemptLine,
+		deliveriesPage,
 		deliverySummary,
 		disableReasonLabel,
-		eventCatalog,
 		eventLabel,
 		failureMessage,
 		outcomeLabel,
+		settlingEvery,
 		stateLabel,
 		webhookFailure,
 		webhooksPath,
-		type WebhookAttempt,
+		withEnabled,
+		withQueued,
+		withWebhook,
+		type SaveWebhookOutcome,
+		type WebhookDelivery,
 		type WebhookDetailView,
-		type WebhookDeliveryDetail,
 		type WebhookFailure,
+		type WebhookProblem,
 	} from "#lib/webhooks/webhooks.js";
 	import { webhookDetailPreviewStates } from "./preview";
 	import type { PageProps } from "./$types";
+	import { LastGood } from "#lib/settings/last-good.js";
 	import SettingsBody from "#lib/settings/settings-body.svelte";
+	import StaleNotice from "#lib/settings/stale-notice.svelte";
 	import SettingsBackBar from "#lib/settings/settings-back-bar.svelte";
 
-	const formId = "edit-webhook-form";
-	const pageSize = 25;
 	const logColumns = 7;
 
 	let { data }: PageProps = $props();
@@ -58,299 +79,234 @@
 			: undefined
 	);
 
-	let loaded = $state.raw<WebhookDetailView | null>(null);
-	let localFailure = $state.raw<WebhookFailure | null>(null);
-	let fetched = $state.raw<Record<string, WebhookDeliveryDetail>>({});
+	let issued = $state<string | null>(null);
+	let secretPanel = $state<HTMLElement | null>(null);
+	let saveFailure = $state.raw<WebhookFailure | null>(null);
 	let opened = $state.raw<string | null>(null);
-	let working = $state(false);
-	let replaying = $state.raw<string | null>(null);
+	let testedId = $state.raw<string | null>(null);
+	let confirmation = $state<"rotate" | "remove">("rotate");
 	let confirming = $state(false);
-	let copied = $state(false);
+	let left = false;
+
+	onDestroy(() => (left = true));
+
+	const refresh = () => invalidate(keys.page(page.route.id));
+	const edits = new SettingEdits<WebhookDetailView>(refresh);
 
 	const workspace = $derived(page.data.workspace);
-	const view = $derived<WebhookDetailView>(loaded ?? preview?.view ?? data.view);
-	const failure = $derived(preview?.failure ?? localFailure);
-	const busy = $derived(preview?.busy ?? working);
+	const path = $derived({ workspaceId: workspace.id, webhookId: page.params.webhookId ?? "" });
+	const lastGood = new LastGood<WebhookDetailView>((read, last) =>
+		read.kind === "detail" && last.kind === "detail" && read.deliveries === null
+			? { ...read, deliveries: last.deliveries, nextCursor: last.nextCursor }
+			: read
+	);
+	const reading = $derived(lastGood.read(path.webhookId, preview?.view ?? data.view));
+	const loaded = $derived(reading.view);
+	const view = $derived(edits.over(loaded));
 	const live = $derived(view.kind === "detail" ? view : null);
+	const secret = $derived(issued ?? live?.secret ?? null);
 	const expanded = $derived(preview?.expanded ?? opened);
-	const details = $derived({ ...(preview?.details ?? {}), ...fetched });
 
-	const form = superForm(defaults(zod4(editWebhookSchema)), {
-		id: formId,
-		SPA: true,
+	const log = new Further<WebhookDelivery>(() => ({
+		source: loaded,
+		scope: path.webhookId,
+		nextCursor: live?.nextCursor,
+		read: readMore,
+		keyOf: (delivery) => delivery.id,
+	}));
+	const deliveries = $derived(log.after(live?.deliveries ?? []));
+	const tested = $derived(deliveries.find((delivery) => delivery.id === testedId));
+	const lastFailed = $derived(
+		deliveries.find((delivery) => delivery.state === "failed")?.lastAttempt
+	);
+	const settling = $derived(preview ? null : settlingEvery(deliveries));
+
+	// svelte-ignore state_referenced_locally
+	const form = superForm(data.form, {
 		validators: zod4Client(editWebhookSchema),
 		resetForm: false,
-		onUpdate: async ({ form: entered }) => {
-			if (!entered.valid || !live) return;
+		invalidateAll: false,
+		applyAction: "never",
+		onSubmit: () => {
+			saveFailure = null;
+		},
+		onUpdated: ({ form: posted }) => {
+			settle(posted.message);
 
-			localFailure = null;
-
-			try {
-				const { data: updated, error } = await api.PATCH(
-					"/workspaces/{workspaceId}/webhooks/{webhookId}",
-					{
-						params: { path: { workspaceId: workspace.id, webhookId: live.webhook.id } },
-						body: {
-							url: entered.data.url,
-							events: eventCatalog.filter((event) => entered.data.events.includes(event)),
-						},
-					}
-				);
-
-				if (error) {
-					const mapped = webhookFailure(error);
-
-					if (mapped.kind === "destination_refused") {
-						setError(entered, "url", "This instance will not post to that address.");
-					}
-
-					localFailure = mapped;
-
-					return;
-				}
-
-				if (!updated) {
-					localFailure = { kind: "unavailable" };
-
-					return;
-				}
-
-				loaded = { ...live, webhook: updated, secret: undefined };
-			} catch {
-				localFailure = { kind: "unavailable" };
+			if (posted.message?.kind === "saved") {
+				showSuccess("Subscription saved.");
+				void refresh();
 			}
 		},
+		onError: () => {
+			saveFailure = { kind: "unavailable" };
+		},
 	});
-	const { form: formData, enhance, submitting } = form;
+	const { form: formData, enhance, submitting, tainted, message } = form;
 
-	const storedUrl = $derived(live?.webhook.url);
-	const storedEvents = $derived(live ? live.webhook.events.join(" ") : undefined);
+	settle($message);
+
+	const stored = $derived(
+		live ? { url: live.webhook.url, events: live.webhook.events.join(" ") } : null
+	);
 
 	$effect(() => {
-		if (storedUrl === undefined || storedEvents === undefined) return;
+		if (!stored) return;
 
-		const events = storedEvents ? storedEvents.split(" ") : [];
+		const { url, events } = stored;
 
-		formData.update((entered) => ({ ...entered, url: storedUrl, events }), { taint: false });
+		untrack(() => {
+			if (form.isTainted($tainted)) return;
+
+			formData.set({ url, events: events ? events.split(" ") : [] }, { taint: false });
+		});
 	});
 
-	const pending = $derived(busy || $submitting || replaying !== null);
+	$effect(() => {
+		if (settling !== null && !secret) return pollWhileVisible(refresh, settling);
+	});
 
-	async function setEnabled(enabled: boolean) {
-		if (!live) return;
+	function settle(outcome: SaveWebhookOutcome | undefined) {
+		if (outcome?.kind === "failed") saveFailure = outcome.failure;
+	}
 
-		working = true;
-		localFailure = null;
+	const refusedLine = (problem: unknown) =>
+		failureMessage(webhookFailure(problem as WebhookProblem));
 
-		try {
-			const { data: updated, error } = await api.PATCH(
-				"/workspaces/{workspaceId}/webhooks/{webhookId}",
-				{
-					params: { path: { workspaceId: workspace.id, webhookId: live.webhook.id } },
+	async function readMore(cursor: string) {
+		const outcome = await attempt({
+			run: () =>
+				api.GET("/workspaces/{workspaceId}/webhooks/{webhookId}/deliveries", {
+					params: { path, query: { limit: deliveriesPage, cursor } },
+				}),
+		});
+
+		return outcome.kind === "done"
+			? { rows: outcome.value.deliveries, nextCursor: outcome.value.nextCursor }
+			: null;
+	}
+
+	async function setEnabled(control: "alert" | "state", enabled: boolean) {
+		const turned = { path, at: page.url.pathname, key: keys.page(page.route.id) };
+		const line = await edits.perform({
+			control,
+			loaded: () => loaded,
+			change: withEnabled(enabled),
+			run: () =>
+				api.PATCH("/workspaces/{workspaceId}/webhooks/{webhookId}", {
+					params: { path: turned.path },
 					body: { enabled },
-				}
-			);
+				}),
+			confirmed: withWebhook,
+			refused: refusedLine,
+		});
 
-			if (error || !updated) {
-				localFailure = error ? webhookFailure(error) : { kind: "unavailable" };
+		if (line !== null) return;
 
-				return;
-			}
-
-			loaded = { ...live, webhook: updated, secret: undefined, lastAttempt: undefined };
-		} catch {
-			localFailure = { kind: "unavailable" };
-		} finally {
-			working = false;
-		}
-	}
-
-	async function rotate() {
-		if (!live) return;
-
-		working = true;
-		localFailure = null;
-		copied = false;
-
-		try {
-			const { data: minted, error } = await api.POST(
-				"/workspaces/{workspaceId}/webhooks/{webhookId}/secret",
-				{ params: { path: { workspaceId: workspace.id, webhookId: live.webhook.id } } }
-			);
-
-			if (error || !minted) {
-				localFailure = error ? webhookFailure(error) : { kind: "unavailable" };
-
-				return;
-			}
-
-			loaded = { ...live, webhook: minted.webhook, secret: minted.secret };
-		} catch {
-			localFailure = { kind: "unavailable" };
-		} finally {
-			working = false;
-		}
-	}
-
-	async function sendTest() {
-		if (!live) return;
-
-		working = true;
-		localFailure = null;
-
-		try {
-			const { data: queued, error } = await api.POST(
-				"/workspaces/{workspaceId}/webhooks/{webhookId}/test",
-				{ params: { path: { workspaceId: workspace.id, webhookId: live.webhook.id } } }
-			);
-
-			if (error || !queued) {
-				localFailure = error ? webhookFailure(error) : { kind: "unavailable" };
-
-				return;
-			}
-
-			loaded = { ...live, deliveries: [queued, ...live.deliveries], secret: undefined };
-		} catch {
-			localFailure = { kind: "unavailable" };
-		} finally {
-			working = false;
-		}
-	}
-
-	async function remove() {
-		if (!live) return;
-
-		working = true;
-		localFailure = null;
-
-		try {
-			const { error } = await api.DELETE("/workspaces/{workspaceId}/webhooks/{webhookId}", {
-				params: { path: { workspaceId: workspace.id, webhookId: live.webhook.id } },
+		if (enabled) showSuccess("Events are being sent again.");
+		else {
+			showSuccess("Subscription turned off.", {
+				action: "Undo",
+				onaction: () => void turnBackOn(turned),
 			});
-
-			if (error) {
-				localFailure = webhookFailure(error);
-
-				return;
-			}
-
-			await goto(webhooksPath(workspace.slug));
-		} catch {
-			localFailure = { kind: "unavailable" };
-		} finally {
-			working = false;
 		}
 	}
 
-	async function inspect(deliveryId: string) {
-		if (expanded === deliveryId) {
-			opened = null;
+	async function turnBackOn(turnedOff: { path: typeof path; at: string; key: string }) {
+		if (!left && page.url.pathname === turnedOff.at) return setEnabled("alert", true);
 
-			return;
+		const outcome = await attempt({
+			run: () =>
+				api.PATCH("/workspaces/{workspaceId}/webhooks/{webhookId}", {
+					params: { path: turnedOff.path },
+					body: { enabled: true },
+				}),
+		});
+
+		if (outcome.kind === "done") showSuccess("Events are being sent again.");
+		else {
+			showFailure("The subscription is still turned off.", {
+				detail: outcomeLine(
+					outcome,
+					outcome.kind === "refused" ? refusedLine(outcome.problem) : retryLine
+				),
+			});
 		}
 
-		opened = deliveryId;
-
-		if (!live || details[deliveryId]) return;
-
-		const { data: found } = await api.GET(
-			"/workspaces/{workspaceId}/webhooks/{webhookId}/deliveries/{deliveryId}",
-			{
-				params: {
-					path: { workspaceId: workspace.id, webhookId: live.webhook.id, deliveryId },
-				},
-			}
-		);
-
-		if (found) fetched = { ...fetched, [deliveryId]: found };
+		void invalidate(turnedOff.key);
 	}
 
-	async function replay(deliveryId: string) {
-		if (!live) return;
+	function rotate() {
+		return edits.perform({
+			control: "secret",
+			loaded: () => loaded,
+			run: () =>
+				api.POST("/workspaces/{workspaceId}/webhooks/{webhookId}/secret", { params: { path } }),
+			confirmed: (minted) => {
+				issued = minted.secret;
 
-		replaying = deliveryId;
-		localFailure = null;
-
-		try {
-			const { data: queued, error } = await api.POST(
-				"/workspaces/{workspaceId}/webhooks/{webhookId}/deliveries/{deliveryId}/replay",
-				{
-					params: {
-						path: { workspaceId: workspace.id, webhookId: live.webhook.id, deliveryId },
-					},
-				}
-			);
-
-			if (error || !queued) {
-				localFailure = error ? webhookFailure(error) : { kind: "unavailable" };
-
-				return;
-			}
-
-			loaded = { ...live, deliveries: [queued, ...live.deliveries], secret: undefined };
-		} catch {
-			localFailure = { kind: "unavailable" };
-		} finally {
-			replaying = null;
-		}
+				return withWebhook(minted.webhook);
+			},
+			refused: refusedLine,
+		});
 	}
 
-	async function more() {
-		if (!live?.nextCursor) return;
+	function sendTest() {
+		testedId = null;
 
-		working = true;
+		return edits.perform({
+			control: "test",
+			loaded: () => loaded,
+			run: () =>
+				api.POST("/workspaces/{workspaceId}/webhooks/{webhookId}/test", { params: { path } }),
+			confirmed: (queued) => {
+				testedId = queued.id;
 
-		try {
-			const { data: found, error } = await api.GET(
-				"/workspaces/{workspaceId}/webhooks/{webhookId}/deliveries",
-				{
-					params: {
-						path: { workspaceId: workspace.id, webhookId: live.webhook.id },
-						query: { limit: pageSize, cursor: live.nextCursor },
-					},
-				}
-			);
-
-			if (error || !found) {
-				localFailure = error ? webhookFailure(error) : { kind: "unavailable" };
-
-				return;
-			}
-
-			loaded = {
-				...live,
-				deliveries: [...live.deliveries, ...found.deliveries],
-				nextCursor: found.nextCursor,
-				secret: undefined,
-			};
-		} catch {
-			localFailure = { kind: "unavailable" };
-		} finally {
-			working = false;
-		}
+				return withQueued(queued);
+			},
+			refused: refusedLine,
+		});
 	}
 
-	async function copySecret() {
-		if (!live?.secret) return;
-
-		await navigator.clipboard.writeText(live.secret);
-		copied = true;
+	function replay(deliveryId: string) {
+		return edits.perform({
+			control: replaying(deliveryId),
+			loaded: () => loaded,
+			run: () =>
+				api.POST(
+					"/workspaces/{workspaceId}/webhooks/{webhookId}/deliveries/{deliveryId}/replay",
+					{ params: { path: { ...path, deliveryId } } }
+				),
+			confirmed: withQueued,
+			refused: refusedLine,
+		});
 	}
 
-	function lastAttemptOf(deliveryId: string): WebhookAttempt | undefined {
-		return details[deliveryId]?.attempts.at(-1);
+	async function remove(): Promise<string | null> {
+		const outcome = await attempt({
+			run: () => api.DELETE("/workspaces/{workspaceId}/webhooks/{webhookId}", { params: { path } }),
+		});
+
+		if (outcome.kind === "unknown") return unknownLine;
+		if (outcome.kind === "refused" && outcome.status !== 404) return refusedLine(outcome.problem);
+
+		const name = live?.webhook.name;
+
+		await goto(webhooksPath(workspace.slug));
+		showSuccess(name ? `${name} removed.` : "Subscription removed.");
+
+		return null;
 	}
 
-	function duration(elapsedMs: number): string {
-		return elapsedMs < 1000 ? `${elapsedMs} ms` : `${(elapsedMs / 1000).toFixed(1)} s`;
+	function ask(next: typeof confirmation) {
+		confirmation = next;
+		confirming = true;
 	}
 
-	function attemptLine(attempt: WebhookAttempt): string {
-		const code = attempt.statusCode ? ` · ${attempt.statusCode}` : "";
+	const replaying = (deliveryId: string) => `replay:${deliveryId}`;
 
-		return `${outcomeLabel(attempt.outcome)}${code}${attempt.error ? ` · ${attempt.error}` : ""}`;
-	}
+	const stateTone = (delivery: WebhookDelivery) =>
+		delivery.state === "succeeded" ? "success" : delivery.state === "pending" ? "warning" : "danger";
 </script>
 
 <svelte:head>
@@ -363,12 +319,6 @@
 			<SettingsBackBar href={webhooksPath(workspace.slug)} label="Webhooks" />
 			{#if !live}<h1 class="sr-only">Webhook subscription</h1>{/if}
 		{/snippet}
-		{#if failure}
-			<Notice variant="destructive" title="Couldn’t update the subscription">
-				{failureMessage(failure)}
-			</Notice>
-		{/if}
-
 		{#if view.kind === "not_found"}
 			<Notice variant="destructive" title="Subscription unavailable">
 				It may already have been removed.
@@ -380,8 +330,15 @@
 		{:else if view.kind === "unavailable"}
 			<LoadFailure resource="this subscription" retry />
 		{:else if view.kind === "loading"}
-			<SupportingText>Loading this subscription…</SupportingText>
+			<LoadingStack label="Loading this subscription">
+				<Skeleton class="h-14 w-full" />
+				<Skeleton class="h-64 w-full" />
+			</LoadingStack>
 		{:else if live}
+			{#if reading.missed}
+				<StaleNotice />
+			{/if}
+
 			<section class="flex flex-col gap-2">
 				<ActionGroup>
 					<Heading as="h1">{live.webhook.name}</Heading>
@@ -415,18 +372,16 @@
 						{#if live.webhook.disabledAt}
 							Turned off {onDateAndTime(live.webhook.disabledAt, workspace.timezone)}.
 						{/if}
-						{#if live.lastAttempt}
-							The last attempt reached {live.lastAttempt.requestUrl} and {attemptLine(
-								live.lastAttempt
-							)}.
+						{#if lastFailed}
+							The last attempt reached {lastFailed.requestUrl} and {attemptLine(lastFailed)}.
 						{/if}
+						<ControlFailure line={edits.failure("alert")} />
 					</Alert.Description>
 					<Alert.Action>
 						<Button
 							variant="secondary"
 							size="sm"
-							disabled={pending}
-							onclick={() => setEnabled(true)}
+							onclick={() => setEnabled("alert", true)}
 						>
 							Resume
 						</Button>
@@ -434,27 +389,7 @@
 				</Alert.Root>
 			{/if}
 
-			{#if live.secret}
-				<SectionPanel tone="success">
-					<div class="flex flex-col gap-1">
-						<Heading>
-							Copy the new signing secret now
-						</Heading>
-						<SupportingText>
-							This is the only time it is shown. The old secret stops working immediately, so
-							update your endpoint before the next event arrives.
-						</SupportingText>
-					</div>
-					<CodeBlock value={live.secret} />
-					<div>
-						<Button variant="secondary" size="sm" onclick={copySecret}>
-							{copied ? "Copied" : "Copy secret"}
-						</Button>
-					</div>
-				</SectionPanel>
-			{/if}
-
-			<form method="POST" id={formId} use:enhance class="flex flex-col gap-5">
+			<form method="POST" action="?/save" use:enhance class="flex flex-col gap-5">
 				<div class="flex flex-col gap-1">
 					<Heading>What is sent, and where</Heading>
 					<SupportingText>
@@ -470,7 +405,7 @@
 							<Input
 								{...props}
 								bind:value={$formData.url}
-								disabled={pending}
+								disabled={$submitting}
 								inputmode="url"
 								autocomplete="off"
 								spellcheck="false"
@@ -482,12 +417,16 @@
 
 				<Form.Fieldset {form} name="events">
 					<Form.Legend>Events</Form.Legend>
-					<EventPicker bind:events={$formData.events} disabled={pending} />
+					<EventPicker name="events" bind:events={$formData.events} disabled={$submitting} />
 					<Form.FieldErrors />
 				</Form.Fieldset>
 
+				<ControlFailure
+					line={saveFailure && `Your changes were not saved. ${failureMessage(saveFailure)}`}
+				/>
+
 				<FormActions>
-					<Form.Button loading={$submitting} disabled={pending}>
+					<Form.Button loading={$submitting}>
 						{$submitting ? "Saving…" : "Save changes"}
 					</Form.Button>
 				</FormActions>
@@ -497,19 +436,20 @@
 				<div class="flex flex-col gap-1">
 					<Heading>Secret and state</Heading>
 					<SupportingText>
-						Replacing the secret shows it once and invalidates the old one straight away. Turning
-						the subscription off stops delivery without losing what is already recorded.
+						Replacing the secret shows it once, and both secrets sign for a while so nothing is
+						missed. Turning the subscription off stops delivery without losing what is already recorded.
 					</SupportingText>
 				</div>
 
-				<div class="flex flex-wrap gap-2">
-					<Button variant="secondary" size="sm" disabled={pending} onclick={rotate}>
+				<div class="flex flex-wrap items-center gap-2">
+					<Button variant="secondary" size="sm" onclick={() => ask("rotate")}>
 						Replace the secret
 					</Button>
 					<Button
 						variant="secondary"
 						size="sm"
-						disabled={pending || !live.webhook.enabled}
+						loading={edits.saving("test")}
+						disabled={!live.webhook.enabled}
 						onclick={sendTest}
 					>
 						Send a test event
@@ -517,13 +457,39 @@
 					<Button
 						variant="ghost"
 						size="sm"
-						disabled={pending}
-						onclick={() => setEnabled(!live.webhook.enabled)}
+						onclick={() => setEnabled("state", !live.webhook.enabled)}
 					>
 						{live.webhook.enabled ? "Turn off" : "Resume"}
 					</Button>
 				</div>
+				<ControlFailure line={edits.failure("test")} />
+				<ControlFailure line={edits.failure("state")} />
+				<div role="status">
+					{#if tested}
+						<div class="flex flex-wrap items-center gap-2">
+							<Pill tone={stateTone(tested)}>{stateLabel(tested.state)}</Pill>
+							<SupportingText size="caption">
+								Test event · {tested.lastAttempt
+									? `${attemptLine(tested.lastAttempt)} · ${attemptDuration(tested.lastAttempt)}`
+									: deliverySummary(tested)}
+							</SupportingText>
+						</div>
+					{/if}
+				</div>
 			</SectionPanel>
+
+			{#if secret}
+				<OneTimeSecret
+					title="Copy the new signing secret now"
+					value={secret}
+					label="Copy secret"
+					ondone={() => (issued = null)}
+					bind:panel={secretPanel}
+				>
+					This is the only time it is shown. Norn signs with the old secret as well for a while,
+					so update your endpoint before that ends.
+				</OneTimeSecret>
+			{/if}
 
 			<SectionPanel tone="danger">
 				<div class="flex flex-col gap-1">
@@ -534,33 +500,11 @@
 					</SupportingText>
 				</div>
 
-				{#if confirming}
-					<ActionGroup>
-						<p class="text-sm text-ink-900">Remove {live.webhook.name} and its delivery log?</p>
-						<Button variant="destructive" size="sm" disabled={pending} onclick={remove}>
-							{working ? "Removing…" : "Yes, remove it"}
-						</Button>
-						<Button
-							variant="ghost"
-							size="sm"
-							disabled={pending}
-							onclick={() => (confirming = false)}
-						>
-							Keep it
-						</Button>
-					</ActionGroup>
-				{:else}
-					<div>
-						<Button
-							variant="secondary"
-							size="sm"
-							disabled={pending}
-							onclick={() => (confirming = true)}
-						>
-							Remove subscription
-						</Button>
-					</div>
-				{/if}
+				<div>
+					<Button variant="secondary" size="sm" onclick={() => ask("remove")}>
+						Remove subscription
+					</Button>
+				</div>
 			</SectionPanel>
 
 			<section class="flex flex-col gap-3">
@@ -572,7 +516,9 @@
 					</SupportingText>
 				</div>
 
-				{#if live.deliveries.length === 0}
+				{#if live.deliveries === null}
+					<LoadFailure resource="the delivery log" retry />
+				{:else if deliveries.length === 0}
 					<div
 						class="flex flex-col items-center gap-2 rounded-lg border border-line-default bg-paper-0 px-6 py-10 text-center"
 					>
@@ -595,15 +541,16 @@
 							</Table.Row>
 						</Table.Header>
 						<Table.Body>
-							{#each live.deliveries as delivery (delivery.id)}
-								{@const attempt = lastAttemptOf(delivery.id)}
+							{#each deliveries as delivery (delivery.id)}
+								{@const attempt = delivery.lastAttempt}
 								{@const open = expanded === delivery.id}
+								{@const again = deliveries.find((later) => later.replayOf === delivery.id)}
 								<Table.Row>
 									<Table.Cell field="Event">
 										<Button
 											variant="row"
 											size="sm"
-											onclick={() => inspect(delivery.id)}
+											onclick={() => (opened = open ? null : delivery.id)}
 											aria-expanded={open}
 											aria-controls={`delivery-${delivery.id}`}
 										>
@@ -619,7 +566,7 @@
 										{onDateAndTime(delivery.createdAt, workspace.timezone)}
 									</Table.Cell>
 									<Table.Cell field="State">
-										<Pill tone={delivery.state === "succeeded" ? "success" : delivery.state === "pending" ? "warning" : "danger"}>
+										<Pill tone={stateTone(delivery)}>
 											{stateLabel(delivery.state)}
 										</Pill>
 									</Table.Cell>
@@ -631,7 +578,7 @@
 										{attempt?.statusCode ?? "—"}
 									</Table.Cell>
 									<Table.Cell field="Duration" class="text-muted-foreground">
-										{attempt ? duration(attempt.elapsedMs) : "—"}
+										{attempt ? attemptDuration(attempt) : "—"}
 									</Table.Cell>
 								</Table.Row>
 
@@ -647,7 +594,7 @@
 															{delivery.subjectId ?? ""}
 														</Metadata>
 													{/if}
-													{#if delivery.nextAttemptAt}
+													{#if delivery.state === "pending" && delivery.nextAttemptAt}
 														<Metadata>
 															Next attempt {onDateAndTime(
 																delivery.nextAttemptAt,
@@ -655,55 +602,32 @@
 															)}
 														</Metadata>
 													{/if}
-													<Button
-														variant="secondary"
-														size="sm"
-														class="ml-auto"
-														disabled={pending}
-														onclick={() => replay(delivery.id)}
-													>
-														{replaying === delivery.id ? "Replaying…" : "Replay"}
-													</Button>
+													{#if delivery.state !== "pending"}
+														<Button
+															variant="secondary"
+															size="sm"
+															class="ml-auto"
+															loading={edits.saving(replaying(delivery.id))}
+															onclick={() => replay(delivery.id)}
+														>
+															Replay
+														</Button>
+													{/if}
+												</div>
+												<ControlFailure line={edits.failure(replaying(delivery.id))} />
+												<div role="status">
+													{#if again}
+														<SupportingText size="caption">{deliverySummary(again)}</SupportingText>
+													{/if}
 												</div>
 
-												{#if !details[delivery.id]}
-													<SupportingText size="caption">Loading this delivery…</SupportingText>
-												{:else}
-													<ul class="flex flex-col gap-2">
-														{#each details[delivery.id].attempts as tried (tried.attempt)}
-															<li class="flex flex-col gap-1 rounded-md border border-line-subtle p-3">
-																<div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-																	<span class="text-sm text-ink-900">
-																		Attempt {tried.attempt}
-																	</span>
-																	<Metadata>
-																		{outcomeLabel(tried.outcome)}
-																		{#if tried.statusCode}· {tried.statusCode}{/if}
-																		· {duration(tried.elapsedMs)}
-																		· {onDateAndTime(tried.startedAt, workspace.timezone)}
-																	</Metadata>
-																</div>
-																<p class="font-mono text-xs break-all text-muted-foreground">
-																	{tried.requestUrl}
-																	{#if tried.resolvedAddress}→ {tried.resolvedAddress}{/if}
-																</p>
-																{#if tried.error}
-																	<p class="text-xs text-destructive">{tried.error}</p>
-																{/if}
-																{#if tried.responseExcerpt}
-																	<CodeBlock value={tried.responseExcerpt} />
-																{/if}
-															</li>
-														{/each}
-													</ul>
-
-													<div class="flex flex-col gap-1">
-														<span class="text-xs font-medium tracking-snug text-ink-900">
-															Payload
-														</span>
-														<CodeBlock value={JSON.stringify(details[delivery.id].body, null, 2)} />
-													</div>
-												{/if}
+												<DeliveryAttempts
+													workspaceId={workspace.id}
+													webhookId={live.webhook.id}
+													{delivery}
+													timezone={workspace.timezone}
+													preview={preview?.details?.[delivery.id]}
+												/>
 											</div>
 										</Table.Cell>
 									</Table.Row>
@@ -712,15 +636,22 @@
 						</Table.Body>
 					</Table.Root>
 
-					{#if live.nextCursor}
-						<div>
-							<Button variant="secondary" size="sm" disabled={pending} onclick={more}>
-								{working ? "Loading…" : "Load more"}
-							</Button>
-						</div>
+					{#if log.nextCursor}
+						<LoadMore loading={log.loading} failed={log.failed} onmore={() => log.more()} />
 					{/if}
 				{/if}
 			</section>
 		{/if}
 	</SettingsBody>
 </div>
+
+<ConfirmDialog
+	bind:open={confirming}
+	title={confirmation === "rotate" ? "Replace the signing secret?" : "Remove this subscription?"}
+	description={confirmation === "rotate"
+		? "The new secret is shown once. Norn signs with both for a while, then only with the new one, so give it to your endpoint soon."
+		: "Delivery stops at once and the delivery log goes with it. This cannot be undone."}
+	action={confirmation === "rotate" ? "Replace the secret" : "Remove subscription"}
+	onconfirm={() => (confirmation === "rotate" ? rotate() : remove())}
+	landing={() => secretPanel}
+/>

@@ -126,7 +126,8 @@ func (s *runnersService) List(
 		}
 	}
 
-	states := make([]service.RunnerState, 0, len(enrolled))
+	reachable := make([]entity.Runner, 0, len(enrolled))
+	ids := make([]uuid.UUID, 0, len(enrolled))
 
 	for _, machine := range enrolled {
 		if mine != nil {
@@ -135,14 +136,21 @@ func (s *runnersService) List(
 			}
 		}
 
-		presence, err := s.channels.Presence(ctx, machine.ID)
-		if err != nil {
-			return nil, err
-		}
+		reachable = append(reachable, machine)
+		ids = append(ids, machine.ID)
+	}
 
+	presences, err := s.channels.Presences(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+
+	states := make([]service.RunnerState, 0, len(reachable))
+
+	for _, machine := range reachable {
 		states = append(states, service.RunnerState{
 			Runner: machine,
-			Load:   service.LoadOf(presence),
+			Load:   service.LoadOf(presences[machine.ID]),
 		})
 	}
 

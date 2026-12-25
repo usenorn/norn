@@ -5,7 +5,7 @@
 	import Replace from "@lucide/svelte/icons/replace";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import Pill from "#lib/components/norn/pill.svelte";
-	import type { Project } from "#lib/projects/projects.js";
+	import type { ProjectSummary } from "#lib/projects/projects.js";
 	import {
 		memoryKindLabels,
 		memoryPath,
@@ -29,7 +29,7 @@
 	}: {
 		related: RelatedMemory;
 		workspace: string;
-		projects: Project[];
+		projects: ProjectSummary[];
 		offered: MemoryResolution[];
 		working: boolean;
 		onchoose: (resolution: MemoryResolution) => void;

@@ -1,13 +1,20 @@
-import { redirect } from "@sveltejs/kit";
+import { error, redirect } from "@sveltejs/kit";
 import { sessionParam } from "#lib/account/accounts.js";
+import { landing } from "#lib/account/landing.server.js";
 import type { Actions, PageServerLoad } from "./$types";
 
 export const load: PageServerLoad = () => {
 	redirect(307, "/");
 };
 
+const stillSignedIn = "You are still signed in. Norn could not finish signing you out, so try again.";
+
+function confirm(response: Response) {
+	if (!response.ok && response.status !== 401) error(503, stillSignedIn);
+}
+
 export const actions: Actions = {
-	default: async ({ locals, url }) => {
+	default: async ({ cookies, locals, url }) => {
 		const all = url.searchParams.get("scope") === "all";
 		const slot = url.searchParams.get(sessionParam);
 
@@ -16,16 +23,16 @@ export const actions: Actions = {
 		const before = await locals.signedIn;
 
 		if (all) {
-			await locals.api.DELETE("/accounts/signed-in");
+			confirm((await locals.api.DELETE("/accounts/signed-in")).response);
 			redirect(303, "/sign-in");
 		}
 
 		const client = slot ? locals.apiAs(slot) : locals.api;
 
-		await client.POST("/auth/logout");
+		confirm((await client.POST("/auth/logout")).response);
 
-		const remaining = before.filter((account) => account.defaultSlot !== slot);
+		const next = before.find((account) => account.defaultSlot !== slot);
 
-		redirect(303, remaining.length > 0 ? "/" : "/sign-in");
+		redirect(303, next ? landing(next, next.defaultSlot, cookies) : "/sign-in");
 	},
 };

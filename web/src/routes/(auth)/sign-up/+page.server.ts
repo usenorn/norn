@@ -4,7 +4,7 @@ import { zod4 } from "sveltekit-superforms/adapters";
 import { emailMessage, passwordMessage } from "#lib/auth/password-reset.js";
 import { displayNameMessage, signUpFailure, signUpRefusal, signUpSent } from "#lib/auth/sign-up.js";
 import { signUpSchema } from "#lib/auth/sign-up-schema.js";
-import { addingAccount, leaveIfSignedIn } from "#lib/auth/signed-in.js";
+import { addingAccount, leaveIfSignedIn } from "#lib/auth/signed-in.server.js";
 import { safeReturn } from "#lib/auth/return-to.js";
 import type { SignUpOutcome, SignUpResend } from "#lib/auth/types.js";
 import type { Actions, PageServerLoad } from "./$types";
@@ -15,8 +15,8 @@ export type SignUpMessage = { outcome: SignUpOutcome | null; resend: SignUpResen
 
 const fallbackTimezone = "UTC";
 
-export const load: PageServerLoad = async ({ locals, url }) => {
-	await leaveIfSignedIn(locals, url);
+export const load: PageServerLoad = async ({ cookies, locals, url }) => {
+	await leaveIfSignedIn({ cookies, locals, url });
 
 	return {
 		adding: addingAccount(url) && (await locals.signedIn).length > 0,

@@ -20,10 +20,11 @@ type projectsService struct {
 	agents      repository.Agent
 	statuses    repository.ProjectStatusUpdate
 	links       repository.ProjectLink
+	issues      repository.Issue
 	activity    repository.Activity
 	accounts    repository.Account
 	memberships repository.Membership
-	notify      repository.NotificationEvent
+	notify      service.NotificationEmitter
 	authorizer  service.Authorizer
 	emitter     service.WebhookEmitter
 	transactor  repository.Transactor
@@ -35,10 +36,11 @@ func New(
 	agents repository.Agent,
 	statuses repository.ProjectStatusUpdate,
 	links repository.ProjectLink,
+	issues repository.Issue,
 	activity repository.Activity,
 	accounts repository.Account,
 	memberships repository.Membership,
-	notify repository.NotificationEvent,
+	notify service.NotificationEmitter,
 	authorizer service.Authorizer,
 	emitter service.WebhookEmitter,
 	transactor repository.Transactor,
@@ -49,6 +51,7 @@ func New(
 		agents:      agents,
 		statuses:    statuses,
 		links:       links,
+		issues:      issues,
 		activity:    activity,
 		accounts:    accounts,
 		memberships: memberships,
@@ -228,6 +231,51 @@ func (s *projectsService) GetBySlug(
 	}
 
 	return s.view(ctx, project, decision.Scope)
+}
+
+func (s *projectsService) Home(
+	ctx context.Context,
+	workspaceID uuid.UUID,
+	slug string,
+) (service.ProjectHome, error) {
+	view, err := s.GetBySlug(ctx, workspaceID, slug)
+	if err != nil {
+		return service.ProjectHome{}, err
+	}
+
+	counted, err := s.authorizer.Decide(ctx, entity.AccessRequest{
+		Resource:    entity.ResourceIssue,
+		Action:      entity.ActionRead,
+		WorkspaceID: workspaceID,
+		Scoped:      true,
+	})
+	if err != nil {
+		return service.ProjectHome{}, err
+	}
+
+	home := service.ProjectHome{ProjectView: view}
+
+	if home.Progress, err = s.issues.ProgressByProject(ctx, counted.Scope, view.Project.ID); err != nil {
+		return service.ProjectHome{}, err
+	}
+
+	if home.Members, err = s.people(ctx, view.Project.ID); err != nil {
+		return service.ProjectHome{}, err
+	}
+
+	if home.Links, err = s.links.ListByProjectID(ctx, view.Project.ID); err != nil {
+		return service.ProjectHome{}, err
+	}
+
+	if home.Updates, err = s.statuses.ListByProjectID(ctx, view.Project.ID); err != nil {
+		return service.ProjectHome{}, err
+	}
+
+	if home.Activity, err = s.history(ctx, view.Project.ID, service.ListActivityInput{}); err != nil {
+		return service.ProjectHome{}, err
+	}
+
+	return home, nil
 }
 
 func (s *projectsService) List(
@@ -631,6 +679,13 @@ func (s *projectsService) ListMembers(
 		return nil, err
 	}
 
+	return s.people(ctx, projectID)
+}
+
+func (s *projectsService) people(
+	ctx context.Context,
+	projectID uuid.UUID,
+) ([]service.ProjectMemberView, error) {
 	memberships, err := s.members.ListByProjectID(ctx, projectID)
 	if err != nil {
 		return nil, err
@@ -922,6 +977,14 @@ func (s *projectsService) Activity(
 		return service.ActivityPage{}, err
 	}
 
+	return s.history(ctx, project.ID, input)
+}
+
+func (s *projectsService) history(
+	ctx context.Context,
+	projectID uuid.UUID,
+	input service.ListActivityInput,
+) (service.ActivityPage, error) {
 	page := entity.ActivityPage{Limit: input.Limit, Order: input.Order}.Normalized()
 
 	if input.Cursor != "" {
@@ -936,7 +999,7 @@ func (s *projectsService) Activity(
 		page.Cursor = &cursor
 	}
 
-	events, err := s.activity.ListBySubject(ctx, entity.ProjectSubject(project.ID), page.Lookahead())
+	events, err := s.activity.ListBySubject(ctx, entity.ProjectSubject(projectID), page.Lookahead())
 	if err != nil {
 		return service.ActivityPage{}, err
 	}

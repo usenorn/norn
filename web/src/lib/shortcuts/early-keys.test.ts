@@ -38,7 +38,7 @@ beforeEach(async () => {
 	vi.useFakeTimers();
 	listed();
 	vi.resetModules();
-	await import("./capture-list-keys.js");
+	await import("./capture-early-keys.js");
 });
 
 afterEach(() => {
@@ -104,6 +104,36 @@ describe("what the early buffer takes", () => {
 		press({ key: "x" });
 
 		expect(drained()).toEqual(["x"]);
+	});
+});
+
+describe("keys a page offers for itself", () => {
+	it("moves through any list with a cursor, but selects only issues", () => {
+		document.body.innerHTML = '<div data-cursor="false"></div>';
+
+		press({ key: "j" });
+		press({ key: "x" });
+
+		expect(drained()).toEqual(["j"]);
+	});
+
+	it("takes the keys a page names and no others", () => {
+		document.body.innerHTML = '<div data-early-keys="a m"></div>';
+
+		press({ key: "d" });
+		press({ key: "m" });
+
+		expect(drained()).toEqual(["m"]);
+	});
+
+	it("stops after a key that opens something, so typing is not read as shortcuts", () => {
+		document.body.innerHTML = '<div data-cursor="true" data-early-keys="s e"></div>';
+
+		press({ key: "j" });
+		press({ key: "s" });
+		press({ key: "e" });
+
+		expect(drained()).toEqual(["j", "s"]);
 	});
 });
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import Heading from "#lib/components/norn/heading.svelte";
 	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import { indexBody } from "#lib/components/norn/index-body.js";
@@ -6,10 +7,14 @@
 	import PageBar from "#lib/components/norn/page-bar.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { page } from "$app/state";
-	import { goto, invalidate } from "$app/navigation";
+	import { untrack } from "svelte";
+	import { afterNavigate, goto } from "$app/navigation";
+	import { pollWhileVisible } from "#lib/api/polling.js";
+	import { Drafts } from "#lib/drafts.svelte.js";
+	import { keepsFocus } from "#lib/keep-focus.js";
+	import { timelineView, type FurtherTimeline } from "#lib/executions/timeline.js";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import ArrowLeft from "@lucide/svelte/icons/arrow-left";
-	import CircleAlert from "@lucide/svelte/icons/circle-alert";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { api } from "#lib/api/index.js";
 	import { keys } from "#lib/api/keys.js";
 	import { useRealtime } from "#lib/realtime/connection.svelte.js";
@@ -31,21 +36,24 @@
 		changeStatLine,
 		changeTotals,
 		isSettled,
-		mergeTimeline,
+		liveRecheckMs,
 		publicationIncomplete,
 		readRunFailure,
 		retainLongerSeconds,
 		runFailureMessage,
 		timelinePageSize,
-		timelinePreviewSize,
 		type Execution,
 		type ExecutionChangeSet,
 		type ExecutionEvent,
 		type IssueQuestion,
+		type PreviewShareLinkMinted,
 		type RunView,
 	} from "#lib/executions/executions.js";
 	import { runPreviewStates } from "./preview";
 	import type { PageProps } from "./$types";
+	import { Pending } from "#lib/api/pending.svelte.js";
+	import { showSuccess } from "#lib/toast/toasts.js";
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
 	import { attempt, unknownLine, type ApiResult, type Outcome } from "#lib/api/attempt.js";
 
 	let { data }: PageProps = $props();
@@ -59,34 +67,33 @@
 	const ready = $derived(run.kind === "ready" ? run : undefined);
 
 	let pushedRun = $state.raw<{ source: unknown; execution: Execution } | null>(null);
-	let pushedTimeline = $state.raw<{ source: unknown; events: ExecutionEvent[] }>({
-		source: null,
-		events: [],
-	});
-	let readMore = $state.raw<{ source: unknown; events: ExecutionEvent[]; full: boolean }>({
-		source: null,
-		events: [],
-		full: false,
-	});
+	let pushedTimeline = $state.raw<{ run: string; events: ExecutionEvent[] }>({ run: "", events: [] });
+	let further = $state.raw<(FurtherTimeline & { run: string }) | null>(null);
 	let pushedChangeset = $state.raw<{ source: unknown; changeset: ExecutionChangeSet } | null>(null);
-	let minted = $state.raw<{ run: string; held: Record<string, string> }>({ run: "", held: {} });
+	let minted = $state.raw<{ run: string; held: Record<string, PreviewShareLinkMinted> }>({ run: "", held: {} });
 
-	let working = $state(false);
-	let failure = $state<string | null>(null);
+	const answers = new Drafts();
+	const publishing = new Pending();
+	const reading = new Pending();
+
+	let publicationFailure = $state<string | null>(null);
+	let givingUp = $state(false);
+	let readingFailed = $state(false);
 	let ticked = $state<string | null>(null);
 
 	const execution = $derived(
 		ready && pushedRun?.source === ready ? pushedRun.execution : ready?.execution
 	);
 
-	const timeline = $derived.by(() => {
-		if (!ready) return [];
-
-		const pushed = pushedTimeline.source === ready ? pushedTimeline.events : [];
-		const read = readMore.source === ready ? readMore.events : [];
-
-		return mergeTimeline(ready.timeline, [...read, ...pushed]);
-	});
+	const openRun = $derived(ready?.execution.id ?? "");
+	const reached = $derived(further?.run === openRun ? further : null);
+	const timeline = $derived(
+		timelineView(
+			ready?.timeline ?? [],
+			reached,
+			pushedTimeline.run === openRun ? pushedTimeline.events : []
+		)
+	);
 
 	const changeset = $derived(
 		ready && pushedChangeset?.source === ready ? pushedChangeset.changeset : ready?.changeset
@@ -110,6 +117,9 @@
 			: { issue: "", run: "" }
 	);
 	const shownMinted = $derived(minted.run === execution?.id ? minted.held : {});
+	const mintedUrls = $derived(
+		Object.fromEntries(Object.entries(shownMinted).map(([name, held]) => [name, held.url]))
+	);
 
 	const questions = $derived(ready?.questions ?? []);
 	const right = $derived<DecisionRight>(ready?.right ?? { canDecide: false });
@@ -117,19 +127,11 @@
 	const stalled = $derived(execution ? publicationIncomplete(execution, changeset) : false);
 	const now = $derived(ticked ?? data.now);
 	const live = $derived(Boolean(execution) && !isSettled(execution!.state));
-	const moreTimeline = $derived.by(() => {
-		if (!ready) return false;
-		if (readMore.source === ready) return readMore.full;
-
-		return ready.timeline.length >= timelinePreviewSize;
-	});
-
 	const realtime = useRealtime();
 
 	$effect(() => {
 		if (!realtime || !ready) return;
 
-		const openRun = ready.execution.id;
 		const source = ready;
 
 		return realtime.on((event) => {
@@ -139,6 +141,7 @@
 				if (moved.id !== openRun) return;
 
 				pushedRun = { source, execution: moved };
+				realtime.refetch(keys.execution(openRun));
 
 				return;
 			}
@@ -158,9 +161,13 @@
 
 				if (entry.executionId !== openRun) return;
 
-				const held = pushedTimeline.source === source ? pushedTimeline.events : [];
+				const held = pushedTimeline.run === openRun ? pushedTimeline.events : [];
 
-				pushedTimeline = { source, events: [...held, entry] };
+				pushedTimeline = { run: openRun, events: [...held, entry] };
+
+				if (entry.kind === "service" || entry.kind === "preview") {
+					realtime.refetch(keys.execution(openRun));
+				}
 
 				return;
 			}
@@ -185,6 +192,23 @@
 		});
 	});
 
+	const followed = $derived(live && !preview ? openRun : "");
+
+	$effect(() => {
+		const id = followed;
+
+		if (id) return pollWhileVisible(() => invalidate(keys.execution(id)), liveRecheckMs);
+	});
+
+	$effect(() => {
+		if (ready) untrack(catchUpTimeline);
+	});
+
+	afterNavigate(() => {
+		publicationFailure = null;
+		readingFailed = false;
+	});
+
 	$effect(() => {
 		if (!live) return;
 
@@ -199,23 +223,26 @@
 			: unknownLine;
 	}
 
-	async function act(run: () => Promise<ApiResult<unknown>>): Promise<boolean> {
-		working = true;
-		failure = null;
-
+	async function act(
+		run: () => Promise<ApiResult<Execution>>,
+		said: string
+	): Promise<string | null> {
+		const source = ready;
+		const before = pushedRun;
 		const outcome = await attempt({ run });
 
-		working = false;
+		if (outcome.kind !== "done") return failureLine(outcome);
+		if (source && pushedRun === before) pushedRun = { source, execution: outcome.value };
 
-		if (outcome.kind !== "done") {
-			failure = failureLine(outcome);
+		showSuccess(said);
+		catchUp(outcome.value.id);
 
-			return false;
-		}
+		return null;
+	}
 
-		await invalidate(keys.execution(execution!.id));
-
-		return true;
+	function catchUp(executionId: string) {
+		if (realtime?.connected) realtime.refetch(keys.execution(executionId));
+		else void invalidate(keys.execution(executionId));
 	}
 
 	function pathOf(executionId: string) {
@@ -223,107 +250,128 @@
 	}
 
 	function cancel() {
-		void act(() =>
-			api.POST("/workspaces/{workspaceId}/executions/{executionId}/cancel", {
-				params: { path: pathOf(execution!.id) },
-				body: {},
-			})
+		return act(
+			() =>
+				api.POST("/workspaces/{workspaceId}/executions/{executionId}/cancel", {
+					params: { path: pathOf(execution!.id) },
+					body: {},
+				}),
+			execution!.state === "watching"
+				? `No longer watching ${execution!.reference}`
+				: `Stopping ${execution!.reference}`
 		);
 	}
 
-	function retryPublication() {
-		void act(() =>
-			api.POST("/workspaces/{workspaceId}/executions/{executionId}/publication/retry", {
-				params: { path: pathOf(execution!.id) },
-			})
-		);
+	async function retryPublication() {
+		await publishing.once("retry", async () => {
+			publicationFailure = null;
+			publicationFailure = await act(
+				() =>
+					api.POST("/workspaces/{workspaceId}/executions/{executionId}/publication/retry", {
+						params: { path: pathOf(execution!.id) },
+					}),
+				`Publishing the rest of ${execution!.reference}`
+			);
+		});
 	}
 
 	function abandonPublication() {
-		void act(() =>
-			api.POST("/workspaces/{workspaceId}/executions/{executionId}/publication/abandon", {
-				params: { path: pathOf(execution!.id) },
-			})
+		return act(
+			() =>
+				api.POST("/workspaces/{workspaceId}/executions/{executionId}/publication/abandon", {
+					params: { path: pathOf(execution!.id) },
+				}),
+			`Gave up on publishing ${execution!.reference}`
 		);
 	}
 
 	function retain() {
-		void act(() =>
-			api.POST("/workspaces/{workspaceId}/executions/{executionId}/retain", {
-				params: { path: pathOf(execution!.id) },
-				body: { longerSeconds: retainLongerSeconds },
-			})
+		return act(
+			() =>
+				api.POST("/workspaces/{workspaceId}/executions/{executionId}/retain", {
+					params: { path: pathOf(execution!.id) },
+					body: { longerSeconds: retainLongerSeconds },
+				}),
+			`Keeping ${execution!.reference} an hour longer`
 		);
 	}
 
 	function approvePlan(revision: number) {
-		void act(() =>
-			api.POST("/workspaces/{workspaceId}/executions/{executionId}/plans/{revision}/approve", {
-				params: { path: { ...pathOf(execution!.id), revision } },
-			})
+		return act(
+			() =>
+				api.POST("/workspaces/{workspaceId}/executions/{executionId}/plans/{revision}/approve", {
+					params: { path: { ...pathOf(execution!.id), revision } },
+				}),
+			`Approved the plan for ${execution!.reference}`
 		);
 	}
 
-	function revisePlan(revision: number, feedback: string): Promise<boolean> {
-		return act(() =>
-			api.POST("/workspaces/{workspaceId}/executions/{executionId}/plans/{revision}/revise", {
-				params: { path: { ...pathOf(execution!.id), revision } },
-				body: { feedback },
-			})
+	function revisePlan(revision: number, feedback: string) {
+		return act(
+			() =>
+				api.POST("/workspaces/{workspaceId}/executions/{executionId}/plans/{revision}/revise", {
+					params: { path: { ...pathOf(execution!.id), revision } },
+					body: { feedback },
+				}),
+			`Sent the plan for ${execution!.reference} back`
 		);
 	}
 
-	async function share(previewName: string, lifetimeSeconds: number, passcode: string) {
-		working = true;
-		failure = null;
-
+	async function share(
+		previewName: string,
+		lifetimeSeconds: number,
+		passcode: string
+	): Promise<string | null> {
+		const { id } = execution!;
 		const outcome = await attempt({
 			run: () =>
 				api.POST(
 					"/workspaces/{workspaceId}/executions/{executionId}/previews/{previewName}/share",
 					{
-						params: { path: { ...pathOf(execution!.id), previewName } },
+						params: { path: { ...pathOf(id), previewName } },
 						body: { lifetimeSeconds, ...(passcode === "" ? {} : { passcode }) },
 					}
 				),
 		});
 
-		working = false;
+		if (outcome.kind !== "done") return failureLine(outcome);
 
-		if (outcome.kind !== "done") {
-			failure = failureLine(outcome);
+		minted = { run: id, held: { ...shownMinted, [previewName]: outcome.value } };
+		void invalidate(keys.execution(id));
 
-			return;
-		}
-
-		minted = { run: execution!.id, held: { ...shownMinted, [previewName]: outcome.value.url } };
-
-		await invalidate(keys.execution(execution!.id));
+		return null;
 	}
 
-	function revoke(previewName: string, shareLinkId: string) {
-		const held = { ...shownMinted };
+	async function revoke(previewName: string, shareLinkId: string): Promise<string | null> {
+		const { id } = execution!;
+		const outcome = await attempt({
+			run: () =>
+				api.DELETE(
+					"/workspaces/{workspaceId}/executions/{executionId}/previews/{previewName}/share/{shareLinkId}",
+					{ params: { path: { ...pathOf(id), previewName, shareLinkId } } }
+				),
+		});
 
-		delete held[previewName];
+		if (outcome.kind !== "done") return failureLine(outcome);
 
-		minted = { run: execution!.id, held };
+		if (shownMinted[previewName]?.link.id === shareLinkId) {
+			const held = { ...shownMinted };
 
-		void act(() =>
-			api.DELETE(
-				"/workspaces/{workspaceId}/executions/{executionId}/previews/{previewName}/share/{shareLinkId}",
-				{ params: { path: { ...pathOf(execution!.id), previewName, shareLinkId } } }
-			)
-		);
+			delete held[previewName];
+			minted = { run: id, held };
+		}
+
+		showSuccess("Preview link revoked");
+		await invalidate(keys.execution(id));
+
+		return null;
 	}
 
 	function downloadOf(artifactId: string) {
 		return `/v1/workspaces/${workspace.id}/executions/${execution!.id}/artifacts/${artifactId}/content`;
 	}
 
-	async function restart() {
-		working = true;
-		failure = null;
-
+	async function restart(): Promise<string | null> {
 		const outcome = await attempt({
 			run: () =>
 				api.POST("/workspaces/{workspaceId}/executions/{executionId}/restart", {
@@ -331,19 +379,25 @@
 				}),
 		});
 
-		working = false;
-
-		if (outcome.kind !== "done") {
-			failure = failureLine(outcome);
-
-			return;
-		}
+		if (outcome.kind !== "done") return failureLine(outcome);
 
 		await goto(workspacePath(workspace.slug, `/executions/${outcome.value.id}`));
+
+		return null;
 	}
 
-	function answer(question: IssueQuestion, given: string) {
-		void act(() =>
+	async function settleQuestion(run: () => Promise<ApiResult<unknown>>): Promise<string | null> {
+		const outcome = await attempt({ run });
+
+		if (outcome.kind !== "done") return failureLine(outcome);
+
+		await invalidate(keys.execution(execution!.id));
+
+		return null;
+	}
+
+	function answer(question: IssueQuestion, given: string): Promise<string | null> {
+		return settleQuestion(() =>
 			api.POST("/workspaces/{workspaceId}/issues/{issueId}/questions/{questionId}/answer", {
 				params: {
 					path: {
@@ -357,8 +411,8 @@
 		);
 	}
 
-	function dismiss(question: IssueQuestion) {
-		void act(() =>
+	function dismiss(question: IssueQuestion): Promise<string | null> {
+		return settleQuestion(() =>
 			api.POST("/workspaces/{workspaceId}/issues/{issueId}/questions/{questionId}/dismiss", {
 				params: {
 					path: {
@@ -371,36 +425,46 @@
 		);
 	}
 
-	async function readOnTimeline() {
-		if (!ready || working) return;
-
-		working = true;
-
-		try {
-			const { data: next } = await api.GET(
-				"/workspaces/{workspaceId}/executions/{executionId}/timeline",
-				{
+	async function readTimeline(): Promise<boolean> {
+		const id = openRun;
+		const held = reached?.events ?? [];
+		const outcome = await attempt({
+			run: () =>
+				api.GET("/workspaces/{workspaceId}/executions/{executionId}/timeline", {
 					params: {
-						path: pathOf(ready.execution.id),
-						query: { after: timeline.at(-1)?.sequence, limit: timelinePageSize },
+						path: pathOf(id),
+						query: { after: timeline.cursor, limit: timelinePageSize },
 					},
-				}
-			);
+				}),
+		});
 
-			if (!next) return;
+		if (outcome.kind !== "done") return false;
 
-			const held = readMore.source === ready ? readMore.events : [];
-
-			readMore = {
-				source: ready,
-				events: [...held, ...next],
-				full: next.length >= timelinePageSize,
+		if (id === openRun) {
+			further = {
+				run: id,
+				events: [...held, ...outcome.value],
+				more: outcome.value.length >= timelinePageSize,
 			};
-		} finally {
-			working = false;
 		}
+
+		return true;
 	}
 
+	async function readOnTimeline() {
+		await reading.once("timeline", async () => {
+			readingFailed = false;
+			readingFailed = !(await readTimeline());
+		});
+	}
+
+	async function catchUpTimeline() {
+		if (!reached || reached.more) return;
+
+		await reading.once("timeline", async () => {
+			if (!(await readTimeline()) && further) further = { ...further, more: true };
+		});
+	}
 </script>
 
 <svelte:head>
@@ -434,6 +498,7 @@
 
 	<div class="flex-1 overflow-auto">
 		<div
+			{@attach keepsFocus}
 			class={indexBody({ layout: "activity" })}
 		>
 			{#if run.kind === "loading"}
@@ -460,14 +525,6 @@
 			{:else if execution}
 				<RunHeader {execution} runner={run.runner} {now} />
 
-				{#if failure}
-					<Alert.Root variant="destructive">
-						<CircleAlert aria-hidden="true" class="size-4" />
-						<Alert.Title>Couldn’t update this run</Alert.Title>
-						<Alert.Description>{failure}</Alert.Description>
-					</Alert.Root>
-				{/if}
-
 				{#if asking}
 					<AttentionPanel label="A question is waiting" title="The run is waiting on you">
 						<QuestionList
@@ -475,9 +532,9 @@
 							timezone={workspace.timezone}
 							canAnswer={right.canDecide}
 							refusal={waitingOnLine(right)}
-							{working}
 							onanswer={answer}
 							ondismiss={dismiss}
+							drafts={answers}
 						/>
 					</AttentionPanel>
 				{:else if execution.state === "awaiting_plan_approval"}
@@ -513,17 +570,31 @@
 						</p>
 						{#if right.canDecide}
 							<ActionGroup>
-								<Button size="sm" disabled={working} onclick={retryPublication}>
+								<Button size="sm" loading={publishing.busy("retry")} onclick={retryPublication}>
 									Retry publication
 								</Button>
-								<Button variant="secondary" size="sm" disabled={working} onclick={abandonPublication}>
+								<Button
+									variant="secondary"
+									size="sm"
+									disabled={publishing.any}
+									onclick={() => (givingUp = true)}
+								>
 									Give up
 								</Button>
 							</ActionGroup>
+							<ControlFailure line={publicationFailure} />
 						{:else}
 							<SupportingText size="caption">{waitingOnLine(right)}</SupportingText>
 						{/if}
 					</AttentionPanel>
+				{/if}
+
+				{#if questionsReach === "unavailable"}
+					<LoadFailure
+						resource="this run’s questions"
+						retry
+						source={keys.execution(execution.id)}
+					/>
 				{/if}
 
 				{#if execution.stage === "planning" || plans.length > 0 || plansReach === "unavailable"}
@@ -536,16 +607,14 @@
 						{right}
 						timezone={workspace.timezone}
 						links={reviewLinks}
-						{working}
 						onapprove={approvePlan}
 						onrevise={revisePlan}
-						onretry={() => void invalidate(keys.execution(execution.id))}
+						onretry={() => invalidate(keys.execution(execution.id))}
 					/>
 				{/if}
 
 				<RunActions
 					{execution}
-					{working}
 					{now}
 					timezone={workspace.timezone}
 					oncancel={cancel}
@@ -562,10 +631,12 @@
 				/>
 
 				<RunTimeline
-					{timeline}
+					timeline={timeline.read}
+					newest={timeline.newest}
 					timezone={workspace.timezone}
-					more={moreTimeline}
-					{working}
+					more={timeline.more}
+					loading={reading.busy("timeline")}
+					failed={readingFailed}
 					onmore={readOnTimeline}
 				/>
 
@@ -578,8 +649,7 @@
 					{execution}
 					previews={run.previews}
 					runner={run.runner}
-					minted={shownMinted}
-					{working}
+					minted={mintedUrls}
 					{now}
 					timezone={workspace.timezone}
 					onshare={share}
@@ -594,9 +664,9 @@
 							timezone={workspace.timezone}
 							canAnswer={right.canDecide}
 							refusal={waitingOnLine(right)}
-							{working}
 							onanswer={answer}
 							ondismiss={dismiss}
+							drafts={answers}
 						/>
 					</section>
 				{/if}
@@ -604,3 +674,11 @@
 		</div>
 	</div>
 </div>
+
+<ConfirmDialog
+	bind:open={givingUp}
+	title="Give up on publishing?"
+	description="The run ends as failed. What was already published stays, and the rest is never pushed."
+	action="Give up"
+	onconfirm={abandonPublication}
+/>

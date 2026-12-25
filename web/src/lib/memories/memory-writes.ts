@@ -1,4 +1,4 @@
-import { invalidate } from "$app/navigation";
+import { invalidate } from "#lib/api/invalidate.js";
 import { api } from "#lib/api/index.js";
 import { attempt, type Outcome } from "#lib/api/attempt.js";
 import { keys } from "#lib/api/keys.js";

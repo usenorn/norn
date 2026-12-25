@@ -7,27 +7,31 @@
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import Notice from "#lib/components/norn/notice.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import { invalidate } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import Stitch from "#lib/components/norn/stitch.svelte";
-	import ExternalLink from "@lucide/svelte/icons/external-link";
-	import Send from "@lucide/svelte/icons/send";
 	import { superForm, type Infer, type SuperValidated } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";
 	import * as Alert from "#lib/components/ui/alert/index.js";
-	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
 	import * as Form from "#lib/components/ui/form/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import { api } from "#lib/api/index.js";
 	import { keys } from "#lib/api/keys.js";
+	import { Pending } from "#lib/api/pending.svelte.js";
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import { onDateAndTime } from "#lib/time.js";
+	import { showSuccess } from "#lib/toast/toasts.js";
+	import TelegramInvitation from "./telegram-invitation.svelte";
 	import {
-		telegramFailure,
+		askTelegram,
+		telegramFailureLine,
 		telegramFailureMessage,
 		telegramFailureTitle,
 		telegramHandle,
 		telegramSettingsPath,
+		type AgentTelegramBot,
 		type TelegramLinkPurpose,
 		type TelegramOutcome,
 		type TelegramPanel,
@@ -58,134 +62,154 @@
 		opened?: TelegramOutcome;
 	} = $props();
 
-	type Mutation = "link" | "group" | "unlink" | "disconnect" | { unbind: string };
+	type Asked =
+		| { kind: "unlink" }
+		| { kind: "disconnect"; handle: string }
+		| { kind: "unbind"; groupId: string; title: string };
 
-	let liveOutcome = $state<TelegramOutcome>({ kind: "idle" });
-	let mutation = $state<Mutation | null>(null);
-	let confirmingDisconnect = $state(false);
+	const pending = new Pending();
+
+	// svelte-ignore state_referenced_locally
+	let liveOutcome = $state<TelegramOutcome>(connectForm.message ?? { kind: "idle" });
+	let kept = $state.raw<{ over: TelegramPanel; panel: TelegramPanel } | null>(null);
+	let asked = $state.raw<Asked>({ kind: "unlink" });
+	let confirming = $state(false);
 
 	// svelte-ignore state_referenced_locally
 	const form = superForm(connectForm, {
 		id: telegramConnectFormId,
 		validators: zod4Client(telegramConnectSchema),
 		resetForm: true,
+		invalidateAll: false,
+		applyAction: "never",
 		onSubmit: () => {
 			liveOutcome = { kind: "idle" };
 		},
-	});
-	const { form: formData, enhance, submitting, message } = form;
+		onUpdated: ({ form: updated }) => {
+			if (!updated.message) return;
 
-	$effect(() => {
-		const posted = $message;
-
-		if (posted) liveOutcome = posted;
+			liveOutcome = updated.message;
+			if (updated.message.kind === "connected") void refresh();
+		},
+		onError: () => {
+			liveOutcome = { kind: "failed", failure: { kind: "unavailable" } };
+		},
 	});
+	const { form: formData, enhance, submitting } = form;
 
 	const outcome = $derived<TelegramOutcome>(opened ?? liveOutcome);
-	const bot = $derived(panel.kind === "connected" ? panel.bot : null);
-	const busy = $derived(mutation !== null || $submitting);
+	const shown = $derived(kept?.over === panel ? kept.panel : panel);
+	const bot = $derived(shown.kind === "connected" ? shown.bot : null);
 
 	async function refresh() {
 		await Promise.all([invalidate(keys.agentTelegram(workspace.id, agentId)), invalidate(keys.telegramBots(workspace.id))]);
 	}
 
-	async function invite(purpose: TelegramLinkPurpose) {
-		mutation = purpose === "group" ? "group" : "link";
-		liveOutcome = { kind: "idle" };
+	function invite(purpose: TelegramLinkPurpose) {
+		return pending.once(purpose, async () => {
+			liveOutcome = { kind: "idle" };
 
-		try {
-			const { data, error, response } = await api.POST(
-				"/workspaces/{workspaceId}/agents/{agentId}/telegram/links",
-				{ params: { path: { workspaceId: workspace.id, agentId } }, body: { purpose } }
+			const answer = await askTelegram(() =>
+				api.POST("/workspaces/{workspaceId}/agents/{agentId}/telegram/links", {
+					params: { path: { workspaceId: workspace.id, agentId } },
+					body: { purpose },
+				})
 			);
 
-			liveOutcome = data
-				? { kind: "invited", purpose, invite: data }
-				: { kind: "failed", failure: telegramFailure(error, response.status) };
-		} catch {
-			liveOutcome = { kind: "failed", failure: { kind: "unavailable" } };
-		} finally {
-			mutation = null;
-		}
+			liveOutcome =
+				"failure" in answer
+					? { kind: "failed", failure: answer.failure }
+					: { kind: "invited", purpose, invite: answer.value };
+		});
 	}
 
-	async function unlink() {
-		mutation = "unlink";
+	async function arrived(purpose: TelegramLinkPurpose) {
+		await refresh();
 		liveOutcome = { kind: "idle" };
+		showSuccess(
+			purpose === "group"
+				? `A group now receives ${agentName}'s questions.`
+				: `Your Telegram is linked to ${agentName}.`
+		);
+	}
 
-		try {
-			const { error, response } = await api.DELETE(
-				"/workspaces/{workspaceId}/agents/{agentId}/telegram/links/me",
-				{ params: { path: { workspaceId: workspace.id, agentId } } }
-			);
+	function ask(next: Asked) {
+		asked = next;
+		confirming = true;
+	}
 
-			if (error) {
-				liveOutcome = { kind: "failed", failure: telegramFailure(error, response.status) };
+	function withoutAsked(held: AgentTelegramBot): TelegramPanel {
+		switch (asked.kind) {
+			case "disconnect":
+				return { kind: "disconnected" };
+			case "unlink":
+				return { kind: "connected", bot: { ...held, linked: false } };
+			case "unbind": {
+				const { groupId } = asked;
 
-				return;
+				return {
+					kind: "connected",
+					bot: { ...held, groups: held.groups.filter((group) => group.id !== groupId) },
+				};
 			}
-
-			await refresh();
-			liveOutcome = { kind: "unlinked" };
-		} catch {
-			liveOutcome = { kind: "failed", failure: { kind: "unavailable" } };
-		} finally {
-			mutation = null;
 		}
 	}
 
-	async function unbind(groupId: string, title: string) {
-		mutation = { unbind: groupId };
-		liveOutcome = { kind: "idle" };
-
-		try {
-			const { error, response } = await api.DELETE(
-				"/workspaces/{workspaceId}/agents/{agentId}/telegram/groups/{groupId}",
-				{ params: { path: { workspaceId: workspace.id, agentId, groupId } } }
-			);
-
-			if (error) {
-				liveOutcome = { kind: "failed", failure: telegramFailure(error, response.status) };
-
-				return;
-			}
-
-			await refresh();
-			liveOutcome = { kind: "unbound", title };
-		} catch {
-			liveOutcome = { kind: "failed", failure: { kind: "unavailable" } };
-		} finally {
-			mutation = null;
+	const question = $derived.by(() => {
+		switch (asked.kind) {
+			case "disconnect":
+				return {
+					title: `Disconnect ${asked.handle}?`,
+					description: `${agentName} stops posting to Telegram, and everyone and every group linked to the bot is forgotten.`,
+					action: "Disconnect bot",
+				};
+			case "unlink":
+				return {
+					title: `Unlink your Telegram from ${agentName}?`,
+					description: "Its questions stop reaching you there. Linking again takes a new link from this page.",
+					action: "Unlink",
+				};
+			case "unbind":
+				return {
+					title: `Disconnect ${asked.title || "this group"}?`,
+					description: `It stops receiving ${agentName}'s questions. Connecting it again takes a new link.`,
+					action: "Disconnect group",
+				};
 		}
-	}
+	});
 
-	async function disconnect() {
-		mutation = "disconnect";
-		liveOutcome = { kind: "idle" };
+	async function confirm(): Promise<string | null> {
+		const path = { workspaceId: workspace.id, agentId };
+		const request = asked;
 
-		try {
-			const { error, response } = await api.DELETE("/workspaces/{workspaceId}/agents/{agentId}/telegram", {
-				params: { path: { workspaceId: workspace.id, agentId } },
-			});
-
-			if (error) {
-				liveOutcome = { kind: "failed", failure: telegramFailure(error, response.status) };
-
-				return;
+		const answer = await askTelegram<unknown>(() => {
+			switch (request.kind) {
+				case "disconnect":
+					return api.DELETE("/workspaces/{workspaceId}/agents/{agentId}/telegram", { params: { path } });
+				case "unlink":
+					return api.DELETE("/workspaces/{workspaceId}/agents/{agentId}/telegram/links/me", {
+						params: { path },
+					});
+				case "unbind":
+					return api.DELETE("/workspaces/{workspaceId}/agents/{agentId}/telegram/groups/{groupId}", {
+						params: { path: { ...path, groupId: request.groupId } },
+					});
 			}
+		});
 
-			await refresh();
-			liveOutcome = { kind: "disconnected" };
-		} catch {
-			liveOutcome = { kind: "failed", failure: { kind: "unavailable" } };
-		} finally {
-			mutation = null;
-			confirmingDisconnect = false;
-		}
-	}
+		if ("failure" in answer) return telegramFailureLine(answer.failure, selfHosted);
 
-	function unbinding(groupId: string): boolean {
-		return typeof mutation === "object" && mutation !== null && mutation.unbind === groupId;
+		if (bot) kept = { over: panel, panel: withoutAsked(bot) };
+
+		liveOutcome =
+			request.kind === "disconnect"
+				? { kind: "disconnected" }
+				: request.kind === "unlink"
+					? { kind: "unlinked" }
+					: { kind: "unbound", title: request.title };
+		void refresh();
+
+		return null;
 	}
 </script>
 
@@ -208,24 +232,25 @@
 				<Alert.Description>Norn no longer hears from it, and everyone linked to it was forgotten.</Alert.Description>
 			</Alert.Root>
 		{:else if outcome.kind === "invited"}
-			<Alert.Root variant="success">
-				<Send aria-hidden="true" />
-				<Alert.Title>{outcome.purpose === "group" ? "Add the bot to a group" : "Open the bot in Telegram"}</Alert.Title>
-				<Alert.Description>
-					<span class="block">
-						{outcome.purpose === "group"
-							? "Choose the group in Telegram. The group is connected once your own linked account starts the bot there."
-							: "Press Start in the chat that opens. The link works once."}
-						It expires {onDateAndTime(outcome.invite.expiresAt, timezone)}.
-					</span>
-				</Alert.Description>
-				<Alert.Action>
-					<Button href={outcome.invite.url} target="_blank" rel="noopener noreferrer" size="sm" variant="secondary">
-						<ExternalLink aria-hidden="true" />
-						Open Telegram
-					</Button>
-				</Alert.Action>
-			</Alert.Root>
+			{@const { purpose, invite } = outcome}
+			<TelegramInvitation
+				{purpose}
+				{invite}
+				{timezone}
+				arrival={opened
+					? undefined
+					: {
+							read: () =>
+								api.GET("/workspaces/{workspaceId}/agents/{agentId}/telegram", {
+									params: { path: { workspaceId: workspace.id, agentId } },
+								}),
+							arrived: (read) =>
+								purpose === "group"
+									? read.groups.some((group) => !bot?.groups.some((held) => held.id === group.id))
+									: read.linked,
+							onarrived: () => void arrived(purpose),
+						}}
+			/>
 		{:else if outcome.kind === "unlinked"}
 			<Alert.Root>
 				<Stitch />
@@ -245,19 +270,17 @@
 		{/if}
 	</div>
 
-	{#if panel.kind === "loading"}
+	{#if shown.kind === "loading"}
 		<LoadingStack label="Loading the Telegram bot">
 			<Skeleton class="h-28 w-full" />
 			<Skeleton class="h-40 w-full" />
 		</LoadingStack>
-	{:else if panel.kind === "forbidden"}
+	{:else if shown.kind === "forbidden"}
 		<Notice variant="muted" title="You cannot see this bot">
 			Only the agent's owner and workspace administrators manage its bot.
 		</Notice>
-	{:else if panel.kind === "unavailable"}
-		<Notice variant="destructive" title="Could not load the bot">
-			Check your connection and reload.
-		</Notice>
+	{:else if shown.kind === "unavailable"}
+		<LoadFailure resource="the bot" retry source={keys.agentTelegram(workspace.id, agentId)} />
 	{:else}
 		{#if bot}
 			<SectionPanel aria-labelledby="telegram-bot">
@@ -286,18 +309,28 @@
 
 				<ActionGroup>
 					{#if bot.linked}
-						<Button variant="secondary" size="sm" disabled={busy} onclick={unlink}>
-							{mutation === "unlink" ? "Unlinking…" : "Unlink my Telegram"}
+						<Button variant="secondary" size="sm" onclick={() => ask({ kind: "unlink" })}>
+							Unlink my Telegram
 						</Button>
 					{:else}
-						<Button size="sm" disabled={busy || !active} onclick={() => invite("private")}>
-							{mutation === "link" ? "Creating a link…" : "Link my Telegram"}
+						<Button size="sm" disabled={!active} loading={pending.busy("private")} onclick={() => invite("private")}>
+							{pending.busy("private") ? "Creating a link" : "Link my Telegram"}
 						</Button>
 					{/if}
-					<Button variant="secondary" size="sm" disabled={busy || !active} onclick={() => invite("group")}>
-						{mutation === "group" ? "Creating a link…" : "Add to a group"}
+					<Button
+						variant="secondary"
+						size="sm"
+						disabled={!active}
+						loading={pending.busy("group")}
+						onclick={() => invite("group")}
+					>
+						{pending.busy("group") ? "Creating a link" : "Add to a group"}
 					</Button>
-					<Button variant="destructive" size="sm" disabled={busy} onclick={() => (confirmingDisconnect = true)}>
+					<Button
+						variant="destructive"
+						size="sm"
+						onclick={() => ask({ kind: "disconnect", handle: telegramHandle(bot.username) })}
+					>
 						Disconnect
 					</Button>
 				</ActionGroup>
@@ -326,10 +359,10 @@
 									variant="secondary"
 									size="sm"
 									class="self-start sm:self-auto"
-									disabled={busy}
-									onclick={() => unbind(group.id, group.title)}
+									aria-label="Disconnect {group.title || "Untitled group"}"
+									onclick={() => ask({ kind: "unbind", groupId: group.id, title: group.title })}
 								>
-									{unbinding(group.id) ? "Disconnecting…" : "Disconnect"}
+									Disconnect
 								</Button>
 							</li>
 						{/each}
@@ -398,7 +431,7 @@
 								autocapitalize="none"
 								spellcheck="false"
 								placeholder={bot?.tokenHint ? `Stored, ending ${bot.tokenHint}` : "123456789:AA…"}
-								disabled={busy}
+								disabled={$submitting}
 								bind:value={$formData.token}
 							/>
 						{/snippet}
@@ -410,8 +443,8 @@
 				</Form.Field>
 
 				<div>
-					<Button type="submit" disabled={busy}>
-						{$submitting ? "Connecting…" : bot ? "Replace token" : "Connect bot"}
+					<Button type="submit" loading={$submitting}>
+						{$submitting ? "Connecting" : bot ? "Replace token" : "Connect bot"}
 					</Button>
 				</div>
 			</form>
@@ -419,28 +452,10 @@
 	{/if}
 </div>
 
-<AlertDialog.Root
-	open={confirmingDisconnect}
-	onOpenChange={(open) => {
-		if (!open && mutation === null) confirmingDisconnect = false;
-	}}
->
-	<AlertDialog.Content>
-		<AlertDialog.Header>
-			<AlertDialog.Title>Disconnect {bot ? telegramHandle(bot.username) : "the bot"}?</AlertDialog.Title>
-			<AlertDialog.Description>
-				{agentName} stops posting to Telegram, and everyone and every group linked to the bot is forgotten.
-			</AlertDialog.Description>
-		</AlertDialog.Header>
-		<AlertDialog.Footer>
-			{#if mutation !== null}
-				<Button variant="outline" disabled>Cancel</Button>
-			{:else}
-				<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
-			{/if}
-			<AlertDialog.Action variant="destructive" disabled={mutation !== null} onclick={disconnect}>
-				{mutation === "disconnect" ? "Disconnecting…" : "Disconnect bot"}
-			</AlertDialog.Action>
-		</AlertDialog.Footer>
-	</AlertDialog.Content>
-</AlertDialog.Root>
+<ConfirmDialog
+	bind:open={confirming}
+	title={question.title}
+	description={question.description}
+	action={question.action}
+	onconfirm={confirm}
+/>

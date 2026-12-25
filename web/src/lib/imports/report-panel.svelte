@@ -1,21 +1,20 @@
 <script lang="ts">
 	import SectionPanel from "#lib/components/norn/section-panel.svelte";
-	import ActionGroup from "#lib/components/norn/action-group.svelte";
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
 	import Heading from "#lib/components/norn/heading.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import * as Table from "#lib/components/ui/table/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { api } from "#lib/api/index.js";
 	import { onDateAndTime } from "#lib/time.js";
+	import { revert } from "./steps";
 	import {
 		counted,
-		importFailure,
+		failureMessage,
 		outcomeLabel,
 		phaseLabel,
 		resourceLabel,
 		revertible,
-		type ImportFailure,
 		type ImportReport,
 		type ImportResource,
 		type ImportRun,
@@ -26,19 +25,16 @@
 		run,
 		report,
 		timezone,
-		onadvanced,
-		onfailure,
+		onstarted,
 	}: {
 		workspaceId: string;
 		run: ImportRun;
 		report: ImportReport;
 		timezone: string;
-		onadvanced: () => Promise<void>;
-		onfailure: (failure: ImportFailure | null) => void;
+		onstarted: () => void;
 	} = $props();
 
 	let confirming = $state(false);
-	let reverting = $state(false);
 
 	const madeByResource = $derived(
 		report.created.reduce<Map<ImportResource, number>>((counts, entry) => {
@@ -58,29 +54,14 @@
 		).length
 	);
 
-	async function revert() {
-		reverting = true;
-		onfailure(null);
+	async function takeBack(): Promise<string | null> {
+		const started = await revert(workspaceId, run.id);
 
-		try {
-			const { error } = await api.POST("/workspaces/{workspaceId}/imports/{importRunId}/revert", {
-				params: { path: { workspaceId, importRunId: run.id } },
-			});
+		if (!started.ok) return failureMessage(started.failure);
 
-			if (error) {
-				onfailure(importFailure(error));
+		onstarted();
 
-				return;
-			}
-
-			confirming = false;
-
-			await onadvanced();
-		} catch {
-			onfailure({ kind: "unavailable" });
-		} finally {
-			reverting = false;
-		}
+		return null;
 	}
 </script>
 
@@ -190,35 +171,19 @@
 				</SupportingText>
 			</div>
 
-			{#if confirming}
-				<ActionGroup>
-					<p class="text-sm text-ink-900">
-						Remove the {counted(stillHere, "record", "records")} this import created?
-					</p>
-					<Button variant="destructive" size="sm" disabled={reverting} onclick={revert}>
-						{reverting ? "Taking it back…" : "Yes, take it back"}
-					</Button>
-					<Button
-						variant="ghost"
-						size="sm"
-						disabled={reverting}
-						onclick={() => (confirming = false)}
-					>
-						Keep it
-					</Button>
-				</ActionGroup>
-			{:else}
-				<div>
-					<Button
-						variant="secondary"
-						size="sm"
-						disabled={reverting}
-						onclick={() => (confirming = true)}
-					>
-						Take this import back
-					</Button>
-				</div>
-			{/if}
+			<div>
+				<Button variant="secondary" size="sm" onclick={() => (confirming = true)}>
+					Take this import back
+				</Button>
+			</div>
 		</SectionPanel>
+
+		<ConfirmDialog
+			bind:open={confirming}
+			title="Take this import back?"
+			description="This removes the {counted(stillHere, 'record', 'records')} listed here and everything else the import created, apart from anything a person has touched since. It cannot be undone."
+			action="Take it back"
+			onconfirm={takeBack}
+		/>
 	{/if}
 </div>

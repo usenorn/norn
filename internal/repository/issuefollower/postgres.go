@@ -18,6 +18,12 @@ INSERT INTO workspace_issue_followers (issue_id, workspace_id, account_id, state
 VALUES ($1, $2, $3, 'following')
 ON CONFLICT (issue_id, account_id) DO NOTHING`
 
+const followAllQuery = `
+INSERT INTO workspace_issue_followers (issue_id, workspace_id, account_id, state)
+SELECT $1, $2, follower.account_id, 'following'
+FROM unnest($3::uuid[]) AS follower (account_id)
+ON CONFLICT (issue_id, account_id) DO NOTHING`
+
 const setStateQuery = `
 INSERT INTO workspace_issue_followers (issue_id, workspace_id, account_id, state)
 VALUES ($1, $2, $3, $4)
@@ -47,6 +53,29 @@ func (r *followerRepository) Follow(ctx context.Context, follower entity.IssueFo
 	if _, err := r.db.Querier(ctx).ExecContext(
 		ctx, followQuery,
 		follower.IssueID.String(), follower.WorkspaceID.String(), follower.AccountID.String(),
+	); err != nil {
+		return fmt.Errorf("follow issue: %w", err)
+	}
+
+	return nil
+}
+
+func (r *followerRepository) FollowAll(
+	ctx context.Context,
+	workspaceID, issueID uuid.UUID,
+	accountIDs []uuid.UUID,
+) error {
+	if len(accountIDs) == 0 {
+		return nil
+	}
+
+	accounts := make([]string, 0, len(accountIDs))
+	for _, accountID := range accountIDs {
+		accounts = append(accounts, accountID.String())
+	}
+
+	if _, err := r.db.Querier(ctx).ExecContext(
+		ctx, followAllQuery, issueID.String(), workspaceID.String(), accounts,
 	); err != nil {
 		return fmt.Errorf("follow issue: %w", err)
 	}

@@ -1,16 +1,17 @@
 import type { Grouping } from "#lib/issues/display.js";
 import { dueBucketLabels, dueBuckets, dueBucketOf } from "#lib/issues/facets.js";
 import { priorities, priorityLabel, type Issue, type IssuePriority } from "#lib/issues/issues.js";
-import type { Project } from "#lib/projects/projects.js";
+import type { ProjectSummary } from "#lib/projects/projects.js";
 import type { WorkflowState } from "#lib/team/states.js";
 import { calendarDate } from "#lib/time.js";
 import type { Task, TaskBucket } from "./types";
 
-export type GroupingContext = { states: WorkflowState[]; projects: Project[] };
+export type GroupingContext = { states: WorkflowState[]; projects: ProjectSummary[] };
 
 export function taskOf(issue: Issue, assignee: string | null): Task {
 	return {
 		id: issue.reference,
+		...(issue.number === 0 ? { draftKey: issue.id } : {}),
 		title: issue.title,
 		state: { name: issue.state.name, category: issue.state.category },
 		priority: issue.priority,

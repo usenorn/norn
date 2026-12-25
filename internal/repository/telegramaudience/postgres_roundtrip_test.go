@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/usenorn/norn/internal/entity"
 )
 
@@ -156,6 +158,45 @@ func TestAGroupIsUnboundOnlyThroughItsOwnBotAndFollowsAMigration(t *testing.T) {
 
 		if len(groups) != 0 {
 			t.Errorf("groups after unbind = %+v", groups)
+		}
+
+		return errRollback
+	})
+	if !errors.Is(err, errRollback) {
+		t.Fatalf("round trip: %v", err)
+	}
+}
+
+func TestLinksAcrossBotsAreReadForOnePersonOnly(t *testing.T) {
+	db := reach(t)
+	audience := New(db)
+
+	err := db.WithTx(context.Background(), func(ctx context.Context) error {
+		linked, unlinked := seed(ctx, t, db), seed(ctx, t, db)
+
+		for i, holder := range []entity.TelegramAccount{
+			{BotID: linked.botID, AccountID: linked.accountID, Username: "rae"},
+			{BotID: unlinked.botID, AccountID: unlinked.accountID, Username: "somebody-else"},
+		} {
+			holder.TelegramUserID, holder.ChatID = int64(7000000101+i), int64(7000000101+i)
+
+			if err := audience.Link(ctx, holder); err != nil {
+				return err
+			}
+		}
+
+		found, err := audience.AccountsFor(ctx, []uuid.UUID{linked.botID, unlinked.botID}, linked.accountID)
+		if err != nil {
+			return err
+		}
+
+		alone, err := audience.AccountFor(ctx, linked.botID, linked.accountID)
+		if err != nil {
+			return err
+		}
+
+		if len(found) != 1 || found[linked.botID] != alone {
+			t.Errorf("found %+v, want only %+v", found, alone)
 		}
 
 		return errRollback

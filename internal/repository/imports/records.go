@@ -27,6 +27,11 @@ ON CONFLICT (run_id, resource, external_id) DO UPDATE SET
     source_updated_at = excluded.source_updated_at
 RETURNING xmax = 0`
 
+const stagedResourcesQuery = `
+SELECT DISTINCT resource
+FROM workspace_import_records
+WHERE run_id = $1 AND state = 'staged'`
+
 const walkRecordsQuery = `
 SELECT run_id, resource, external_id, parent_external_id, payload,
        source_created_at, source_updated_at, state, outcome_detail,
@@ -129,6 +134,36 @@ func (r *recordRepository) Stage(
 
 	if err := rows.Err(); err != nil {
 		return 0, fmt.Errorf("stage import records: %w", err)
+	}
+
+	return staged, nil
+}
+
+func (r *recordRepository) Staged(
+	ctx context.Context,
+	runID uuid.UUID,
+) (map[entity.ImportResource]bool, error) {
+	rows, err := r.db.Querier(ctx).QueryContext(ctx, stagedResourcesQuery, runID.String())
+	if err != nil {
+		return nil, fmt.Errorf("list staged import resources: %w", err)
+	}
+
+	defer func() { _ = rows.Close() }()
+
+	staged := map[entity.ImportResource]bool{}
+
+	for rows.Next() {
+		var resource string
+
+		if err := rows.Scan(&resource); err != nil {
+			return nil, fmt.Errorf("scan staged import resource: %w", err)
+		}
+
+		staged[entity.ImportResource(resource)] = true
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read staged import resources: %w", err)
 	}
 
 	return staged, nil

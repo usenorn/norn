@@ -49,12 +49,9 @@
 		if (event.defaultPrevented || event.isComposing || finding || navigationOpen) return;
 		if (event.target instanceof Element && event.target.closest('[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"]')) return;
 		if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "s") {
-			const save = document.querySelector<HTMLButtonElement>("main [data-settings-save]");
-			if (save) {
-				event.preventDefault();
-				save.click();
-				return;
-			}
+			event.preventDefault();
+			document.querySelector<HTMLButtonElement>("main [data-settings-save]")?.click();
+			return;
 		}
 		if (!event.altKey && !event.ctrlKey && !event.metaKey && !isTypingTarget(event.target)) {
 			if (event.key === "/") {

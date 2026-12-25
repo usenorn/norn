@@ -135,16 +135,21 @@ func TestTheAuditInsertWritesEveryColumnItNames(t *testing.T) {
 
 	named := strings.Count(columns[1], ",") + 1
 
-	values := regexp.MustCompile(`VALUES \((.*?)\)`).FindStringSubmatch(recordAuditQuery)
-	if values == nil {
+	_, values, found := strings.Cut(recordAuditQuery, "VALUES (")
+	if !found {
 		t.Fatal("could not find the audit insert's VALUES list")
 	}
 
-	if placeholders := strings.Count(values[1], "$"); named != placeholders {
+	bound := map[string]bool{}
+	for _, placeholder := range regexp.MustCompile(`\$\d+`).FindAllString(values, -1) {
+		bound[placeholder] = true
+	}
+
+	if len(bound) != named {
 		t.Fatalf(
 			"the insert names %d columns but binds %d values, so a fact somebody thought was "+
 				"being recorded is silently being dropped.",
-			named, placeholders,
+			named, len(bound),
 		)
 	}
 }

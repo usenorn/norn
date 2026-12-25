@@ -18,6 +18,7 @@ export type CommentFailure =
 	| { kind: "not_yours" }
 	| { kind: "invalid"; fields: string[] }
 	| { kind: "gone" }
+	| { kind: "uncertain" }
 	| { kind: "unavailable" };
 
 export const reactions: CommentReaction[] = [
@@ -53,6 +54,8 @@ const failureMessages: Record<CommentFailure["kind"], string> = {
 	not_yours: "Only the person who wrote a comment can edit it.",
 	invalid: "Write something first — a comment cannot be empty.",
 	gone: "This comment is no longer here.",
+	uncertain:
+		"We could not tell whether this was posted. Look for it in the discussion before sending it again.",
 	unavailable: "Nothing was saved. Wait a moment and try again.",
 };
 
@@ -83,6 +86,103 @@ export function readCommentFailure(error: unknown): CommentFailure {
 	if (problem.status === 404) return { kind: "gone" };
 
 	return { kind: "unavailable" };
+}
+
+export function replaceComment(comments: IssueComment[], changed: IssueComment): IssueComment[] {
+	return comments.map((comment) =>
+		comment.id === changed.id
+			? { ...changed, replies: changed.replies.length > 0 ? changed.replies : comment.replies }
+			: { ...comment, replies: replaceComment(comment.replies, changed) }
+	);
+}
+
+export function findComment(comments: IssueComment[], id: string): IssueComment | undefined {
+	for (const comment of comments) {
+		const found = comment.id === id ? comment : findComment(comment.replies, id);
+
+		if (found) return found;
+	}
+
+	return undefined;
+}
+
+export function placeComment(comments: IssueComment[], arrived: IssueComment): IssueComment[] {
+	if (findComment(comments, arrived.id)) return replaceComment(comments, arrived);
+	if (!arrived.parentCommentId) return [...comments, arrived];
+
+	return comments.map((comment) =>
+		comment.id === arrived.parentCommentId
+			? { ...comment, replies: [...comment.replies, arrived] }
+			: comment
+	);
+}
+
+export function aheadOf(read: CommentThread, heard: IssueComment[]): IssueComment[] {
+	const listed = read.kind === "ready" ? read.comments : [];
+
+	return heard.filter((comment) => {
+		const known = findComment(listed, comment.id);
+
+		if (!known) return !comment.deleted;
+		if (known.deleted !== comment.deleted) return comment.deleted;
+
+		return (comment.editedAt ?? "") > (known.editedAt ?? "");
+	});
+}
+
+export function holdsReaction(
+	comment: IssueComment,
+	reaction: CommentReaction,
+	accountId: string
+): boolean {
+	return comment.reactions.some(
+		(tally) => tally.reaction === reaction && tally.accountIds.includes(accountId)
+	);
+}
+
+export function withReaction(
+	comment: IssueComment,
+	reaction: CommentReaction,
+	accountId: string,
+	on: boolean
+): IssueComment {
+	const tally = comment.reactions.find((held) => held.reaction === reaction);
+	const others = (tally?.accountIds ?? []).filter((held) => held !== accountId);
+	const accountIds = on ? [...others, accountId] : others;
+
+	if (!tally) {
+		return on ? { ...comment, reactions: [...comment.reactions, { reaction, accountIds }] } : comment;
+	}
+
+	return {
+		...comment,
+		reactions: comment.reactions
+			.map((held) => (held.reaction === reaction ? { ...held, accountIds } : held))
+			.filter((held) => held.accountIds.length > 0),
+	};
+}
+
+export function threadWith(
+	page: CommentThread,
+	earlier: { comments: IssueComment[]; nextCursor?: string } | null,
+	heard: IssueComment[]
+): CommentThread {
+	if (page.kind === "loading" || page.kind === "unavailable") return page;
+
+	const first = page.kind === "ready" ? page.comments : [];
+	const listed = new Set(first.map((comment) => comment.id));
+	const comments = heard.reduce(placeComment, [
+		...first,
+		...(earlier?.comments ?? []).filter((comment) => !listed.has(comment.id)),
+	]);
+
+	if (comments.length === 0) return page;
+
+	return {
+		kind: "ready",
+		comments,
+		nextCursor: earlier ? earlier.nextCursor : page.kind === "ready" ? page.nextCursor : undefined,
+	};
 }
 
 export function authorLabel(comment: IssueComment): string {

@@ -6,15 +6,14 @@
 	import Heading from "#lib/components/norn/heading.svelte";
 	import Notice from "#lib/components/norn/notice.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import { invalidate } from "$app/navigation";
+	import { afterNavigate, goto } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { keys } from "#lib/api/keys.js";
 	import { page } from "$app/state";
-	import { superForm } from "sveltekit-superforms";
-	import { zod4Client } from "sveltekit-superforms/adapters";
-	import Stitch from "#lib/components/norn/stitch.svelte";
+	import { defaultValues, superForm } from "sveltekit-superforms";
+	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
 	import KeyRound from "@lucide/svelte/icons/key-round";
 	import ShieldCheck from "@lucide/svelte/icons/shield-check";
-	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Form from "#lib/components/ui/form/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
@@ -22,6 +21,10 @@
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import SettingsPage from "#lib/settings/settings-page.svelte";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
+	import Metadata from "#lib/components/norn/metadata.svelte";
+	import SsoNotice from "#lib/workspace/sso-notice.svelte";
+	import { attempt, unknownLine, type Outcome } from "#lib/api/attempt.js";
 	import { api } from "#lib/api/index.js";
 	import { onDate } from "#lib/time.js";
 	import { ssoConnectionSchema } from "#lib/workspace/sso-schema.js";
@@ -30,11 +33,11 @@
 	import SamlPanel from "#lib/workspace/saml-panel.svelte";
 	import {
 		failureMessage,
-		failureTitle,
+		oidcValues,
 		saveFailure,
-		scopeText,
 		stageAdvice,
 		type OidcConnection,
+		type SaveProblem,
 		type SamlConnection,
 		type SsoFailure,
 		type SsoOutcome,
@@ -55,18 +58,22 @@
 	);
 
 	let chosen = $state<SsoProtocol | null>(null);
-	let samlBusy = $state(false);
-	let policyBusy = $state(false);
-	let domainsBusy = $state(false);
-	let liveOutcome = $state<SsoOutcome>(
-		page.url.searchParams.get("tested") === "1" ? { kind: "verified" } : { kind: "idle" }
-	);
+	let entry = $state.raw<SsoOutcome>({ kind: "idle" });
+	let liveOutcome = $state.raw<SsoOutcome>({ kind: "idle" });
+	let changed = $state.raw<{
+		over: SsoProviderConfiguration;
+		value: SsoProviderConfiguration;
+	} | null>(null);
+	let discovered = $state("");
+	let confirmingRemove = $state(false);
 	let discovering = $state(false);
 	let testing = $state(false);
-	let removing = $state(false);
+	let holdingCodes = $state(false);
+	let samlDraft = $state(0);
 
 	const configuration = $derived<SsoProviderConfiguration>(
-		preview?.configuration ?? data.configuration
+		preview?.configuration ??
+			(changed?.over === data.configuration ? changed.value : data.configuration)
 	);
 	const outcome = $derived<SsoOutcome>(preview?.outcome ?? liveOutcome);
 	const workspace = $derived(data.workspace);
@@ -86,59 +93,62 @@
 	);
 	const entryPoint = $derived(`${page.url.origin}/sso?workspace=${workspace.slug}`);
 	const anyConnection = $derived(connection !== null || samlConnection !== null);
-	const failure = $derived<SsoFailure | null>(
-		outcome.kind === "failed" ? outcome.failure : null
-	);
-
 	// svelte-ignore state_referenced_locally
 	const form = superForm(data.oidcForm, {
 		id: formId,
 		validators: zod4Client(ssoConnectionSchema),
 		resetForm: false,
+		invalidateAll: false,
+		applyAction: "never",
 		onSubmit: () => {
-			liveOutcome = { kind: "idle" };
+			quieten();
+		},
+		onUpdated: ({ form: posted }) => {
+			liveOutcome = posted.message ?? { kind: "idle" };
+			if (posted.message?.kind === "saved") void saved();
+		},
+		onError: () => {
+			liveOutcome = { kind: "failed", failure: { kind: "unavailable" } };
 		},
 	});
-	const { form: formData, errors, enhance, submitting, message } = form;
-
-	$effect(() => {
-		const posted = $message;
-
-		if (posted) liveOutcome = posted;
-	});
+	const { form: formData, errors, enhance, submitting, tainted } = form;
 
 	const busy = $derived(
-		discovering ||
-			testing ||
-			removing ||
-			samlBusy ||
-			policyBusy ||
-			domainsBusy ||
-			(preview?.discovering ?? false) ||
-			$submitting
+		discovering || testing || (preview?.discovering ?? false) || $submitting
+	);
+	const unsaved = $derived(form.isTainted($tainted));
+	const endpoints = $derived(
+		[
+			["Authorization", $formData.authorizationEndpoint],
+			["Token", $formData.tokenEndpoint],
+			["JWKS", $formData.jwksUri],
+		].filter(([, value]) => value)
 	);
 
 	$effect(() => {
-		if (!connection) return;
-
-		formData.update(
-			(current) => ({
-				...current,
-				issuer: connection.endpoints.issuer,
-				manual: !connection.discovered,
-				authorizationEndpoint: connection.endpoints.authorizationEndpoint,
-				tokenEndpoint: connection.endpoints.tokenEndpoint,
-				jwksUri: connection.endpoints.jwksUri,
-				userinfoEndpoint: connection.endpoints.userinfoEndpoint ?? "",
-				clientId: connection.clientId,
-				scopes: scopeText(connection.scopes),
-				groupsClaim: connection.groupsClaim ?? "",
-				adminGroup: connection.adminGroup ?? "",
-				provisioning: connection.provisioning,
-			}),
-			{ taint: false }
-		);
+		if (preview && connection) formData.set(oidcValues(connection), { taint: false });
 	});
+
+	afterNavigate(() => {
+		if (page.url.searchParams.get("tested") !== "1") return;
+
+		const next = new URL(page.url.href);
+
+		entry = { kind: "verified" };
+		next.searchParams.delete("tested");
+		void goto(next, { replace: true, reset: false });
+	});
+
+	function quieten() {
+		entry = { kind: "idle" };
+		liveOutcome = { kind: "idle" };
+		discovered = "";
+	}
+
+	async function saved() {
+		await invalidate(keys.page(page.route.id));
+		chosen = null;
+	}
 
 	async function discover() {
 		if (!$formData.issuer) {
@@ -148,89 +158,100 @@
 		}
 
 		discovering = true;
-		liveOutcome = { kind: "idle" };
+		quieten();
 
-		try {
-			const { data: endpoints, error } = await api.POST(
-				"/workspaces/{workspaceId}/sso/oidc/discover",
-				{
+		const answer = await attempt({
+			run: () =>
+				api.POST("/workspaces/{workspaceId}/sso/oidc/discover", {
 					params: { path: { workspaceId: workspace.id } },
 					body: { issuer: $formData.issuer },
-				}
-			);
+				}),
+		});
 
-			if (error) {
-				liveOutcome = { kind: "failed", failure: saveFailure(error) };
+		discovering = false;
 
-				return;
-			}
+		if (answer.kind !== "done") {
+			const failure = failureOf(answer);
 
-			if (!endpoints) return;
+			$errors.issuer = [
+				failure.kind === "stage"
+					? `${failureMessage(failure)} ${stageAdvice[failure.stage]}`
+					: failureMessage(failure),
+			];
 
-			formData.update((current) => ({
-				...current,
-				manual: false,
-				issuer: endpoints.issuer || current.issuer,
-				authorizationEndpoint: endpoints.authorizationEndpoint,
-				tokenEndpoint: endpoints.tokenEndpoint,
-				jwksUri: endpoints.jwksUri,
-				userinfoEndpoint: endpoints.userinfoEndpoint ?? "",
-			}));
-		} catch {
-			liveOutcome = { kind: "failed", failure: { kind: "unavailable" } };
-		} finally {
-			discovering = false;
+			return;
 		}
+
+		const read = answer.value;
+
+		formData.update((current) => ({
+			...current,
+			manual: false,
+			issuer: read.issuer || current.issuer,
+			authorizationEndpoint: read.authorizationEndpoint,
+			tokenEndpoint: read.tokenEndpoint,
+			jwksUri: read.jwksUri,
+			userinfoEndpoint: read.userinfoEndpoint ?? "",
+		}));
+		$errors.issuer = undefined;
+		discovered = read.issuer || $formData.issuer;
+	}
+
+	function failureOf(answer: Exclude<Outcome<unknown>, { kind: "done" }>): SsoFailure {
+		return answer.kind === "refused"
+			? saveFailure(answer.problem as SaveProblem)
+			: { kind: "unavailable" };
 	}
 
 	async function test() {
 		testing = true;
-		liveOutcome = { kind: "idle" };
+		quieten();
 
-		try {
-			const { data: authorization, error } = await api.POST(
-				"/workspaces/{workspaceId}/sso/oidc/test",
-				{ params: { path: { workspaceId: workspace.id } } }
-			);
+		const answer = await attempt({
+			run: () =>
+				api.POST("/workspaces/{workspaceId}/sso/oidc/test", {
+					params: { path: { workspaceId: workspace.id } },
+				}),
+		});
 
-			if (error) {
-				liveOutcome = { kind: "failed", failure: saveFailure(error) };
+		if (answer.kind === "done") {
+			window.location.assign(answer.value.authorizationUrl);
 
-				return;
-			}
-
-			if (authorization) window.location.assign(authorization.authorizationUrl);
-		} catch {
-			liveOutcome = { kind: "failed", failure: { kind: "unavailable" } };
-		} finally {
-			testing = false;
+			return;
 		}
+
+		testing = false;
+		liveOutcome = { kind: "failed", failure: failureOf(answer) };
 	}
 
-	async function remove() {
-		removing = true;
-		liveOutcome = { kind: "idle" };
+	async function remove(): Promise<string | null> {
+		const answer = await attempt({
+			run: () =>
+				api.DELETE("/workspaces/{workspaceId}/sso", {
+					params: { path: { workspaceId: workspace.id } },
+				}),
+		});
 
-		try {
-			const { error } = await api.DELETE("/workspaces/{workspaceId}/sso", {
-				params: { path: { workspaceId: workspace.id } },
-			});
+		if (answer.kind === "unknown") return unknownLine;
+		if (answer.kind === "refused") return failureMessage(failureOf(answer));
 
-			if (error) {
-				liveOutcome = { kind: "failed", failure: saveFailure(error) };
+		quieten();
+		entry = { kind: "removed" };
+		chosen = null;
+		changed = { over: data.configuration, value: { kind: "unconfigured" } };
+		form.reset({ data: defaultValues(zod4(ssoConnectionSchema)) });
+		await invalidate(keys.page(page.route.id));
+		samlDraft += 1;
 
-				return;
-			}
-
-			await invalidate(keys.page(page.route.id));
-			liveOutcome = { kind: "removed" };
-		} catch {
-			liveOutcome = { kind: "failed", failure: { kind: "unavailable" } };
-		} finally {
-			removing = false;
-		}
+		return null;
 	}
 </script>
+
+<svelte:window
+	onpageshow={(event) => {
+		if (event.persisted) testing = false;
+	}}
+/>
 
 <svelte:head><title>Authentication · {workspace.name} · Norn</title></svelte:head>
 
@@ -252,47 +273,7 @@
 			{:else if configuration.kind === "unavailable"}
 				<LoadFailure resource="the single sign-on settings" retry />
 			{:else}
-				{#if outcome.kind === "verified"}
-					<Alert.Root variant="success">
-						<ShieldCheck aria-hidden="true" />
-						<Alert.Title>The connection works</Alert.Title>
-						<Alert.Description>
-							Norn completed a full round trip to your provider and read a valid identity back.
-						</Alert.Description>
-					</Alert.Root>
-				{/if}
-
-				{#if outcome.kind === "saved"}
-					<Notice variant="success" title="Provider saved">
-						Test the connection to confirm it works end to end. Saving always clears the last
-						test, because a changed setting can break a connection that worked a moment ago.
-					</Notice>
-				{/if}
-
-				{#if outcome.kind === "removed"}
-					<Alert.Root>
-						<Stitch />
-						<Alert.Title>Provider removed</Alert.Title>
-						<Alert.Description>
-							Nobody can sign into {workspace.name} through single sign-on any more. Existing
-							sessions are untouched.
-						</Alert.Description>
-					</Alert.Root>
-				{/if}
-
-				{#if failure}
-					<Notice variant="destructive" title={failureTitle(failure)}>
-						<span class="block">{failureMessage(failure)}</span>
-						{#if failure.kind === "stage"}
-							<span class="mt-1 block">{stageAdvice[failure.stage]}</span>
-							{#if failure.providerMessage}
-								<span class="mt-2 block font-mono text-xs break-all">
-									{failure.providerMessage}
-								</span>
-							{/if}
-						{/if}
-					</Notice>
-				{/if}
+				<SsoNotice outcome={entry} workspaceName={workspace.name} />
 
 				{#if anyConnection}
 					<div class="flex flex-col gap-1 rounded-lg border border-line-subtle p-3">
@@ -316,12 +297,11 @@
 						{workspace}
 						enforcement={preview?.enforcement ?? data.enforcement}
 						codes={preview?.codes ?? { kind: "none" }}
-						{busy}
-						onbusy={(working) => (policyBusy = working)}
+						bind:holding={holdingCodes}
 					/>
 				{/if}
 
-				<SectionDisclosure title="Provider configuration" expanded={!anyConnection || Boolean(failure) || replacing}>
+				<SectionDisclosure title="Provider configuration" expanded={!anyConnection || outcome.kind === "failed" || chosen !== null}>
 					<section class="flex flex-col gap-2">
 						<div class="flex flex-col gap-1">
 							<Heading>Protocol</Heading>
@@ -386,16 +366,25 @@
 						{/if}
 					</section>
 
-					{#if protocol === "saml"}
-						<SamlPanel
-							{workspace}
-							connection={samlConnection}
-							form={data.samlForm}
-							{busy}
-							onoutcome={(next) => (liveOutcome = next)}
-							onbusy={(working) => (samlBusy = working)}
-						/>
-					{:else}
+					<div hidden={protocol !== "saml"}>
+						{#key samlDraft}
+							<div class="flex min-w-0 flex-col gap-5">
+								<SamlPanel
+									{workspace}
+									connection={samlConnection}
+									form={data.samlForm}
+									previewed={preview !== undefined}
+									onoutcome={(next) => {
+										entry = { kind: "idle" };
+										liveOutcome = next;
+									}}
+									onsaved={saved}
+								/>
+							</div>
+						{/key}
+					</div>
+
+					{#if protocol === "oidc"}
 						<form
 							id={formId}
 							method="POST"
@@ -421,9 +410,10 @@
 												type="button"
 												variant="secondary"
 												disabled={busy}
+												loading={discovering || preview?.discovering}
 												onclick={discover}
 											>
-												{discovering || preview?.discovering ? "Reading" : "Discover"}
+												Discover
 											</Button>
 										</div>
 									{/snippet}
@@ -432,6 +422,12 @@
 									Discover reads /.well-known/openid-configuration and fills in the endpoints below.
 								</Form.Description>
 								<Form.FieldErrors />
+								{#if discovered}
+									<p class="flex items-center gap-1.5 text-sm text-ink-900" role="status">
+										<ShieldCheck class="size-icon-row shrink-0 text-success" aria-hidden="true" />
+										Found the endpoints of {discovered}.
+									</p>
+								{/if}
 							</Form.Field>
 
 							<Form.Field {form} name="manual">
@@ -521,28 +517,16 @@
 									</Form.Description>
 									<Form.FieldErrors />
 								</Form.Field>
-							{:else if connection}
+							{:else if endpoints.length > 0}
 								<div class="flex flex-col gap-1 rounded-lg border border-line-subtle p-3">
 									<Eyebrow class="text-ink-600">Discovered endpoints</Eyebrow>
 									<dl class="flex flex-col gap-1">
-										<div class="flex flex-col">
-											<dt class="text-sm text-muted-foreground">Authorization</dt>
-											<dd class="font-mono text-xs break-all text-ink-900">
-												{connection.endpoints.authorizationEndpoint}
-											</dd>
-										</div>
-										<div class="flex flex-col">
-											<dt class="text-sm text-muted-foreground">Token</dt>
-											<dd class="font-mono text-xs break-all text-ink-900">
-												{connection.endpoints.tokenEndpoint}
-											</dd>
-										</div>
-										<div class="flex flex-col">
-											<dt class="text-sm text-muted-foreground">JWKS</dt>
-											<dd class="font-mono text-xs break-all text-ink-900">
-												{connection.endpoints.jwksUri}
-											</dd>
-										</div>
+										{#each endpoints as [name, value] (name)}
+											<div class="flex flex-col">
+												<dt class="text-sm text-muted-foreground">{name}</dt>
+												<dd class="font-mono text-xs break-all text-ink-900">{value}</dd>
+											</div>
+										{/each}
 									</dl>
 								</div>
 							{/if}
@@ -670,27 +654,37 @@
 						</form>
 
 						<div class="flex flex-wrap gap-2">
-							<Button type="submit" form={formId} disabled={busy}>
-								{$submitting ? "Saving" : connection ? "Save changes" : "Save provider"}
+							<Button type="submit" form={formId} loading={$submitting} disabled={busy}>
+								{connection ? "Save changes" : "Save provider"}
 							</Button>
 
 							{#if connection}
-								<Button type="button" variant="secondary" disabled={busy} onclick={test}>
+								<Button
+									type="button"
+									variant="secondary"
+									loading={testing}
+									disabled={busy || unsaved}
+									onclick={test}
+								>
 									{testing ? "Opening your provider" : "Test connection"}
 								</Button>
+								{#if unsaved}
+									<Metadata size="label">Save your changes before testing.</Metadata>
+								{/if}
 							{/if}
 						</div>
 
 					{/if}
 				</SectionDisclosure>
 
+				<SsoNotice {outcome} workspaceName={workspace.name} />
+
 				{#if anyConnection}
 					<DomainsPanel
 						{workspace}
 						domains={preview?.domains ?? data.domains}
 						tested={Boolean(connection?.verifiedAt ?? samlConnection?.verifiedAt)}
-						{busy}
-						onbusy={(working) => (domainsBusy = working)}
+						paused={holdingCodes}
 					/>
 				{/if}
 
@@ -705,11 +699,23 @@
 						</div>
 
 						<div>
-							<Button variant="destructive" disabled={busy} onclick={remove}>
-								{removing ? "Removing" : "Remove provider"}
+							<Button
+								variant="destructive"
+								disabled={busy}
+								onclick={() => (confirmingRemove = true)}
+							>
+								Remove provider
 							</Button>
 						</div>
 					</SectionPanel>
 				{/if}
 			{/if}
 </SettingsPage>
+
+<ConfirmDialog
+	bind:open={confirmingRemove}
+	title="Remove this provider?"
+	description="Single sign-on stops working for {workspace.name} immediately, and its settings are deleted. Anyone who has no password will need one before they can sign in again."
+	action="Remove provider"
+	onconfirm={remove}
+/>

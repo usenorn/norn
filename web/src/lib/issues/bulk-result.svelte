@@ -2,6 +2,7 @@
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import Stitch from "#lib/components/norn/stitch.svelte";
 	import { Spinner } from "#lib/components/ui/spinner/index.js";
+	import X from "@lucide/svelte/icons/x";
 	import CircleX from "@lucide/svelte/icons/circle-x";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import ProgressBar from "#lib/components/norn/progress-bar.svelte";
@@ -14,12 +15,14 @@
 		working = false,
 		onretry,
 		onretryfailed,
+		ondismiss,
 	}: {
 		result: BulkActionResult;
 		unreadable?: boolean;
 		working?: boolean;
 		onretry?: () => void;
 		onretryfailed?: () => void;
+		ondismiss?: () => void;
 	} = $props();
 
 	const running = $derived(!settled(result.status) && !unreadable);
@@ -95,4 +98,12 @@
 			</span>
 		{/if}
 	</Alert.Description>
+
+	{#if !running && ondismiss}
+		<Alert.Action>
+			<Button variant="ghost" size="icon-xs" aria-label="Dismiss this result" onclick={ondismiss}>
+				<X aria-hidden="true" />
+			</Button>
+		</Alert.Action>
+	{/if}
 </Alert.Root>

@@ -8,10 +8,8 @@ import (
 
 	"github.com/usenorn/norn/internal/entity"
 	accountrepo "github.com/usenorn/norn/internal/repository/account"
-	membershiprepo "github.com/usenorn/norn/internal/repository/membership"
 	teamrepo "github.com/usenorn/norn/internal/repository/team"
 	workspacerepo "github.com/usenorn/norn/internal/repository/workspace"
-	authpolicyrepo "github.com/usenorn/norn/internal/repository/workspaceauthpolicy"
 )
 
 func newDecider(
@@ -22,57 +20,59 @@ func newDecider(
 ) *casbinAuthorizer {
 	t.Helper()
 
-	authorizer, memberships := decider(t, enforcer, enforcement)
+	authorizer, workspaces := decider(t, enforcer)
 
-	memberships.EXPECT().
-		Get(gomock.Any(), gomock.Any(), gomock.Any()).
-		Return(entity.Membership{Role: role}, nil).
+	workspaces.EXPECT().
+		GetAccess(gomock.Any(), gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ any, workspaceID, _ uuid.UUID) (entity.WorkspaceAccess, error) {
+			access := memberAccess(workspaceID, role)
+			access.Enforcement = enforcement
+
+			return access, nil
+		}).
 		AnyTimes()
 
 	return authorizer
 }
 
-func newDeciderWithMembershipError(t *testing.T, enforcer policyEnforcer, err error) *casbinAuthorizer {
+func newDeciderAnsweredWith(
+	t *testing.T,
+	enforcer policyEnforcer,
+	access entity.WorkspaceAccess,
+	err error,
+) *casbinAuthorizer {
 	t.Helper()
 
-	authorizer, memberships := decider(t, enforcer, entity.AuthEnforcementAny)
+	authorizer, workspaces := decider(t, enforcer)
 
-	memberships.EXPECT().
-		Get(gomock.Any(), gomock.Any(), gomock.Any()).
-		Return(entity.Membership{}, err).
+	workspaces.EXPECT().
+		GetAccess(gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(access, err).
 		AnyTimes()
 
 	return authorizer
+}
+
+func memberAccess(workspaceID uuid.UUID, role entity.MembershipRole) entity.WorkspaceAccess {
+	return entity.WorkspaceAccess{
+		Workspace:   entity.Workspace{ID: workspaceID, Status: entity.WorkspaceStatusActive},
+		Member:      true,
+		Role:        role,
+		Enforcement: entity.AuthEnforcementAny,
+	}
 }
 
 func decider(
 	t *testing.T,
 	enforcer policyEnforcer,
-	enforcement entity.AuthEnforcement,
-) (*casbinAuthorizer, *membershiprepo.MockMembership) {
+) (*casbinAuthorizer, *workspacerepo.MockWorkspace) {
 	t.Helper()
 
 	ctrl := gomock.NewController(t)
 
-	memberships := membershiprepo.NewMockMembership(ctrl)
-	authPolicies := authpolicyrepo.NewMockWorkspaceAuthPolicy(ctrl)
 	workspaces := workspacerepo.NewMockWorkspace(ctrl)
 	teams := teamrepo.NewMockTeam(ctrl)
 	accounts := accountrepo.NewMockAccount(ctrl)
-
-	authPolicies.EXPECT().
-		Get(gomock.Any(), gomock.Any()).
-		DoAndReturn(func(_ any, workspaceID uuid.UUID) (entity.WorkspaceAuthPolicy, error) {
-			return entity.WorkspaceAuthPolicy{WorkspaceID: workspaceID, Enforcement: enforcement}, nil
-		}).
-		AnyTimes()
-
-	workspaces.EXPECT().
-		GetByID(gomock.Any(), gomock.Any()).
-		DoAndReturn(func(_ any, workspaceID uuid.UUID) (entity.Workspace, error) {
-			return entity.Workspace{ID: workspaceID, Status: entity.WorkspaceStatusActive}, nil
-		}).
-		AnyTimes()
 
 	teams.EXPECT().
 		ListVisibleTo(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
@@ -85,12 +85,10 @@ func decider(
 		AnyTimes()
 
 	return &casbinAuthorizer{
-		enforcer:     enforcer,
-		memberships:  memberships,
-		authPolicies: authPolicies,
-		workspaces:   workspaces,
-		teams:        teams,
-		accounts:     accounts,
-		audit:        silentAudit(ctrl),
-	}, memberships
+		enforcer:   enforcer,
+		workspaces: workspaces,
+		teams:      teams,
+		accounts:   accounts,
+		audit:      silentAudit(ctrl),
+	}, workspaces
 }

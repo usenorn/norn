@@ -70,12 +70,12 @@ func (s *issuesService) groupedQuery(
 	page entity.IssuePage,
 	groupBy entity.IssueGroupBy,
 ) (service.IssueQueryResult, error) {
-	grouped, err := s.issues.ListVisibleByGroup(ctx, scope, page, groupBy)
+	tallies, err := s.issues.TallyByGroup(ctx, scope, page, groupBy)
 	if err != nil {
 		return service.IssueQueryResult{}, err
 	}
 
-	tallies, err := s.issues.TallyByGroup(ctx, scope, page, groupBy)
+	grouped, err := s.issues.ListVisibleByGroup(ctx, scope, page, groupBy, tallies)
 	if err != nil {
 		return service.IssueQueryResult{}, err
 	}
@@ -175,6 +175,7 @@ func queryPage(input service.QueryIssuesInput) (entity.IssuePage, error) {
 		Sort:     sort,
 		PerGroup: input.PerGroup,
 		Statuses: entity.RequestedIssueStatuses(nil),
+		Brief:    input.Brief,
 	}.Normalized()
 
 	if statusFiltered(input.Filter) {

@@ -106,16 +106,37 @@ func (s *importsService) Mappings(
 		return entity.MappingPlan{}, err
 	}
 
-	if err := s.mappings.Save(ctx, run.ID, derived); err != nil {
-		return entity.MappingPlan{}, err
-	}
-
 	saved, err := s.mappings.List(ctx, run.ID)
 	if err != nil {
 		return entity.MappingPlan{}, err
 	}
 
+	if fresh := unsaved(derived, saved); len(fresh) > 0 {
+		if err := s.mappings.Save(ctx, run.ID, fresh); err != nil {
+			return entity.MappingPlan{}, err
+		}
+	}
+
 	return entity.MappingPlan{Mappings: merged(derived, saved)}, nil
+}
+
+func unsaved(derived, saved []entity.ImportMapping) []entity.ImportMapping {
+	held := make(map[conceptKey]entity.ImportMapping, len(saved))
+	for _, mapping := range saved {
+		held[conceptKey{kind: mapping.Kind, key: mapping.SourceKey}] = mapping
+	}
+
+	fresh := make([]entity.ImportMapping, 0)
+
+	for _, mapping := range derived {
+		known, found := held[conceptKey{kind: mapping.Kind, key: mapping.SourceKey}]
+
+		if !found || (known.Undecided() && !known.SameSource(mapping)) {
+			fresh = append(fresh, mapping)
+		}
+	}
+
+	return fresh
 }
 
 func merged(derived, saved []entity.ImportMapping) []entity.ImportMapping {
@@ -238,15 +259,8 @@ func (s *importsService) conceptsIn(
 		},
 	}
 
-	for _, resource := range entity.ImportPhases() {
-		read, interesting := readers[resource]
-		if !interesting {
-			continue
-		}
-
-		if err := s.eachRecord(ctx, run.ID, resource, read); err != nil {
-			return nil, err
-		}
+	if err := s.eachRecord(ctx, run.ID, readers); err != nil {
+		return nil, err
 	}
 
 	return found, nil
@@ -370,18 +384,12 @@ func (s *importsService) workspaceStates(
 		return nil, err
 	}
 
-	states := make([]entity.WorkflowState, 0, len(teams))
-
+	teamIDs := make([]uuid.UUID, 0, len(teams))
 	for _, team := range teams {
-		onTeam, err := s.states.ListByTeamID(ctx, team.ID)
-		if err != nil {
-			return nil, err
-		}
-
-		states = append(states, onTeam...)
+		teamIDs = append(teamIDs, team.ID)
 	}
 
-	return states, nil
+	return s.states.ListByTeamIDs(ctx, teamIDs)
 }
 
 func (s *importsService) Map(

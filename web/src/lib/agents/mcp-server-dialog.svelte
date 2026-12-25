@@ -65,6 +65,7 @@
 	let tab = $state<"registry" | "configure">("registry");
 	let query = $state("");
 	let search = $state.raw<Search>({ kind: "idle" });
+	let started: McpServerDialogMode | null = null;
 	let failure = $state<AgentCapabilityFailure | null>(null);
 	let searchTimer: ReturnType<typeof setTimeout> | undefined;
 	let searchRound = 0;
@@ -75,6 +76,7 @@
 		dataType: "json",
 		validators: zod4Client(mcpServerSchema),
 		resetForm: false,
+		invalidateAll: false,
 		onUpdate: async ({ form: entered }) => {
 			if (!entered.valid) return;
 
@@ -114,6 +116,7 @@
 				}
 
 				onsaved(data);
+				started = null;
 				open = false;
 			} catch {
 				failure = { kind: "unavailable" };
@@ -127,8 +130,9 @@
 	const editing = $derived(mode.kind === "edit");
 
 	$effect(() => {
-		if (!open) return;
+		if (!open || started === mode) return;
 
+		started = mode;
 		failure = null;
 		query = "";
 		search = { kind: "idle" };
@@ -176,7 +180,12 @@
 	}
 </script>
 
-<Dialog.Root bind:open>
+<Dialog.Root
+	{open}
+	onOpenChange={(next) => {
+		if (!$submitting) open = next;
+	}}
+>
 	<Dialog.Content variant="scrollable" class="sm:max-w-150">
 		<Dialog.Header>
 			<Dialog.Title>{editing && mode.kind === "edit" ? `Edit ${mode.server.name}` : "Add an MCP server"}</Dialog.Title>

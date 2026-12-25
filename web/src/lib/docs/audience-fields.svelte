@@ -2,7 +2,7 @@
 	import type { FormPath, SuperForm } from "sveltekit-superforms";
 	import * as Form from "#lib/components/ui/form/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
-	import type { Project } from "#lib/projects/projects.js";
+	import type { ProjectSummary } from "#lib/projects/projects.js";
 	import { docAudienceLabels, docVisibilities, docVisibilityLabels, type DocVisibility } from "./docs";
 
 	let {
@@ -11,7 +11,7 @@
 		disabled = false,
 	}: {
 		form: SuperForm<T>;
-		projects: Project[];
+		projects: ProjectSummary[];
 		disabled?: boolean;
 	} = $props();
 

@@ -9,7 +9,6 @@ import { aiProviderSchema } from "#lib/ai-provider/ai-provider-schema.js";
 import {
 	aiProviderFailure,
 	failureTitle,
-	type AiProviderModels,
 	type AiProviderOutcome,
 	type AiProviderView,
 } from "#lib/ai-provider/ai-provider.js";
@@ -51,10 +50,12 @@ function isFormField(field: string): field is AiProviderField {
 	return field in fieldMessages;
 }
 
-export const load: PageServerLoad = async ({ depends, route, locals, parent, url }) => {
+export const load: PageServerLoad = async ({ depends, route, locals, url, params }) => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace } = await parent();
+	const { workspace } = await scope.reach();
 
 	const [view, instance] = await Promise.all([
 		readView(locals.api, workspace.id),
@@ -95,19 +96,7 @@ async function readView(api: Client<paths>, workspaceId: string): Promise<AiProv
 
 	if (!provider) return { kind: "unavailable" };
 
-	return { kind: "configured", provider, models: await readModels(api, workspaceId) };
-}
-
-async function readModels(api: Client<paths>, workspaceId: string): Promise<AiProviderModels> {
-	const { data, error } = await api.GET("/workspaces/{workspaceId}/ai-provider/models", {
-		params: { path: { workspaceId } },
-	});
-
-	if (error) return { kind: "failed", failure: aiProviderFailure(error) };
-
-	return data
-		? { kind: "listed", models: data.models, embeddingModels: data.embeddingModels }
-		: { kind: "failed", failure: { kind: "unavailable" } };
+	return { kind: "configured", provider };
 }
 
 export const actions: Actions = {

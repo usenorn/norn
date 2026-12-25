@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import Copy from "@lucide/svelte/icons/copy";
@@ -6,6 +7,9 @@
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Label } from "#lib/components/ui/label/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
+	import { Pending } from "#lib/api/pending.svelte.js";
+	import { copyText } from "#lib/clipboard.js";
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
 	import { onDateAndTime } from "#lib/time.js";
 	import {
 		noShareLinksLine,
@@ -22,7 +26,6 @@
 		preview,
 		links,
 		minted,
-		working,
 		now,
 		timezone,
 		onshare,
@@ -31,17 +34,20 @@
 		preview: ExecutionPreview;
 		links: PreviewShareLink[];
 		minted?: string;
-		working: boolean;
 		now: string;
 		timezone: string;
-		onshare: (name: string, lifetimeSeconds: number, passcode: string) => void;
-		onrevoke: (name: string, linkId: string) => void;
+		onshare: (name: string, lifetimeSeconds: number, passcode: string) => Promise<string | null>;
+		onrevoke: (name: string, linkId: string) => Promise<string | null>;
 	} = $props();
 
 	let minting = $state(false);
 	let lifetime = $state(String(shareLifetimes[0].seconds));
 	let passcode = $state("");
-	let copied = $state(false);
+	let failure = $state<string | null>(null);
+	let revoking = $state.raw<PreviewShareLink | null>(null);
+	let confirming = $state(false);
+
+	const pending = new Pending();
 
 	const chosen = $derived(
 		shareLifetimes.find((held) => String(held.seconds) === lifetime)?.label ?? "How long"
@@ -53,17 +59,16 @@
 		revoked: "text-muted-foreground",
 	};
 
-	async function copy() {
-		if (!minted) return;
+	async function mint() {
+		await pending.once("mint", async () => {
+			failure = null;
+			failure = await onshare(preview.name, Number(lifetime), passcode.trim());
 
-		await navigator.clipboard.writeText(minted);
-		copied = true;
-	}
+			if (failure !== null) return;
 
-	function mint() {
-		minting = false;
-		onshare(preview.name, Number(lifetime), passcode.trim());
-		passcode = "";
+			minting = false;
+			passcode = "";
+		});
 	}
 </script>
 
@@ -90,8 +95,10 @@
 						<Button
 							variant="ghost"
 							size="sm"
-							disabled={working}
-							onclick={() => onrevoke(preview.name, link.id)}
+							onclick={() => {
+								revoking = link;
+								confirming = true;
+							}}
 						>
 							Revoke
 						</Button>
@@ -105,9 +112,9 @@
 		<div class="flex min-w-0 flex-col gap-1 rounded-sm border border-line-subtle p-2">
 			<div class="flex items-baseline justify-between gap-2">
 				<span class="min-w-0 font-mono text-2xs break-all text-ink-900">{minted}</span>
-				<Button variant="ghost" size="sm" onclick={copy}>
+				<Button variant="ghost" size="sm" onclick={() => copyText(minted, "Preview link copied")}>
 					<Copy aria-hidden="true" />
-					{copied ? "Copied" : "Copy"}
+					Copy
 				</Button>
 			</div>
 			<SupportingText size="micro">{shareOnceLine}</SupportingText>
@@ -142,20 +149,30 @@
 
 			<Button
 				size="sm"
-				disabled={working || (passcode.trim() !== "" && passcode.trim().length < 6)}
+				loading={pending.busy("mint")}
+				disabled={passcode.trim() !== "" && passcode.trim().length < 6}
 				onclick={mint}
 			>
 				Make the link
 			</Button>
-			<Button variant="ghost" size="sm" disabled={working} onclick={() => (minting = false)}>
+			<Button variant="ghost" size="sm" disabled={pending.busy("mint")} onclick={() => (minting = false)}>
 				Cancel
 			</Button>
 		</div>
+		<ControlFailure line={failure} />
 	{:else}
 		<div>
-			<Button variant="ghost" size="sm" disabled={working} onclick={() => (minting = true)}>
+			<Button variant="ghost" size="sm" onclick={() => (minting = true)}>
 				Share this preview
 			</Button>
 		</div>
 	{/if}
 </div>
+
+<ConfirmDialog
+	bind:open={confirming}
+	title="Revoke this link?"
+	description="Anybody holding it loses access straight away, and it cannot be brought back."
+	action="Revoke link"
+	onconfirm={async () => (revoking ? onrevoke(preview.name, revoking.id) : null)}
+/>

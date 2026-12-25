@@ -1,4 +1,4 @@
-import { retryLine } from "#lib/api/attempt.js";
+import { retryLine, unknownLine, type Outcome } from "#lib/api/attempt.js";
 import type { components } from "#lib/api/dashboard.gen.js";
 import type { ActivityFeed } from "#lib/activity/activity.js";
 import type { Listed } from "#lib/api/listed.js";
@@ -13,6 +13,7 @@ import { calendarDate, daysBetween, onCalendarDate, onDate } from "#lib/time.js"
 const targetSoonDays = 14;
 
 export type Project = components["schemas"]["Project"];
+export type ProjectSummary = components["schemas"]["ProjectSummary"];
 export type ProjectState = components["schemas"]["ProjectState"];
 export type ProjectHealth = components["schemas"]["ProjectHealth"];
 export type ProjectMember = components["schemas"]["ProjectMember"];
@@ -63,7 +64,7 @@ export function finished(state: ProjectState): boolean {
 	return state === "completed" || state === "cancelled";
 }
 
-export function projectPath(workspace: string, project: Project): string {
+export function projectPath(workspace: string, project: ProjectSummary): string {
 	return `/${workspace}/projects/${project.slug}`;
 }
 
@@ -76,7 +77,7 @@ export type ProjectListing =
 	| { kind: "unavailable" }
 	| { kind: "empty" }
 	| { kind: "no_matches" }
-	| { kind: "ready"; projects: Project[] };
+	| { kind: "ready"; projects: ProjectSummary[] };
 
 export type ProjectDetail =
 	| { kind: "loading" }
@@ -123,6 +124,19 @@ const failureMessages: Record<ProjectFailure["kind"], string> = {
 	forbidden: "Only the project lead or a workspace administrator can change this project.",
 	unavailable: retryLine,
 };
+
+export type ProjectRefusal = { line: string; fields: string[] };
+
+export function projectRefusal(outcome: Exclude<Outcome<unknown>, { kind: "done" }>): ProjectRefusal {
+	if (outcome.kind === "unknown") return { line: unknownLine, fields: [] };
+
+	const failure = readProjectFailure(outcome.problem);
+
+	return {
+		line: projectFailureMessage(failure),
+		fields: failure.kind === "invalid" ? failure.fields : [],
+	};
+}
 
 export function projectFailureMessage(failure: ProjectFailure): string {
 	return failureMessages[failure.kind];
@@ -178,7 +192,7 @@ export function teamProjectsPath(workspace: string, teamKey: string): string {
 
 export type ProjectStanding = "on_track" | "at_risk" | "completed" | "cancelled";
 
-export function projectStanding(project: Project): ProjectStanding {
+export function projectStanding(project: ProjectSummary): ProjectStanding {
 	if (project.state === "completed") return "completed";
 	if (project.state === "cancelled") return "cancelled";
 	if (project.health === "at_risk" || project.health === "off_track") return "at_risk";
@@ -193,7 +207,7 @@ export const standingLabels: Record<ProjectStanding, string> = {
 	cancelled: "Cancelled",
 };
 
-export function targetLine(project: Project, now: string, timezone: string): string {
+export function targetLine(project: ProjectSummary, now: string, timezone: string): string {
 	const standing = projectStanding(project);
 
 	if (standing === "completed") {
@@ -245,7 +259,7 @@ function namedTeams(teamIds: string[], teams: Team[]): string[] {
 	return teams.filter((team) => teamIds.includes(team.id)).map((team) => team.name);
 }
 
-export function teamsLine(project: Project, teams: Team[]): string {
+export function teamsLine(project: ProjectSummary, teams: Team[]): string {
 	const named = namedTeams(project.teamIds ?? [], teams);
 
 	return named.length > 0 ? named.join(" · ") : everyTeam;

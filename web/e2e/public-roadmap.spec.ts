@@ -7,7 +7,7 @@ type RoadmapPreview = components["schemas"]["RoadmapPreview"];
 type RoadmapEntryContent = components["schemas"]["RoadmapEntryContent"];
 type RoadmapVisibility = components["schemas"]["RoadmapVisibility"];
 type PublicRoadmap = components["schemas"]["PublicRoadmap"];
-type PublicRoadmapItem = components["schemas"]["PublicRoadmapItem"];
+type PublicRoadmapEntry = components["schemas"]["PublicRoadmapEntry"];
 type Problem = components["schemas"]["RoadmapConflictProblem"];
 type Team = components["schemas"]["Team"];
 type Project = components["schemas"]["Project"];
@@ -387,7 +387,7 @@ test.describe("a public roadmap", () => {
 
 		expect(one.status()).toBe(200);
 		expect(one.headers()["cache-control"]).toBe("no-store");
-		expect(((await one.json()) as PublicRoadmapItem).title).toBe(faster.issues?.[0].title);
+		expect(((await one.json()) as PublicRoadmapEntry).item.title).toBe(faster.issues?.[0].title);
 
 		const republished = await preview();
 
@@ -396,7 +396,7 @@ test.describe("a public roadmap", () => {
 		const previewedEntry = await send(admin, "GET", `${workspace()}/roadmap/preview/entries/${faster.id}`);
 
 		expect(previewedEntry.headers()["cache-control"]).toBe("no-store");
-		expect(await read<PublicRoadmapItem>(previewedEntry)).toEqual(faster);
+		expect((await read<PublicRoadmapEntry>(previewedEntry)).item).toEqual(faster);
 		expect((await send(admin, "GET", `${workspace()}/roadmap/preview/entries/${shipped.id}`)).status()).toBe(404);
 	});
 

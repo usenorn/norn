@@ -272,6 +272,7 @@ type WebhookDelivery struct {
 	SettledAt   *time.Time
 	CreatedAt   time.Time
 	Attempts    []WebhookAttempt
+	LastAttempt *WebhookAttempt
 }
 
 func (d WebhookDelivery) Replayable() bool {

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -142,6 +143,10 @@ func validate(cfg Config) error {
 	}
 
 	if err := validateWebhooks(cfg.Webhooks); err != nil {
+		return err
+	}
+
+	if err := validateObservability(cfg.Observability); err != nil {
 		return err
 	}
 
@@ -397,6 +402,36 @@ func validateForwarding(cfg HTTP) error {
 			"http.trusted_proxies is required when http.client_ip_header (%q) is set; without an "+
 				"allow-list any caller could forge that header and evade the per-address sign-in throttle",
 			cfg.ClientIPHeader,
+		)
+	}
+
+	return nil
+}
+
+func validateObservability(cfg Observability) error {
+	if cfg.TracesEndpoint == "" {
+		return nil
+	}
+
+	endpoint, err := url.Parse(cfg.TracesEndpoint)
+	if err != nil || endpoint.Host == "" || (endpoint.Scheme != "http" && endpoint.Scheme != "https") {
+		return errors.New(
+			"observability.traces_endpoint must be an http:// or https:// address of an OTLP gRPC " +
+				"collector, such as http://127.0.0.1:4317",
+		)
+	}
+
+	if cfg.TracesRatio < 0 || cfg.TracesRatio > 1 {
+		return fmt.Errorf(
+			"observability.traces_ratio (%v) must be between 0 and 1", cfg.TracesRatio,
+		)
+	}
+
+	if cfg.TracesFlushTimeout <= 0 {
+		return fmt.Errorf(
+			"observability.traces_flush_timeout (%s) must be longer than zero, or a clean stop "+
+				"loses the last traces",
+			cfg.TracesFlushTimeout,
 		)
 	}
 
@@ -903,23 +938,34 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("http.write_timeout", 30*time.Second)
 	v.SetDefault("http.idle_timeout", 120*time.Second)
 	v.SetDefault("http.request_timeout", 25*time.Second)
-	v.SetDefault("http.shutdown_timeout", 20*time.Second)
+	v.SetDefault("http.shutdown_timeout", 28*time.Second)
 	v.SetDefault("http.max_request_bytes", int64(4<<20))
+	v.SetDefault("http.server_timing", false)
+
+	v.SetDefault("observability.addr", "")
+	v.SetDefault("observability.pprof", false)
+	v.SetDefault("observability.traces_endpoint", "")
+	v.SetDefault("observability.traces_ratio", 1.0)
+	v.SetDefault("observability.traces_flush_timeout", 5*time.Second)
 	v.SetDefault("http.client_ip_header", "")
 	v.SetDefault("http.trusted_proxies", []string{})
 
 	v.SetDefault("postgres.dsn", "postgres://norn:norn@127.0.0.1:5433/norn?sslmode=disable")
-	v.SetDefault("postgres.max_conns", int32(10))
-	v.SetDefault("postgres.min_conns", int32(1))
+	v.SetDefault("postgres.max_conns", int32(20))
+	v.SetDefault("postgres.min_conns", int32(4))
 	v.SetDefault("postgres.max_conn_lifetime", time.Hour)
 	v.SetDefault("postgres.max_conn_idle_time", 30*time.Minute)
 	v.SetDefault("postgres.connect_timeout", 10*time.Second)
+	v.SetDefault("postgres.work_mem", "16MB")
+	v.SetDefault("postgres.statement_timeout", 2*time.Minute)
+	v.SetDefault("postgres.lock_timeout", 30*time.Second)
+	v.SetDefault("postgres.idle_transaction_timeout", time.Minute)
 
 	v.SetDefault("valkey.addr", "127.0.0.1:6381")
 	v.SetDefault("valkey.username", "")
 	v.SetDefault("valkey.password", "")
 	v.SetDefault("valkey.db", 0)
-	v.SetDefault("valkey.pool_size", 10)
+	v.SetDefault("valkey.pool_size", 64)
 	v.SetDefault("valkey.dial_timeout", 5*time.Second)
 	v.SetDefault("valkey.read_timeout", 3*time.Second)
 	v.SetDefault("valkey.write_timeout", 3*time.Second)
@@ -978,6 +1024,8 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("asynq.password", "")
 	v.SetDefault("asynq.db", 1)
 	v.SetDefault("asynq.concurrency", 10)
+	v.SetDefault("asynq.interactive_concurrency", 5)
+	v.SetDefault("asynq.interactive_queues", map[string]int{"interactive": 1})
 	v.SetDefault("asynq.queues", map[string]int{"default": 6, "mail": 3, "webhook": 3, "import": 1, "scm": 2})
 	v.SetDefault("asynq.shutdown_timeout", 20*time.Second)
 	v.SetDefault("asynq.max_retry", 5)

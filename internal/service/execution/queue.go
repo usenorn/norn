@@ -80,7 +80,7 @@ func (s *executionsService) DecisionRight(
 		return service.DecisionRight{}, err
 	}
 
-	if _, err := s.issues.GetVisible(ctx, workspaceID, issueID, decision.Scope); err != nil {
+	if err := s.issues.VisibleExists(ctx, workspaceID, issueID, decision.Scope); err != nil {
 		return service.DecisionRight{}, err
 	}
 

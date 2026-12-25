@@ -1,10 +1,14 @@
 <script lang="ts">
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import CircleHelp from "@lucide/svelte/icons/circle-help";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 	import Tag from "#lib/components/norn/tag.svelte";
+	import { Pending } from "#lib/api/pending.svelte.js";
+	import { Drafts } from "#lib/drafts.svelte.js";
+	import { keepsFocus } from "#lib/keep-focus.js";
 	import { onDateAndTime } from "#lib/time.js";
 	import { standingLine, statusLine, type IssueQuestion } from "./questions";
 
@@ -13,36 +17,54 @@
 		timezone,
 		canAnswer,
 		refusal,
-		working,
 		onanswer,
 		ondismiss,
+		drafts = new Drafts(),
 	}: {
 		questions: IssueQuestion[];
 		timezone: string;
 		canAnswer: boolean;
 		refusal?: string;
-		working: boolean;
-		onanswer: (question: IssueQuestion, answer: string) => void;
-		ondismiss: (question: IssueQuestion) => void;
+		onanswer: (question: IssueQuestion, answer: string) => Promise<string | null>;
+		ondismiss: (question: IssueQuestion) => Promise<string | null>;
+		drafts?: Drafts;
 	} = $props();
 
-	let answering = $state("");
-	let draft = $state("");
+	let sent = $state.raw<Record<string, string>>({});
+	let failures = $state.raw<Record<string, string | null>>({});
+	let dismissing = $state.raw<IssueQuestion | null>(null);
+	let confirming = $state(false);
+
+	const pending = new Pending();
 
 	function open(question: IssueQuestion) {
-		answering = question.id;
-		draft = question.allowFreeText ? question.standing : "";
+		drafts.open(question.id, question.allowFreeText ? question.standing : "");
 	}
 
-	function send(question: IssueQuestion, answer: string) {
-		onanswer(question, answer);
-		answering = "";
-		draft = "";
+	async function send(question: IssueQuestion, answer: string) {
+		const line = await pending.once(question.id, async () => {
+			sent = { ...sent, [question.id]: answer };
+			failures = { ...failures, [question.id]: null };
+
+			return onanswer(question, answer);
+		});
+
+		if (line === undefined) return;
+
+		failures = { ...failures, [question.id]: line };
+
+		if (line === null) drafts.close(question.id);
+	}
+
+	function askToDismiss(question: IssueQuestion) {
+		dismissing = question;
+		confirming = true;
 	}
 </script>
 
-<ul class="flex min-w-0 flex-col divide-y divide-line-subtle">
+<ul {@attach keepsFocus} class="flex min-w-0 flex-col divide-y divide-line-subtle">
 	{#each questions as question (question.id)}
+		{@const waiting = pending.busy(question.id)}
 		{@const open_ = question.state === "asked" && !question.expired}
 		<li class="flex min-w-0 flex-col gap-1.5 py-2">
 			<div class="flex min-w-0 items-start gap-2">
@@ -86,6 +108,12 @@
 						<SupportingText size="caption">{refusal}</SupportingText>
 					{/if}
 
+					{#if failures[question.id]}
+						<p role="alert" class="text-xs text-destructive">
+							Couldn’t save your answer. {failures[question.id]}
+						</p>
+					{/if}
+
 					{#if canAnswer && open_}
 						{#if question.options && question.options.length > 0}
 							<div class="flex flex-wrap gap-1.5">
@@ -93,7 +121,8 @@
 									<Button
 										variant="secondary"
 										size="sm"
-										disabled={working}
+										loading={waiting && sent[question.id] === option}
+										disabled={waiting}
 										onclick={() => send(question, option)}
 									>
 										{option}
@@ -102,23 +131,28 @@
 							</div>
 						{/if}
 
-						{#if answering === question.id}
+						{#if drafts.has(question.id)}
 							<div class="flex min-w-0 flex-col gap-1.5">
 								<Textarea
-									bind:value={draft}
+									bind:value={
+										() => drafts.of(question.id),
+										(text) => drafts.write(question.id, text)
+									}
+									{@attach drafts.focusOnce(question.id)}
 									rows={2}
 									aria-label="Your answer"
-									disabled={working}
+									disabled={waiting}
 								/>
 								<div class="flex flex-wrap gap-1.5">
 									<Button
 										size="sm"
-										disabled={working || draft.trim() === ""}
-										onclick={() => send(question, draft)}
+										disabled={drafts.of(question.id).trim() === ""}
+										loading={waiting}
+										onclick={() => send(question, drafts.of(question.id))}
 									>
 										Answer
 									</Button>
-									<Button variant="ghost" size="sm" disabled={working} onclick={() => (answering = "")}>
+									<Button variant="ghost" size="sm" disabled={waiting} onclick={() => drafts.close(question.id)}>
 										Cancel
 									</Button>
 								</div>
@@ -130,7 +164,7 @@
 										variant={question.options?.length ? "ghost" : "secondary"}
 										size="sm"
 										class="w-max"
-										disabled={working}
+										disabled={waiting}
 										onclick={() => open(question)}
 									>
 										{question.options?.length ? "Say something else" : "Answer this"}
@@ -140,8 +174,8 @@
 									variant="ghost"
 									size="sm"
 									class="w-max"
-									disabled={working}
-									onclick={() => ondismiss(question)}
+									disabled={waiting}
+									onclick={() => askToDismiss(question)}
 								>
 									Dismiss
 								</Button>
@@ -153,3 +187,13 @@
 		</li>
 	{/each}
 </ul>
+
+<ConfirmDialog
+	bind:open={confirming}
+	title="Dismiss this question?"
+	description={dismissing?.blocking
+		? "Nobody will be able to answer it, and the run waiting on it stops."
+		: "Nobody will be able to answer it, and the agent keeps working on its default."}
+	action="Dismiss question"
+	onconfirm={async () => (dismissing ? ondismiss(dismissing) : null)}
+/>

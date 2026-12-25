@@ -18,7 +18,6 @@ import (
 	teammemberrepo "github.com/usenorn/norn/internal/repository/teammember"
 	transactorrepo "github.com/usenorn/norn/internal/repository/transactor"
 	workflowstaterepo "github.com/usenorn/norn/internal/repository/workflowstate"
-	workspacerepo "github.com/usenorn/norn/internal/repository/workspace"
 	"github.com/usenorn/norn/internal/service"
 	authorizersvc "github.com/usenorn/norn/internal/service/authorizer"
 	cyclesvc "github.com/usenorn/norn/internal/service/cycle"
@@ -35,11 +34,10 @@ type harness struct {
 	frozen        []entity.CycleResult
 	lastMoved     map[uuid.UUID]time.Time
 	acquired      []string
-	workspaceErr  error
+	lockable      map[uuid.UUID]entity.Cycle
 	recordingFrom time.Time
 	issues        *issuerepo.MockIssue
 	teams         *teamrepo.MockTeam
-	workspaces    *workspacerepo.MockWorkspace
 	authorizer    *authorizersvc.MockAuthorizer
 	transactor    *transactorrepo.MockTransactor
 	service       service.Cycles
@@ -64,7 +62,6 @@ func newHarness(t *testing.T) *harness {
 		members:     teammemberrepo.NewMockTeamMember(ctrl),
 		issues:      issuerepo.NewMockIssue(ctrl),
 		teams:       teamrepo.NewMockTeam(ctrl),
-		workspaces:  workspacerepo.NewMockWorkspace(ctrl),
 		authorizer:  authorizersvc.NewMockAuthorizer(ctrl),
 		transactor:  transactorrepo.NewMockTransactor(ctrl),
 		workspaceID: uuid.New(),
@@ -109,9 +106,12 @@ func newHarness(t *testing.T) *harness {
 		}).
 		AnyTimes()
 
+	h.lockable = map[uuid.UUID]entity.Cycle{}
+	h.cycles.EXPECT().LockByIDs(gomock.Any(), gomock.Any()).DoAndReturn(h.lockAll).AnyTimes()
+
 	h.service = cyclesvc.New(
 		h.cycles, h.cadences, h.scope, h.results, h.activity, h.states, h.members, h.issues,
-		h.teams, h.workspaces, h.authorizer, silentEmitter(ctrl), h.transactor,
+		h.teams, h.authorizer, silentEmitter(ctrl), h.transactor,
 	)
 
 	return h
@@ -119,19 +119,33 @@ func newHarness(t *testing.T) *harness {
 
 func (h *harness) locks(cycles ...entity.Cycle) {
 	for _, cycle := range cycles {
+		h.lockable[cycle.ID] = cycle
+
 		h.cycles.EXPECT().
 			GetVisible(gomock.Any(), h.workspaceID, cycle.ID, gomock.Any()).
 			Return(cycle, nil).
 			AnyTimes()
 		h.cycles.EXPECT().
 			LockByID(gomock.Any(), cycle.ID).
-			DoAndReturn(func(_ context.Context, cycleID uuid.UUID) (entity.Cycle, error) {
-				h.acquired = append(h.acquired, "cycle "+cycleID.String())
-
-				return cycle, nil
-			}).
+			Return(cycle, nil).
 			AnyTimes()
 	}
+}
+
+func (h *harness) lockAll(_ context.Context, cycleIDs []uuid.UUID) (map[uuid.UUID]entity.Cycle, error) {
+	locked := map[uuid.UUID]entity.Cycle{}
+
+	for _, cycleID := range entity.LockOrder(cycleIDs) {
+		cycle, known := h.lockable[cycleID]
+		if !known {
+			return nil, entity.ErrCycleNotFound
+		}
+
+		h.acquired = append(h.acquired, "cycle "+cycleID.String())
+		locked[cycleID] = cycle
+	}
+
+	return locked, nil
 }
 
 func (h *harness) follows(previous, next entity.Cycle) {
@@ -150,11 +164,6 @@ func (h *harness) allowOnlyOwnTeam() {
 			Scope:     entity.TeamScope{WorkspaceID: h.workspaceID, TeamIDs: []uuid.UUID{h.teamID}},
 		}, nil).
 		AnyTimes()
-
-	h.workspaces.EXPECT().
-		GetByID(gomock.Any(), h.workspaceID).
-		Return(entity.Workspace{ID: h.workspaceID, Timezone: "UTC"}, nil).
-		AnyTimes()
 }
 
 func (h *harness) allowAnything() {
@@ -165,17 +174,6 @@ func (h *harness) allowAnything() {
 			Workspace: entity.Workspace{ID: h.workspaceID, Timezone: "UTC"},
 			Scope:     entity.TeamScope{WorkspaceID: h.workspaceID, AllTeams: true},
 		}, nil).
-		AnyTimes()
-
-	h.workspaces.EXPECT().
-		GetByID(gomock.Any(), h.workspaceID).
-		DoAndReturn(func(_ context.Context, _ uuid.UUID) (entity.Workspace, error) {
-			if h.workspaceErr != nil {
-				return entity.Workspace{}, h.workspaceErr
-			}
-
-			return entity.Workspace{ID: h.workspaceID, Timezone: "UTC"}, nil
-		}).
 		AnyTimes()
 
 	h.teams.EXPECT().
@@ -409,9 +407,11 @@ func TestAnOverrideSendsOneIssueToTheBacklogWhileTheRestRollForward(t *testing.T
 	recorded := map[entity.CycleScopeChangeKind]int{}
 
 	h.scope.EXPECT().
-		Record(gomock.Any(), gomock.Any()).
-		DoAndReturn(func(_ context.Context, change entity.CycleScopeChange) error {
-			recorded[change.Change]++
+		RecordAll(gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, changes []entity.CycleScopeChange) error {
+			for _, change := range changes {
+				recorded[change.Change]++
+			}
 
 			return nil
 		}).
@@ -892,10 +892,12 @@ func TestAnIssueKeptWhereItIsStaysInTheCycleItWasClosedIn(t *testing.T) {
 	arriving := map[uuid.UUID][]uuid.UUID{}
 
 	h.scope.EXPECT().
-		Record(gomock.Any(), gomock.Any()).
-		DoAndReturn(func(_ context.Context, change entity.CycleScopeChange) error {
-			if change.Change == entity.CycleScopeChangeAdded {
-				arriving[change.CycleID] = append(arriving[change.CycleID], change.IssueID)
+		RecordAll(gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, changes []entity.CycleScopeChange) error {
+			for _, change := range changes {
+				if change.Change == entity.CycleScopeChangeAdded {
+					arriving[change.CycleID] = append(arriving[change.CycleID], change.IssueID)
+				}
 			}
 
 			return nil
@@ -985,9 +987,11 @@ func TestWorkRolledIntoACycleThatHasNotStartedNeedsNoArrivalEvent(t *testing.T) 
 	kinds := map[entity.CycleScopeChangeKind]int{}
 
 	h.scope.EXPECT().
-		Record(gomock.Any(), gomock.Any()).
-		DoAndReturn(func(_ context.Context, change entity.CycleScopeChange) error {
-			kinds[change.Change]++
+		RecordAll(gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, changes []entity.CycleScopeChange) error {
+			for _, change := range changes {
+				kinds[change.Change]++
+			}
 
 			return nil
 		}).
@@ -1034,7 +1038,7 @@ func TestClosingWritesWhereEveryIssueStoodAndWhatWasDecidedAboutIt(t *testing.T)
 		DoAndReturn(func(_ context.Context, ids []uuid.UUID, _ uuid.UUID, _ *uuid.UUID, _ time.Time) (int, error) {
 			return len(ids), nil
 		})
-	h.scope.EXPECT().Record(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+	h.scope.EXPECT().RecordAll(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 
 	h.cycles.EXPECT().
 		Close(gomock.Any(), ended.ID, gomock.Any(), gomock.Any(), entity.CycleRolloverNext).

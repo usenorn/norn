@@ -58,17 +58,16 @@ func TestChangingSomethingOtherThanTheCycleLeavesTheScopeLedgerAlone(t *testing.
 			State:       entity.IssueState{ID: uuid.New(), Name: "Ready", Category: entity.StateCategoryNotStarted},
 		}, nil)
 
-	h.states.EXPECT().ListByTeamID(gomock.Any(), teamID).Return([]entity.WorkflowState{{
+	h.teamStates[teamID] = []entity.WorkflowState{{
 		ID:       stateID,
 		TeamID:   teamID,
 		Name:     "Shipped",
 		Category: entity.StateCategoryComplete,
-	}}, nil)
+	}}
 
 	h.issues.EXPECT().ListChildren(gomock.Any(), workspaceID, issueID, gomock.Any()).Return(nil, nil)
-	h.issues.EXPECT().Update(gomock.Any(), issueID, 1, gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
+	h.issues.EXPECT().Update(gomock.Any(), issueID, 1, gomock.Any(), gomock.Any(), gomock.Any()).Return(entity.Issue{}, nil)
 	h.activity.EXPECT().Record(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
-	h.issues.EXPECT().GetVisible(gomock.Any(), workspaceID, issueID, gomock.Any()).Return(entity.Issue{}, nil)
 
 	h.scope.EXPECT().Record(gomock.Any(), gomock.Any()).Times(0)
 
@@ -102,13 +101,10 @@ func TestJoiningACycleAfterItStartedIsRecordedAsAddedScope(t *testing.T) {
 			State:       entity.IssueState{ID: uuid.New(), Category: entity.StateCategoryNotStarted},
 		}, nil)
 
-	h.cycles.EXPECT().
-		GetVisible(gomock.Any(), workspaceID, cycle.ID, gomock.Any()).
-		Return(cycle, nil)
+	h.lockedCycles[cycle.ID] = cycle
 
-	h.issues.EXPECT().Update(gomock.Any(), issueID, 1, gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
+	h.issues.EXPECT().Update(gomock.Any(), issueID, 1, gomock.Any(), gomock.Any(), gomock.Any()).Return(entity.Issue{}, nil)
 	h.activity.EXPECT().Record(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
-	h.issues.EXPECT().GetVisible(gomock.Any(), workspaceID, issueID, gomock.Any()).Return(entity.Issue{}, nil)
 
 	var recorded entity.CycleScopeChange
 
@@ -162,10 +158,9 @@ func TestJoiningACycleBeforeItStartsCountsAsOriginalScope(t *testing.T) {
 			State:       entity.IssueState{ID: uuid.New(), Category: entity.StateCategoryNotStarted},
 		}, nil)
 
-	h.cycles.EXPECT().GetVisible(gomock.Any(), workspaceID, cycle.ID, gomock.Any()).Return(cycle, nil)
-	h.issues.EXPECT().Update(gomock.Any(), issueID, 1, gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
+	h.lockedCycles[cycle.ID] = cycle
+	h.issues.EXPECT().Update(gomock.Any(), issueID, 1, gomock.Any(), gomock.Any(), gomock.Any()).Return(entity.Issue{}, nil)
 	h.activity.EXPECT().Record(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
-	h.issues.EXPECT().GetVisible(gomock.Any(), workspaceID, issueID, gomock.Any()).Return(entity.Issue{}, nil)
 
 	h.scope.EXPECT().Record(gomock.Any(), gomock.Any()).Times(0)
 
@@ -182,32 +177,42 @@ func TestJoiningACycleBeforeItStartsCountsAsOriginalScope(t *testing.T) {
 }
 
 func TestAnIssueCannotJoinAnotherTeamsCycle(t *testing.T) {
-	h := newHarness(t)
+	workspaceID, teamID, otherTeamID := uuid.New(), uuid.New(), uuid.New()
 
-	workspaceID, teamID, issueID := uuid.New(), uuid.New(), uuid.New()
-	cycle := runningCycle(workspaceID, uuid.New())
+	for name, refused := range map[string]struct {
+		visible []uuid.UUID
+		want    error
+	}{
+		"of a team they can see":    {visible: []uuid.UUID{teamID, otherTeamID}, want: entity.ErrCycleTeamMismatch},
+		"of a team they cannot see": {visible: []uuid.UUID{teamID}, want: entity.ErrCycleNotFound},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
 
-	h.expectDecision(workspaceID, teamID)
+			issueID := uuid.New()
+			cycle := runningCycle(workspaceID, otherTeamID)
 
-	h.issues.EXPECT().
-		LockByID(gomock.Any(), workspaceID, issueID, gomock.Any()).
-		Return(entity.Issue{
-			ID:          issueID,
-			WorkspaceID: workspaceID,
-			TeamID:      teamID,
-			Version:     1,
-			State:       entity.IssueState{ID: uuid.New(), Category: entity.StateCategoryNotStarted},
-		}, nil)
+			h.expectDecision(workspaceID, refused.visible...)
+			h.lockedCycles[cycle.ID] = cycle
+			h.issues.EXPECT().
+				LockByID(gomock.Any(), workspaceID, issueID, gomock.Any()).
+				Return(entity.Issue{
+					ID:          issueID,
+					WorkspaceID: workspaceID,
+					TeamID:      teamID,
+					Version:     1,
+					State:       entity.IssueState{ID: uuid.New(), Category: entity.StateCategoryNotStarted},
+				}, nil)
 
-	h.cycles.EXPECT().GetVisible(gomock.Any(), workspaceID, cycle.ID, gomock.Any()).Return(cycle, nil)
+			_, err := h.service.Update(context.Background(), workspaceID, issueID, service.UpdateIssueInput{
+				ExpectedVersion: 1,
+				CycleID:         &cycle.ID,
+			})
 
-	_, err := h.service.Update(context.Background(), workspaceID, issueID, service.UpdateIssueInput{
-		ExpectedVersion: 1,
-		CycleID:         &cycle.ID,
-	})
-
-	if !errors.Is(err, entity.ErrCycleTeamMismatch) {
-		t.Fatalf("Update returned %v, want ErrCycleTeamMismatch", err)
+			if !errors.Is(err, refused.want) {
+				t.Fatalf("Update returned %v, want %v", err, refused.want)
+			}
+		})
 	}
 }
 
@@ -231,7 +236,7 @@ func TestAClosedCycleRefusesToTakeAnyMoreWork(t *testing.T) {
 			State:       entity.IssueState{ID: uuid.New(), Category: entity.StateCategoryNotStarted},
 		}, nil)
 
-	h.cycles.EXPECT().GetVisible(gomock.Any(), workspaceID, cycle.ID, gomock.Any()).Return(cycle, nil)
+	h.lockedCycles[cycle.ID] = cycle
 
 	_, err := h.service.Update(context.Background(), workspaceID, issueID, service.UpdateIssueInput{
 		ExpectedVersion: 1,
@@ -268,9 +273,8 @@ func TestMovingAnIssueToAnotherTeamTakesItOutOfItsCycle(t *testing.T) {
 		}, nil)
 
 	h.issues.EXPECT().
-		GetVisible(gomock.Any(), workspaceID, issueID, gomock.Any()).
-		Return(entity.Issue{ID: issueID, TeamID: teamID, CycleID: cycle.ID}, nil).
-		AnyTimes()
+		GetVisibleBrief(gomock.Any(), workspaceID, issueID, gomock.Any()).
+		Return(entity.Issue{ID: issueID, TeamID: teamID, CycleID: cycle.ID}, nil)
 
 	h.teamStates[destinationID] = []entity.WorkflowState{{
 		ID:       stateID,
@@ -281,9 +285,9 @@ func TestMovingAnIssueToAnotherTeamTakesItOutOfItsCycle(t *testing.T) {
 
 	h.issues.EXPECT().
 		MoveToTeam(gomock.Any(), issueID, 1, destinationID, stateID, gomock.Any(), gomock.Any()).
-		Return(nil)
+		Return(entity.Issue{}, nil)
 
-	h.cycles.EXPECT().GetVisible(gomock.Any(), workspaceID, cycle.ID, gomock.Any()).Return(cycle, nil)
+	h.lockedCycles[cycle.ID] = cycle
 
 	var recorded entity.CycleScopeChange
 
@@ -312,6 +316,8 @@ func TestMovingAnIssueToAnotherTeamTakesItOutOfItsCycle(t *testing.T) {
 			recorded.Change, recorded.CycleID, entity.CycleScopeChangeRemoved, cycle.ID,
 		)
 	}
+
+	h.heard(t, entity.EventIssueUpdated, entity.EventIssueUpdated)
 }
 
 func closedCycle(workspaceID, teamID uuid.UUID) entity.Cycle {
@@ -581,13 +587,10 @@ func TestAnIssueStillInTriageDoesNotJoinTheCycleItWasFiledAgainst(t *testing.T) 
 			State:       entity.IssueState{ID: uuid.New(), Category: entity.StateCategoryNotStarted},
 		}, nil)
 
-	h.cycles.EXPECT().
-		GetVisible(gomock.Any(), workspaceID, cycle.ID, gomock.Any()).
-		Return(cycle, nil)
+	h.lockedCycles[cycle.ID] = cycle
 
-	h.issues.EXPECT().Update(gomock.Any(), issueID, 1, gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
+	h.issues.EXPECT().Update(gomock.Any(), issueID, 1, gomock.Any(), gomock.Any(), gomock.Any()).Return(entity.Issue{}, nil)
 	h.activity.EXPECT().Record(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
-	h.issues.EXPECT().GetVisible(gomock.Any(), workspaceID, issueID, gomock.Any()).Return(entity.Issue{}, nil)
 
 	h.scope.EXPECT().Record(gomock.Any(), gomock.Any()).Times(0)
 

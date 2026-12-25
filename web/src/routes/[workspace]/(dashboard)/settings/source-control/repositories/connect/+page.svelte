@@ -1,15 +1,24 @@
 <script lang="ts">
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import LoadingStack from "#lib/components/norn/loading-stack.svelte";
+	import { unknownLine } from "#lib/api/attempt.js";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import { showFailure, showSuccess } from "#lib/toast/toasts.js";
+	import { repositoryOffer } from "#lib/source-control/offer.remote.js";
 	import SectionPanel from "#lib/components/norn/section-panel.svelte";
 	import Chisel from "#lib/components/norn/chisel.svelte";
 	import * as NativeSelect from "#lib/components/ui/native-select/index.js";
 	import Heading from "#lib/components/norn/heading.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import { invalidate } from "$app/navigation";
+	import { untrack } from "svelte";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { page } from "$app/state";
-	import { superForm } from "sveltekit-superforms";
-	import { zod4Client } from "sveltekit-superforms/adapters";
+	import { defaults, superForm } from "sveltekit-superforms";
+	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
 	import CircleAlert from "@lucide/svelte/icons/circle-alert";
+	import X from "@lucide/svelte/icons/x";
 	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 
 	import { keys } from "#lib/api/keys.js";
@@ -20,11 +29,20 @@
 	import { Input } from "#lib/components/ui/input/index.js";
 	import {
 		connectionLabel,
+		offeredMatching,
 		providerLabel,
+		repositoryCount,
 		sourceControlPath,
+		type ConnectRepositoriesOutcome,
+		type RepositoryOffer,
 		type SourceControlConnection,
 	} from "#lib/source-control/source-control.js";
-	import { connectRepositoriesSchema } from "#lib/source-control/source-control-schema.js";
+	import {
+		connectRepositoriesFormId,
+		connectRepositoriesSchema,
+		repositoryNameSchema,
+		type ConnectRepositoriesInput,
+	} from "#lib/source-control/source-control-schema.js";
 	import { connectRepositoriesPreviewStates } from "./preview";
 	import type { PageData } from "./$types";
 	import SettingsBackBar from "#lib/settings/settings-back-bar.svelte";
@@ -42,24 +60,69 @@
 	const workspace = $derived(page.data.workspace);
 	const teams = $derived(data.teams);
 
-	// svelte-ignore state_referenced_locally
-	const form = superForm(data.form, {
-		validators: zod4Client(connectRepositoriesSchema),
-		dataType: "json",
-		resetForm: false,
-	});
+	const revealedAtOnce = 100;
+	const searchableFrom = 10;
 
-	const { form: fields, enhance, submitting, delayed, message: outcome } = form;
+	const form = superForm<ConnectRepositoriesInput, ConnectRepositoriesOutcome>(
+		defaults(
+			{ connectionId: untrack(() => (view.kind === "choose" ? view.chosenId : "")) },
+			zod4(connectRepositoriesSchema)
+		),
+		{
+			id: connectRepositoriesFormId,
+			validators: zod4Client(connectRepositoriesSchema),
+			dataType: "json",
+			resetForm: false,
+			invalidateAll: false,
+			onSubmit: () => {
+				failure = null;
+				asked = $fields.fullNames.length;
+			},
+			onResult: ({ result }) => {
+				if (result.type === "redirect") showSuccess(`Connected ${repositoryCount(asked)}`);
+			},
+			onUpdated: ({ form: answered }) => {
+				if (answered.message?.kind === "partial") {
+					void invalidate(keys.sourceControlConnect(workspace.id));
+				}
+			},
+			onError: () => {
+				failure = unknownLine;
+			},
+		}
+	);
 
+	const { form: fields, enhance, submitting, message: outcome } = form;
+
+	let asked = 0;
+	let failure = $state<string | null>(null);
 	let typed = $state("");
+	let typedFailure = $state<string | null>(null);
+	let search = $state("");
+	let revealed = $state(revealedAtOnce);
 	let refreshing = $state(false);
+	let setAside: Record<string, string[]> = {};
 
-	const chosen = $derived(view.kind === "choose" ? view.chosen : undefined);
-	const offered = $derived(view.kind === "choose" ? view.offered : []);
-	const connected = $derived(view.kind === "choose" ? view.connected : []);
-	const offerUnreadable = $derived(view.kind === "choose" ? view.offerUnreadable : false);
+	const connections = $derived(view.kind === "choose" ? view.connections : []);
+	const chosen = $derived(connections.find((one) => one.id === $fields.connectionId));
+	const offering = $derived(
+		!preview && chosen?.authKind === "app"
+			? repositoryOffer({ workspaceId: workspace.id, connectionId: chosen.id })
+			: null
+	);
+	const offer = $derived.by<RepositoryOffer | undefined>(() => {
+		if (preview) return view.kind === "choose" ? view.offer : undefined;
 
-	const selectable = $derived(offered.filter((one) => !connected.includes(one.fullName)));
+		return offering?.error ? { kind: "unreadable" } : offering?.current;
+	});
+	const offered = $derived(offer?.kind === "offered" ? offer.repositories : []);
+	const connected = $derived(
+		view.kind === "choose"
+			? (view.connected ?? []).filter((one) => one.connectionId === chosen?.id).map((one) => one.fullName)
+			: []
+	);
+	const selectable = $derived(offeredMatching(offered, connected, ""));
+	const matching = $derived(offeredMatching(offered, connected, search));
 	const chosenCount = $derived($fields.fullNames.length);
 
 	function toggle(fullName: string, on: boolean) {
@@ -69,24 +132,46 @@
 	}
 
 	function addTyped() {
-		const name = typed.trim();
+		const name = repositoryNameSchema.safeParse(typed);
 
-		if (!name || $fields.fullNames.includes(name)) return;
+		if (!name.success) {
+			typedFailure = name.error.issues[0].message;
 
-		$fields.fullNames = [...$fields.fullNames, name];
+			return;
+		}
+
+		if (connected.includes(name.data)) {
+			typedFailure = `${name.data} is already connected.`;
+
+			return;
+		}
+
+		if (!$fields.fullNames.includes(name.data)) toggle(name.data, true);
+
 		typed = "";
+		typedFailure = null;
 	}
 
-	function connectionHref(connection: SourceControlConnection): string {
-		return `?connection=${connection.id}`;
+	function choose(connection: SourceControlConnection) {
+		setAside = { ...setAside, [$fields.connectionId]: $fields.fullNames };
+		$fields.connectionId = connection.id;
+		$fields.fullNames = setAside[connection.id] ?? [];
+		search = "";
+		revealed = revealedAtOnce;
 	}
 
 	async function refresh() {
+		if (refreshing) return;
+
 		refreshing = true;
 
-		await invalidate(keys.sourceControlConnect(workspace.id));
-
-		refreshing = false;
+		try {
+			await offering?.refresh();
+		} catch {
+			showFailure("The repositories could not be read again.");
+		} finally {
+			refreshing = false;
+		}
 	}
 </script>
 
@@ -112,11 +197,7 @@
 				<Alert.Description>Ask an administrator of {workspace.name}.</Alert.Description>
 			</Alert.Root>
 		{:else if view.kind === "unavailable"}
-			<Alert.Root variant="destructive">
-				<TriangleAlert class="size-icon-row shrink-0" aria-hidden="true" />
-				<Alert.Title>Source control could not be reached</Alert.Title>
-				<Alert.Description>Check your connection and reload.</Alert.Description>
-			</Alert.Root>
+			<LoadFailure resource="the connections" retry />
 		{:else if view.kind === "no_connection"}
 			<Alert.Root variant="warning">
 				<TriangleAlert class="size-icon-row shrink-0" aria-hidden="true" />
@@ -132,20 +213,29 @@
 			{#if $outcome?.kind === "partial"}
 				<Alert.Root variant="destructive">
 					<TriangleAlert class="size-icon-row shrink-0" aria-hidden="true" />
-					<Alert.Title>Some repositories were not connected</Alert.Title>
+					<Alert.Title>
+						{chosenCount > 0 ? "Some repositories were not connected" : "Some repositories were not routed"}
+					</Alert.Title>
 					<Alert.Description>
 						<ul class="mt-1 flex list-disc flex-col gap-1 pl-4">
-							{#each $outcome.refused as refusal (refusal)}
-								<li>{refusal}</li>
+							{#each $outcome.refused as refusal (refusal.fullName)}
+								<li>
+									{refusal.fullName}
+									{refusal.connected ? "is connected, but routing it failed" : ""} — {refusal.line}
+								</li>
 							{/each}
 						</ul>
+						{#if $outcome.connected > 0}
+							<p class="mt-2">
+								{repositoryCount($outcome.connected)} connected.
+								<a href={sourceControlPath(workspace.slug)} class="underline">See what Norn watches</a>.
+							</p>
+						{/if}
 					</Alert.Description>
 				</Alert.Root>
 			{/if}
 
 			<form method="POST" use:enhance class="flex flex-col gap-6">
-				<input type="hidden" name="workspaceId" value={workspace.id} />
-
 				{#if view.connections.length > 1}
 					<section class="flex flex-col gap-2 rounded-lg border border-line-subtle p-4">
 						<Heading>Credential</Heading>
@@ -158,7 +248,9 @@
 									{#if connection.id === chosen?.id}
 										<Metadata size="label">Chosen</Metadata>
 									{:else}
-										<Button variant="secondary" href={connectionHref(connection)}>Use this one</Button>
+										<Button variant="secondary" disabled={$submitting} onclick={() => choose(connection)}>
+											Use this one
+										</Button>
 									{/if}
 								</li>
 							{/each}
@@ -179,7 +271,13 @@
 						{/if}
 					</div>
 
-					{#if offerUnreadable}
+					{#if chosen?.authKind === "app" && !offer}
+						<LoadingStack label="Asking {providerLabel(chosen.provider)} what this credential reaches">
+							<Skeleton class="h-8 w-full" />
+							<Skeleton class="h-8 w-full" />
+							<Skeleton class="h-8 w-full" />
+						</LoadingStack>
+					{:else if offer?.kind === "unreadable"}
 						<Alert.Root variant="warning">
 							<TriangleAlert class="size-icon-row shrink-0" aria-hidden="true" />
 							<Alert.Title>{providerLabel(chosen?.provider ?? "github")} could not be asked what this credential reaches</Alert.Title>
@@ -204,12 +302,25 @@
 						</SupportingText>
 					{/if}
 
-					{#if selectable.length > 0}
+					{#if selectable.length > searchableFrom}
+						<Input
+							type="search"
+							aria-label="Find a repository"
+							placeholder="Find a repository"
+							bind:value={search}
+						/>
+						{#if matching.length === 0}
+							<SupportingText>No repository matches.</SupportingText>
+						{/if}
+					{/if}
+
+					{#if matching.length > 0}
 						<ul class="flex flex-col gap-1">
-							{#each selectable as available (available.externalId)}
+							{#each matching.slice(0, revealed) as available (available.externalId)}
 								<li>
 									<label class="flex items-start gap-2 rounded-md px-1 py-1.5 hover:bg-paper-1">
 										<Checkbox
+											disabled={$submitting}
 											checked={$fields.fullNames.includes(available.fullName)}
 											onCheckedChange={(on) => toggle(available.fullName, on === true)}
 											aria-label={available.fullName}
@@ -224,9 +335,21 @@
 								</li>
 							{/each}
 						</ul>
+						{#if matching.length > revealed}
+							<Button
+								variant="secondary"
+								size="sm"
+								class="self-start"
+								onclick={() => (revealed += revealedAtOnce)}
+							>
+								Show {Math.min(revealedAtOnce, matching.length - revealed)} more
+							</Button>
+						{/if}
 					{/if}
 
-					{#if connected.length > 0}
+					{#if view.connected === null}
+						<LoadFailure resource="which repositories are already connected" retry />
+					{:else if connected.length > 0}
 						<SupportingText>
 							Already connected: {connected.join(", ")}.
 						</SupportingText>
@@ -240,6 +363,9 @@
 							<Input
 								id="typed-repository"
 								bind:value={typed}
+								disabled={$submitting}
+								aria-invalid={typedFailure ? true : undefined}
+								oninput={() => (typedFailure = null)}
 								placeholder="acme/api"
 								onkeydown={(event) => {
 									if (event.key !== "Enter") return;
@@ -252,6 +378,7 @@
 							Add it
 						</Button>
 					</div>
+					<ControlFailure line={typedFailure} />
 
 					<Form.Field {form} name="fullNames">
 						<Form.Control>
@@ -263,11 +390,26 @@
 					</Form.Field>
 
 					{#if chosenCount > 0}
-						<p class="text-sm text-ink-900" aria-live="polite">
-							{chosenCount === 1 ? "1 repository chosen" : `${chosenCount} repositories chosen`}: {$fields.fullNames.join(
-								", ",
-							)}
-						</p>
+						<div class="flex flex-col gap-1.5">
+							<p class="text-sm text-ink-900" aria-live="polite">{repositoryCount(chosenCount)} chosen</p>
+							<ul class="flex flex-wrap gap-1.5">
+								{#each $fields.fullNames as fullName (fullName)}
+									<li class="max-w-full">
+										<Button
+											variant="outline"
+											size="sm"
+											class="max-w-full"
+											disabled={$submitting}
+											aria-label="Remove {fullName}"
+											onclick={() => toggle(fullName, false)}
+										>
+											<span class="truncate">{fullName}</span>
+											<X aria-hidden="true" />
+										</Button>
+									</li>
+								{/each}
+							</ul>
+						</div>
 					{/if}
 				</fieldset>
 
@@ -288,7 +430,7 @@
 									bind:value={$fields.teamId}
 								>
 									<NativeSelect.Option value="">Any team</NativeSelect.Option>
-									{#each teams as team (team.id)}
+									{#each teams ?? [] as team (team.id)}
 										<NativeSelect.Option value={team.id}>{team.key} · {team.name}</NativeSelect.Option>
 									{/each}
 								</NativeSelect.Root>
@@ -296,6 +438,10 @@
 						</Form.Control>
 						<Form.FieldErrors />
 					</Form.Field>
+
+					{#if teams === null}
+						<LoadFailure resource="the teams" retry />
+					{/if}
 
 					{#if $fields.teamId}
 						<Form.Field {form} name="pathPrefix">
@@ -332,11 +478,12 @@
 				<input type="hidden" name="connectionId" value={$fields.connectionId} />
 
 				<div class="flex flex-wrap gap-2">
-					<Button type="submit" disabled={$submitting || chosenCount === 0}>
-						{$delayed ? "Reading the repositories…" : "Connect them"}
+					<Button type="submit" loading={$submitting} disabled={chosenCount === 0}>
+						{$submitting ? `Connecting ${repositoryCount(chosenCount)}` : "Connect them"}
 					</Button>
 					<Button variant="secondary" href={sourceControlPath(workspace.slug)}>Cancel</Button>
 				</div>
+				<ControlFailure line={failure} />
 			</form>
 		{/if}
 	</SettingsBody>

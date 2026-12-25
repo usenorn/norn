@@ -1,29 +1,34 @@
 <script lang="ts">
-	import MemberRow from "#lib/components/norn/member-row.svelte";
-	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
-	import Chisel from "#lib/components/norn/chisel.svelte";
-	import Notice from "#lib/components/norn/notice.svelte";
-	import RowGroup from "#lib/components/norn/row-group.svelte";
-	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import { invalidate } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { page } from "$app/state";
 	import X from "@lucide/svelte/icons/x";
+	import Chisel from "#lib/components/norn/chisel.svelte";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
+	import MemberRow from "#lib/components/norn/member-row.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
+	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
-	import PersonAvatar from "#lib/components/norn/person-avatar.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { Input } from "#lib/components/ui/input/index.js";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import { api } from "#lib/api/index.js";
+	import { attempt, type ApiResult } from "#lib/api/attempt.js";
 	import { keys } from "#lib/api/keys.js";
+	import { withSlot } from "#lib/account/accounts.js";
+	import { Tentative } from "#lib/api/tentative.svelte.js";
+	import { Turns } from "#lib/api/turns.js";
+	import { keepsFocus } from "#lib/keep-focus.js";
+	import { presence } from "#lib/presence.js";
+	import { showFailure, showSuccess } from "#lib/toast/toasts.js";
 	import {
+		memberFailure,
 		memberFailureMessage,
 		membersOf,
-		rosterFor,
 		type MemberFailure,
+		type TeamMember,
 		type TeamRoster,
 	} from "#lib/team/members.js";
-	import { memberName, searchDebounceMs, type Membership } from "#lib/workspace/members.js";
-
-	const candidateLimit = 8;
+	import MemberSearch from "#lib/workspace/member-search.svelte";
+	import { memberName, type Membership } from "#lib/workspace/members.js";
 
 	let {
 		workspace,
@@ -32,7 +37,6 @@
 		failure = null,
 		readOnly = false,
 		archived = false,
-		busy = false,
 	}: {
 		workspace: { id: string; name: string; slug: string };
 		team: { id: string; name: string };
@@ -40,158 +44,142 @@
 		failure?: MemberFailure | null;
 		readOnly?: boolean;
 		archived?: boolean;
-		busy?: boolean;
 	} = $props();
 
-	let changed = $state.raw<TeamRoster | null>(null);
-	let refused = $state.raw<MemberFailure | null>(null);
-	let candidateQuery = $state("");
-	let candidates = $state.raw<Membership[]>([]);
-	let searching = $state(false);
-	let adding = $state("");
-	let removing = $state("");
+	type Change = (held: TeamMember[]) => TeamMember[];
+
+	const changes = new Tentative<Change>();
+	const turns = new Turns();
+	const present = presence();
+
+	type Refused = { accountId: string; failure: MemberFailure };
+
+	let refused = $state.raw<Refused | null>(null);
 	let choosing = $state(false);
-	let candidateDebounce: ReturnType<typeof setTimeout> | undefined;
 
-	const standing = $derived(changed ?? roster);
-	const members = $derived(membersOf(standing));
-	const shown = $derived(refused ?? failure);
-	const working = $derived(busy || adding !== "" || removing !== "");
-	const locked = $derived(working || archived || readOnly);
+	const members = $derived(
+		changes.over(roster).reduce((held, change) => change(held), membersOf(roster))
+	);
+	const homeless = $derived(
+		refused !== null && !members.some((member) => member.accountId === refused?.accountId)
+	);
+	const shown = $derived(homeless ? (refused?.failure ?? null) : failure);
+	const locked = $derived(archived || readOnly);
 
-	$effect(() => () => clearTimeout(candidateDebounce));
+	async function act(
+		change: Change,
+		accountId: string,
+		run: () => Promise<ApiResult<unknown>>,
+		missed: string
+	): Promise<boolean> {
+		const id = changes.begin(change);
 
-	async function findCandidates(query: string) {
-		if (!query) {
-			candidates = [];
+		refused = null;
 
-			return;
+		const outcome = await turns.take(accountId, () => attempt({ run }));
+
+		if (outcome.kind === "done") {
+			changes.settle(id, roster);
+			void invalidate(keys.page(page.route.id));
+			void invalidate(keys.teams(workspace.id));
+
+			return true;
 		}
 
-		searching = true;
+		changes.drop(id);
 
-		try {
-			const { data: found } = await api.GET("/workspaces/{workspaceId}/members", {
-				params: { path: { workspaceId: workspace.id }, query: { query, limit: candidateLimit } },
-			});
+		const failed = memberFailure(outcome);
 
-			candidates = (found?.members ?? []).filter(
-				(candidate) => !members.some((member) => member.accountId === candidate.accountId)
-			);
-		} catch {
-			candidates = [];
-		} finally {
-			searching = false;
-		}
+		if (present.here) refused = { accountId, failure: failed };
+		else showFailure(`${missed} ${memberFailureMessage(failed)}`);
+
+		return false;
+	}
+
+	function join(member: TeamMember, target: { id: string; name: string }): Promise<boolean> {
+		const { id: workspaceId } = workspace;
+
+		return act(
+			(held) => [...held.filter((other) => other.accountId !== member.accountId), member],
+			member.accountId,
+			() =>
+				api.POST("/workspaces/{workspaceId}/teams/{teamId}/members", {
+					params: { path: { workspaceId, teamId: target.id } },
+					body: { accountId: member.accountId },
+				}),
+			`${member.displayName} is not on ${target.name}.`
+		);
+	}
+
+	async function add(candidate: Membership) {
+		const displayName = memberName(candidate);
+		const target = { id: team.id, name: team.name };
+		const joined = await join(
+			{
+				teamId: target.id,
+				accountId: candidate.accountId,
+				displayName,
+				email: candidate.email ?? "",
+			},
+			target
+		);
+
+		if (joined) showSuccess(`Added ${displayName} to ${target.name}`);
+	}
+
+	async function remove(member: TeamMember) {
+		const target = { id: team.id, name: team.name };
+		const { id: workspaceId } = workspace;
+		const left = await act(
+			(held) => held.filter((other) => other.accountId !== member.accountId),
+			member.accountId,
+			() =>
+				api.DELETE("/workspaces/{workspaceId}/teams/{teamId}/members/{accountId}", {
+					params: {
+						path: { workspaceId, teamId: target.id, accountId: member.accountId },
+					},
+				}),
+			`${member.displayName} is still on ${target.name}.`
+		);
+
+		if (!left) return;
+
+		showSuccess(`Removed ${member.displayName} from ${target.name}`, {
+			action: "Undo",
+			onaction: () => void join(member, target),
+		});
 	}
 
 	function openChoosing() {
-		clearTimeout(candidateDebounce);
-		candidateQuery = "";
-		candidates = [];
 		refused = null;
 		choosing = true;
 	}
-
-	function searchCandidates(value: string) {
-		candidateQuery = value;
-		clearTimeout(candidateDebounce);
-		candidateDebounce = setTimeout(() => void findCandidates(value), searchDebounceMs);
-	}
-
-	async function addMember(accountId: string) {
-		adding = accountId;
-		refused = null;
-
-		try {
-			const { data: added, error } = await api.POST(
-				"/workspaces/{workspaceId}/teams/{teamId}/members",
-				{
-					params: { path: { workspaceId: workspace.id, teamId: team.id } },
-					body: { accountId },
-				}
-			);
-
-			if (added) {
-				changed = { kind: "added", members: [...members, added], member: added };
-				candidates = candidates.filter((candidate) => candidate.accountId !== accountId);
-				await invalidate(keys.page(page.route.id));
-
-				return;
-			}
-
-			if (error?.status === 403) {
-				refused = { kind: "forbidden" };
-
-				return;
-			}
-
-			if (error && "code" in error && error.code === "team_member_exists") {
-				refused = { kind: "already_member" };
-
-				return;
-			}
-
-			refused = error?.status === 404 ? { kind: "not_in_workspace" } : { kind: "unavailable" };
-		} catch {
-			refused = { kind: "unavailable" };
-		} finally {
-			adding = "";
-		}
-	}
-
-	async function removeMember(accountId: string) {
-		removing = accountId;
-		refused = null;
-
-		try {
-			const { error } = await api.DELETE(
-				"/workspaces/{workspaceId}/teams/{teamId}/members/{accountId}",
-				{ params: { path: { workspaceId: workspace.id, teamId: team.id, accountId } } }
-			);
-
-			if (error) {
-				refused = error.status === 403 ? { kind: "forbidden" } : { kind: "unavailable" };
-
-				return;
-			}
-
-			changed = rosterFor(members.filter((member) => member.accountId !== accountId));
-			await invalidate(keys.page(page.route.id));
-		} catch {
-			refused = { kind: "unavailable" };
-		} finally {
-			removing = "";
-		}
-	}
 </script>
 
-<div class="flex flex-col gap-4">
-	{#if shown && !choosing}
-		<Notice variant="destructive" title="Couldn’t update team membership">
-			{memberFailureMessage(shown)}
-		</Notice>
-	{/if}
-
-	{#if standing.kind === "loading"}
+<div class="flex flex-col gap-4" {@attach keepsFocus}>
+	{#if roster.kind === "loading"}
 		<Skeleton class="h-20" aria-busy="true" />
-	{:else if standing.kind === "unavailable"}
-		<SupportingText>
-			We could not load who is on this team.
-		</SupportingText>
+	{:else if roster.kind === "unavailable"}
+		<LoadFailure resource="who is on this team" retry />
 	{:else if members.length === 0}
 		<SupportingText>Nobody is on this team yet.</SupportingText>
 	{:else}
 		<ul class="flex flex-col rounded-lg border border-line-default" aria-live="polite">
 			{#each members as member (member.accountId)}
-				<MemberRow accountId={member.accountId} name={member.displayName} email={member.email}>
-					{#if !archived && !readOnly}
+				<MemberRow
+					accountId={member.accountId}
+					name={member.displayName}
+					email={member.email}
+					failure={refused?.accountId === member.accountId
+						? memberFailureMessage(refused.failure)
+						: null}
+				>
+					{#if !locked}
 						<Button
 							variant="ghost"
 							size="icon-sm"
-							disabled={locked}
 							aria-label="Remove {member.displayName} from {team.name}"
-							onclick={() => void removeMember(member.accountId)}
+							onclick={() => void remove(member)}
 						>
 							<X aria-hidden="true" />
 						</Button>
@@ -201,9 +189,15 @@
 		</ul>
 	{/if}
 
-	{#if !archived && !readOnly}
+	{#if shown && !choosing}
+		<Notice variant="destructive" title="Couldn’t update team membership">
+			{memberFailureMessage(shown)}
+		</Notice>
+	{/if}
+
+	{#if !locked && roster.kind !== "unavailable"}
 		<div>
-			<Button variant="secondary" disabled={busy || removing !== ""} onclick={openChoosing}>
+			<Button variant="secondary" onclick={openChoosing}>
 				<Chisel name="invite" />
 				Add someone
 			</Button>
@@ -222,65 +216,25 @@
 
 		{#if refused}
 			<Notice variant="destructive" title="Couldn’t update team membership">
-				{memberFailureMessage(refused)}
+				{memberFailureMessage(refused.failure)}
 			</Notice>
 		{/if}
 
-		<div class="flex flex-col gap-2" role="search">
-			<label for="team-member-search" class="text-sm font-medium text-ink-900">
-				Search {workspace.name}
-			</label>
-			<Input
-				id="team-member-search"
-				type="search"
-				enterkeyhint="search"
-				autocapitalize="none"
-				spellcheck="false"
-				placeholder="Name or email"
-				disabled={working}
-				value={candidateQuery}
-				oninput={(event) => searchCandidates(event.currentTarget.value)}
-			/>
-
-			{#if candidateQuery && candidates.length === 0 && !searching}
-				<SupportingText>
-					Nobody in {workspace.name} matches “{candidateQuery}”.
-					<Button
-						href="/invite-teammates?workspace={workspace.slug}"
-						variant="link"
-						size="inline"
-					>
-						Invite them to {workspace.name}
-					</Button>
-					first.
-				</SupportingText>
-			{:else if candidates.length > 0}
-				<RowGroup as="ul">
-					{#each candidates as candidate (candidate.accountId)}
-						<li>
-							<Button
-								variant="ghost"
-								size="option"
-								disabled={working}
-								onclick={() => void addMember(candidate.accountId)}
-							>
-								<PersonAvatar
-									accountId={candidate.accountId}
-									name={memberName(candidate)}
-									size="sm"
-								/>
-								<span class="min-w-0 flex-1 truncate text-left text-md text-ink-900">
-									{memberName(candidate)}
-								</span>
-								<span class="shrink-0 text-sm text-muted-foreground">
-									{adding === candidate.accountId ? "Adding" : "Add"}
-								</span>
-							</Button>
-						</li>
-					{/each}
-				</RowGroup>
-			{/if}
-		</div>
+		<MemberSearch
+			workspaceId={workspace.id}
+			label="Search {workspace.name}"
+			placeholder="Name or email"
+			present={members.map((member) => member.accountId)}
+			onpick={(candidate) => void add(candidate)}
+		>
+			{#snippet nobody(query)}
+				Nobody in {workspace.name} matches “{query}”.
+				<Button href={withSlot(`/invite-teammates?workspace=${workspace.slug}`, page.data.member?.slot ?? null)} variant="link" size="inline">
+					Invite them to {workspace.name}
+				</Button>
+				first.
+			{/snippet}
+		</MemberSearch>
 
 		<Dialog.Footer>
 			<Button variant="secondary" onclick={() => (choosing = false)}>Done</Button>

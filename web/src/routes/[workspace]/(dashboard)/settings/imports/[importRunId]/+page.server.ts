@@ -1,12 +1,12 @@
 import { keys } from "#lib/api/keys.js";
 import {
 	configured,
-	memberPageSize,
 	type ImportRun,
 	type ImportRunView,
 	type ImportTargets,
 } from "#lib/imports/imports.js";
-import type { Team } from "#lib/team/teams.js";
+import { memberName } from "#lib/workspace/members.js";
+import type { WorkspaceScopeReader } from "#lib/workspace/scope.server.js";
 import type { PageServerLoad } from "./$types";
 
 export type ImportRunPageData = {
@@ -15,95 +15,54 @@ export type ImportRunPageData = {
 
 type Api = App.Locals["api"];
 
-function resumesAt(response: Response): string | undefined {
-	const seconds = Number(response.headers.get("retry-after"));
-
-	if (!Number.isFinite(seconds) || seconds <= 0) return undefined;
-
-	return new Date(Date.now() + seconds * 1000).toISOString();
-}
-
 async function targetsFor(
 	api: Api,
-	workspaceId: string,
-	teams: Team[]
+	scope: WorkspaceScopeReader,
+	workspaceId: string
 ): Promise<ImportTargets> {
-	const path = { workspaceId };
-	const active = teams.filter((team) => team.status === "active");
-
-	const [members, projects, labels, states] = await Promise.all([
-		api.GET("/workspaces/{workspaceId}/members", {
-			params: { path, query: { limit: memberPageSize } },
-		}),
-		api.GET("/workspaces/{workspaceId}/projects", { params: { path } }),
-		api.GET("/workspaces/{workspaceId}/labels", { params: { path } }),
-		Promise.all(
-			active.map((team) =>
-				api.GET("/workspaces/{workspaceId}/teams/{teamId}/states", {
-					params: { path: { workspaceId, teamId: team.id } },
-				})
-			)
-		),
+	const params = { path: { workspaceId } };
+	const [teams, members, labels, states, projects] = await Promise.all([
+		scope.teams(),
+		scope.members(),
+		api.GET("/workspaces/{workspaceId}/labels", { params }),
+		api.GET("/workspaces/{workspaceId}/states", { params }),
+		api.GET("/workspaces/{workspaceId}/projects", { params }),
 	]);
+	const active = teams?.filter((team) => team.status === "active") ?? null;
+	const keyOf = new Map(active?.map((team) => [team.id, team.key]));
 
 	return {
-		members: (members.data?.members ?? [])
+		members: (members ?? [])
 			.filter((member) => !member.deactivatedAt)
 			.map((member) => ({
 				id: member.accountId,
-				name: member.displayName ?? member.email ?? member.accountId,
+				name: memberName(member),
 				detail: member.email,
 			})),
-		teams: active.map((team) => ({ id: team.id, name: team.name, detail: team.key })),
-		projects: (projects.data ?? []).map((project) => ({
-			id: project.id,
-			name: project.name,
-		})),
-		labels: (labels.data ?? []).map((label) => ({
-			id: label.id,
-			name: label.name,
-			color: label.color,
-		})),
-		states: states.flatMap((listed, index) =>
-			(listed.data ?? []).map((state) => ({
-				id: state.id,
-				name: state.name,
-				detail: active[index]?.key,
-			}))
-		),
+		teams: active?.map((team) => ({ id: team.id, name: team.name, detail: team.key })) ?? null,
+		projects: projects.data?.map((project) => ({ id: project.id, name: project.name })) ?? null,
+		labels:
+			labels.data?.map((label) => ({ id: label.id, name: label.name, color: label.color })) ?? null,
+		states:
+			(active &&
+				states.data
+					?.filter((state) => keyOf.has(state.teamId))
+					.map((state) => ({ id: state.id, name: state.name, detail: keyOf.get(state.teamId) }))) ??
+			null,
 	};
 }
 
 async function draftView(api: Api, workspaceId: string, run: ImportRun): Promise<ImportRunView> {
-	if (!configured(run)) return { kind: "connect", run };
+	if (configured(run)) return { kind: "asking", run };
 
-	const catalogue = await api.GET("/workspaces/{workspaceId}/imports/{importRunId}/catalogue", {
-		params: { path: { workspaceId, importRunId: run.id } },
+	const sources = await api.GET("/workspaces/{workspaceId}/imports/sources", {
+		params: { path: { workspaceId } },
 	});
 
-	if (catalogue.error) {
-		switch (catalogue.response.status) {
-			case 429:
-				return { kind: "rate_limited", run, resumesAt: resumesAt(catalogue.response) };
-			case 502:
-				return {
-					kind: "source_refused",
-					run,
-					reason: "reason" in catalogue.error ? catalogue.error.reason : undefined,
-				};
-			case 503:
-				return { kind: "encryption_unavailable", run };
-			case 403:
-				return { kind: "forbidden" };
-			default:
-				return { kind: "unavailable" };
-		}
-	}
-
 	return {
-		kind: "catalogue",
+		kind: "connect",
 		run,
-		catalogue: catalogue.data ?? { scopes: [], columns: [], notes: [] },
+		maxFileBytes: sources.data?.find((source) => source.kind === run.sourceKind)?.maxFileBytes,
 	};
 }
 
@@ -127,12 +86,13 @@ export const load: PageServerLoad = async ({
 	route,
 	locals,
 	params,
-	parent,
+	url,
 }): Promise<ImportRunPageData> => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace, teams } = await parent();
-
+	const { workspace } = await scope.reach();
 	const path = { workspaceId: workspace.id, importRunId: params.importRunId };
 
 	const found = await locals.api.GET("/workspaces/{workspaceId}/imports/{importRunId}", {
@@ -160,7 +120,7 @@ export const load: PageServerLoad = async ({
 				locals.api.GET("/workspaces/{workspaceId}/imports/{importRunId}/mappings", {
 					params: { path },
 				}),
-				targetsFor(locals.api, workspace.id, teams ?? []),
+				targetsFor(locals.api, scope, workspace.id),
 			]);
 
 			if (!plan.data) return { view: { kind: "unavailable" } };

@@ -1,35 +1,37 @@
 <script lang="ts">
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import { sectionPanel } from "#lib/components/norn/section-panel.svelte";
 	import AgentScopePicker from "./agent-scope-picker.svelte";
 	import * as NativeSelect from "#lib/components/ui/native-select/index.js";
-	import { defaults, superForm } from "sveltekit-superforms";
+	import { defaults, setError, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
 	import * as Form from "#lib/components/ui/form/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import type { Project } from "#lib/projects/projects.js";
+	import type { ProjectSummary } from "#lib/projects/projects.js";
 	import { agentScopes, type AgentScope } from "./agents";
 	import { agentScopeSchema } from "./agent-scope-schema";
+	import type { AgentSaveRefusal } from "./agent-record";
 
 	let {
 		scope,
 		projectId,
 		projects,
 		mayOpenToWorkspace,
-		locked = false,
 		onsave,
 	}: {
 		scope: AgentScope;
 		projectId: string;
-		projects: Project[];
+		projects: ProjectSummary[];
 		mayOpenToWorkspace: boolean;
-		locked?: boolean;
-		onsave: (input: { scope: AgentScope; projectId: string }) => Promise<boolean>;
+		onsave: (input: { scope: AgentScope; projectId: string }) => Promise<AgentSaveRefusal | null>;
 	} = $props();
 
 	// svelte-ignore state_referenced_locally
 	const opened = { scope, projectId };
 
 	let held = $state(opened);
+
+	let failure = $state<string | null>(null);
 
 	const form = superForm(defaults(opened, zod4(agentScopeSchema)), {
 		id: "agent-scope-form",
@@ -40,7 +42,13 @@
 		onUpdate: async ({ form: pending }) => {
 			if (!pending.valid) return;
 
-			if (await onsave(pending.data)) held = { ...pending.data };
+			failure = null;
+
+			const refused = await onsave(pending.data);
+
+			if (!refused) held = { ...pending.data };
+			else if (refused.onField) setError(pending, "projectId", refused.line);
+			else failure = refused.line;
 		},
 	});
 
@@ -71,7 +79,7 @@
 			options={offered}
 			bind:scope={$formData.scope}
 			bind:projectId={$formData.projectId}
-			disabled={locked || $submitting}
+			disabled={$submitting}
 		/>
 		<Form.FieldErrors />
 	</Form.Fieldset>
@@ -84,7 +92,7 @@
 					<NativeSelect.Root
 						{...props}
 						bind:value={$formData.projectId}
-						disabled={locked || $submitting}
+						disabled={$submitting}
 						class="max-w-sm"
 					>
 						<NativeSelect.Option value="">Choose a project</NativeSelect.Option>
@@ -98,9 +106,11 @@
 		</Form.Field>
 	{/if}
 
+	<ControlFailure line={failure} />
+
 	<div class="flex justify-end">
-		<Button type="submit" size="sm" disabled={locked || $submitting || !dirty}>
-			{$submitting ? "Saving…" : "Save scope"}
+		<Button type="submit" size="sm" loading={$submitting} disabled={!dirty}>
+			Save scope
 		</Button>
 	</div>
 </form>

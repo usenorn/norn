@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { components } from "#lib/api/dashboard.gen.js";
+import type { Team } from "./teams";
 
 type TeamColor = components["schemas"]["TeamColor"];
 type TeamEstimation = components["schemas"]["TeamEstimation"];
@@ -33,4 +34,12 @@ export const teamSettingsSchema = z.object({
 	visibility: z.enum(["public", "private"]).default("public"),
 });
 
+export const teamSettingsFields = teamSettingsSchema.keyof().options;
+
 export type TeamSettingsInput = z.infer<typeof teamSettingsSchema>;
+
+export function teamSettingsValues(team: Team): TeamSettingsInput {
+	const { name, description, icon, iconColor, estimation, visibility } = team;
+
+	return { name, description, icon, iconColor, estimation, visibility };
+}

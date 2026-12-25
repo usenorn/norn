@@ -11,9 +11,10 @@
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import Notice from "#lib/components/norn/notice.svelte";
 	import { tick, untrack } from "svelte";
-	import { goto, invalidate } from "$app/navigation";
+	import { goto } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { keys } from "#lib/api/keys.js";
-	import { page } from "$app/state";
+	import { navigating, page } from "$app/state";
 	import ChevronDown from "@lucide/svelte/icons/chevron-down";
 	import CircleHelp from "@lucide/svelte/icons/circle-help";
 	import Folder from "@lucide/svelte/icons/folder";
@@ -29,23 +30,27 @@
 	import ProgressBar from "#lib/components/norn/progress-bar.svelte";
 	import StatusIcon from "#lib/components/norn/status-icon.svelte";
 	import TeamKey from "#lib/components/norn/team-key.svelte";
-	import LabelPicker from "#lib/labels/label-picker.svelte";
-	import { setIssueLabels, type LabelsOutcome } from "#lib/labels/set-issue-labels.js";
-	import type { Label } from "#lib/labels/labels.js";
+	import { setIssueLabels } from "#lib/labels/set-issue-labels.js";
+	import type { IssueLabel, Label } from "#lib/labels/labels.js";
 	import BulkBar, { type BulkPicker } from "#lib/issues/bulk-bar.svelte";
 	import ShortcutBar from "#lib/shortcuts/shortcut-bar.svelte";
 	import { bindShortcuts, useShortcuts } from "#lib/shortcuts/registry.svelte.js";
 	import { listCursor } from "#lib/shortcuts/list-cursor.svelte.js";
-	import { showFailure, showSuccess, showToast } from "#lib/toast/toasts.js";
-	import { announceCreated } from "./created-toast";
+	import { offerUndo, withdrawUndo } from "#lib/issues/undo.js";
+	import { showFailure, showSuccess } from "#lib/toast/toasts.js";
+	import { announceCreated, answerRefusal } from "./created-toast";
 	import { attempt, outcomeLine, unknownLine, type Outcome } from "#lib/api/attempt.js";
 	import { statusIndexOf } from "#lib/issues/set-status.js";
 	import BulkResult from "#lib/issues/bulk-result.svelte";
 	import IssueCard from "#lib/issues/issue-card.svelte";
 	import { registerNewIssue, useNewIssue } from "#lib/issues/new-issue.svelte.js";
 	import { registerCommandTargets } from "#lib/command/scope.svelte.js";
-	import PriorityPicker from "#lib/issues/priority-picker.svelte";
-	import PropertyPicker from "#lib/issues/property-picker.svelte";
+	import RepeatedIconSource from "#lib/components/norn/repeated-icon-source.svelte";
+	import { blankLabels } from "#lib/labels/row-labels.svelte";
+	import { admitted } from "#lib/layout/first-rows.js";
+	import { RowBudget } from "#lib/layout/row-budget.svelte.js";
+	import RowPicker from "#lib/issues/row-picker.svelte";
+	import type { RowEditable } from "#lib/issues/row-editing.js";
 	import DisplayMenu from "#lib/issues/display-menu.svelte";
 	import FilterBar from "#lib/issues/filter-bar.svelte";
 	import {
@@ -57,6 +62,7 @@
 	import { linkTo } from "#lib/issues/linking.js";
 	import { withReturn } from "#lib/issues/return-to-list.js";
 	import { edgeScroll, type TouchDragHandlers } from "#lib/issues/touch-drag.js";
+	import { handOver } from "#lib/issues/queue.js";
 	import { rememberOrder } from "#lib/issues/visit-order.js";
 	import { failures, rangeBetween, settled, type BulkActionResult } from "#lib/issues/bulk.js";
 	import { api } from "#lib/api/index.js";
@@ -79,6 +85,13 @@
 		issueTabs,
 		orderings,
 		tabLabels,
+		carriesDisplay,
+		displayCookie,
+		keepDisplay,
+		presentationOf,
+		readDisplay,
+		readLayout,
+		readTab,
 		writeDisplay,
 	} from "#lib/issues/display.js";
 	import {
@@ -86,11 +99,19 @@
 		pagesOf,
 		withFailure,
 		withLoading,
+		withAnswer,
 		withPage,
+		withRefreshed,
 		type BoardPages,
 	} from "#lib/issues/paging.js";
 	import { columnQuery, tallyTotal } from "#lib/issues/filter.js";
-	import { withEdit, without, type PendingEdit } from "#lib/issues/pending.js";
+	import { bulkFields, lastPerIssue, perIssue, type PendingEdit } from "#lib/issues/pending.js";
+	import type { components } from "#lib/api/dashboard.gen.js";
+	import { Tentative } from "#lib/api/tentative.svelte.js";
+	import { Turns } from "#lib/api/turns.js";
+	import { useRealtime } from "#lib/realtime/connection.svelte.js";
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
+	import SaveViewForm from "#lib/views/save-view-form.svelte";
 	import type { NewIssuePrefill } from "#lib/issues/new-issue-schema.js";
 	import {
 		settledWith,
@@ -107,7 +128,10 @@
 		stayedPut,
 		type DropTarget,
 		type PendingMove,
+		keyOf,
+		type IssueMove,
 	} from "#lib/issues/drop.js";
+	import type { IssueChange } from "#lib/issues/issue-edits.svelte.js";
 	import { expectedVersion, remember } from "#lib/issues/versions.js";
 	import {
 		columnFilter,
@@ -122,11 +146,12 @@
 	import type { WorkflowState } from "#lib/team/states.js";
 	import { assignees } from "#lib/workspace/members.js";
 	import { workspacePath } from "#lib/workspace/navigation.js";
-	import { cycleWindow } from "#lib/time.js";
+	import { cycleWindow, onCalendarDate } from "#lib/time.js";
 	import { cyclingTeams, openCycles, type TeamCyclesRead } from "#lib/cycles/cycles.js";
 	import type { IssuesListingData, IssuesListingScope, IssuesPreview } from "./listing";
+	import { gather } from "#lib/api/listed.js";
+	import type { Changes } from "#lib/issues/linking.js";
 	import Retry from "#lib/components/norn/retry.svelte";
-	import { Pending } from "#lib/api/pending.svelte.js";
 	import { Watch } from "#lib/api/watch.svelte.js";
 
 	let {
@@ -146,14 +171,14 @@
 	const at = $derived((path: string) => workspacePath(slug, path));
 
 	let pages = $state.raw<BoardPages>(noPages);
-	let moves = $state.raw<PendingMove[]>([]);
-	let edits = $state.raw<PendingEdit[]>([]);
+	const moves = new Tentative<PendingMove>();
+	const edits = new Tentative<PendingEdit>();
+	const turns = new Turns();
+	const realtime = useRealtime();
 	let creations = $state.raw<IssueCreation[]>([]);
 
 	let dragging = $state<string | null>(null);
 	let dropTarget = $state<DropTarget | null>(null);
-	let viewFailure = $state<string | null>(null);
-	const rowPending = new Pending();
 
 	const team = $derived(preview?.team ?? data.team);
 	const states = $derived(preview?.states ?? data.states ?? []);
@@ -161,7 +186,38 @@
 	const members = $derived(preview?.members ?? data.members ?? []);
 	const people = $derived(assignees(members));
 	const labels = $derived(preview?.labels ?? data.labels ?? []);
-	const display = $derived(preview?.display ?? data.display);
+	const inPlace = $derived(
+		!current && page.shallow?.url.pathname === basePath ? page.shallow.url.searchParams : null
+	);
+	const display = $derived.by(() => {
+		const loaded = preview?.display ?? data.display;
+
+		return inPlace
+			? { ...loaded, ...presentationOf(readDisplay(inPlace, surfaceDefaults.issues)) }
+			: loaded;
+	});
+	const layout = $derived(inPlace ? readLayout(inPlace) : data.layout);
+	const arrivingAt = $derived(
+		!current && navigating.to && !navigating.shallow && navigating.to.url.pathname === basePath
+			? navigating.to.url.searchParams
+			: null
+	);
+	const chosen = $derived(arrivingAt && carriesDisplay(arrivingAt) ? arrivingAt : null);
+	const chosenDisplay = $derived(chosen ? readDisplay(chosen, surfaceDefaults.issues) : display);
+	const chosenTab = $derived(chosen ? readTab(chosen) : data.tab);
+
+	$effect(() => {
+		if (current || preview || !carriesDisplay(inPlace ?? page.url.searchParams)) return;
+
+		keepDisplay(
+			displayCookie("issues", page.data.member?.id ?? "", data.workspace.id),
+			writeDisplay(display, layout, data.tab)
+		);
+	});
+
+	function present(changes: Changes) {
+		void goto(linkWith(changes), { shallow: !current, replace: !current, reset: false });
+	}
 	const facets = $derived(preview?.facets ?? data.facets);
 
 	const base = $derived(preview?.issues ?? data.issues);
@@ -180,10 +236,47 @@
 
 	$effect(() => {
 		base;
-		moves = [];
-		edits = [];
 		creations = unsettled(untrack(() => creations));
+		untrack(() => void refreshPages());
 	});
+
+	async function refreshPages() {
+		const loaded = base;
+		const from = signature;
+		const extra = Object.entries(pagesOf(pages, from)).filter(([, held]) => held.issues.length > 0);
+
+		await Promise.all(
+			extra.map(async ([key, held]) => {
+				const first =
+					display.grouping === "none"
+						? data.nextCursor
+						: tallies?.find((tally) => tally.key === key)?.nextCursor;
+				const fresh = await gather(
+					(cursor) => readColumn(key, cursor),
+					first ?? undefined,
+					held.issues.length
+				);
+
+				if (!fresh || base !== loaded || pagesOf(pages, from)[key] !== held) return;
+
+				pages = withRefreshed(pages, from, key, fresh.rows, fresh.nextCursor);
+			})
+		);
+	}
+
+	async function readColumn(key: string, cursor: string) {
+		const read = await attempt({
+			run: () =>
+				api.POST("/workspaces/{workspaceId}/issues/query", {
+					params: { path: { workspaceId: data.workspace.id } },
+					body: columnQuery(data.query, columnFilter(display.grouping, key), cursor),
+				}),
+		});
+
+		return read.kind === "done"
+			? { rows: read.value.issues, nextCursor: read.value.nextCursor }
+			: null;
+	}
 
 	const arriving = $derived(creations.map((creation) => creation.issue));
 	const draftIDs = $derived(new Set(unsettled(creations).map((creation) => creation.issue.id)));
@@ -218,12 +311,18 @@
 			},
 			held,
 			{ name: scopeName, teams: teams.length },
-			{ showEmpty: display.showEmpty, moves, edits, creations: arriving }
+			{
+				showEmpty: display.showEmpty,
+				moves: lastPerIssue(moves.over(base)),
+				edits: perIssue(edits.over(base)),
+				creations: arriving,
+			}
 		)
 	);
 	const columns = $derived(board.kind === "ready" ? board.columns : []);
-	const names = $derived(
-		new Map(members.map((member) => [member.accountId, member.displayName ?? ""]))
+	const nameOfPerson = $derived(
+		(accountId: string | undefined) =>
+			members.find((member) => member.accountId === accountId)?.displayName
 	);
 	const flat = $derived(columns.flatMap((column) => column.issues));
 	const referenceWidth = $derived(referenceColumns(flat));
@@ -271,7 +370,7 @@
 
 		for (const [kind, value] of Object.entries(facets)) if (value) q.set(kind, value);
 
-		for (const [key, value] of writeDisplay(display, data.layout, data.tab)) q.set(key, value);
+		for (const [key, value] of writeDisplay(display, layout, data.tab)) q.set(key, value);
 
 		return q;
 	});
@@ -280,12 +379,25 @@
 		linkTo(basePath, params, changes)
 	);
 
+	function switchLayout(event: MouseEvent, layout: "board" | null) {
+		if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+
+		event.preventDefault();
+		present({ layout });
+	}
+
 	const cleared = $derived(clearedLink(pickableFacets, linkWith));
 
 	const returnTo = $derived(linkWith({}));
 	const issueHref = $derived((reference: string) =>
 		withReturn(at(`/issues/${reference}`), returnTo)
 	);
+
+	$effect(() => {
+		if (current || preview) return;
+
+		handOver(returnTo, { kind: "issues", basePath, listing: { ...data, display, layout } });
+	});
 
 	$effect(() => {
 		if (current) return;
@@ -312,8 +424,8 @@
 		due: dueEntries(),
 	});
 
-	function announce(message: string, undo?: () => Promise<void>, href?: string) {
-		showSuccess(message, { href, onaction: undo && (() => void undo()) });
+	function announce(message: string, undo: () => Promise<void>, href: string) {
+		return showSuccess(message, { href, onaction: () => void undo() });
 	}
 
 	function refusedLine(outcome: Outcome<unknown>): string {
@@ -322,12 +434,17 @@
 			: unknownLine;
 	}
 
+	function catchUp() {
+		if (realtime?.connected) realtime.refetch(keys.issues(data.workspace.id));
+		else void invalidate(keys.issues(data.workspace.id));
+	}
+
 	async function patch(
 		issue: Issue,
-		body: Record<string, unknown>,
-		options: { reload?: boolean } = {}
+		body: IssueChange,
+		regroups = true
 	): Promise<Outcome<unknown>> {
-		const outcome = await attempt({
+		const outcome = await attempt<unknown>({
 			run: () =>
 				api.PATCH("/workspaces/{workspaceId}/issues/{issueId}", {
 					params: { path: { workspaceId: data.workspace.id, issueId: issue.id } },
@@ -335,16 +452,14 @@
 				}),
 		});
 
-		if (outcome.kind === "done") remember(outcome.value);
-
-		if (outcome.kind !== "done") {
+		if (outcome.kind === "done") {
+			remember(outcome.value);
+			pages = withAnswer(pages, outcome.value);
+		} else {
 			showFailure(refusedLine(outcome), { href: at(`/issues/${issue.reference}`) });
-			await invalidate(keys.page(page.route.id));
-
-			return outcome;
 		}
 
-		if (options.reload !== false) await invalidate(keys.page(page.route.id));
+		if (regroups || outcome.kind !== "done") catchUp();
 
 		return outcome;
 	}
@@ -353,47 +468,42 @@
 		return flat.find((candidate) => candidate.id === issue.id) ?? issue;
 	}
 
-	function change(
-		issue: Issue,
-		body: Record<string, unknown>,
-		previous: Record<string, unknown>,
-		message: string,
-		optimistic: Partial<Issue>
-	) {
-		return rowPending.once(issue.id, () => changing(issue, body, previous, message, optimistic));
+	async function edit(issue: Issue, body: IssueChange, fields: Partial<Issue>): Promise<boolean> {
+		withdrawUndo([issue.id], Object.keys(fields));
+
+		const id = edits.begin({ issueId: issue.id, fields });
+		const outcome = await turns.take(issue.id, () => patch(asLoaded(issue), body));
+
+		if (outcome.kind === "done") edits.settle(id, base);
+		else edits.drop(id);
+
+		return outcome.kind === "done";
 	}
 
-	async function changing(
+	async function change(
 		issue: Issue,
-		body: Record<string, unknown>,
-		previous: Record<string, unknown>,
+		body: IssueChange,
+		previous: IssueChange,
 		message: string,
 		optimistic: Partial<Issue>
 	) {
-		edits = withEdit(edits, issue.id, optimistic);
+		const before = Object.fromEntries(
+			Object.keys(optimistic).map((field) => [field, issue[field as keyof Issue]])
+		) as Partial<Issue>;
 
-		const outcome = await patch(issue, body, { reload: false });
+		if (!(await edit(issue, body, optimistic))) return;
 
-		if (outcome.kind !== "done") {
-			edits = without(edits, issue.id);
-
-			return;
-		}
-
-		announce(
-			message,
-			async () => {
-				const undone = await patch(asLoaded(issue), previous, { reload: false });
-
-				if (undone.kind !== "done") return;
-
-				edits = without(edits, issue.id);
-				await invalidate(keys.page(page.route.id));
-			},
-			at(`/issues/${issue.reference}`)
+		offerUndo(
+			issue.id,
+			Object.keys(optimistic),
+			announce(
+				message,
+				async () => {
+					if (await edit(issue, previous, before)) showSuccess(`Put ${issue.reference} back`);
+				},
+				at(`/issues/${issue.reference}`)
+			)
 		);
-
-		await invalidate(keys.page(page.route.id));
 	}
 
 	async function setState(issue: Issue, stateId: string) {
@@ -422,11 +532,10 @@
 		);
 	}
 
-	async function setAssignee(issue: Issue, accountId: string) {
+	async function setAssignee(issue: Issue, accountId: string, name: string) {
 		if ((issue.assigneeAccountId ?? "") === accountId) return;
 
 		const held = issue.assigneeAccountId;
-		const name = names.get(accountId) ?? "";
 
 		await change(
 			issue,
@@ -435,68 +544,64 @@
 			accountId === ""
 				? `Unassigned ${issue.reference}`
 				: `Assigned ${issue.reference} to ${name}`,
-			{ assigneeAccountId: accountId || undefined }
+			{ assigneeAccountId: accountId || undefined, assigneeName: name || undefined }
 		);
 	}
 
 	async function changeLabels(issue: Issue, labelIds: string[], picked: Label) {
-		const held = issue.labels.map((label) => label.id);
 		const adding = labelIds.includes(picked.id);
+		const known = [picked, ...labels];
 
-		const outcome = await setLabels(issue, labelIds, () =>
-			withEdit(edits, issue.id, {
-				labels: labelIds.flatMap(
-					(id) => [picked, ...labels].find((label) => label.id === id) ?? []
-				),
-			})
+		const changed = await setLabels(
+			issue,
+			labelIds.flatMap((id) => known.find((label) => label.id === id) ?? [])
 		);
 
-		if (outcome.kind !== "changed") return;
+		if (!changed) return;
 
 		announce(
 			adding
 				? `Added ${picked.name} to ${issue.reference}`
 				: `Removed ${picked.name} from ${issue.reference}`,
 			async () => {
-				const undone = await setLabels(asLoaded(issue), held);
+				const others = asLoaded(issue).labels.filter((label) => label.id !== picked.id);
 
-				if (undone.kind !== "changed") return;
-
-				edits = without(edits, issue.id);
-				await invalidate(keys.page(page.route.id));
+				if (await setLabels(issue, adding ? others : [...others, picked])) showSuccess(`Put ${issue.reference} back`);
 			},
 			at(`/issues/${issue.reference}`)
 		);
-
-		await invalidate(keys.page(page.route.id));
 	}
 
-	async function setLabels(
-		issue: Issue,
-		labelIds: string[],
-		optimistic?: () => PendingEdit[]
-	): Promise<LabelsOutcome> {
-		const held = edits;
+	async function setLabels(issue: Issue, wanted: IssueLabel[]): Promise<boolean> {
+		const id = edits.begin({ issueId: issue.id, fields: { labels: wanted } });
 
 		const outcome = await setIssueLabels({
 			workspaceId: data.workspace.id,
-			issue,
-			labelIds,
-			optimistic: optimistic && (() => (edits = optimistic())),
-			reconcile: () => (edits = held),
+			issue: asLoaded(issue),
+			labelIds: wanted.map((label) => label.id),
 		});
 
-		if (outcome.kind === "refused" || outcome.kind === "uncertain") {
+		if (outcome.kind === "changed") {
+			edits.settle(id, base);
+			pages = withAnswer(pages, outcome.issue);
+			catchUp();
+
+			return true;
+		}
+
+		edits.drop(id);
+
+		if (outcome.kind !== "superseded") {
 			showFailure(
 				outcome.kind === "refused"
 					? issueFailureMessage(readIssueFailure(outcome.problem))
 					: unknownLine,
 				{ href: at(`/issues/${issue.reference}`) }
 			);
-			await invalidate(keys.page(page.route.id));
+			catchUp();
 		}
 
-		return outcome;
+		return false;
 	}
 
 	async function loadColumn(column: IssueColumn) {
@@ -506,26 +611,11 @@
 
 		pages = withLoading(pages, from, column.key);
 
-		try {
-			const { data: next, error } = await api.POST("/workspaces/{workspaceId}/issues/query", {
-				params: { path: { workspaceId: data.workspace.id } },
-				body: columnQuery(
-					data.query,
-					columnFilter(display.grouping, column.key),
-					column.load.cursor
-				),
-			});
+		const next = column.load.cursor ? await readColumn(column.key, column.load.cursor) : null;
 
-			if (error || !next) {
-				pages = withFailure(pages, from, column.key);
-
-				return;
-			}
-
-			pages = withPage(pages, from, column.key, next.issues, next.nextCursor);
-		} catch {
-			pages = withFailure(pages, from, column.key);
-		}
+		pages = next
+			? withPage(pages, from, column.key, next.rows, next.nextCursor)
+			: withFailure(pages, from, column.key);
 	}
 
 	function onDragStart(event: DragEvent, id: string) {
@@ -546,10 +636,7 @@
 		const zone = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-drop-key]");
 		const key = zone?.dataset.dropKey;
 
-		dropTarget =
-			zone && key && dragging && landsIn(dragging, key)
-				? { key, index: insertionIndex(zone, y) }
-				: null;
+		dropTarget = zone && key && dragging ? { key, index: insertionIndex(zone, y) } : null;
 
 		cancelAnimationFrame(gliding);
 
@@ -604,7 +691,7 @@
 	function onDragOver(event: DragEvent, key: string) {
 		event.preventDefault();
 
-		if (!dragging || !landsIn(dragging, key)) {
+		if (!dragging) {
 			if (event.dataTransfer) event.dataTransfer.dropEffect = "none";
 
 			return;
@@ -640,53 +727,101 @@
 
 	async function settleDrop(id: string | null, target: DropTarget) {
 		const issue = flat.find((candidate) => candidate.id === id);
-		if (!issue || !landsIn(id, target.key)) return;
+		if (!issue) return;
 
-		const held = columns.find((candidate) => candidate.key === target.key)?.issues ?? [];
-
-		if (stayedPut(issue, held, target, display.grouping)) return;
-
-		const placed = landing(issue, held, target, display.grouping, display.ordering);
-
-		if (!movedInto(placed.move)) return;
-
-		if (rowPending.busy(issue.id)) return;
-
-		moves = [...moves.filter((held) => held.issueId !== issue.id), placed.pending];
-
-		const outcome = await rowPending.once(issue.id, () =>
-			patch(issue, placed.move, { reload: false })
-		);
-
-		if (!outcome) return;
-
-		if (outcome.kind !== "done") {
-			moves = moves.filter((held) => held.issueId !== issue.id);
+		if (!landsIn(id, target.key)) {
+			showFailure(
+				`${issue.reference} belongs to ${nameOfTeam(issue.teamId) ?? "another team"}, which does not have this status. Nothing moved.`,
+				{ href: at(`/issues/${issue.reference}`) }
+			);
 
 			return;
 		}
 
-		if (changedProperty(placed.move)) {
-			announce(
-				movedMessage(issue, target.key),
-				async () => {
-					const undone = await patch(asLoaded(issue), returning(issue, placed), {
-						reload: false,
-					});
+		const into = columns.find((candidate) => candidate.key === target.key);
+		const held = into?.issues ?? [];
 
-					if (undone.kind !== "done") return;
+		if (stayedPut(issue, held, target, display.grouping)) return;
 
-					moves = moves.filter((held) => held.issueId !== issue.id);
-					await invalidate(keys.page(page.route.id));
-				},
-				at(`/issues/${issue.reference}`)
-			);
+		const placed = landing(issue, held, target, display.grouping, display.ordering, into?.name ?? "");
+
+		if (!movedInto(placed.move)) return;
+
+		const home = display.ordering === "manual" ? neighboursOf(issue) : {};
+
+		withdrawUndo([issue.id], Object.keys(placed.pending.fields));
+
+		const dropped = moves.begin(placed.pending);
+		const outcome = await turns.take(issue.id, () =>
+			patch(asLoaded(issue), placed.move as IssueChange, changedProperty(placed.move))
+		);
+
+		if (outcome.kind !== "done") {
+			moves.drop(dropped);
+
+			return;
 		}
 
-		await invalidate(keys.page(page.route.id));
+		moves.settle(dropped, base);
+
+		if (!changedProperty(placed.move)) return;
+
+		const toast = announce(
+			[movedMessage(issue, target.key), ...carriedLines(issue, placed.move)]
+				.filter(Boolean)
+				.join(" · "),
+			async () => {
+				withdrawUndo([issue.id], Object.keys(placed.pending.fields));
+				moves.drop(dropped);
+
+				const undoing = edits.begin({ issueId: issue.id, fields: issue });
+				const undone = await turns.take(issue.id, () =>
+					patch(asLoaded(issue), { ...returning(issue, placed), ...home } as IssueChange)
+				);
+
+				if (undone.kind === "done") {
+					edits.settle(undoing, base);
+					showSuccess(`Put ${issue.reference} back`);
+
+					return;
+				}
+
+				edits.drop(undoing);
+				moves.settle(moves.begin(placed.pending), base);
+			},
+			at(`/issues/${issue.reference}`)
+		);
+
+		offerUndo(issue.id, Object.keys(placed.pending.fields), toast);
+	}
+
+	function neighboursOf(issue: Issue): Pick<IssueMove, "afterIssueId" | "beforeIssueId"> {
+		const column = columns.find(({ issues }) => issues.some((each) => each.id === issue.id));
+		const around = (column?.issues ?? []).filter((each) => !draftIDs.has(each.id));
+		const place = around.findIndex((each) => each.id === issue.id);
+
+		return { afterIssueId: around[place - 1]?.id, beforeIssueId: around[place + 1]?.id };
+	}
+
+	function carriedLines(issue: Issue, move: IssueMove): string[] {
+		const lines: string[] = [];
+
+		if (move.priority && display.grouping !== "priority" && move.priority !== issue.priority) {
+			lines.push(`priority is now ${priorityLabel(move.priority).toLowerCase()}`);
+		}
+
+		if (move.dueOn && move.dueOn !== issue.dueOn) {
+			lines.push(`due ${onCalendarDate(move.dueOn)}`);
+		} else if (move.clear?.includes("dueOn") && issue.dueOn) {
+			lines.push("due date cleared");
+		}
+
+		return lines;
 	}
 
 	function movedMessage(issue: Issue, key: string): string {
+		if (keyOf(display.grouping, issue) === key) return issue.reference;
+
 		const name = columns.find((column) => column.key === key)?.name ?? "another column";
 
 		switch (display.grouping) {
@@ -734,49 +869,67 @@
 		return back;
 	}
 
-	let saving = $state(false);
-	let viewName = $state("");
-	let savingView = $state(false);
+	let picking = $state.raw<{ issueId: string; property: RowEditable; anchor: HTMLElement } | null>(
+		null
+	);
+	let pickerOpen = $state(false);
 
-	async function saveView(event: SubmitEvent) {
-		event.preventDefault();
+	const picked = $derived(picking && flat.find((issue) => issue.id === picking?.issueId));
 
-		if (!viewName.trim()) return;
-
-		savingView = true;
-		viewFailure = null;
-
-		const outcome = await attempt({
-			run: () =>
-				api.POST("/workspaces/{workspaceId}/saved-views", {
-					params: { path: { workspaceId: data.workspace.id } },
-					body: {
-						name: viewName.trim(),
-						sharing: "personal",
-						filter: data.query.filter,
-						sort: data.query.sort,
-						groupBy: data.query.groupBy,
-					},
-				}),
-		});
-
-		savingView = false;
-
-		if (outcome.kind !== "done") {
-			viewFailure = outcomeLine(outcome, "That view was not saved. Nothing changed — try again.");
+	function pickFor(issueId: string, property: RowEditable, anchor: HTMLElement) {
+		if (pickerOpen && picking?.anchor === anchor) {
+			pickerOpen = false;
 
 			return;
 		}
 
-		viewName = "";
-		saving = false;
-		await invalidate(keys.page(page.route.id));
+		picking = { issueId, property, anchor };
+		pickerOpen = true;
 	}
 
-	let selected = $state(new SvelteSet<string>());
+	const firstRows = 80;
+	const firstCards = 12;
+
+	const budget = new RowBudget({
+		first: untrack(() => (current ? Infinity : firstRows)),
+		step: 50,
+		total: () => flat.length,
+		onlyHydrating: true,
+	});
+
+	const shownColumns = $derived.by(() => {
+		if (budget.whole) return columns.map((column) => ({ column, issues: column.issues }));
+
+		const admits = admitted(
+			columns.map((column) => column.issues.length),
+			budget.rows,
+			layout === "board" && budget.rows === firstRows ? firstCards : Infinity
+		);
+
+		return columns.map((column, at) => ({ column, issues: column.issues.slice(0, admits[at]) }));
+	});
+
+	let saving = $state(false);
+	let selected = $state.raw<ReadonlySet<string>>(new Set());
 	let anchor = $state<string | null>(null);
 	let applying = $state(false);
-	let asked = $state.raw<{ change: Record<string, unknown>; issueIds: string[] } | null>(null);
+	let asked = $state.raw<{
+		change: BulkChange;
+		assigneeName?: string;
+		issueIds: string[];
+		shown: Map<string, number>;
+	} | null>(
+		null
+	);
+	let removing = $state.raw<{ status: "archived" | "pending_deletion"; count: number } | null>(null);
+	let confirmingRemoval = $state(false);
+
+	const stillWorkingLine =
+		"The last change is still being applied. Try again when it finishes.";
+	const mixedTeamsLine =
+		"The selected issues are from different teams, which have different statuses. Select issues from one team.";
+
+	type BulkChange = components["schemas"]["BulkChange"];
 
 	const bulkWatch = new Watch<BulkActionResult>({
 		read: (bulkActionId) =>
@@ -810,6 +963,9 @@
 	});
 
 	const bulk = $derived(preview?.bulk ?? bulkWatch.value ?? null);
+	const bulkBusy = $derived(
+		applying || (bulkWatch.state.kind === "watching" && bulkWatch.value !== undefined && !settled(bulkWatch.value.status))
+	);
 	const orderedIDs = $derived(
 		flat.filter((issue) => !draftIDs.has(issue.id)).map((issue) => issue.id)
 	);
@@ -833,15 +989,9 @@
 			: { kind: "loading", teamId: selectedTeam };
 	});
 
-	$effect(() => {
-		const teamId = selectedTeam;
-
-		if (!teamId || !cycling.has(teamId) || untrack(() => selectionCycles?.teamId) === teamId) return;
-
-		void loadCycles(teamId);
-	});
-
 	async function loadCycles(teamId: string) {
+		if (selectionCycles?.teamId === teamId && selectionCycles.kind !== "failed") return;
+
 		selectionCycles = { kind: "loading", teamId };
 
 		const read = await api
@@ -859,28 +1009,53 @@
 
 	function toggle(id: string, extend = false) {
 		if (extend && anchor) {
-			for (const between of rangeBetween(orderedIDs, anchor, id)) selected.add(between);
-		} else if (selected.has(id)) {
-			selected.delete(id);
-			anchor = id;
-		} else {
-			selected.add(id);
-			anchor = id;
+			selected = new Set([...selected, ...rangeBetween(orderedIDs, anchor, id)]);
+
+			return;
 		}
+
+		selected = selected.has(id)
+			? new Set([...selected].filter((held) => held !== id))
+			: new Set([...selected, id]);
+		anchor = id;
 	}
 
 	function clearSelection() {
-		selected.clear();
+		selected = new Set();
 		anchor = null;
+	}
+
+	function dismissBulk() {
+		if (asked) settleBulk(asked.shown);
 		asked = null;
 		bulkWatch.stop();
 	}
 
-	async function conclude() {
-		selected.clear();
-		anchor = null;
+	function settleBulk(shown: Map<string, number>, unchanged: string[] = []) {
+		for (const [issueId, id] of shown) {
+			if (unchanged.includes(issueId)) edits.drop(id);
+			else edits.settle(id, base);
+		}
+	}
 
-		await invalidate(keys.page(page.route.id));
+	$effect(() => {
+		const visible = new Set(orderedIDs);
+
+		const held = untrack(() => selected);
+		const kept = [...held].filter((id) => visible.has(id));
+
+		if (kept.length < held.size) selected = new Set(kept);
+	});
+
+	async function conclude() {
+		const result = bulkWatch.value;
+		const finished = new Set(asked?.issueIds ?? []);
+
+		selected = new Set([...selected].filter((id) => !finished.has(id)));
+		if (selected.size === 0) anchor = null;
+
+		if (asked) settleBulk(asked.shown, result ? failures(result).map((failed) => failed.issueId) : []);
+		catchUp();
 		await markChanged(asked?.issueIds ?? []);
 	}
 
@@ -892,26 +1067,46 @@
 		}
 	}
 
-	function applyBulk(change: Record<string, unknown>) {
-		return send(change, [...selected]);
+	function applyBulk(change: BulkChange, assigneeName?: string) {
+		return send(change, [...selected], assigneeName);
 	}
 
-	function retryFailed() {
+	async function applyPicked(change: BulkChange, assigneeName?: string) {
+		const failure = await applyBulk(change, assigneeName);
+
+		if (failure) showFailure(failure);
+	}
+
+	async function retryFailed() {
 		const result = bulk;
 
 		if (!result || !asked) return;
 
 		const again = failures(result).map((outcome) => outcome.issueId);
 
-		return send(asked.change, again);
+		const failure = await send(asked.change, again, asked.assigneeName);
+
+		if (failure) showFailure(failure);
 	}
 
-	async function send(change: Record<string, unknown>, issueIds: string[]) {
-		if (issueIds.length === 0) return;
+	async function send(
+		change: BulkChange,
+		issueIds: string[],
+		assigneeName?: string
+	): Promise<string | null> {
+		if (issueIds.length === 0) return null;
+		if (bulkBusy) return stillWorkingLine;
 
 		applying = true;
+		dismissBulk();
+		withdrawUndo(issueIds);
+
+		const fields = bulkFields(change, states, assigneeName);
+		const shown = new Map(
+			fields ? issueIds.map((issueId) => [issueId, edits.begin({ issueId, fields })]) : []
+		);
+
 		concluded = "";
-		bulkWatch.stop();
 
 		const outcome = await attempt({
 			run: () =>
@@ -924,30 +1119,30 @@
 		applying = false;
 
 		if (outcome.kind !== "done") {
-			showFailure(refusedLine(outcome));
+			for (const id of shown.values()) edits.drop(id);
 
-			return;
+			return refusedLine(outcome);
 		}
 
-		asked = { change, issueIds };
+		asked = { change, assigneeName, issueIds, shown };
 
 		bulkWatch.start(outcome.value.id, outcome.value);
+
+		return null;
 	}
 
 	async function settle(outcome: CreationOutcome) {
 		creations = settledWith(creations, outcome);
 
 		if (outcome.kind === "refused") {
-			showToast(outcome.failure);
-
-			if (outcome.input) raising.raise(outcome.input);
+			answerRefusal(outcome, (input) => raising.raise(input));
 
 			return;
 		}
 
 		announceCreated(outcome.issue, at(`/issues/${outcome.issue.reference}`), page.url.origin);
 
-		await invalidate(keys.page(page.route.id));
+		catchUp();
 	}
 
 	function seedFor(key: string): NewIssuePrefill {
@@ -973,6 +1168,7 @@
 	const cursor = listCursor(() => ({
 		rows: flat,
 		referenceOf: (issue) => issue.reference,
+		hrefOf: (issue) => (draftIDs.has(issue.id) ? "" : issueHref(issue.reference)),
 		open: (issue) => {
 			if (!draftIDs.has(issue.id)) void goto(issueHref(issue.reference));
 		},
@@ -1000,7 +1196,22 @@
 				title: issue.title,
 				teamId: issue.teamId,
 			})),
-		onapplied: clearSelection,
+		show: (change, issueIds) => {
+			const fields = bulkFields(change, states, nameOfPerson(change.assigneeId));
+
+			withdrawUndo(issueIds);
+
+			if (!fields) return null;
+
+			const shown = new Map(
+				issueIds.map((issueId) => [issueId, edits.begin({ issueId, fields })])
+			);
+
+			return {
+				settle: (unchanged) => settleBulk(shown, unchanged),
+				drop: () => shown.forEach((id) => edits.drop(id)),
+			};
+		},
 	}));
 
 	registerNewIssue(() => ({
@@ -1008,7 +1219,11 @@
 			teamId: team?.id ?? "",
 			...(chosenProject ? { projectId: chosenProject.id } : {}),
 		},
-		onraising: (key, draft) => (creations = withDraft(creations, key, draft)),
+		onraising: (key, draft) => {
+			creations = withDraft(creations, key, draft);
+
+			return true;
+		},
 		onsettled: settle,
 	}));
 
@@ -1019,16 +1234,22 @@
 			if (issue && !draftIDs.has(issue.id)) toggle(issue.id);
 		},
 		"issue-filter": () => (filterOpen = true),
-		"issue-list": () => void goto(linkWith({ layout: null })),
-		"issue-board": () => void goto(linkWith({ layout: "board" })),
+		"issue-list": () => present({ layout: null }),
+		"issue-board": () => present({ layout: "board" }),
 		"status-set": (binding) => void pickStatus(statusIndexOf(binding)),
 	});
 
 	async function pickStatus(nth: number) {
 		if (selected.size > 0) {
+			if (selectedTeams.size > 1) {
+				showFailure(mixedTeamsLine);
+
+				return;
+			}
+
 			const shared = sharedStates[nth];
 
-			if (shared) await applyBulk({ stateId: shared.id });
+			if (shared) await applyPicked({ stateId: shared.id });
 
 			return;
 		}
@@ -1064,7 +1285,7 @@
 	}
 
 	$effect(() => {
-		if (data.layout !== "board" || cursor.row === undefined) return;
+		if (layout !== "board" || cursor.row === undefined) return;
 
 		const released = [
 			shortcuts.register("cursor-left", () => step(-1)),
@@ -1109,17 +1330,21 @@
 
 	const filtered = $derived(facetCount(facets) > 0);
 	const savable = $derived(
-		filtered || data.layout === "board" || !atDefaults(display, surfaceDefaults.issues)
+		filtered || layout === "board" || !atDefaults(display, surfaceDefaults.issues)
 	);
 </script>
 
 
 {#snippet dropGap(key: string, index: number)}
-	<div
-		aria-hidden="true"
-		data-open={dropTarget?.key === key && dropTarget.index === index}
-		class="pointer-events-none -my-0.5 h-1 rounded-full bg-primary opacity-0 motion-control data-[open=true]:opacity-100"
-	></div>
+	{#if dropTarget?.key === key && dropTarget.index === index && landsIn(dragging, key)}
+		<div
+			aria-hidden="true"
+			class="pointer-events-none relative z-1 h-1 rounded-full bg-primary animate-mark {layout ===
+			'board'
+				? '-my-1.5'
+				: '-my-0.5'}"
+		></div>
+	{/if}
 {/snippet}
 
 {#snippet columnMark(column: (typeof columns)[number])}
@@ -1147,105 +1372,7 @@
 	{/if}
 {/snippet}
 
-{#snippet priorityControl(issue: Issue)}
-	<PriorityPicker
-		chosen={issue.priority}
-		place="row"
-		subject={issue.reference}
-		disabled={draftIDs.has(issue.id)}
-		onchange={(priority) => setPriority(issue, priority)}
-	/>
-{/snippet}
-
-{#snippet stateControl(issue: Issue)}
-	<PropertyPicker
-		options={statesOfTeam(issue.teamId).map((state) => ({
-			value: state.id,
-			label: state.name,
-			checked: state.id === issue.state.id,
-		}))}
-		placeholder="Set status…"
-		onpick={(value) => setState(issue, value)}
-	>
-		{#snippet trigger(props)}
-			<Button
-				{...props}
-				variant="row"
-				size="row"
-				aria-label="Change status on {issue.reference}"
-				disabled={draftIDs.has(issue.id)}
-			>
-				<StatusIcon category={issue.state.category} name={issue.state.name} />
-			</Button>
-		{/snippet}
-		{#snippet mark(option)}
-			{@const state = states.find((candidate) => candidate.id === option.value)}
-			{#if state}
-				<StatusIcon category={state.category} decorative />
-			{/if}
-		{/snippet}
-	</PropertyPicker>
-{/snippet}
-
-{#snippet labelsControl(issue: Issue, always = false)}
-	<LabelPicker
-		workspaceId={data.workspace.id}
-		{labels}
-		chosen={issue.labels}
-		chips={display.shown.includes("labels")}
-		teamId={issue.teamId}
-		place="row"
-		{always}
-		subject={issue.reference}
-		disabled={draftIDs.has(issue.id)}
-		onchange={(labelIds, picked) => changeLabels(issue, labelIds, picked)}
-	/>
-{/snippet}
-
-{#snippet assigneeControl(issue: Issue)}
-	{@const held = names.get(issue.assigneeAccountId ?? "") ?? ""}
-	<PropertyPicker
-		options={[
-			...people.map((member) => ({
-				value: member.accountId,
-				label: member.displayName ?? "Someone",
-				checked: member.accountId === issue.assigneeAccountId,
-			})),
-			{ value: "", label: "Unassigned", checked: !issue.assigneeAccountId },
-		]}
-		placeholder="Assign to…"
-		align="end"
-		onpick={(value) => setAssignee(issue, value)}
-	>
-		{#snippet trigger(props)}
-			<Button
-				{...props}
-				variant="row"
-				size="row"
-				aria-label="Change assignee on {issue.reference}"
-				disabled={draftIDs.has(issue.id)}
-			>
-				{#if held}
-					<PersonAvatar
-						accountId={issue.assigneeAccountId ?? ""}
-						name={held}
-						size="xs"
-						title={held}
-					/>
-				{:else}
-					<UnassignedAvatar />
-				{/if}
-			</Button>
-		{/snippet}
-		{#snippet mark(option)}
-			{#if option.value}
-				<PersonAvatar accountId={option.value} name={option.label} size="xs" />
-			{:else}
-				<UnassignedAvatar />
-			{/if}
-		{/snippet}
-	</PropertyPicker>
-{/snippet}
+<RepeatedIconSource {...blankLabels} />
 
 <div
 	class="issue-register @container/register relative flex min-h-0 min-w-0 flex-1 flex-col"
@@ -1297,28 +1424,33 @@
 				<div class="inline-flex shrink-0 gap-0.5 rounded-md border border-line-default bg-sidebar p-0.5">
 					<Button
 						href={linkWith({ layout: null })}
+						data-sveltekit-preload-data={false}
+						onclick={(event: MouseEvent) => switchLayout(event, null)}
 						variant="segment"
 						size="icon-sm"
 						aria-label="List view"
 						title="List view"
-						aria-current={data.layout === "list" ? "true" : undefined}
+						aria-current={layout === "list" ? "true" : undefined}
 					>
 						<Chisel name="list" class="size-icon-toolbar" aria-hidden="true" />
 					</Button>
 					<Button
 						href={linkWith({ layout: "board" })}
+						data-sveltekit-preload-data={false}
+						onclick={(event: MouseEvent) => switchLayout(event, "board")}
 						variant="segment"
 						size="icon-sm"
 						aria-label="Board view"
 						title="Board view"
-						aria-current={data.layout === "board" ? "true" : undefined}
+						aria-current={layout === "board" ? "true" : undefined}
 					>
 						<Chisel name="board" class="size-icon-toolbar" aria-hidden="true" />
 					</Button>
 				</div>
 			<div class="flex shrink-0 items-center gap-1">
 				<DisplayMenu
-					{display}
+					display={chosenDisplay}
+					onpresent={present}
 					defaults={surfaceDefaults.issues}
 					perTeam={ambiguous}
 					groupings={boardGroupings}
@@ -1348,8 +1480,8 @@
 						<a
 							href={linkWith({ tab })}
 							role="tab"
-							aria-selected={data.tab === tab}
-							data-active={data.tab === tab}
+							aria-selected={chosenTab === tab}
+							data-active={chosenTab === tab}
 							class="relative inline-flex h-11 items-center gap-1.5 text-sm font-medium whitespace-nowrap text-muted-foreground motion-control after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-transparent after:motion-control hover:text-ink-900 hover:after:bg-line-strong data-[active=true]:text-ink-900 data-[active=true]:after:bg-thread"
 						>
 							{tabLabels[tab]}
@@ -1399,34 +1531,18 @@
 		</ConsoleBar>
 	</div>
 
-	<div class="relative flex min-h-0 flex-1 flex-col">
+	<div
+		aria-busy={arrivingAt !== null}
+		class="relative flex min-h-0 flex-1 flex-col motion-stale"
+	>
 		{#if saving}
 			<div class="floating-panel absolute inset-x-3 top-2 z-10 mx-auto max-w-140 p-4">
-				<form onsubmit={saveView} class="flex flex-wrap items-end gap-2">
-					<div class="flex min-w-0 flex-[1_1_200px] flex-col gap-1">
-						<label for="save-view-name" class="text-sm text-muted-foreground">
-							Save what you are looking at, for yourself
-						</label>
-						<Input
-							id="save-view-name"
-							bind:value={viewName}
-							disabled={savingView}
-							placeholder="Urgent and unassigned"
-						/>
-					</div>
-					<Button type="submit" size="sm" disabled={savingView || !viewName.trim()}>
-						{savingView ? "Saving" : "Save view"}
-					</Button>
-					<Button
-						type="button"
-						variant="secondary"
-						size="sm"
-						disabled={savingView}
-						onclick={() => (saving = false)}
-					>
-						Cancel
-					</Button>
-				</form>
+				<SaveViewForm
+					workspaceId={data.workspace.id}
+					query={data.query}
+					hrefOf={(viewId) => at(`/issues?view=${viewId}`)}
+					onclose={() => (saving = false)}
+				/>
 			</div>
 		{/if}
 
@@ -1444,14 +1560,6 @@
 				<Notice variant="default" title="A filter is no longer available">
 					Some filter values were removed. This view may show fewer issues.
 					<Button href={viewsPath(slug)} variant="link" size="inline">Manage views</Button>
-				</Notice>
-			</div>
-		{/if}
-
-		{#if viewFailure}
-			<div class="px-4 pt-3">
-				<Notice variant="destructive" title="We could not save that view">
-					{viewFailure}
 				</Notice>
 			</div>
 		{/if}
@@ -1508,9 +1616,9 @@
 				</SupportingText>
 				<CreateAction disabled={teams.length === 0} onclick={() => raising.raise()}>New issue</CreateAction>
 			</Empty.Root>
-		{:else if data.layout === "list"}
+		{:else if layout === "list"}
 			<div bind:this={dragScroller} class="flex-1 overflow-auto motion-reveal px-1.5">
-				{#each columns as column (column.key)}
+				{#each shownColumns as { column, issues } (column.key)}
 					{@const shut = collapsed.has(column.key)}
 					<section
 						aria-label={columnName(column)}
@@ -1518,7 +1626,7 @@
 						ondragleave={(event) => onDragLeave(event, column.key)}
 						ondrop={(event) => void onDrop(event, column.key)}
 						data-drop-key={column.key}
-						data-dropping={dropTarget?.key === column.key}
+						data-dropping={dropTarget?.key === column.key && landsIn(dragging, column.key)}
 						class="data-[dropping=true]:bg-accent"
 					>
 						<div
@@ -1560,12 +1668,11 @@
 						</div>
 						{#if !shut}
 							<div role="list">
-								{#each column.issues as issue, index (issue.id)}
+								{#each issues as issue, index (issue.id)}
 									{@render dropGap(column.key, index)}
 									<IssueRow
 										{issue}
 										href={issueHref(issue.reference)}
-										assignee={names.get(issue.assigneeAccountId ?? "") ?? ""}
 										now={data.now}
 										timezone={data.workspace.timezone}
 										shown={display.shown}
@@ -1574,10 +1681,7 @@
 										selected={selected.has(issue.id)}
 										pending={draftIDs.has(issue.id)}
 										onselect={(extend) => toggle(issue.id, extend)}
-										{priorityControl}
-										{stateControl}
-										{labelsControl}
-										{assigneeControl}
+										onedit={(property, anchor) => pickFor(issue.id, property, anchor)}
 										draggable
 										dragging={dragging === issue.id}
 										ondragstart={(event) => onDragStart(event, issue.id)}
@@ -1600,7 +1704,7 @@
 		{:else}
 			<div bind:this={dragScroller} class="flex-1 overflow-auto motion-reveal bg-card p-2">
 				<div class="flex min-h-full items-stretch gap-2">
-					{#each columns as column (column.key)}
+					{#each shownColumns as { column, issues } (column.key)}
 						<div
 							role="group"
 							aria-label={columnName(column)}
@@ -1608,7 +1712,7 @@
 							ondragleave={(event) => onDragLeave(event, column.key)}
 							ondrop={(event) => void onDrop(event, column.key)}
 							data-drop-key={column.key}
-							data-dropping={dropTarget?.key === column.key}
+							data-dropping={dropTarget?.key === column.key && landsIn(dragging, column.key)}
 							data-empty={column.issues.length === 0}
 							class="group/column flex w-64 flex-none flex-col max-sm:only:w-full sm:w-70 gap-2 rounded-lg border border-transparent bg-paper-3 p-1.5 data-[empty=true]:bg-paper-3/45 motion-control data-[dropping=true]:border-dashed data-[dropping=true]:border-ink-400 data-[dropping=true]:bg-accent"
 						>
@@ -1634,8 +1738,8 @@
 								</Button>
 							</div>
 
-							<div role="list" class="flex flex-col gap-1">
-								{#each column.issues as issue, index (issue.id)}
+							<div role="list" class="flex flex-col gap-2 has-[[data-issue]]:py-1">
+								{#each issues as issue, index (issue.id)}
 									{@render dropGap(column.key, index)}
 									<IssueCard
 										{issue}
@@ -1643,17 +1747,13 @@
 										cursor={current ? current === issue.reference : cursor.holds(issue)}
 										onarrive={() => cursor.to(flat.indexOf(issue))}
 										href={issueHref(issue.reference)}
-										assignee={names.get(issue.assigneeAccountId ?? "") ?? ""}
 										now={data.now}
 										timezone={data.workspace.timezone}
 										shown={display.shown}
 										selected={selected.has(issue.id)}
 										pending={draftIDs.has(issue.id)}
 										onselect={(extend) => toggle(issue.id, extend)}
-										{priorityControl}
-										{stateControl}
-										{labelsControl}
-										{assigneeControl}
+										onedit={(property, anchor) => pickFor(issue.id, property, anchor)}
 										draggable
 										dragging={dragging === issue.id}
 										ondragstart={(event) => onDragStart(event, issue.id)}
@@ -1701,9 +1801,10 @@
 			<BulkResult
 				result={bulk}
 				unreadable={bulkWatch.state.kind === "unreadable"}
-				working={applying}
+				working={bulkBusy}
 				onretry={() => bulkWatch.retry()}
 				onretryfailed={retryFailed}
+				ondismiss={dismissBulk}
 			/>
 		</div>
 	{/if}
@@ -1711,18 +1812,22 @@
 	{#if selected.size > 0}
 		<BulkBar
 			bind:this={bulkBar}
+			workspaceId={data.workspace.id}
 			count={selected.size}
 			states={sharedStates}
 			members={people}
 			cycles={sharedCycles}
-			working={applying}
-			onpriority={(priority) => applyBulk({ priority })}
-			onstate={(stateId) => applyBulk({ stateId })}
+			working={bulkBusy}
+			onpriority={(priority) => applyPicked({ priority })}
+			onstate={(stateId) => applyPicked({ stateId })}
 			onreloadcycles={() => selectedTeam && loadCycles(selectedTeam)}
-			oncycle={(cycleId) => applyBulk(cycleId === "" ? { clearCycle: true } : { cycleId })}
-			onassignee={(accountId) =>
-				applyBulk(accountId === "" ? { clearAssignee: true } : { assigneeId: accountId })}
-			onstatus={(status) => applyBulk({ status })}
+			oncycle={(cycleId) => applyPicked(cycleId === "" ? { clearCycle: true } : { cycleId })}
+			onassignee={(accountId, name) =>
+				applyPicked(accountId === "" ? { clearAssignee: true } : { assigneeId: accountId }, name)}
+			onstatus={(status) => {
+				removing = { status, count: selected.size };
+				confirmingRemoval = true;
+			}}
 			onclear={clearSelection}
 		/>
 	{:else}
@@ -1731,7 +1836,7 @@
 				...(flat.length > 0
 					? ([
 							"cursor-down",
-							...(data.layout === "board" ? (["cursor-left", "cursor-right"] as const) : []),
+							...(layout === "board" ? (["cursor-left", "cursor-right"] as const) : []),
 							"cursor-open",
 							"issue-preview",
 							"status-set",
@@ -1756,14 +1861,49 @@
 	{/if}
 </div>
 
+{#if picking && picked}
+	{#key picking}
+		<RowPicker
+			property={picking.property}
+			anchor={picking.anchor}
+			issue={picked}
+			workspaceId={data.workspace.id}
+			states={statesOfTeam(picked.teamId)}
+			{people}
+			{labels}
+			bind:open={pickerOpen}
+			onpriority={(priority) => setPriority(picked, priority)}
+			onstate={(stateId) => setState(picked, stateId)}
+			onassignee={(accountId, name) => setAssignee(picked, accountId, name)}
+			onlabels={(labelIds, label) => changeLabels(picked, labelIds, label)}
+		/>
+	{/key}
+{/if}
+
 {#if !current && cursor.row && !draftIDs.has(cursor.row.id)}
 	<IssuePreview
 		issue={cursor.row}
-		assignee={names.get(cursor.row.assigneeAccountId ?? "")}
+		assignee={cursor.row.assigneeName}
 		href={issueHref(cursor.row.reference)}
 		selecting={selected.size > 0}
 		index={cursor.at}
 		total={flat.length}
 		onstep={(delta) => cursor.move(delta)}
+	/>
+{/if}
+
+{#if removing}
+	<ConfirmDialog
+		bind:open={confirmingRemoval}
+		title="{removing.status === 'archived' ? 'Archive' : 'Delete'} {removing.count} {removing.count === 1
+			? 'issue'
+			: 'issues'}?"
+		description={removing.status === "archived"
+			? "They leave every list. Each one can be brought back from its own page."
+			: "They leave every list and are removed for good after 30 days."}
+		action={removing.status === "archived" ? "Archive" : "Delete"}
+		onconfirm={async () => {
+			return removing && applyBulk({ status: removing.status });
+		}}
 	/>
 {/if}

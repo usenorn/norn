@@ -1,31 +1,39 @@
 <script lang="ts">
-	import { defaults, fileProxy, superForm } from "sveltekit-superforms";
+	import { defaults, fileProxy, setError, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
 	import * as Form from "#lib/components/ui/form/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
-	import { api } from "#lib/api/index.js";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Progress } from "#lib/components/ui/progress/index.js";
 	import { csvFileSchema } from "./import-schema";
-	import { readCatalogue, uploadFile } from "./steps";
+	import StepFailure from "./step-failure.svelte";
+	import { configure, uploadFile } from "./steps";
 	import {
-		importFailure,
+		tooLargeLine,
 		unknownPolicies,
 		type ImportFailure,
 		type ImportRun,
-		type ImportRunView,
 	} from "./imports";
 
 	let {
 		workspaceId,
 		run,
-		onview,
-		onfailure,
+		maxFileBytes,
+		failure,
+		onsaved,
 	}: {
 		workspaceId: string;
 		run: ImportRun;
-		onview: (view: ImportRunView) => void;
-		onfailure: (failure: ImportFailure | null) => void;
+		maxFileBytes?: number;
+		failure?: ImportFailure;
+		onsaved: () => Promise<void>;
 	} = $props();
+
+	let own = $state.raw<ImportFailure | null>(null);
+	let sending = $state.raw<{ asked: AbortController; share: number } | null>(null);
+
+	$effect(() => () => sending?.asked.abort());
 
 	const formId = "import-file-form";
 
@@ -34,53 +42,41 @@
 		SPA: true,
 		validators: zod4Client(csvFileSchema),
 		resetForm: false,
+		invalidateAll: false,
 		onUpdate: async ({ form: entered }) => {
-			if (!entered.valid || !entered.data.file) return;
+			const file = entered.data.file;
 
-			onfailure(null);
+			if (!entered.valid || !file) return;
 
-			try {
-				const sent = await uploadFile(workspaceId, run.id, entered.data.file);
+			own = null;
 
-				if (!sent.ok) {
-					onfailure(sent.failure);
+			if (maxFileBytes !== undefined && file.size > maxFileBytes) {
+				setError(entered, "file", tooLargeLine(file.size, maxFileBytes));
 
-					return;
-				}
-
-				const { data: saved, error } = await api.PUT(
-					"/workspaces/{workspaceId}/imports/{importRunId}/source",
-					{
-						params: { path: { workspaceId, importRunId: run.id } },
-						body: {
-							settings: { objectKey: sent.file.objectKey, fileName: sent.file.fileName },
-							unknownReferences: entered.data.unknownReferences,
-						},
-					}
-				);
-
-				if (error) {
-					onfailure(importFailure(error));
-
-					return;
-				}
-
-				if (!saved) {
-					onfailure({ kind: "unavailable" });
-
-					return;
-				}
-
-				const result = await readCatalogue(workspaceId, saved);
-
-				if (result.ok) {
-					onview(result.view);
-				} else {
-					onfailure(result.failure);
-				}
-			} catch {
-				onfailure({ kind: "unavailable" });
+				return;
 			}
+
+			const asked = new AbortController();
+
+			sending = { asked, share: 0 };
+
+			const sent = await uploadFile(workspaceId, run.id, file, asked.signal, (share) => {
+				sending = { asked, share };
+			});
+
+			sending = null;
+
+			if (asked.signal.aborted) return;
+
+			const saved = sent.ok
+				? await configure(workspaceId, run.id, {
+						settings: { objectKey: sent.value.objectKey, fileName: sent.value.fileName },
+						unknownReferences: entered.data.unknownReferences,
+					})
+				: sent;
+
+			if (saved.ok) await onsaved();
+			else own = saved.failure;
 		},
 	});
 	const { form: formData, enhance, submitting } = form;
@@ -150,9 +146,24 @@
 		<Form.FieldErrors />
 	</Form.Field>
 
-	<div>
+	<StepFailure failure={own ?? failure} />
+
+	{#if sending}
+		<Progress value={Math.round(sending.share * 100)} aria-label="Uploading the file" />
+	{/if}
+
+	<div class="flex flex-wrap gap-2">
 		<Form.Button loading={$submitting}>
-			{$submitting ? "Uploading…" : "Upload and read the columns"}
+			{#if sending}
+				Uploading… {Math.round(sending.share * 100)}%
+			{:else if $submitting}
+				Reading the columns…
+			{:else}
+				Upload and read the columns
+			{/if}
 		</Form.Button>
+		{#if sending}
+			<Button type="button" variant="ghost" onclick={() => sending?.asked.abort()}>Stop</Button>
+		{/if}
 	</div>
 </form>

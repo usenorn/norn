@@ -94,6 +94,12 @@ SELECT` + cycleColumns + cycleJoins + `
 WHERE c.id = $1
 FOR UPDATE OF c`
 
+const lockCyclesQuery = `
+SELECT` + cycleColumns + cycleJoins + `
+WHERE c.id = ANY($1::uuid[])
+ORDER BY c.id
+FOR UPDATE OF c`
+
 const closeCycleQuery = `
 WITH closed AS (
     UPDATE workspace_cycles
@@ -417,6 +423,43 @@ func (r *cycleRepository) LockByID(ctx context.Context, cycleID uuid.UUID) (enti
 	}
 
 	return cycle, nil
+}
+
+func (r *cycleRepository) LockByIDs(
+	ctx context.Context,
+	cycleIDs []uuid.UUID,
+) (map[uuid.UUID]entity.Cycle, error) {
+	wanted := entity.LockOrder(cycleIDs)
+	locked := make(map[uuid.UUID]entity.Cycle, len(wanted))
+
+	if len(wanted) == 0 {
+		return locked, nil
+	}
+
+	keys := make([]string, 0, len(wanted))
+	for _, cycleID := range wanted {
+		keys = append(keys, cycleID.String())
+	}
+
+	rows, err := r.db.Querier(ctx).QueryContext(ctx, lockCyclesQuery, keys)
+	if err != nil {
+		return nil, fmt.Errorf("lock cycles: %w", err)
+	}
+
+	cycles, err := collectCycles(rows)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, cycle := range cycles {
+		locked[cycle.ID] = cycle
+	}
+
+	if len(locked) != len(wanted) {
+		return nil, entity.ErrCycleNotFound
+	}
+
+	return locked, nil
 }
 
 func (r *cycleRepository) Close(

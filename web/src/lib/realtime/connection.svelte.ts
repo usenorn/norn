@@ -1,5 +1,6 @@
 import { getContext, setContext } from "svelte";
-import { invalidate, refreshAll } from "$app/navigation";
+import { refreshAll } from "$app/navigation";
+import { invalidate } from "#lib/api/invalidate.js";
 import { navigating } from "$app/state";
 import { keys } from "#lib/api/keys.js";
 import { sessionParam } from "#lib/account/accounts.js";
@@ -44,6 +45,10 @@ export const connectTimeoutMs = 15_000;
 
 export const refetchWindowMs = 400;
 
+export const refetchCeilingMs = 5_000;
+
+export const retryCeilingMs = 30_000;
+
 const key = Symbol("norn.realtime");
 
 export class RealtimeConnection {
@@ -56,6 +61,12 @@ export class RealtimeConnection {
 	#refetchTimer: ReturnType<typeof setTimeout> | undefined;
 	#pending = new Set<string>();
 	#resync = false;
+	#flushing = false;
+	#window = refetchWindowMs;
+	#retryTimer: ReturnType<typeof setTimeout> | undefined;
+	#retries = 0;
+	#opened = false;
+	#cursor = "";
 	#workspaceId = "";
 	#slot = "";
 	#topics = "workspace,inbox";
@@ -89,6 +100,9 @@ export class RealtimeConnection {
 		this.#workspaceId = workspaceId;
 		this.#slot = slot;
 		this.#topics = topics;
+		this.#cursor = "";
+		this.#opened = false;
+		this.#retries = 0;
 		this.state = "connecting";
 
 		this.#connect();
@@ -98,6 +112,7 @@ export class RealtimeConnection {
 		const query = new URLSearchParams({ topics: this.#topics });
 
 		if (this.#slot) query.set(sessionParam, this.#slot);
+		if (this.#cursor) query.set("after", this.#cursor);
 
 		const source = new EventSource(`/v1/workspaces/${this.#workspaceId}/events?${query}`);
 
@@ -107,16 +122,27 @@ export class RealtimeConnection {
 			clearTimeout(this.#connectTimer);
 			clearTimeout(this.#staleTimer);
 			this.#staleTimer = undefined;
+			this.#retries = 0;
 			this.state = "live";
+
+			if (this.#opened && !this.#cursor) this.resync();
+
+			this.#opened = true;
 		};
 
 		source.onerror = () => {
 			clearTimeout(this.#connectTimer);
 
 			if (source.readyState === EventSource.CLOSED) {
-				this.state = "off";
-				clearTimeout(this.#staleTimer);
-				this.#staleTimer = undefined;
+				if (this.#opened) {
+					this.#degrade();
+				} else {
+					this.state = "off";
+					clearTimeout(this.#staleTimer);
+					this.#staleTimer = undefined;
+				}
+
+				this.#retry();
 
 				return;
 			}
@@ -133,11 +159,19 @@ export class RealtimeConnection {
 		this.#source = source;
 	}
 
-	#reconnect() {
+	#retry() {
+		const pause = Math.min(1000 * 2 ** this.#retries, retryCeilingMs);
+
+		this.#retries += 1;
 		this.#source?.close();
 		this.#source = null;
+		clearTimeout(this.#retryTimer);
+		this.#retryTimer = setTimeout(() => this.#connect(), pause * (0.5 + Math.random() / 2));
+	}
+
+	#reconnect() {
 		this.#degrade();
-		this.#connect();
+		this.#retry();
 	}
 
 	#degrade() {
@@ -155,6 +189,7 @@ export class RealtimeConnection {
 		clearTimeout(this.#staleTimer);
 		clearTimeout(this.#connectTimer);
 		clearTimeout(this.#refetchTimer);
+		clearTimeout(this.#retryTimer);
 		this.#staleTimer = undefined;
 		this.#connectTimer = undefined;
 		this.#refetchTimer = undefined;
@@ -183,16 +218,18 @@ export class RealtimeConnection {
 	}
 
 	#arm() {
-		if (this.#refetchTimer) return;
+		if (this.#refetchTimer || this.#flushing) return;
 
 		this.#refetchTimer = setTimeout(() => {
 			this.#refetchTimer = undefined;
 
 			void this.flush();
-		}, refetchWindowMs);
+		}, this.#window);
 	}
 
 	flush(): Promise<unknown> {
+		if (this.#flushing) return Promise.resolve();
+
 		if (!this.#resync && this.#pending.size === 0) return Promise.resolve();
 
 		if (typeof document !== "undefined" && document.visibilityState === "hidden") {
@@ -209,18 +246,38 @@ export class RealtimeConnection {
 			this.#resync = false;
 			this.#pending.clear();
 
-			return refreshAll();
+			return this.#timed(() => refreshAll());
 		}
 
 		const invalidated = [...this.#pending];
 
 		this.#pending.clear();
 
-		return Promise.all(invalidated.map((key) => invalidate(key)));
+		return this.#timed(() => Promise.all(invalidated.map((key) => invalidate(key))));
+	}
+
+	async #timed(run: () => Promise<unknown>) {
+		const started = Date.now();
+
+		this.#flushing = true;
+
+		try {
+			await run();
+		} finally {
+			this.#flushing = false;
+			this.#window = Math.min(
+				Math.max(refetchWindowMs, (Date.now() - started) * 3),
+				refetchCeilingMs
+			);
+
+			if (this.#resync || this.#pending.size > 0) this.#arm();
+		}
 	}
 
 	#dispatch(kind: RealtimeEventKind, message: MessageEvent) {
 		let event: RealtimeEvent;
+
+		if (message.lastEventId) this.#cursor = message.lastEventId;
 
 		try {
 			event = { kind, ...JSON.parse(message.data) };
@@ -232,21 +289,32 @@ export class RealtimeConnection {
 	}
 }
 
+export const pollWhileDegradedMs = 30_000;
+
+export function polledKeys(workspaceId: string): string[] {
+	return [
+		keys.issues(workspaceId),
+		keys.triage(workspaceId),
+		keys.inbox(workspaceId),
+		keys.reviews(workspaceId),
+	];
+}
+
 export function invalidatedBy(event: RealtimeEvent, workspaceId: string): string[] {
 	switch (event.kind) {
 		case "issue.created":
 		case "issue.deleted":
-			return [keys.issues(workspaceId), keys.triage(workspaceId), keys.workspaceScope(workspaceId)];
+			return [keys.issues(workspaceId), keys.triage(workspaceId)];
 		case "issue.updated":
-			return [keys.issue(event.issueId), keys.issues(workspaceId)];
+			return [keys.issues(workspaceId)];
 		case "comment.posted":
 		case "comment.edited":
 		case "comment.deleted":
-			return [keys.issue(event.issueId)];
+			return [];
 		case "notification.arrived":
-			return [keys.inbox(workspaceId), keys.workspaceScope(workspaceId)];
+			return [keys.inbox(workspaceId)];
 		case "membership.changed":
-			return [keys.members(workspaceId), keys.workspaceScope(workspaceId)];
+			return [keys.members(workspaceId), keys.teams(workspaceId), keys.workspaceScope(workspaceId)];
 		case "execution.updated":
 			return [keys.issue(event.issueId), keys.issues(workspaceId), keys.reviews(workspaceId)];
 		case "execution.plan":

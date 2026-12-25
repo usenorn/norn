@@ -1,10 +1,28 @@
-import type { SourceControlRepositoryView } from "#lib/source-control/source-control.js";
+import { fail } from "@sveltejs/kit";
+import { message, setError, superValidate } from "sveltekit-superforms";
+import { zod4 } from "sveltekit-superforms/adapters";
+import { addRouteSchema, type AddRouteInput } from "#lib/source-control/source-control-schema.js";
+import {
+	refusalLine,
+	sourceControlFailure,
+	type SourceControlOutcome,
+	type SourceControlRepositoryView,
+	type SourceControlRoute,
+} from "#lib/source-control/source-control.js";
 import { keys } from "#lib/api/keys.js";
-import type { PageServerLoad } from "./$types";
+import type { Actions, PageServerLoad } from "./$types";
+
+const routeFormId = "add-source-control-route";
+
+const routeForm = () =>
+	superValidate<AddRouteInput, SourceControlOutcome<SourceControlRoute>>(zod4(addRouteSchema), {
+		id: routeFormId,
+	});
 
 export type SourceControlRepositoryPageData = {
 	view: SourceControlRepositoryView;
 	teams: { id: string; key: string; name: string }[];
+	form: Awaited<ReturnType<typeof routeForm>>;
 };
 
 export const load: PageServerLoad = async ({
@@ -12,15 +30,20 @@ export const load: PageServerLoad = async ({
 	route,
 	params,
 	locals,
-	parent,
+	url,
 }): Promise<SourceControlRepositoryPageData> => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace } = await parent();
+	const { workspace } = await scope.reach();
 	const path = { workspaceId: workspace.id, repositoryId: params.repositoryId };
 
-	const [repositories, routes, deliveries, teams] = await Promise.all([
-		locals.api.GET("/workspaces/{workspaceId}/source-control/repositories", {
+	const [found, connections, routes, deliveries, teams, form] = await Promise.all([
+		locals.api.GET("/workspaces/{workspaceId}/source-control/repositories/{repositoryId}", {
+			params: { path },
+		}),
+		locals.api.GET("/workspaces/{workspaceId}/source-control/connections", {
 			params: { path: { workspaceId: workspace.id } },
 		}),
 		locals.api.GET(
@@ -31,50 +54,77 @@ export const load: PageServerLoad = async ({
 			"/workspaces/{workspaceId}/source-control/repositories/{repositoryId}/deliveries",
 			{ params: { path } },
 		),
-		locals.api.GET("/workspaces/{workspaceId}/teams", {
-			params: { path: { workspaceId: workspace.id } },
-		}),
+		scope.teams(),
+		routeForm(),
 	]);
 
-	const reachable = (teams.data ?? []).map((team) => ({
+	const reachable = (teams ?? []).map((team) => ({
 		id: team.id,
 		key: team.key,
 		name: team.name,
 	}));
 
-	if (repositories.error) {
-		if (repositories.response.status === 403) {
-			return { view: { kind: "forbidden" }, teams: reachable };
-		}
+	if (!found.data) {
+		const kind =
+			found.response.status === 403
+				? "forbidden"
+				: found.response.status === 404
+					? "not_found"
+					: "unavailable";
 
-		return { view: { kind: "unavailable" }, teams: reachable };
+		return { view: { kind }, teams: reachable, form };
 	}
 
-	const repository = (repositories.data ?? []).find(
-		(one) => one.id === params.repositoryId,
-	);
+	const repository = found.data;
 
-	if (!repository) return { view: { kind: "not_found" }, teams: reachable };
+	const connection = connections.data?.find((one) => one.id === repository.connectionId);
 
-	const connection = await locals.api.GET(
-		"/workspaces/{workspaceId}/source-control/connections/{connectionId}",
-		{
-			params: {
-				path: { workspaceId: workspace.id, connectionId: repository.connectionId },
-			},
-		},
-	);
-
-	if (!connection.data) return { view: { kind: "not_found" }, teams: reachable };
+	if (!connection) return { view: { kind: "unavailable" }, teams: reachable, form };
 
 	return {
 		view: {
 			kind: "detail",
-			connection: connection.data,
+			connection,
 			repository,
 			routes: routes.data ?? [],
 			deliveries: deliveries.data ?? [],
+			routesUnavailable: Boolean(routes.error),
+			deliveriesUnavailable: Boolean(deliveries.error),
 		},
 		teams: reachable,
+		form,
 	};
+};
+
+export const actions: Actions = {
+	addRoute: async ({ locals, params, request, url }) => {
+		const scope = locals.scope({ params, url });
+
+		const form = await superValidate<AddRouteInput, SourceControlOutcome<SourceControlRoute>>(
+			request,
+			zod4(addRouteSchema),
+			{ id: routeFormId }
+		);
+
+		if (!form.valid) return fail(400, { form });
+
+		const { workspace } = await scope.reach();
+		const { data, error, response } = await locals.api.POST(
+			"/workspaces/{workspaceId}/source-control/repositories/{repositoryId}/routes",
+			{
+				params: { path: { workspaceId: workspace.id, repositoryId: params.repositoryId } },
+				body: { teamId: form.data.teamId, pathPrefix: form.data.pathPrefix || undefined },
+			}
+		);
+
+		if (data) return message(form, { kind: "done", value: data });
+
+		const line = refusalLine(error);
+
+		if (sourceControlFailure(error).kind === "already_routed") {
+			return setError(form, "pathPrefix", line);
+		}
+
+		return message(form, { kind: "failed", line }, { status: response.status >= 500 ? 500 : 400 });
+	},
 };

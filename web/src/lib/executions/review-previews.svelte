@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import ExternalLink from "@lucide/svelte/icons/external-link";
@@ -20,15 +21,15 @@
 		review,
 		agentName,
 		deciding,
-		working = false,
 		onfix,
 	}: {
 		review: ReviewState;
 		agentName: string | undefined;
 		deciding: boolean;
-		working?: boolean;
-		onfix: (request: string) => Promise<boolean>;
+		onfix: (request: string) => Promise<string | null>;
 	} = $props();
+
+	let confirming = $state(false);
 
 	const view = $derived(previewsView(review));
 	const failed = $derived(failedPreviews(review));
@@ -71,7 +72,7 @@
 
 		{#if deciding && failed.length > 0}
 			<div>
-				<Button variant="outline" size="sm" disabled={working} onclick={() => onfix(previewFixRequest(failed))}>
+				<Button variant="outline" size="sm" onclick={() => (confirming = true)}>
 					<Wrench aria-hidden="true" />
 					{previewFixLabel(agentName)}
 				</Button>
@@ -79,3 +80,11 @@
 		{/if}
 	{/if}
 </section>
+
+<ConfirmDialog
+	bind:open={confirming}
+	title="Send this run back?"
+	description="It finishes your review as a request for changes, with your draft comments, and asks for the failed previews to be fixed."
+	action="Send it back"
+	onconfirm={() => onfix(previewFixRequest(failed))}
+/>

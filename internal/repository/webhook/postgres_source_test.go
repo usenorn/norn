@@ -147,18 +147,15 @@ func TestTheDeliveryInsertWritesEveryColumnItNames(t *testing.T) {
 		"recordOutboxQuery":  recordOutboxQuery,
 		"insertWebhookQuery": insertWebhookQuery,
 	} {
-		columns := regexp.MustCompile(`(?s)\((.*?)\)\s*\nVALUES`).FindStringSubmatch(query)
-		if columns == nil {
-			columns = regexp.MustCompile(`(?s)\((.*?)\)\s*VALUES`).FindStringSubmatch(query)
-		}
+		columns := regexp.MustCompile(`(?s)\((.*?)\)\s*(?:VALUES|SELECT)`).FindStringSubmatch(query)
 
 		if columns == nil {
 			t.Fatalf("%s has no column list", name)
 		}
 
-		values := regexp.MustCompile(`VALUES \((.*?)\)`).FindStringSubmatch(query)
+		values := regexp.MustCompile(`(?:VALUES \(|SELECT )(.*?)(?:\)|\n)`).FindStringSubmatch(query)
 		if values == nil {
-			t.Fatalf("%s has no VALUES list", name)
+			t.Fatalf("%s binds no values", name)
 		}
 
 		named := strings.Count(columns[1], ",") + 1

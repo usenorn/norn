@@ -3,6 +3,8 @@ import adapter from '@sveltejs/adapter-node';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig, loadEnv } from 'vite';
 
+const pagesThatMakeCodeCommon = 25;
+
 export default defineConfig(({ mode }) => {
 	const env = loadEnv(mode, '.', ['NORN_']);
 
@@ -31,6 +33,22 @@ export default defineConfig(({ mode }) => {
 	};
 
 	return {
+		environments: {
+			client: {
+				build: {
+					rolldownOptions: {
+						output: {
+							codeSplitting: {
+								groups: [
+									{ name: 'icons', test: /@lucide[\\/]svelte/, minShareCount: 2 },
+									{ name: 'common', minShareCount: pagesThatMakeCodeCommon }
+								]
+							}
+						}
+					}
+				}
+			}
+		},
 		ssr: {
 			noExternal: ['morphicons']
 		},

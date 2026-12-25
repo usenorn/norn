@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dueLabel, dueValue } from "./time";
+import { clockHour, dueLabel, dueValue, instantAt } from "./time";
 
 const now = "2026-09-10T12:00:00Z";
 const timezone = "UTC";
@@ -49,5 +49,22 @@ describe("dueValue", () => {
 	it("keeps overdue, which says more than the date", () => {
 		expect(dueValue("2026-09-03", now, timezone, false)).toBe("Overdue · 3 Sept");
 		expect(dueValue(undefined, now, timezone, false)).toBe("No due date");
+	});
+});
+
+describe("instantAt", () => {
+	it("names the instant a wall clock shows an hour in that timezone", () => {
+		expect(instantAt("2026-12-24", 9, "UTC")).toBe("2026-12-24T09:00:00.000Z");
+		expect(instantAt("2026-12-24", 9, "America/New_York")).toBe("2026-12-24T14:00:00.000Z");
+		expect(instantAt("2026-12-24", 9, "Asia/Kolkata")).toBe("2026-12-24T03:30:00.000Z");
+	});
+
+	it("follows the clocks across a daylight saving change", () => {
+		expect(instantAt("2026-03-29", 9, "Europe/Warsaw")).toBe("2026-03-29T07:00:00.000Z");
+		expect(instantAt("2026-10-25", 9, "Europe/Warsaw")).toBe("2026-10-25T08:00:00.000Z");
+	});
+
+	it("reads back as the hour it was asked for", () => {
+		expect(clockHour(instantAt("2026-06-01", 18, "Australia/Sydney"), "Australia/Sydney")).toBe(18);
 	});
 });

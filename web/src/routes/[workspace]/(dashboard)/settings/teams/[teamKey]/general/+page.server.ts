@@ -1,8 +1,9 @@
 import { fail } from "@sveltejs/kit";
 import { message, setError, superValidate, type Infer } from "sveltekit-superforms";
 import { zod4 } from "sveltekit-superforms/adapters";
-import type { TeamSettings } from "#lib/team/team-settings.js";
-import { teamSettingsSchema } from "#lib/team/team-settings-schema.js";
+import { teamOf, type TeamSettings } from "#lib/team/team-settings.js";
+import { teamSettingsOf } from "#lib/team/team-settings.server.js";
+import { teamSettingsSchema, teamSettingsValues } from "#lib/team/team-settings-schema.js";
 import { teamNameMessage, type Team } from "#lib/team/teams.js";
 import type { Actions, PageServerLoad } from "./$types";
 
@@ -11,10 +12,15 @@ type TeamPath = { workspaceId: string; teamId: string };
 
 const settingsFormId = "team-settings-form";
 
-export const load: PageServerLoad = async () => {
-	const form = await superValidate<TeamSettingsForm, TeamSettings>(zod4(teamSettingsSchema), {
-		id: settingsFormId,
-	});
+export const load: PageServerLoad = async ({ locals, params, url }) => {
+	const scope = locals.scope({ params, url });
+
+	const team = teamOf(await teamSettingsOf(scope, params.teamKey));
+	const form = await superValidate<TeamSettingsForm, TeamSettings>(
+		team ? teamSettingsValues(team) : null,
+		zod4(teamSettingsSchema),
+		{ id: settingsFormId, errors: false }
+	);
 
 	return { form };
 };

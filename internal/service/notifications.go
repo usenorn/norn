@@ -9,7 +9,11 @@ import (
 	"github.com/usenorn/norn/internal/entity"
 )
 
-//go:generate go tool mockgen -source=notifications.go -destination=notification/mock_notifications.go -package=notification -mock_names=Notifications=MockNotifications
+//go:generate go tool mockgen -source=notifications.go -destination=notification/mock_notifications.go -package=notification -mock_names=NotificationEmitter=MockNotificationEmitter,Notifications=MockNotifications
+
+type NotificationEmitter interface {
+	Record(ctx context.Context, event entity.NotificationEvent) error
+}
 
 type ListNotificationsInput struct {
 	Filter entity.NotificationFilter
@@ -40,6 +44,7 @@ type Notifications interface {
 		subject entity.NotificationSubject,
 		until time.Time,
 	) error
+	Wake(ctx context.Context, workspaceID uuid.UUID, subject entity.NotificationSubject) error
 	Following(ctx context.Context, workspaceID, issueID uuid.UUID) (entity.IssueFollower, error)
 	Followers(ctx context.Context, workspaceID, issueID uuid.UUID) ([]entity.IssueFollower, error)
 	SetFollowing(

@@ -1,6 +1,5 @@
 <script lang="ts">
 	import Chisel from "#lib/components/norn/chisel.svelte";
-	import type { Snippet } from "svelte";
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
 	import UnassignedAvatar from "./unassigned-avatar.svelte";
 	import PersonAvatar from "./person-avatar.svelte";
@@ -8,6 +7,9 @@
 	import StatusIcon from "./status-icon.svelte";
 	import ProgressBar from "./progress-bar.svelte";
 	import LabelChips from "#lib/labels/label-chips.svelte";
+	import RowLabels from "#lib/labels/row-labels.svelte";
+	import RowTrigger from "#lib/issues/row-trigger.svelte";
+	import type { RowEdit } from "#lib/issues/row-editing.js";
 	import RowSummary from "./row-summary.svelte";
 	import { workRow } from "./work-row.js";
 	import { dueLabel, overdue } from "#lib/time.js";
@@ -23,7 +25,6 @@
 		nested = false,
 		showCycle = true,
 		href,
-		assignee = "",
 		now = "",
 		timezone = "UTC",
 		cursor = false,
@@ -32,10 +33,7 @@
 		onselect,
 		onarrive,
 		shown = ["labels", "due"],
-		priorityControl,
-		stateControl,
-		labelsControl,
-		assigneeControl,
+		onedit,
 		draggable = false,
 		dragging = false,
 		ondragstart,
@@ -47,7 +45,6 @@
 		nested?: boolean;
 		showCycle?: boolean;
 		href: string;
-		assignee?: string;
 		now?: string;
 		timezone?: string;
 		cursor?: boolean;
@@ -56,10 +53,7 @@
 		onselect?: (extend: boolean) => void;
 		onarrive?: () => void;
 		shown?: RowProperty[];
-		priorityControl?: Snippet<[Issue]>;
-		stateControl?: Snippet<[Issue]>;
-		labelsControl?: Snippet<[Issue, boolean]>;
-		assigneeControl?: Snippet<[Issue]>;
+		onedit?: RowEdit;
 		draggable?: boolean;
 		dragging?: boolean;
 		ondragstart?: (event: DragEvent) => void;
@@ -69,6 +63,7 @@
 	} = $props();
 
 	const labels = $derived(shown.includes("labels") ? issue.labels : []);
+	const assignee = $derived(issue.assigneeName ?? "");
 	const due = $derived(shown.includes("due") ? issue.dueOn : undefined);
 	const done = $derived(finished(issue.state.category));
 	const late = $derived(!done && overdue(due, now, timezone));
@@ -80,18 +75,31 @@
 	const styles = $derived(workRow({ interactive: true, draggable: draggable && !pending, finished: done, late }));
 </script>
 
+{#snippet person()}
+	{#if assignee}
+		<PersonAvatar
+			accountId={issue.assigneeAccountId ?? ""}
+			name={assignee}
+			size="xs"
+			title={assignee}
+		/>
+	{:else}
+		<UnassignedAvatar />
+	{/if}
+{/snippet}
+
 <div
 	role={nested ? undefined : "listitem"}
 	{@attach rovingControls(cursor)}
-	{@attach touchDrag(draggable && !pending ? touchdrag : undefined)}
+	{@attach touchDrag(() => (draggable && !pending ? touchdrag : undefined))}
 	onfocusin={onarrive}
 	data-issue={issue.id}
-	data-cursor={cursor}
+	data-cursor={cursor || undefined}
 	aria-current={cursor ? "true" : undefined}
-	data-selected={selected}
-	data-dragging={dragging}
-	data-pending={pending}
-	aria-busy={pending}
+	data-selected={selected || undefined}
+	data-dragging={dragging || undefined}
+	data-pending={pending || undefined}
+	aria-busy={pending || undefined}
 	draggable={draggable && !pending}
 	{ondragstart}
 	{ondragend}
@@ -106,25 +114,29 @@
 				event.preventDefault();
 				onselect(event.shiftKey);
 			}}
-			class="relative z-1 -mr-0.5 hidden sm:flex opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 data-checked:opacity-100"
+			class="work-select"
 		/>
 	{/if}
 
-	{#if priorityControl}
+	{#if onedit}
 		<span class="relative z-1 order-last flex flex-none sm:order-none">
-			{@render priorityControl(issue)}
+			<RowTrigger property="priority" reference={issue.reference} disabled={pending} {onedit}>
+				<PriorityIcon priority={issue.priority} class="size-icon-row" />
+			</RowTrigger>
 		</span>
 	{:else}
 		<PriorityIcon priority={issue.priority} class="size-icon-row order-last sm:order-none" />
 	{/if}
 
-	<span class={styles.reference()} data-strong={cursor || selected}>
+	<span class={styles.reference()} data-strong={cursor || selected || undefined}>
 		{issue.reference}
 	</span>
 
-	{#if stateControl}
+	{#if onedit}
 		<span class="relative z-1 order-first flex flex-none sm:order-none">
-			{@render stateControl(issue)}
+			<RowTrigger property="state" reference={issue.reference} disabled={pending} {onedit}>
+				<StatusIcon category={issue.state.category} name={issue.state.name} />
+			</RowTrigger>
 		</span>
 	{:else}
 		<span class="order-first flex flex-none sm:order-none">
@@ -162,8 +174,10 @@
 		{#if hasChildren && children}
 			<ProgressBar progress={children} label={false} class="hidden md:inline-flex" />
 		{/if}
-		{#if labelsControl}
-			{@render labelsControl(issue, false)}
+		{#if onedit}
+			<RowTrigger property="labels" reference={issue.reference} disabled={pending} {onedit}>
+				<RowLabels {labels} place="row" />
+			</RowTrigger>
 		{:else}
 			<LabelChips {labels} place="row" />
 		{/if}
@@ -180,17 +194,12 @@
 		{#if shown.includes("due")}
 			<span class={styles.due()}>{dueLine}</span>
 		{/if}
-		{#if assigneeControl}
-			{@render assigneeControl(issue)}
-		{:else if assignee}
-			<PersonAvatar
-				accountId={issue.assigneeAccountId ?? ""}
-				name={assignee}
-				size="xs"
-				title={assignee}
-			/>
+		{#if onedit}
+			<RowTrigger property="assignee" reference={issue.reference} disabled={pending} {onedit}>
+				{@render person()}
+			</RowTrigger>
 		{:else}
-			<UnassignedAvatar />
+			{@render person()}
 		{/if}
 	</span>
 </div>

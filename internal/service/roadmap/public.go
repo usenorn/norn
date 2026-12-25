@@ -32,20 +32,20 @@ func (s *publicRoadmapsService) Get(ctx context.Context, host string) (entity.Pu
 	return entity.NewPublicRoadmap(published), nil
 }
 
-func (s *publicRoadmapsService) Entry(ctx context.Context, host, publicID string) (entity.PublicRoadmapItem, error) {
+func (s *publicRoadmapsService) Entry(ctx context.Context, host, publicID string) (entity.PublicRoadmapEntry, error) {
 	if !entity.ValidRoadmapPublicID(publicID) {
-		return entity.PublicRoadmapItem{}, entity.ErrRoadmapEntryNotFound
+		return entity.PublicRoadmapEntry{}, entity.ErrRoadmapEntryNotFound
 	}
 
 	roadmap, err := s.Get(ctx, host)
 	if err != nil {
-		return entity.PublicRoadmapItem{}, err
+		return entity.PublicRoadmapEntry{}, err
 	}
 
-	item, ok := roadmap.Item(publicID)
+	entry, ok := roadmap.Entry(publicID)
 	if !ok {
-		return entity.PublicRoadmapItem{}, entity.ErrRoadmapEntryNotFound
+		return entity.PublicRoadmapEntry{}, entity.ErrRoadmapEntryNotFound
 	}
 
-	return item, nil
+	return entry, nil
 }

@@ -28,11 +28,15 @@
 
 	let panel = $state<SignInPanel>();
 	let accepted = $state(false);
+	let trying = $state(false);
+	let unanswered = $state(false);
 	let confirming = $state<HTMLFormElement | null>(null);
 
 	const auth = $derived(data.auth);
 	const confirmation = $derived<SignUpConfirmation>(
-		submitted?.confirmation ?? preview ?? data.confirmation
+		unanswered
+			? { kind: "unavailable" }
+			: (submitted?.confirmation ?? preview ?? data.confirmation)
 	);
 
 	let started = false;
@@ -190,9 +194,15 @@
 		<form
 			bind:this={confirming}
 			method="POST"
-			use:enhance={() => async ({ result, update }) => {
-				accepted = result.type === "redirect";
-				await update();
+			use:enhance={() => {
+				trying = true;
+
+				return async ({ result, update }) => {
+					trying = false;
+					unanswered = result.type === "error";
+					accepted = result.type === "redirect";
+					if (!unanswered) await update();
+				};
 			}}
 			class="contents"
 		>
@@ -203,7 +213,9 @@
 					{#if action.href}
 						<Button href={action.href} size="access" class="w-full">{action.label}</Button>
 					{:else}
-						<Button type="submit" size="access" class="w-full">{action.label}</Button>
+						<Button type="submit" size="access" class="w-full" loading={trying}>
+							{trying ? "Trying again" : action.label}
+						</Button>
 					{/if}
 				</div>
 			{:else if stage === "confirming"}

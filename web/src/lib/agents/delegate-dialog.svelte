@@ -2,92 +2,100 @@
 	import Chisel from "#lib/components/norn/chisel.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import CircleAlert from "@lucide/svelte/icons/circle-alert";
+	import { untrack } from "svelte";
 	import { defaults, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
 	import { page } from "$app/state";
 	import { api } from "#lib/api/index.js";
+	import { attempt, outcomeLine } from "#lib/api/attempt.js";
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
 	import * as Form from "#lib/components/ui/form/index.js";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
 	import Tag from "#lib/components/norn/tag.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 	import { runnersPath } from "#lib/runners/runners.js";
 	import { agentsPath } from "./agents";
-	import { delegateIssueSchema } from "./delegate-schema";
+	import { entriesOf, type Choices } from "#lib/issues/choices.js";
+	import { delegateIssueSchema, type DelegateIssueInput } from "./delegate-schema";
 	import {
 		delegationFailureMessage,
 		readDelegationFailure,
-		type DelegationFailure,
 		type IssueDelegation,
 		type Member,
 	} from "./delegation";
 
 	let {
 		open = $bindable(false),
+		written = $bindable({ agentAccountId: "", brief: "" }),
 		workspaceId,
 		issueId,
 		reference,
-		agents,
+		agents: choices,
 		ondelegated,
 	}: {
 		open?: boolean;
+		written?: DelegateIssueInput;
 		workspaceId: string;
 		issueId: string;
 		reference: string;
-		agents: Member[];
+		agents: Choices<Member>;
 		ondelegated: (delegation: IssueDelegation) => void;
 	} = $props();
 
 	const formId = "delegate-issue-form";
 
-	let failure = $state<DelegationFailure | null>(null);
+	let failure = $state<string | null>(null);
 
-	const form = superForm(defaults(zod4(delegateIssueSchema)), {
+	const form = superForm(defaults(untrack(() => written), zod4(delegateIssueSchema)), {
 		id: formId,
 		SPA: true,
 		validators: zod4Client(delegateIssueSchema),
-		resetForm: true,
+		resetForm: false,
+		invalidateAll: false,
 		onUpdate: async ({ form: entered }) => {
 			if (!entered.valid) return;
 
 			failure = null;
 
-			try {
-				const { data, error } = await api.POST(
-					"/workspaces/{workspaceId}/issues/{issueId}/delegation",
-					{
+			const outcome = await attempt({
+				run: () =>
+					api.POST("/workspaces/{workspaceId}/issues/{issueId}/delegation", {
 						params: { path: { workspaceId, issueId } },
 						body: {
 							agentAccountId: entered.data.agentAccountId,
 							brief: entered.data.brief || undefined,
 						},
-					}
+					}),
+			});
+
+			if (outcome.kind !== "done") {
+				failure = outcomeLine(
+					outcome,
+					delegationFailureMessage(
+						readDelegationFailure(outcome.kind === "refused" ? outcome.problem : undefined)
+					)
 				);
 
-				if (error) {
-					failure = readDelegationFailure(error);
-
-					return;
-				}
-
-				if (!data) {
-					failure = { kind: "unavailable" };
-
-					return;
-				}
-
-				ondelegated(data);
-				open = false;
-			} catch {
-				failure = { kind: "unavailable" };
+				return;
 			}
+
+			entered.data = { agentAccountId: "", brief: "" };
+			open = false;
+			ondelegated(outcome.value);
 		},
 	});
 
 	const { form: formData, enhance, submitting } = form;
 
+	$effect(() => {
+		written = { ...$formData };
+	});
+
+	const agents = $derived(entriesOf(choices));
 	const chosen = $derived(agents.find((agent) => agent.accountId === $formData.agentAccountId));
 	const mcpOnly = $derived(chosen !== undefined && !chosen.hasRunner);
 
@@ -106,7 +114,19 @@
 			</Dialog.Description>
 		</Dialog.Header>
 
-		{#if agents.length === 0}
+		{#if choices.kind === "loading"}
+			<div class="flex min-h-24 flex-col gap-2" role="status" aria-label="Loading agents">
+				<Skeleton class="h-4 w-16" />
+				<Skeleton class="h-9 w-full" />
+			</div>
+		{:else if choices.kind === "unavailable"}
+			<SupportingText size="body">
+				The agents within reach of this issue could not be loaded. Close this and try again.
+			</SupportingText>
+			<Dialog.Footer>
+				<Button variant="secondary" onclick={() => (open = false)}>Close</Button>
+			</Dialog.Footer>
+		{:else if agents.length === 0}
 			<SupportingText size="body">
 				No agent is within your reach on this issue. An agent reaches you when you registered
 				it, when it is open to the whole workspace, or when it belongs to a project you are on
@@ -195,11 +215,7 @@
 					<Form.FieldErrors />
 				</Form.Field>
 
-				{#if failure}
-					<p class="text-sm leading-normal text-destructive text-pretty" role="alert">
-						{delegationFailureMessage(failure)}
-					</p>
-				{/if}
+				<ControlFailure line={failure} />
 
 				<Dialog.Footer>
 					<Button

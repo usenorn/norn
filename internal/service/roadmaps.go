@@ -81,12 +81,12 @@ type Roadmaps interface {
 	RefreshEntry(ctx context.Context, workspaceID, entryID uuid.UUID, expectedVersion int) (RoadmapDraftView, error)
 	RemoveEntry(ctx context.Context, workspaceID, entryID uuid.UUID, expectedVersion int) (RoadmapDraftView, error)
 	Preview(ctx context.Context, workspaceID uuid.UUID) (RoadmapPreview, error)
-	PreviewEntry(ctx context.Context, workspaceID uuid.UUID, publicID string) (entity.PublicRoadmapItem, error)
+	PreviewEntry(ctx context.Context, workspaceID uuid.UUID, publicID string) (entity.PublicRoadmapEntry, error)
 	Publish(ctx context.Context, workspaceID uuid.UUID, input PublishRoadmapInput) (RoadmapDraftView, error)
 	Unpublish(ctx context.Context, workspaceID uuid.UUID) (RoadmapDraftView, error)
 }
 
 type PublicRoadmaps interface {
 	Get(ctx context.Context, host string) (entity.PublicRoadmap, error)
-	Entry(ctx context.Context, host, publicID string) (entity.PublicRoadmapItem, error)
+	Entry(ctx context.Context, host, publicID string) (entity.PublicRoadmapEntry, error)
 }

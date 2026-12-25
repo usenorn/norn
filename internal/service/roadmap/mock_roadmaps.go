@@ -89,10 +89,10 @@ func (mr *MockRoadmapsMockRecorder) Preview(ctx, workspaceID any) *gomock.Call {
 }
 
 // PreviewEntry mocks base method.
-func (m *MockRoadmaps) PreviewEntry(ctx context.Context, workspaceID uuid.UUID, publicID string) (entity.PublicRoadmapItem, error) {
+func (m *MockRoadmaps) PreviewEntry(ctx context.Context, workspaceID uuid.UUID, publicID string) (entity.PublicRoadmapEntry, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "PreviewEntry", ctx, workspaceID, publicID)
-	ret0, _ := ret[0].(entity.PublicRoadmapItem)
+	ret0, _ := ret[0].(entity.PublicRoadmapEntry)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
@@ -218,10 +218,10 @@ func (m *MockPublicRoadmaps) EXPECT() *MockPublicRoadmapsMockRecorder {
 }
 
 // Entry mocks base method.
-func (m *MockPublicRoadmaps) Entry(ctx context.Context, host, publicID string) (entity.PublicRoadmapItem, error) {
+func (m *MockPublicRoadmaps) Entry(ctx context.Context, host, publicID string) (entity.PublicRoadmapEntry, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Entry", ctx, host, publicID)
-	ret0, _ := ret[0].(entity.PublicRoadmapItem)
+	ret0, _ := ret[0].(entity.PublicRoadmapEntry)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }

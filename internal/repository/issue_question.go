@@ -29,6 +29,7 @@ type IssueQuestion interface {
 	Ask(ctx context.Context, question entity.IssueQuestion) (entity.IssueQuestion, error)
 	GetByID(ctx context.Context, workspaceID, questionID uuid.UUID) (entity.IssueQuestion, error)
 	ListByIssue(ctx context.Context, workspaceID, issueID uuid.UUID) ([]entity.IssueQuestion, error)
+	ListByIssues(ctx context.Context, workspaceID uuid.UUID, issueIDs []uuid.UUID) ([]entity.IssueQuestion, error)
 	ListByExecution(
 		ctx context.Context, workspaceID uuid.UUID, executionID string,
 	) ([]entity.IssueQuestion, error)

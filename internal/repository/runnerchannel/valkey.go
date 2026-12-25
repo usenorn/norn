@@ -198,7 +198,45 @@ func (r *channelRepository) Presence(
 	ctx context.Context,
 	runnerID uuid.UUID,
 ) (entity.RunnerPresence, error) {
-	raw, err := r.writer.Get(ctx, presenceKey(runnerID)).Bytes()
+	return heldBy(runnerID, r.writer.Get(ctx, presenceKey(runnerID)))
+}
+
+func (r *channelRepository) Presences(
+	ctx context.Context,
+	runnerIDs []uuid.UUID,
+) (map[uuid.UUID]entity.RunnerPresence, error) {
+	presences := make(map[uuid.UUID]entity.RunnerPresence, len(runnerIDs))
+
+	if len(runnerIDs) == 0 {
+		return presences, nil
+	}
+
+	answers := make([]*redis.StringCmd, 0, len(runnerIDs))
+
+	if _, err := r.writer.Pipelined(ctx, func(pipe redis.Pipeliner) error {
+		for _, runnerID := range runnerIDs {
+			answers = append(answers, pipe.Get(ctx, presenceKey(runnerID)))
+		}
+
+		return nil
+	}); err != nil && !errors.Is(err, redis.Nil) {
+		return nil, fmt.Errorf("read the runner channel holders: %w", err)
+	}
+
+	for i, runnerID := range runnerIDs {
+		presence, err := heldBy(runnerID, answers[i])
+		if err != nil {
+			return nil, err
+		}
+
+		presences[runnerID] = presence
+	}
+
+	return presences, nil
+}
+
+func heldBy(runnerID uuid.UUID, answer *redis.StringCmd) (entity.RunnerPresence, error) {
+	raw, err := answer.Bytes()
 	if err != nil {
 		if errors.Is(err, redis.Nil) {
 			return entity.RunnerPresence{RunnerID: runnerID}, nil

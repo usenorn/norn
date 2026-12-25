@@ -272,7 +272,7 @@ func TestAnAgentsNewIssueIsHeldBeforeItReachesAnybodysBoard(t *testing.T) {
 	h.expectGateDecision()
 
 	workspaceID, teamID := uuid.New(), uuid.New()
-	stateID := uuid.New()
+	stateID, parentID := uuid.New(), uuid.New()
 
 	h.states.EXPECT().
 		DefaultForTeam(gomock.Any(), teamID).
@@ -287,6 +287,7 @@ func TestAnAgentsNewIssueIsHeldBeforeItReachesAnybodysBoard(t *testing.T) {
 		Title:       "Retries drop the idempotency key",
 		Description: "The second attempt sends a fresh key.",
 		Priority:    entity.IssuePriorityHigh,
+		ParentID:    parentID,
 	})
 
 	var held entity.AgentActionHeldError
@@ -308,6 +309,10 @@ func TestAnAgentsNewIssueIsHeldBeforeItReachesAnybodysBoard(t *testing.T) {
 
 	if captured.Change.Title == nil || *captured.Change.Title != "Retries drop the idempotency key" {
 		t.Errorf("the title never reached the proposal: %+v", captured.Change)
+	}
+
+	if captured.Change.ParentID == nil || *captured.Change.ParentID != parentID {
+		t.Error("the parent never reached the proposal, so approving it would file the issue at the top level")
 	}
 
 	if captured.Change.Description == nil {

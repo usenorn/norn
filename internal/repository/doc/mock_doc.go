@@ -117,6 +117,21 @@ func (mr *MockDocMockRecorder) List(ctx, workspaceID, filter, page any) *gomock.
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "List", reflect.TypeOf((*MockDoc)(nil).List), ctx, workspaceID, filter, page)
 }
 
+// ListByIDs mocks base method.
+func (m *MockDoc) ListByIDs(ctx context.Context, workspaceID uuid.UUID, docIDs []uuid.UUID) ([]entity.Doc, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListByIDs", ctx, workspaceID, docIDs)
+	ret0, _ := ret[0].([]entity.Doc)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListByIDs indicates an expected call of ListByIDs.
+func (mr *MockDocMockRecorder) ListByIDs(ctx, workspaceID, docIDs any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListByIDs", reflect.TypeOf((*MockDoc)(nil).ListByIDs), ctx, workspaceID, docIDs)
+}
+
 // LockByID mocks base method.
 func (m *MockDoc) LockByID(ctx context.Context, workspaceID, docID uuid.UUID) (entity.Doc, error) {
 	m.ctrl.T.Helper()

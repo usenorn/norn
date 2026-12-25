@@ -20,6 +20,7 @@
 		shared,
 		usedBy,
 		busy,
+		signingIn,
 		canManage,
 		canDetach,
 		connectForm,
@@ -30,6 +31,7 @@
 		shared: boolean;
 		usedBy?: string[];
 		busy: boolean;
+		signingIn: boolean;
 		canManage: boolean;
 		canDetach: boolean;
 		connectForm: string;
@@ -46,7 +48,7 @@
 	const hasActions = $derived(canManage || (shared && canDetach));
 </script>
 
-<li class="flex min-w-0 flex-col gap-3 p-3 sm:flex-row sm:items-start" aria-busy={busy}>
+<li class="flex min-w-0 flex-col gap-3 p-3 sm:flex-row sm:items-start" aria-busy={signingIn}>
 	<div class="flex min-w-0 flex-1 items-start gap-3">
 		<Cable class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
 		<div class="min-w-0 flex-1">
@@ -91,9 +93,10 @@
 				variant="secondary"
 				size="sm"
 				disabled={busy}
+				loading={signingIn}
 				onclick={() => onconnect(server.id)}
 			>
-				<LogIn aria-hidden="true" />
+				{#if !signingIn}<LogIn aria-hidden="true" />{/if}
 				{signIn.kind === "signed_out" ? "Sign in" : "Sign in again"}
 			</Button>
 		{/if}

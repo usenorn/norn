@@ -73,6 +73,21 @@ func (mr *MockWorkflowStatesMockRecorder) List(ctx, workspaceID, teamID any) *go
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "List", reflect.TypeOf((*MockWorkflowStates)(nil).List), ctx, workspaceID, teamID)
 }
 
+// ListAcrossTeams mocks base method.
+func (m *MockWorkflowStates) ListAcrossTeams(ctx context.Context, workspaceID uuid.UUID) ([]entity.WorkflowState, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListAcrossTeams", ctx, workspaceID)
+	ret0, _ := ret[0].([]entity.WorkflowState)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListAcrossTeams indicates an expected call of ListAcrossTeams.
+func (mr *MockWorkflowStatesMockRecorder) ListAcrossTeams(ctx, workspaceID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListAcrossTeams", reflect.TypeOf((*MockWorkflowStates)(nil).ListAcrossTeams), ctx, workspaceID)
+}
+
 // Remove mocks base method.
 func (m *MockWorkflowStates) Remove(ctx context.Context, workspaceID, teamID, stateID, replacementStateID uuid.UUID) error {
 	m.ctrl.T.Helper()

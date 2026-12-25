@@ -56,6 +56,20 @@ func (mr *MockIssueFollowerMockRecorder) Follow(ctx, follower any) *gomock.Call 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Follow", reflect.TypeOf((*MockIssueFollower)(nil).Follow), ctx, follower)
 }
 
+// FollowAll mocks base method.
+func (m *MockIssueFollower) FollowAll(ctx context.Context, workspaceID, issueID uuid.UUID, accountIDs []uuid.UUID) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "FollowAll", ctx, workspaceID, issueID, accountIDs)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// FollowAll indicates an expected call of FollowAll.
+func (mr *MockIssueFollowerMockRecorder) FollowAll(ctx, workspaceID, issueID, accountIDs any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FollowAll", reflect.TypeOf((*MockIssueFollower)(nil).FollowAll), ctx, workspaceID, issueID, accountIDs)
+}
+
 // Get mocks base method.
 func (m *MockIssueFollower) Get(ctx context.Context, issueID, accountID uuid.UUID) (entity.IssueFollower, error) {
 	m.ctrl.T.Helper()

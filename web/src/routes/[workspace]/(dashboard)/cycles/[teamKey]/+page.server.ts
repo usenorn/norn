@@ -12,12 +12,17 @@ export const load: PageServerLoad = async ({
 	route,
 	locals,
 	params,
-	parent,
 	url,
 }): Promise<TeamCyclesData> => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace, teams } = await parent();
+	const [{ workspace }, teams] = await Promise.all([
+		scope.reach(),
+		scope.teams(),
+	]);
+	depends(keys.teams(workspace.id));
 
 	depends(keys.cycles(workspace.id));
 	depends(keys.issues(workspace.id));
@@ -44,7 +49,9 @@ export const load: PageServerLoad = async ({
 	if (cycles.error || !cycles.data) return { listing: { kind: "unavailable" } };
 
 	if (cadence.error && cycles.data.length === 0) {
-		return { listing: { kind: "disabled", teamKey: team.key, teamName: team.name } };
+		return cadence.response.status === 404
+			? { listing: { kind: "disabled", teamKey: team.key, teamName: team.name } }
+			: { listing: { kind: "unavailable" } };
 	}
 
 	return {

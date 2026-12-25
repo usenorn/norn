@@ -15,6 +15,7 @@ type Config struct {
 	Licence       Licence       `mapstructure:"licence"`
 	Audit         Audit         `mapstructure:"audit"`
 	HTTP          HTTP          `mapstructure:"http"`
+	Observability Observability `mapstructure:"observability"`
 	Postgres      Postgres      `mapstructure:"postgres"`
 	Valkey        Valkey        `mapstructure:"valkey"`
 	Asynq         Asynq         `mapstructure:"asynq"`
@@ -205,6 +206,14 @@ type Instance struct {
 	SelfHosted   bool `mapstructure:"self_hosted"`
 }
 
+type Observability struct {
+	Addr               string        `mapstructure:"addr"`
+	Pprof              bool          `mapstructure:"pprof"`
+	TracesEndpoint     string        `mapstructure:"traces_endpoint"`
+	TracesRatio        float64       `mapstructure:"traces_ratio"`
+	TracesFlushTimeout time.Duration `mapstructure:"traces_flush_timeout"`
+}
+
 type HTTP struct {
 	Addr              string        `mapstructure:"addr"`
 	ReadHeaderTimeout time.Duration `mapstructure:"read_header_timeout"`
@@ -214,6 +223,7 @@ type HTTP struct {
 	RequestTimeout    time.Duration `mapstructure:"request_timeout"`
 	ShutdownTimeout   time.Duration `mapstructure:"shutdown_timeout"`
 	MaxRequestBytes   int64         `mapstructure:"max_request_bytes"`
+	ServerTiming      bool          `mapstructure:"server_timing"`
 	ClientIPHeader    string        `mapstructure:"client_ip_header"`
 	TrustedProxies    []string      `mapstructure:"trusted_proxies"`
 }
@@ -264,6 +274,11 @@ type Postgres struct {
 	MaxConnLifetime time.Duration `mapstructure:"max_conn_lifetime"`
 	MaxConnIdleTime time.Duration `mapstructure:"max_conn_idle_time"`
 	ConnectTimeout  time.Duration `mapstructure:"connect_timeout"`
+
+	WorkMem                string        `mapstructure:"work_mem"`
+	StatementTimeout       time.Duration `mapstructure:"statement_timeout"`
+	LockTimeout            time.Duration `mapstructure:"lock_timeout"`
+	IdleTransactionTimeout time.Duration `mapstructure:"idle_transaction_timeout"`
 }
 
 type Valkey struct {
@@ -278,14 +293,16 @@ type Valkey struct {
 }
 
 type Asynq struct {
-	Addr            string         `mapstructure:"addr"`
-	Username        string         `mapstructure:"username"`
-	Password        string         `mapstructure:"password"`
-	DB              int            `mapstructure:"db"`
-	Concurrency     int            `mapstructure:"concurrency"`
-	Queues          map[string]int `mapstructure:"queues"`
-	ShutdownTimeout time.Duration  `mapstructure:"shutdown_timeout"`
-	MaxRetry        int            `mapstructure:"max_retry"`
+	Addr                   string         `mapstructure:"addr"`
+	Username               string         `mapstructure:"username"`
+	Password               string         `mapstructure:"password"`
+	DB                     int            `mapstructure:"db"`
+	Concurrency            int            `mapstructure:"concurrency"`
+	InteractiveConcurrency int            `mapstructure:"interactive_concurrency"`
+	InteractiveQueues      map[string]int `mapstructure:"interactive_queues"`
+	Queues                 map[string]int `mapstructure:"queues"`
+	ShutdownTimeout        time.Duration  `mapstructure:"shutdown_timeout"`
+	MaxRetry               int            `mapstructure:"max_retry"`
 }
 
 type SMTP struct {

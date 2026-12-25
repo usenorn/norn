@@ -75,6 +75,7 @@
 </script>
 
 <script lang="ts">
+	import sprite from "#lib/assets/chisel.svg?no-inline";
 	import type { SVGAttributes } from "svelte/elements";
 
 	let {
@@ -93,5 +94,5 @@
 	aria-hidden={label ? undefined : true}
 	{...restProps}
 >
-	<use href="/chisel.svg#{name}" width="16" height="16" />
+	<use href="{sprite}#{name}" width="16" height="16" />
 </svg>

@@ -51,8 +51,9 @@
 </script>
 
 <a
-	{href}
-	data-row-anchor
+	href={task.draftKey ? undefined : href}
+	aria-busy={task.draftKey ? true : undefined}
+	data-row-anchor={task.draftKey ? undefined : true}
 	title={task.title}
 	{draggable}
 	{ondragstart}

@@ -1,6 +1,6 @@
-import type { MemoryDraft, MemoryFailure } from "#lib/memories/memories.js";
+import type { MemoryDraft, MemoryWriteFailure } from "#lib/memories/memories.js";
 
-export type SupersedeMemoryPreview = { draft?: MemoryDraft; failure?: MemoryFailure; submitting?: boolean };
+export type SupersedeMemoryPreview = { draft?: MemoryDraft; failure?: MemoryWriteFailure; submitting?: boolean };
 
 export const supersedeMemoryPreviewStates: Record<string, SupersedeMemoryPreview> = import.meta.env.DEV
 	? {
@@ -58,7 +58,31 @@ export const supersedeMemoryPreviewStates: Record<string, SupersedeMemoryPreview
 				},
 			},
 			submitting: { submitting: true },
-			conflict: { failure: { kind: "stale", version: 4 } },
+			conflict: {
+				failure: {
+					kind: "overtaken",
+					now: {
+						id: "00000000-0000-4000-8000-000000000d03",
+						kind: "decision",
+						statement: "Customer exports run nightly at 03:00 UTC",
+						rationale: "",
+						conditions: "",
+						audience: { visibility: "workspace" },
+						redacted: false,
+						appliesTo: {},
+						status: "accepted",
+						basis: "observation",
+						evidence: [],
+						source: "person",
+						effectiveFrom: "2026-10-20",
+						version: 4,
+						contributorIds: [],
+						viewer: { canEdit: true, canShare: true, canReview: false },
+						createdAt: "2026-10-20T09:00:00Z",
+						updatedAt: "2026-10-22T09:00:00Z",
+					},
+				},
+			},
 			invalid: { failure: { kind: "invalid" } },
 			failed: { failure: { kind: "unavailable" } },
 		}

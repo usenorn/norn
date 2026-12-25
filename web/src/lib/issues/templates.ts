@@ -1,9 +1,13 @@
 import { api } from "#lib/api/index.js";
-import { documentEmpty, documentText, type Document } from "#lib/editor/document.js";
+import { retryLine } from "#lib/api/attempt.js";
+import { asDocument, documentEmpty, documentText } from "#lib/editor/document.js";
 import type { components } from "#lib/api/dashboard.gen.js";
+import type { TemplateInput } from "./template-schema";
 
 export type IssueTemplate = components["schemas"]["IssueTemplate"];
 export type TemplateField = components["schemas"]["TemplateField"];
+
+type SaveIssueTemplateRequest = components["schemas"]["SaveIssueTemplateRequest"];
 
 export type TemplateList =
 	| { kind: "loading" }
@@ -46,61 +50,58 @@ export function templateFailureMessage(failure: TemplateFailure): string {
 		case "forbidden":
 			return "You may not change this team's templates.";
 		default:
-			return "We could not reach the server just now. Nothing was changed.";
+			return retryLine;
 	}
 }
 
-export function readTemplateFailure(error: unknown): TemplateFailure {
-	const problem = error as { status?: number; detail?: string } | undefined;
+export function readTemplateFailure(problem: unknown): TemplateFailure {
+	if (typeof problem !== "object" || problem === null) return { kind: "unavailable" };
 
-	if (problem?.status === 403) return { kind: "forbidden" };
-
-	if (problem?.detail?.includes("already exists")) return { kind: "name_used" };
-
-	if (problem?.detail?.includes("too many")) return { kind: "too_many" };
+	if ("code" in problem && problem.code === "template_name_taken") return { kind: "name_used" };
+	if ("code" in problem && problem.code === "template_limit_reached") return { kind: "too_many" };
+	if ("status" in problem && problem.status === 403) return { kind: "forbidden" };
 
 	return { kind: "unavailable" };
 }
 
-export type TemplateDraft = {
-	templateId?: string;
-	teamId?: string;
-	name: string;
-	description: string;
-	title: string;
-	body: Document;
-	requiredFields: TemplateField[];
-	priority?: IssueTemplate["priority"];
-	estimate?: number;
-};
+export function templateRequest(
+	teamId: string,
+	input: TemplateInput,
+	stored: IssueTemplate | null
+): SaveIssueTemplateRequest {
+	const body = asDocument(input.body);
 
-export async function saveTemplate(
-	workspaceId: string,
-	draft: TemplateDraft
-): Promise<{ template?: IssueTemplate; failure?: TemplateFailure }> {
-	try {
-		const { data, error } = await api.PUT("/workspaces/{workspaceId}/issue-templates", {
-			params: { path: { workspaceId } },
-			body: {
-				templateId: draft.templateId,
-				teamId: draft.teamId,
-				name: draft.name,
-				description: draft.description || undefined,
-				title: draft.title || undefined,
-				body: documentText(draft.body) || undefined,
-				bodyDoc: documentEmpty(draft.body) ? undefined : draft.body,
-				requiredFields: draft.requiredFields,
-				priority: draft.priority,
-				estimate: draft.estimate && draft.estimate > 0 ? draft.estimate : undefined,
-			},
-		});
+	return {
+		templateId: stored?.id,
+		teamId,
+		name: input.name,
+		description: input.description || undefined,
+		title: input.title || undefined,
+		body: documentText(body) || undefined,
+		bodyDoc: documentEmpty(body) ? undefined : body,
+		requiredFields: input.requiredFields,
+		stateId: stored?.stateId,
+		projectId: stored?.projectId,
+		assigneeId: stored?.assigneeId,
+		labelIds: stored?.labelIds,
+		priority: stored?.priority,
+		estimate: stored?.estimate,
+		position: stored?.position,
+	};
+}
 
-		if (error || !data) return { failure: readTemplateFailure(error) };
+export function withTemplate(list: TemplateList, saved: IssueTemplate): TemplateList {
+	const held = templatesOf(list);
 
-		return { template: data };
-	} catch {
-		return { failure: { kind: "unavailable" } };
-	}
+	return templatesFor(
+		held.some((template) => template.id === saved.id)
+			? held.map((template) => (template.id === saved.id ? saved : template))
+			: [...held, saved]
+	);
+}
+
+export function withoutTemplate(list: TemplateList, id: string): TemplateList {
+	return templatesFor(templatesOf(list).filter((template) => template.id !== id));
 }
 
 export async function readTemplates(
@@ -115,17 +116,5 @@ export async function readTemplates(
 		return error || !data ? undefined : data.templates;
 	} catch {
 		return undefined;
-	}
-}
-
-export async function removeTemplate(workspaceId: string, templateId: string): Promise<boolean> {
-	try {
-		const { error } = await api.DELETE("/workspaces/{workspaceId}/issue-templates/{templateId}", {
-			params: { path: { workspaceId, templateId } },
-		});
-
-		return !error;
-	} catch {
-		return false;
 	}
 }

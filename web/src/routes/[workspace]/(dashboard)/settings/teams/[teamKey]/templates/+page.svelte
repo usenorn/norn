@@ -13,5 +13,6 @@
 	workspace={data.workspace.slug}
 	teamId={scope.team.id}
 	teamName={scope.team.name}
+	list={data.templates}
 	locked={scope.archived || scope.readOnly}
 />

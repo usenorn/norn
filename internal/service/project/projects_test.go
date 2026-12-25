@@ -15,6 +15,7 @@ import (
 	accountrepo "github.com/usenorn/norn/internal/repository/account"
 	activityrepo "github.com/usenorn/norn/internal/repository/activity"
 	agentrepo "github.com/usenorn/norn/internal/repository/agent"
+	issuerepo "github.com/usenorn/norn/internal/repository/issue"
 	membershiprepo "github.com/usenorn/norn/internal/repository/membership"
 	notificationeventrepo "github.com/usenorn/norn/internal/repository/notificationevent"
 	projectrepo "github.com/usenorn/norn/internal/repository/project"
@@ -30,6 +31,7 @@ type harness struct {
 	agents      *agentrepo.MockAgent
 	statuses    *projectrepo.MockProjectStatusUpdate
 	links       *projectrepo.MockProjectLink
+	issues      *issuerepo.MockIssue
 	activity    *activityrepo.MockActivity
 	accounts    *accountrepo.MockAccount
 	memberships *membershiprepo.MockMembership
@@ -54,6 +56,7 @@ func newHarness(t *testing.T) *harness {
 		members:     projectrepo.NewMockProjectMember(ctrl),
 		statuses:    projectrepo.NewMockProjectStatusUpdate(ctrl),
 		links:       projectrepo.NewMockProjectLink(ctrl),
+		issues:      issuerepo.NewMockIssue(ctrl),
 		activity:    activityrepo.NewMockActivity(ctrl),
 		accounts:    accountrepo.NewMockAccount(ctrl),
 		memberships: membershiprepo.NewMockMembership(ctrl),
@@ -75,7 +78,7 @@ func newHarness(t *testing.T) *harness {
 	h.activity.EXPECT().Record(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 
 	h.service = projectsvc.New(
-		h.projects, h.members, h.agents, h.statuses, h.links, h.activity, h.accounts,
+		h.projects, h.members, h.agents, h.statuses, h.links, h.issues, h.activity, h.accounts,
 		h.memberships, h.notify, h.authorizer, silentEmitter(ctrl), h.transactor,
 	)
 
@@ -564,5 +567,44 @@ func TestAnAgentScopedAfterTheCheckStillStopsTheDeletion(t *testing.T) {
 				"turns the refusal into a 500 at the edge",
 			err, entity.ErrProjectHasScopedAgents,
 		)
+	}
+}
+
+func TestAProjectPageCountsOnlyTheIssuesItsReaderCanSee(t *testing.T) {
+	h := newHarness(t)
+	project := h.project(entity.ProjectStateActive)
+	projectScope := entity.TeamScope{WorkspaceID: h.workspaceID, AllTeams: true}
+	issueScope := entity.TeamScope{WorkspaceID: h.workspaceID, TeamIDs: []uuid.UUID{uuid.New()}}
+
+	h.authorizer.EXPECT().
+		Decide(gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, request entity.AccessRequest) (entity.Decision, error) {
+			if request.Resource == entity.ResourceIssue {
+				return entity.Decision{Scope: issueScope}, nil
+			}
+
+			return entity.Decision{Scope: projectScope}, nil
+		}).
+		Times(2)
+
+	h.projects.EXPECT().GetBySlug(gomock.Any(), h.workspaceID, project.Slug).Return(project, nil)
+	h.projects.EXPECT().HasConcealedWork(gomock.Any(), projectScope, project.ID).Return(true, nil)
+	h.issues.EXPECT().
+		ProgressByProject(gomock.Any(), issueScope, project.ID).
+		Return(entity.ProjectIssueProgress{RaisedSinceStart: 2}, nil)
+	h.members.EXPECT().ListByProjectID(gomock.Any(), project.ID).Return(nil, nil)
+	h.links.EXPECT().ListByProjectID(gomock.Any(), project.ID).Return(nil, nil)
+	h.statuses.EXPECT().ListByProjectID(gomock.Any(), project.ID).Return(nil, nil)
+	h.activity.EXPECT().
+		ListBySubject(gomock.Any(), entity.ProjectSubject(project.ID), gomock.Any()).
+		Return(nil, nil)
+
+	home, err := h.service.Home(context.Background(), h.workspaceID, project.Slug)
+	if err != nil {
+		t.Fatalf("read the project page: %v", err)
+	}
+
+	if home.Progress.RaisedSinceStart != 2 || !home.ConcealedWork {
+		t.Errorf("page is %+v, want the reader's own progress and the concealed-work notice", home)
 	}
 }

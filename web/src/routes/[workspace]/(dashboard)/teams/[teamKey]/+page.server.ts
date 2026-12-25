@@ -17,12 +17,17 @@ export const load: PageServerLoad = async ({
 	route,
 	locals,
 	params,
-	parent,
 	url,
 }): Promise<TeamOverviewData> => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace, teams } = await parent();
+	const [{ workspace }, teams] = await Promise.all([
+		scope.reach(),
+		scope.teams(),
+	]);
+	depends(keys.teams(workspace.id));
 
 	depends(keys.workspaceScope(workspace.id));
 
@@ -37,6 +42,8 @@ export const load: PageServerLoad = async ({
 	const team = teams.find((candidate) => candidate.key === params.teamKey.toUpperCase());
 
 	if (!team) return { overview: { kind: "not_found" }, roster: { kind: "unavailable" }, tab };
+
+	if (tab === "overview") return { overview: { kind: "ready", team }, roster: { kind: "loading" }, tab };
 
 	const members = await locals.api.GET("/workspaces/{workspaceId}/teams/{teamId}/members", {
 		params: { path: { workspaceId: workspace.id, teamId: team.id } },

@@ -16,6 +16,7 @@ import (
 
 	uuid "github.com/google/uuid"
 	entity "github.com/usenorn/norn/internal/entity"
+	repository "github.com/usenorn/norn/internal/repository"
 	gomock "go.uber.org/mock/gomock"
 )
 
@@ -118,6 +119,21 @@ func (mr *MockIssueMockRecorder) GetVisible(ctx, workspaceID, issueID, scope any
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetVisible", reflect.TypeOf((*MockIssue)(nil).GetVisible), ctx, workspaceID, issueID, scope)
 }
 
+// GetVisibleBrief mocks base method.
+func (m *MockIssue) GetVisibleBrief(ctx context.Context, workspaceID, issueID uuid.UUID, scope entity.TeamScope) (entity.Issue, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetVisibleBrief", ctx, workspaceID, issueID, scope)
+	ret0, _ := ret[0].(entity.Issue)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetVisibleBrief indicates an expected call of GetVisibleBrief.
+func (mr *MockIssueMockRecorder) GetVisibleBrief(ctx, workspaceID, issueID, scope any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetVisibleBrief", reflect.TypeOf((*MockIssue)(nil).GetVisibleBrief), ctx, workspaceID, issueID, scope)
+}
+
 // GetVisibleByReference mocks base method.
 func (m *MockIssue) GetVisibleByReference(ctx context.Context, workspaceID uuid.UUID, reference entity.IssueReference, scope entity.TeamScope) (entity.Issue, error) {
 	m.ctrl.T.Helper()
@@ -163,6 +179,36 @@ func (mr *MockIssueMockRecorder) ListChildren(ctx, workspaceID, parentID, scope 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListChildren", reflect.TypeOf((*MockIssue)(nil).ListChildren), ctx, workspaceID, parentID, scope)
 }
 
+// ListChildrenOf mocks base method.
+func (m *MockIssue) ListChildrenOf(ctx context.Context, workspaceID uuid.UUID, parentIDs []uuid.UUID, scope entity.TeamScope) ([]entity.Issue, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListChildrenOf", ctx, workspaceID, parentIDs, scope)
+	ret0, _ := ret[0].([]entity.Issue)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListChildrenOf indicates an expected call of ListChildrenOf.
+func (mr *MockIssueMockRecorder) ListChildrenOf(ctx, workspaceID, parentIDs, scope any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListChildrenOf", reflect.TypeOf((*MockIssue)(nil).ListChildrenOf), ctx, workspaceID, parentIDs, scope)
+}
+
+// ListDescribedByIDs mocks base method.
+func (m *MockIssue) ListDescribedByIDs(ctx context.Context, scope entity.TeamScope, issueIDs []uuid.UUID) ([]entity.Issue, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListDescribedByIDs", ctx, scope, issueIDs)
+	ret0, _ := ret[0].([]entity.Issue)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListDescribedByIDs indicates an expected call of ListDescribedByIDs.
+func (mr *MockIssueMockRecorder) ListDescribedByIDs(ctx, scope, issueIDs any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListDescribedByIDs", reflect.TypeOf((*MockIssue)(nil).ListDescribedByIDs), ctx, scope, issueIDs)
+}
+
 // ListVisible mocks base method.
 func (m *MockIssue) ListVisible(ctx context.Context, scope entity.TeamScope, page entity.IssuePage) ([]entity.Issue, error) {
 	m.ctrl.T.Helper()
@@ -179,18 +225,18 @@ func (mr *MockIssueMockRecorder) ListVisible(ctx, scope, page any) *gomock.Call 
 }
 
 // ListVisibleByGroup mocks base method.
-func (m *MockIssue) ListVisibleByGroup(ctx context.Context, scope entity.TeamScope, page entity.IssuePage, groupBy entity.IssueGroupBy) ([]entity.IssueGroupSlice, error) {
+func (m *MockIssue) ListVisibleByGroup(ctx context.Context, scope entity.TeamScope, page entity.IssuePage, groupBy entity.IssueGroupBy, tallies []entity.IssueGroupTally) ([]entity.IssueGroupSlice, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ListVisibleByGroup", ctx, scope, page, groupBy)
+	ret := m.ctrl.Call(m, "ListVisibleByGroup", ctx, scope, page, groupBy, tallies)
 	ret0, _ := ret[0].([]entity.IssueGroupSlice)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // ListVisibleByGroup indicates an expected call of ListVisibleByGroup.
-func (mr *MockIssueMockRecorder) ListVisibleByGroup(ctx, scope, page, groupBy any) *gomock.Call {
+func (mr *MockIssueMockRecorder) ListVisibleByGroup(ctx, scope, page, groupBy, tallies any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListVisibleByGroup", reflect.TypeOf((*MockIssue)(nil).ListVisibleByGroup), ctx, scope, page, groupBy)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListVisibleByGroup", reflect.TypeOf((*MockIssue)(nil).ListVisibleByGroup), ctx, scope, page, groupBy, tallies)
 }
 
 // ListVisibleByIDs mocks base method.
@@ -299,11 +345,12 @@ func (mr *MockIssueMockRecorder) MoveIssuesToCycle(ctx, issueIDs, from, cycleID,
 }
 
 // MoveToTeam mocks base method.
-func (m *MockIssue) MoveToTeam(ctx context.Context, issueID uuid.UUID, expectedVersion int, teamID, stateID uuid.UUID, timestamps entity.StateTimestamps, changedAt time.Time) error {
+func (m *MockIssue) MoveToTeam(ctx context.Context, issueID uuid.UUID, expectedVersion int, teamID, stateID uuid.UUID, timestamps entity.StateTimestamps, changedAt time.Time) (entity.Issue, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "MoveToTeam", ctx, issueID, expectedVersion, teamID, stateID, timestamps, changedAt)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].(entity.Issue)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // MoveToTeam indicates an expected call of MoveToTeam.
@@ -340,21 +387,6 @@ func (m *MockIssue) ProgressByCycle(ctx context.Context, scope entity.TeamScope,
 func (mr *MockIssueMockRecorder) ProgressByCycle(ctx, scope, cycleID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ProgressByCycle", reflect.TypeOf((*MockIssue)(nil).ProgressByCycle), ctx, scope, cycleID)
-}
-
-// ProgressByParent mocks base method.
-func (m *MockIssue) ProgressByParent(ctx context.Context, scope entity.TeamScope, parentIDs []uuid.UUID) (map[uuid.UUID]entity.IssueProgress, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ProgressByParent", ctx, scope, parentIDs)
-	ret0, _ := ret[0].(map[uuid.UUID]entity.IssueProgress)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// ProgressByParent indicates an expected call of ProgressByParent.
-func (mr *MockIssueMockRecorder) ProgressByParent(ctx, scope, parentIDs any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ProgressByParent", reflect.TypeOf((*MockIssue)(nil).ProgressByParent), ctx, scope, parentIDs)
 }
 
 // ProgressByProject mocks base method.
@@ -401,6 +433,21 @@ func (mr *MockIssueMockRecorder) PurgeImported(ctx, workspaceID, ids any) *gomoc
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PurgeImported", reflect.TypeOf((*MockIssue)(nil).PurgeImported), ctx, workspaceID, ids)
 }
 
+// RanksOf mocks base method.
+func (m *MockIssue) RanksOf(ctx context.Context, workspaceID uuid.UUID, issueIDs []uuid.UUID, scope entity.TeamScope) (map[uuid.UUID]string, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "RanksOf", ctx, workspaceID, issueIDs, scope)
+	ret0, _ := ret[0].(map[uuid.UUID]string)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// RanksOf indicates an expected call of RanksOf.
+func (mr *MockIssueMockRecorder) RanksOf(ctx, workspaceID, issueIDs, scope any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RanksOf", reflect.TypeOf((*MockIssue)(nil).RanksOf), ctx, workspaceID, issueIDs, scope)
+}
+
 // ReassignState mocks base method.
 func (m *MockIssue) ReassignState(ctx context.Context, fromStateID, toStateID uuid.UUID) error {
 	m.ctrl.T.Helper()
@@ -416,11 +463,12 @@ func (mr *MockIssueMockRecorder) ReassignState(ctx, fromStateID, toStateID any) 
 }
 
 // SetParent mocks base method.
-func (m *MockIssue) SetParent(ctx context.Context, issueID uuid.UUID, expectedVersion int, parentID *uuid.UUID, depth int, changedAt time.Time) error {
+func (m *MockIssue) SetParent(ctx context.Context, issueID uuid.UUID, expectedVersion int, parentID *uuid.UUID, depth int, changedAt time.Time) (entity.Issue, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "SetParent", ctx, issueID, expectedVersion, parentID, depth, changedAt)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].(entity.Issue)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // SetParent indicates an expected call of SetParent.
@@ -444,11 +492,12 @@ func (mr *MockIssueMockRecorder) SetSCMAutomationSuppressed(ctx, workspaceID, is
 }
 
 // SetStatus mocks base method.
-func (m *MockIssue) SetStatus(ctx context.Context, issueID uuid.UUID, expectedVersion int, lifecycle entity.IssueLifecycle, changedAt time.Time) error {
+func (m *MockIssue) SetStatus(ctx context.Context, issueID uuid.UUID, expectedVersion int, lifecycle entity.IssueLifecycle, changedAt time.Time) (entity.Issue, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "SetStatus", ctx, issueID, expectedVersion, lifecycle, changedAt)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].(entity.Issue)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // SetStatus indicates an expected call of SetStatus.
@@ -457,18 +506,49 @@ func (mr *MockIssueMockRecorder) SetStatus(ctx, issueID, expectedVersion, lifecy
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetStatus", reflect.TypeOf((*MockIssue)(nil).SetStatus), ctx, issueID, expectedVersion, lifecycle, changedAt)
 }
 
+// SetStatusAll mocks base method.
+func (m *MockIssue) SetStatusAll(ctx context.Context, updates []repository.IssueStatusUpdate, changedAt time.Time) ([]uuid.UUID, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SetStatusAll", ctx, updates, changedAt)
+	ret0, _ := ret[0].([]uuid.UUID)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// SetStatusAll indicates an expected call of SetStatusAll.
+func (mr *MockIssueMockRecorder) SetStatusAll(ctx, updates, changedAt any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetStatusAll", reflect.TypeOf((*MockIssue)(nil).SetStatusAll), ctx, updates, changedAt)
+}
+
 // StampLabels mocks base method.
-func (m *MockIssue) StampLabels(ctx context.Context, issueID uuid.UUID, expectedVersion int, changedAt time.Time) error {
+func (m *MockIssue) StampLabels(ctx context.Context, issueID uuid.UUID, expectedVersion int, changedAt time.Time) (entity.Issue, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "StampLabels", ctx, issueID, expectedVersion, changedAt)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].(entity.Issue)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // StampLabels indicates an expected call of StampLabels.
 func (mr *MockIssueMockRecorder) StampLabels(ctx, issueID, expectedVersion, changedAt any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "StampLabels", reflect.TypeOf((*MockIssue)(nil).StampLabels), ctx, issueID, expectedVersion, changedAt)
+}
+
+// StampLabelsAll mocks base method.
+func (m *MockIssue) StampLabelsAll(ctx context.Context, versions []repository.IssueVersion, changedAt time.Time) ([]uuid.UUID, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "StampLabelsAll", ctx, versions, changedAt)
+	ret0, _ := ret[0].([]uuid.UUID)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// StampLabelsAll indicates an expected call of StampLabelsAll.
+func (mr *MockIssueMockRecorder) StampLabelsAll(ctx, versions, changedAt any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "StampLabelsAll", reflect.TypeOf((*MockIssue)(nil).StampLabelsAll), ctx, versions, changedAt)
 }
 
 // SubtreeHeight mocks base method.
@@ -502,17 +582,33 @@ func (mr *MockIssueMockRecorder) TallyByGroup(ctx, scope, page, groupBy any) *go
 }
 
 // Update mocks base method.
-func (m *MockIssue) Update(ctx context.Context, issueID uuid.UUID, expectedVersion int, change entity.IssueChange, timestamps *entity.StateTimestamps, changedAt time.Time) error {
+func (m *MockIssue) Update(ctx context.Context, issueID uuid.UUID, expectedVersion int, change entity.IssueChange, timestamps *entity.StateTimestamps, changedAt time.Time) (entity.Issue, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Update", ctx, issueID, expectedVersion, change, timestamps, changedAt)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].(entity.Issue)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // Update indicates an expected call of Update.
 func (mr *MockIssueMockRecorder) Update(ctx, issueID, expectedVersion, change, timestamps, changedAt any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Update", reflect.TypeOf((*MockIssue)(nil).Update), ctx, issueID, expectedVersion, change, timestamps, changedAt)
+}
+
+// UpdateAll mocks base method.
+func (m *MockIssue) UpdateAll(ctx context.Context, updates []repository.IssueUpdate, change repository.IssueSharedChange, changedAt time.Time) ([]uuid.UUID, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UpdateAll", ctx, updates, change, changedAt)
+	ret0, _ := ret[0].([]uuid.UUID)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// UpdateAll indicates an expected call of UpdateAll.
+func (mr *MockIssueMockRecorder) UpdateAll(ctx, updates, change, changedAt any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateAll", reflect.TypeOf((*MockIssue)(nil).UpdateAll), ctx, updates, change, changedAt)
 }
 
 // VisibleExists mocks base method.
@@ -527,4 +623,19 @@ func (m *MockIssue) VisibleExists(ctx context.Context, workspaceID, issueID uuid
 func (mr *MockIssueMockRecorder) VisibleExists(ctx, workspaceID, issueID, scope any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "VisibleExists", reflect.TypeOf((*MockIssue)(nil).VisibleExists), ctx, workspaceID, issueID, scope)
+}
+
+// WithSurroundings mocks base method.
+func (m *MockIssue) WithSurroundings(ctx context.Context, issue entity.Issue, scope entity.TeamScope) (entity.Issue, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "WithSurroundings", ctx, issue, scope)
+	ret0, _ := ret[0].(entity.Issue)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// WithSurroundings indicates an expected call of WithSurroundings.
+func (mr *MockIssueMockRecorder) WithSurroundings(ctx, issue, scope any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "WithSurroundings", reflect.TypeOf((*MockIssue)(nil).WithSurroundings), ctx, issue, scope)
 }

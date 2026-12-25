@@ -18,6 +18,7 @@ export type ExecutionRepositoryChange = components["schemas"]["ExecutionReposito
 export type ExecutionValidation = components["schemas"]["ExecutionValidation"];
 export type ExecutionPreviewDetail = components["schemas"]["ExecutionPreviewDetail"];
 export type PreviewShareLink = components["schemas"]["PreviewShareLink"];
+export type PreviewShareLinkMinted = components["schemas"]["PreviewShareLinkMinted"];
 export type ExecutionSummary = components["schemas"]["ExecutionSummary"];
 export type ExecutionChangeSummary = components["schemas"]["ExecutionChangeSummary"];
 export type IssueChangeSet = components["schemas"]["IssueChangeSet"];
@@ -44,6 +45,11 @@ export type RunView =
 			plansReach: Reach;
 			right: DecisionRight;
 	  };
+
+export const questionsUnreadLine =
+	"This run's questions could not be read, so approval waits until they are.";
+
+export const liveRecheckMs = 30_000;
 
 export const timelinePageSize = 100;
 

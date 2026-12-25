@@ -1,6 +1,11 @@
 <script lang="ts">
 	import SectionDisclosure from "#lib/components/norn/section-disclosure.svelte";
-	import CodeBlock from "#lib/components/norn/code-block.svelte";
+	import CommandSnippet from "#lib/components/norn/command-snippet.svelte";
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
+	import CopyButton from "#lib/components/norn/copy-button.svelte";
+	import OneTimeSecret from "#lib/components/norn/one-time-secret.svelte";
+	import DroppedSubmission, { Dropped } from "#lib/auth/dropped-submission.svelte";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import LoadingStack from "#lib/components/norn/loading-stack.svelte";
 	import RowGroup from "#lib/components/norn/row-group.svelte";
 	import SectionPanel from "#lib/components/norn/section-panel.svelte";
@@ -10,7 +15,7 @@
 	import Notice from "#lib/components/norn/notice.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { page } from "$app/state";
-	import { invalidate } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { superForm } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";
 	import KeyRound from "@lucide/svelte/icons/key-round";
@@ -22,9 +27,11 @@
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import SettingsPage from "#lib/settings/settings-page.svelte";
 	import Tag from "#lib/components/norn/tag.svelte";
+	import { attempt, outcomeLine, retryLine } from "#lib/api/attempt.js";
 	import { api } from "#lib/api/index.js";
 	import { keys } from "#lib/api/keys.js";
 	import { onDate } from "#lib/time.js";
+	import { showSuccess } from "#lib/toast/toasts.js";
 	import { mcpAddCommand, mcpServerUrl } from "#lib/agents/agents.js";
 	import { mintTokenSchema, type GrantInput } from "#lib/account/mint-token-schema.js";
 	import {
@@ -52,9 +59,13 @@
 		import.meta.env.DEV ? tokensPreviewStates[page.url.searchParams.get("state") ?? ""] : undefined
 	);
 
-	let copiedValue = $state<string | null>(null);
-	let revoking = $state<string | null>(null);
-	let revealed = $state<Extract<MintOutcome, { kind: "minted" }> | null>(null);
+	let revoked = $state.raw<string[]>([]);
+	let asked = $state.raw<APIToken | null>(null);
+	let confirming = $state(false);
+	let outcome = $state.raw<MintOutcome | null>(null);
+	let copied = $state(false);
+
+	const dropped = new Dropped();
 
 	const listing = $derived<TokenListing>(preview?.listing ?? data.listing);
 	const workspaces = $derived(preview?.workspaces ?? data.workspaces);
@@ -64,8 +75,23 @@
 		dataType: "json",
 		validators: zod4Client(mintTokenSchema),
 		resetForm: false,
+		applyAction: "never",
+		invalidateAll: false,
+		...dropped.events,
+		onSubmit() {
+			dropped.events.onSubmit();
+			outcome = null;
+		},
+		onUpdated({ form: answered }) {
+			outcome = answered.message ?? null;
+
+			if (outcome?.kind !== "minted") return;
+
+			copied = false;
+			void invalidate(keys.page(page.route.id));
+		},
 	});
-	const { form: formData, enhance, submitting, message } = form;
+	const { form: formData, enhance, submitting } = form;
 
 	$effect(() => {
 		if ($formData.expiresInDays === 0) {
@@ -73,27 +99,28 @@
 		}
 	});
 
-	const outcome = $derived($message ?? null);
-
 	const failure = $derived<TokenFailure | null>(
 		outcome && outcome.kind !== "minted" ? outcome : null
 	);
 
-	$effect(() => {
-		if (outcome?.kind === "minted") revealed = outcome;
-	});
+	const minted = $derived.by(() => {
+		if (copied) return null;
+		if (outcome?.kind === "minted") return outcome;
 
-	const minted = $derived(revealed ?? (listing.kind === "minted" ? listing : null));
+		return listing.kind === "minted" ? listing : null;
+	});
 
 	const serverUrl = $derived(mcpServerUrl(page.url.origin));
 	const addCommand = $derived(
 		minted ? mcpAddCommand(minted.token.name, page.url.origin, minted.value) : ""
 	);
 
-	const busy = $derived(preview?.busy || $submitting || revoking !== null);
+	const busy = $derived(preview?.busy || $submitting);
 
 	const current = $derived(
-		listing.kind === "ready" || listing.kind === "minted" ? listing.tokens : []
+		(listing.kind === "ready" || listing.kind === "minted" ? listing.tokens : []).filter(
+			(token) => !revoked.includes(token.id)
+		)
 	);
 
 	const showForm = $derived(listing.kind !== "forbidden" && listing.kind !== "unavailable");
@@ -147,31 +174,34 @@
 		formData.update((entered) => ({ ...entered, scopes: [...next] }));
 	}
 
-	async function copy(text: string) {
-		await navigator.clipboard.writeText(text);
-		copiedValue = text;
+	function ask(token: APIToken) {
+		asked = token;
+		confirming = true;
 	}
 
-	async function revoke(tokenId: string) {
-		revoking = tokenId;
+	async function revoke(): Promise<string | null> {
+		if (!asked) return null;
 
-		try {
-			const { error } = await api.DELETE("/tokens/{tokenId}", {
-				params: { path: { tokenId } },
-			});
+		const { id: tokenId, name } = asked;
+		const answered = await attempt({
+			run: () => api.DELETE("/tokens/{tokenId}", { params: { path: { tokenId } } }),
+		});
 
-			if (error) {
-				message.set(error.status === 403 ? { kind: "forbidden" } : { kind: "unavailable" });
-
-				return;
-			}
-
-			await invalidate(keys.page(page.route.id));
-		} catch {
-			message.set({ kind: "unavailable" });
-		} finally {
-			revoking = null;
+		if (answered.kind !== "done" && !(answered.kind === "refused" && answered.status === 404)) {
+			return outcomeLine(
+				answered,
+				answered.kind === "refused" && answered.status === 403
+					? "You may not manage tokens."
+					: retryLine
+			);
 		}
+
+		revoked = [...revoked, tokenId];
+		if (minted?.token.id === tokenId) copied = true;
+		showSuccess(`${name} was revoked.`);
+		void invalidate(keys.page(page.route.id));
+
+		return null;
 	}
 
 	function formatted(instant: string | undefined): string | null {
@@ -208,12 +238,6 @@
 	Icon={KeyRound}
 	meta={listing.kind === "loading" ? "loading" : `${current.length} active`}
 >
-			{#if failure}
-				<Notice variant="destructive" title="Couldn’t update API tokens">
-					{failureMessage(failure)}
-				</Notice>
-			{/if}
-
 			{#if listing.kind === "forbidden"}
 				<Notice variant="muted" title="You may not manage tokens">
 					Ask an administrator if you need one.
@@ -225,38 +249,25 @@
 			{/if}
 
 			{#if minted}
-				<SectionPanel tone="success">
-					<div class="flex flex-col gap-1">
-						<Heading size="label">
-							Copy {minted.token.name} now
-						</Heading>
-						<SupportingText>
-							This is the only time the token is shown. If you lose it, revoke it and mint another.
-						</SupportingText>
-					</div>
-					<CodeBlock value={minted.value} />
-					<div>
-						<Button variant="secondary" size="sm" onclick={() => copy(minted.value)}>
-							{copiedValue === minted.value ? "Copied" : "Copy token"}
-						</Button>
-					</div>
+				<OneTimeSecret
+					title={`Copy ${minted.token.name} now`}
+					value={minted.value}
+					label="Copy token"
+					ondone={() => (copied = true)}
+				>
+					This is the only time the token is shown. If you lose it, revoke it and mint another.
+				</OneTimeSecret>
 
-					<div class="flex flex-col gap-2 border-t border-line-subtle pt-3">
+				<SectionPanel>
+					<div class="flex flex-col gap-2">
 						<Heading as="h3" size="small">Connect an AI client</Heading>
 						<SupportingText>
 							A token reaches Norn's MCP server as you, in the workspaces and teams you granted it.
 							To have an AI client act under its own name, with its own limits and approvals,
 							register an agent in a workspace instead.
 						</SupportingText>
-						<CodeBlock value={addCommand} />
-						<div class="flex flex-wrap gap-2">
-							<Button variant="secondary" size="sm" onclick={() => copy(addCommand)}>
-								{copiedValue === addCommand ? "Copied" : "Copy command"}
-							</Button>
-							<Button variant="ghost" size="sm" onclick={() => copy(serverUrl)}>
-								{copiedValue === serverUrl ? "Copied" : "Copy server URL"}
-							</Button>
-						</div>
+						<CommandSnippet command={addCommand} label="Copy command" />
+						<CopyButton text={serverUrl} label="Copy server URL" variant="ghost" />
 					</div>
 				</SectionPanel>
 			{/if}
@@ -311,10 +322,9 @@
 									<Button
 										variant="secondary"
 										size="sm"
-										disabled={busy}
-										onclick={() => revoke(token.id)}
+										onclick={() => ask(token)}
 									>
-										{revoking === token.id ? "Revoking…" : "Revoke"}
+										Revoke
 									</Button>
 								</div>
 							</li>
@@ -390,8 +400,10 @@
 												</div>
 
 												{#if !grant.allTeams}
-													{@const teams = data.teams[workspace.id] ?? []}
-													{#if teams.length === 0}
+													{@const teams = data.teams[workspace.id]}
+													{#if !teams}
+														<LoadFailure resource="the teams of {workspace.name}" retry />
+													{:else if teams.length === 0}
 														<SupportingText size="caption">
 															No teams you can see in this workspace.
 														</SupportingText>
@@ -477,6 +489,14 @@
 							<Form.FieldErrors />
 						</Form.Field>
 
+						<DroppedSubmission {dropped} />
+
+						{#if failure}
+							<Notice variant="destructive" title="Couldn’t mint the token">
+								{failureMessage(failure)}
+							</Notice>
+						{/if}
+
 						<div>
 							<Form.Button loading={$submitting} disabled={busy}>
 								{$submitting ? "Minting…" : "Mint token"}
@@ -486,3 +506,11 @@
 		</SectionDisclosure>
 			{/if}
 </SettingsPage>
+
+<ConfirmDialog
+	bind:open={confirming}
+	title={`Revoke ${asked?.name ?? "this token"}?`}
+	description="Anything using it stops working at once. A revoked token cannot be brought back."
+	action="Revoke token"
+	onconfirm={revoke}
+/>

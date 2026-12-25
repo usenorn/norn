@@ -60,6 +60,8 @@ type CloseCycleInput struct {
 type CycleReport struct {
 	View     CycleView
 	Issues   []entity.Issue
+	Added    []uuid.UUID
+	Changes  []entity.CycleScopeChange
 	Results  []entity.CycleResult
 	Burndown entity.CycleBurndown
 	Stale    []entity.CycleStaleIssue
@@ -82,6 +84,7 @@ type Cycles interface {
 	Current(ctx context.Context, workspaceID uuid.UUID) ([]TeamCycle, error)
 	Scope(ctx context.Context, workspaceID, cycleID uuid.UUID) (CycleScope, error)
 	Report(ctx context.Context, workspaceID, cycleID uuid.UUID) (CycleReport, error)
+	Outcome(ctx context.Context, workspaceID, cycleID uuid.UUID) (entity.CycleOutcome, error)
 	Close(ctx context.Context, workspaceID, cycleID uuid.UUID, input CloseCycleInput) (CycleView, error)
 	SetOwner(ctx context.Context, workspaceID, cycleID uuid.UUID, owner *uuid.UUID) (CycleView, error)
 	Generate(ctx context.Context) error

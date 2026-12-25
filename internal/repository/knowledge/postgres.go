@@ -52,16 +52,17 @@ WITH q AS (` + fmt.Sprintf(queryTerms, 11, 12) + `),
 candidates AS (
 SELECT m.id,
        (lower(m.statement) = lower($10) OR m.id::text = lower($10)) AS exact,
-       ts_rank_cd(m.search_document, q.terms) AS rank,
+       m.search_document,
        m.updated_at
 FROM workspace_memories m, q` + memoryFilters + `
   AND (lower(m.statement) = lower($10) OR m.id::text = lower($10)
        OR (numnode(q.terms) > 0 AND m.search_document @@ q.terms))
+ORDER BY exact DESC, m.updated_at DESC, m.id
 LIMIT $13
 )
-SELECT id, exact
-FROM candidates
-ORDER BY exact DESC, rank DESC, updated_at DESC, id
+SELECT c.id, c.exact
+FROM candidates c, q
+ORDER BY c.exact DESC, ts_rank_cd(c.search_document, q.terms) DESC, c.updated_at DESC, c.id
 LIMIT $14`
 
 var semanticMemoriesQuery = `
@@ -78,17 +79,18 @@ WITH q AS (` + fmt.Sprintf(queryTerms, 7, 8) + `),
 candidates AS (
 SELECT` + passageColumns + `,
        (p.position = 0 AND (lower(d.title) = lower($6) OR d.id::text = lower($6))) AS exact,
-       ts_rank_cd(p.search_document, q.terms) AS rank` + passageSource + `
+       p.search_document` + passageSource + `
 CROSS JOIN q` + passageFilters + `
   AND ((p.position = 0 AND (lower(d.title) = lower($6) OR d.id::text = lower($6)))
        OR (numnode(q.terms) > 0 AND p.search_document @@ q.terms))
+ORDER BY exact DESC, d.updated_at DESC, p.doc_id, p.position
 LIMIT $9
 )
 SELECT c.id, c.doc_id, c.title, c.heading,
        CASE WHEN c.body = '' THEN '' ELSE ts_headline('english', c.body, q.terms, '` + passageExcerpt + `') END,
        c.position, c.visibility, c.project_id, c.author_id, c.updated_at, c.exact
 FROM candidates c, q
-ORDER BY c.exact DESC, c.rank DESC, c.updated_at DESC, c.doc_id, c.position
+ORDER BY c.exact DESC, ts_rank_cd(c.search_document, q.terms) DESC, c.updated_at DESC, c.doc_id, c.position
 LIMIT $10`
 
 var semanticPassagesQuery = `

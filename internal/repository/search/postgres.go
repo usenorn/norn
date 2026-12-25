@@ -273,41 +273,58 @@ func (r *searchRepository) Search(
 	ctx context.Context,
 	request repository.SearchRequest,
 ) ([]entity.SearchGroup, error) {
-	groups := make([]entity.SearchGroup, 0, len(request.Kinds))
+	kinds := slices.DeleteFunc(slices.Clone(request.Kinds), func(kind entity.SearchKind) bool {
+		return !kind.Valid()
+	})
 
-	for _, kind := range request.Kinds {
-		if !kind.Valid() {
-			continue
-		}
+	groups := make([]entity.SearchGroup, len(kinds))
+	reads := make([]func(context.Context) error, 0, len(kinds))
 
-		statement, binds := statementFor(kind)
+	for i, kind := range kinds {
+		reads = append(reads, func(ctx context.Context) error {
+			results, err := r.ofKind(ctx, kind, request)
+			if err != nil {
+				return err
+			}
 
-		args := []any{
-			request.WorkspaceID.String(), request.AccountID.String(),
-			request.Query.Stemmed, request.Query.Prefix,
-			entity.SearchCandidateCap, request.Limit + 1,
-		}
+			groups[i] = group(kind, results, request.Limit)
 
-		switch binds {
-		case bindsTeamScope:
-			args = append(args, request.Scope.AllTeams, teamIDs(request.Scope))
-		case bindsAudience:
-			args = append(args,
-				request.Audience.AllProjects, idStrings(request.Audience.ProjectIDs),
-				personalAuthor(request.Audience), request.Query.Raw, docPassage,
-			)
-		case bindsWorkspace:
-		}
+			return nil
+		})
+	}
 
-		results, err := r.query(ctx, statement, args...)
-		if err != nil {
-			return nil, err
-		}
-
-		groups = append(groups, group(kind, results, request.Limit))
+	if err := r.db.Concurrently(ctx, entity.SearchKindsAtOnce, reads...); err != nil {
+		return nil, err
 	}
 
 	return groups, nil
+}
+
+func (r *searchRepository) ofKind(
+	ctx context.Context,
+	kind entity.SearchKind,
+	request repository.SearchRequest,
+) ([]entity.SearchResult, error) {
+	statement, binds := statementFor(kind)
+
+	args := []any{
+		request.WorkspaceID.String(), request.AccountID.String(),
+		request.Query.Stemmed, request.Query.Prefix,
+		entity.SearchCandidateCap, request.Limit + 1,
+	}
+
+	switch binds {
+	case bindsTeamScope:
+		args = append(args, request.Scope.AllTeams, teamIDs(request.Scope))
+	case bindsAudience:
+		args = append(args,
+			request.Audience.AllProjects, idStrings(request.Audience.ProjectIDs),
+			personalAuthor(request.Audience), request.Query.Raw, docPassage,
+		)
+	case bindsWorkspace:
+	}
+
+	return r.query(ctx, statement, args...)
 }
 
 func (r *searchRepository) Fuzzy(

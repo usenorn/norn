@@ -1,6 +1,7 @@
 <script lang="ts">
 	import RowGroup from "#lib/components/norn/row-group.svelte";
 	import Chisel from "#lib/components/norn/chisel.svelte";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import Notice from "#lib/components/norn/notice.svelte";
 	import Library from "@lucide/svelte/icons/library";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -21,8 +22,11 @@
 		scope,
 		canManage,
 		canManageLibrary,
-		busyId,
-		locked,
+		pulling,
+		failureOf,
+		connecting,
+		connectingId,
+		source,
 		connectForm,
 		onaddskill,
 		onaddserver,
@@ -35,8 +39,11 @@
 		scope: "agent" | "library";
 		canManage: boolean;
 		canManageLibrary: boolean;
-		busyId: string | null;
-		locked: boolean;
+		pulling: (id: string) => boolean;
+		failureOf: (id: string) => string | null;
+		connecting: boolean;
+		connectingId: string | null;
+		source: string;
 		connectForm: string;
 		onaddskill: () => void;
 		onaddserver: () => void;
@@ -66,9 +73,7 @@
 		Ask the agent's owner or a workspace administrator.
 	</Notice>
 {:else if rows.kind === "unavailable"}
-	<Notice variant="destructive" title="Could not load skills and MCP servers">
-		Check your connection and reload.
-	</Notice>
+	<LoadFailure resource="skills and MCP servers" retry {source} />
 {:else}
 	<div class="flex min-w-0 flex-col gap-6">
 		<AgentCapabilitySection
@@ -99,7 +104,8 @@
 						skill={entry.skill}
 						shared={entry.shared}
 						usedBy={entry.usedBy}
-						busy={locked || busyId === entry.skill.id}
+						busy={pulling(entry.skill.id)}
+						failure={failureOf(entry.skill.id)}
 						canManage={entry.shared ? canManageLibrary : canManage}
 						canDetach={canManage}
 						onaction={(action) => onskill(entry, action)}
@@ -136,7 +142,8 @@
 						server={entry.server}
 						shared={entry.shared}
 						usedBy={entry.usedBy}
-						busy={locked || busyId === entry.server.id}
+						busy={connecting}
+						signingIn={connecting && connectingId === entry.server.id}
 						canManage={entry.shared ? canManageLibrary : canManage}
 						canDetach={canManage}
 						{connectForm}

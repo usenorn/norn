@@ -129,7 +129,7 @@ test("looking for somebody already on the team offers nobody to add", async ({ p
 
 	await dialog.getByRole("searchbox").fill(fixture().ordinary.displayName);
 
-	await expect(dialog.getByText(/^Nobody in .+ matches/)).toBeVisible();
+	await expect(dialog.getByText("Everyone who matches is already here.")).toBeVisible();
 });
 
 test("the cycles page sends its settings links straight to the cycles section", async ({

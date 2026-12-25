@@ -287,7 +287,7 @@ func (s *importsService) unlinkParent(
 		return entity.ImportOutcomeRetained, nil
 	}
 
-	if err := s.issues.SetParent(
+	if _, err := s.issues.SetParent(
 		ctx, child.ID, child.Version, nil, entity.IssueRootDepth, time.Now().UTC(),
 	); err != nil {
 		return "", err

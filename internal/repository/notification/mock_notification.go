@@ -203,3 +203,17 @@ func (mr *MockNotificationMockRecorder) Unread(ctx, workspaceID, accountID any) 
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Unread", reflect.TypeOf((*MockNotification)(nil).Unread), ctx, workspaceID, accountID)
 }
+
+// Wake mocks base method.
+func (m *MockNotification) Wake(ctx context.Context, workspaceID, accountID uuid.UUID, subject entity.NotificationSubject) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Wake", ctx, workspaceID, accountID, subject)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// Wake indicates an expected call of Wake.
+func (mr *MockNotificationMockRecorder) Wake(ctx, workspaceID, accountID, subject any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Wake", reflect.TypeOf((*MockNotification)(nil).Wake), ctx, workspaceID, accountID, subject)
+}

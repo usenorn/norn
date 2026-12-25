@@ -3480,6 +3480,24 @@ func (e IssueStatus) Valid() bool {
 	}
 }
 
+// Defines values for IssueTemplateConflictProblemCode.
+const (
+	TemplateLimitReached IssueTemplateConflictProblemCode = "template_limit_reached"
+	TemplateNameTaken    IssueTemplateConflictProblemCode = "template_name_taken"
+)
+
+// Valid indicates whether the value is a known member of the IssueTemplateConflictProblemCode enum.
+func (e IssueTemplateConflictProblemCode) Valid() bool {
+	switch e {
+	case TemplateLimitReached:
+		return true
+	case TemplateNameTaken:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for LabelColor.
 const (
 	LabelColorBlue    LabelColor = "blue"
@@ -4200,6 +4218,24 @@ const (
 func (e RateLimitedProblemCode) Valid() bool {
 	switch e {
 	case RateLimited:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReadinessStatus.
+const (
+	ReadinessStatusReady       ReadinessStatus = "ready"
+	ReadinessStatusUnavailable ReadinessStatus = "unavailable"
+)
+
+// Valid indicates whether the value is a known member of the ReadinessStatus enum.
+func (e ReadinessStatus) Valid() bool {
+	switch e {
+	case ReadinessStatusReady:
+		return true
+	case ReadinessStatusUnavailable:
 		return true
 	default:
 		return false
@@ -7135,8 +7171,11 @@ type CreateIssueRequest struct {
 	// IdempotencyKey A value the caller invents for this one issue. Sending the same request again with the same key answers with the issue the first one raised rather than raising a second, so a lost answer can be asked for again safely.
 	IdempotencyKey *string               `json:"idempotencyKey,omitempty"`
 	LabelIds       *[]openapi_types.UUID `json:"labelIds,omitempty"`
-	Priority       *IssuePriority        `json:"priority,omitempty"`
-	ProjectId      *openapi_types.UUID   `json:"projectId,omitempty"`
+
+	// ParentId An active issue this one is filed under as it is raised
+	ParentId  *openapi_types.UUID `json:"parentId,omitempty"`
+	Priority  *IssuePriority      `json:"priority,omitempty"`
+	ProjectId *openapi_types.UUID `json:"projectId,omitempty"`
 
 	// Reasoning What the agent saw, what it read, and what it is unsure about, so deciding a proposal is a read rather than an investigation.
 	Reasoning *AgentReasoning `json:"reasoning,omitempty"`
@@ -7348,6 +7387,16 @@ type CycleConflictProblem struct {
 // CycleConflictProblemCode defines model for CycleConflictProblem.Code.
 type CycleConflictProblemCode string
 
+// CycleOutcome defines model for CycleOutcome.
+type CycleOutcome struct {
+	// CarriedOn How many unfinished issues went to the next cycle.
+	CarriedOn int32 `json:"carriedOn"`
+	Complete  int32 `json:"complete"`
+
+	// Frozen Whether this cycle's results were recorded when it closed. The counts mean nothing otherwise.
+	Frozen bool `json:"frozen"`
+}
+
 // CycleOwnerRequest defines model for CycleOwnerRequest.
 type CycleOwnerRequest struct {
 	// OwnerAccountId The team member coordinating this cycle. Null leaves it unassigned.
@@ -7363,10 +7412,11 @@ type CycleReport struct {
 	Cycle    Cycle         `json:"cycle"`
 
 	// Frozen Whether this cycle's results were recorded when it closed.
-	Frozen  bool          `json:"frozen"`
-	Issues  []Issue       `json:"issues"`
-	Phase   CyclePhase    `json:"phase"`
-	Results []CycleResult `json:"results"`
+	Frozen  bool           `json:"frozen"`
+	Issues  []IssueSummary `json:"issues"`
+	Phase   CyclePhase     `json:"phase"`
+	Results []CycleResult  `json:"results"`
+	Scope   CycleScope     `json:"scope"`
 
 	// Stale Unfinished issues of a running or ended cycle that have not changed status for five calendar days.
 	Stale []CycleStale `json:"stale"`
@@ -7392,9 +7442,9 @@ type CycleRolloverOverride struct {
 
 // CycleScope defines model for CycleScope.
 type CycleScope struct {
-	Added    []Issue            `json:"added"`
-	Changes  []CycleScopeChange `json:"changes"`
-	Original []Issue            `json:"original"`
+	// AddedIssueIds The issues the cycle holds that joined after it started.
+	AddedIssueIds []openapi_types.UUID `json:"addedIssueIds"`
+	Changes       []CycleScopeChange   `json:"changes"`
 }
 
 // CycleScopeChange defines model for CycleScopeChange.
@@ -7680,6 +7730,22 @@ type DocLinkedProject struct {
 	Id       openapi_types.UUID `json:"id"`
 	Name     string             `json:"name"`
 	Slug     string             `json:"slug"`
+}
+
+// DocOutline defines model for DocOutline.
+type DocOutline struct {
+	Docs []DocOutlineItem `json:"docs"`
+
+	// Partial There are more docs than an outline carries, and the least recently changed are left out.
+	Partial bool `json:"partial"`
+}
+
+// DocOutlineItem defines model for DocOutlineItem.
+type DocOutlineItem struct {
+	Audience DocAudience         `json:"audience"`
+	Id       openapi_types.UUID  `json:"id"`
+	ParentId *openapi_types.UUID `json:"parentId,omitempty"`
+	Title    string              `json:"title"`
 }
 
 // DocPage defines model for DocPage.
@@ -8467,6 +8533,9 @@ type ImportSigningUnavailableProblemCode string
 // ImportSource defines model for ImportSource.
 type ImportSource struct {
 	Kind string `json:"kind"`
+
+	// MaxFileBytes The largest file this instance takes for an import
+	MaxFileBytes int64 `json:"maxFileBytes"`
 }
 
 // ImportSourceRefusedProblem defines model for ImportSourceRefusedProblem.
@@ -8642,16 +8711,26 @@ type InvitationWorkspace struct {
 
 // Issue defines model for Issue.
 type Issue struct {
-	ArchivedAt         *time.Time          `json:"archivedAt,omitempty"`
-	AssigneeAccountId  *openapi_types.UUID `json:"assigneeAccountId,omitempty"`
-	Blocked            *bool               `json:"blocked,omitempty"`
+	ArchivedAt        *time.Time          `json:"archivedAt,omitempty"`
+	AssigneeAccountId *openapi_types.UUID `json:"assigneeAccountId,omitempty"`
+	AssigneeName      *string             `json:"assigneeName,omitempty"`
+
+	// AutomationPaused True when source control no longer moves this issue
+	AutomationPaused *bool `json:"automationPaused,omitempty"`
+
+	// Blocked Left out of a list when nothing blocks the issue.
+	Blocked *bool `json:"blocked,omitempty"`
+
+	// ChildProgress Left out of a list when the issue has no children.
 	ChildProgress      *IssueProgress      `json:"childProgress,omitempty"`
 	CompletedAt        *time.Time          `json:"completedAt,omitempty"`
 	CreatedAt          time.Time           `json:"createdAt"`
 	CreatedByAccountId *openapi_types.UUID `json:"createdByAccountId,omitempty"`
 	CycleId            *openapi_types.UUID `json:"cycleId,omitempty"`
 	CycleNumber        *int32              `json:"cycleNumber,omitempty"`
-	Depth              *int32              `json:"depth,omitempty"`
+
+	// Depth Left out of a list when the issue has no parent.
+	Depth *int32 `json:"depth,omitempty"`
 
 	// Description The text as markdown, rendered from `descriptionDoc`.
 	Description string `json:"description"`
@@ -8661,7 +8740,7 @@ type Issue struct {
 	DueOn                    *openapi_types.Date `json:"dueOn,omitempty"`
 	Estimate                 *int32              `json:"estimate,omitempty"`
 	Id                       openapi_types.UUID  `json:"id"`
-	Labels                   []Label             `json:"labels"`
+	Labels                   []IssueLabel        `json:"labels"`
 	Number                   int32               `json:"number"`
 	ParentId                 *openapi_types.UUID `json:"parentId,omitempty"`
 	ParentReference          *string             `json:"parentReference,omitempty"`
@@ -8703,8 +8782,8 @@ type IssueChangeSet struct {
 
 // IssueChildren defines model for IssueChildren.
 type IssueChildren struct {
-	Issues   []Issue       `json:"issues"`
-	Progress IssueProgress `json:"progress"`
+	Issues   []IssueSummary `json:"issues"`
+	Progress IssueProgress  `json:"progress"`
 }
 
 // IssueComment defines model for IssueComment.
@@ -8739,7 +8818,7 @@ type IssueCommentPage struct {
 
 // IssueConflictProblem defines model for IssueConflictProblem.
 type IssueConflictProblem struct {
-	Children  *[]Issue                 `json:"children,omitempty"`
+	Children  *[]IssueSummary          `json:"children,omitempty"`
 	Code      IssueConflictProblemCode `json:"code"`
 	Conflicts *[]string                `json:"conflicts,omitempty"`
 	Detail    *string                  `json:"detail,omitempty"`
@@ -8869,6 +8948,14 @@ type IssueGroupTally struct {
 	NextCursor *string `json:"nextCursor,omitempty"`
 }
 
+// IssueLabel defines model for IssueLabel.
+type IssueLabel struct {
+	Color   LabelColor          `json:"color"`
+	GroupId *openapi_types.UUID `json:"groupId,omitempty"`
+	Id      openapi_types.UUID  `json:"id"`
+	Name    string              `json:"name"`
+}
+
 // IssueMirror An issue may be paired with one platform issue per repository, not one in the world: the same work is often tracked in a service repository and a client one.
 type IssueMirror struct {
 	Connected      bool                  `json:"connected"`
@@ -8894,8 +8981,8 @@ type IssueMirrorOrigin string
 
 // IssuePage defines model for IssuePage.
 type IssuePage struct {
-	Issues     []Issue `json:"issues"`
-	NextCursor *string `json:"nextCursor,omitempty"`
+	Issues     []IssueSummary `json:"issues"`
+	NextCursor *string        `json:"nextCursor,omitempty"`
 }
 
 // IssuePriority defines model for IssuePriority.
@@ -8934,7 +9021,7 @@ type IssueQueryRequest struct {
 type IssueQueryResult struct {
 	// Groups Present when a grouping was asked for, one entry per group holding at least one match, counted over the whole filtered set. With `perGroup`, the rows a group contributed to `issues` are the first rows of that group in the requested order, so a group counting more than it contributed was cut short by a limit rather than by a filter. Grouping by label counts an issue once per label it carries, though `issues` still lists it once.
 	Groups *[]IssueGroupTally `json:"groups,omitempty"`
-	Issues []Issue            `json:"issues"`
+	Issues []IssueSummary     `json:"issues"`
 
 	// NextCursor Absent when `perGroup` was asked for, since each group carries its own.
 	NextCursor *string `json:"nextCursor,omitempty"`
@@ -9091,6 +9178,60 @@ type IssueState struct {
 // IssueStatus defines model for IssueStatus.
 type IssueStatus string
 
+// IssueSummary defines model for IssueSummary.
+type IssueSummary struct {
+	ArchivedAt        *time.Time          `json:"archivedAt,omitempty"`
+	AssigneeAccountId *openapi_types.UUID `json:"assigneeAccountId,omitempty"`
+	AssigneeName      *string             `json:"assigneeName,omitempty"`
+
+	// AutomationPaused True when source control no longer moves this issue
+	AutomationPaused *bool `json:"automationPaused,omitempty"`
+
+	// Blocked Left out of a list when nothing blocks the issue.
+	Blocked *bool `json:"blocked,omitempty"`
+
+	// ChildProgress Left out of a list when the issue has no children.
+	ChildProgress      *IssueProgress      `json:"childProgress,omitempty"`
+	CompletedAt        *time.Time          `json:"completedAt,omitempty"`
+	CreatedAt          time.Time           `json:"createdAt"`
+	CreatedByAccountId *openapi_types.UUID `json:"createdByAccountId,omitempty"`
+	CycleId            *openapi_types.UUID `json:"cycleId,omitempty"`
+	CycleNumber        *int32              `json:"cycleNumber,omitempty"`
+
+	// Depth Left out of a list when the issue has no parent.
+	Depth                    *int32              `json:"depth,omitempty"`
+	DueOn                    *openapi_types.Date `json:"dueOn,omitempty"`
+	Estimate                 *int32              `json:"estimate,omitempty"`
+	Id                       openapi_types.UUID  `json:"id"`
+	Labels                   []IssueLabel        `json:"labels"`
+	Number                   int32               `json:"number"`
+	ParentId                 *openapi_types.UUID `json:"parentId,omitempty"`
+	ParentReference          *string             `json:"parentReference,omitempty"`
+	Priority                 IssuePriority       `json:"priority"`
+	ProjectId                *openapi_types.UUID `json:"projectId,omitempty"`
+	ProjectName              *string             `json:"projectName,omitempty"`
+	ProjectSlug              *string             `json:"projectSlug,omitempty"`
+	Reference                string              `json:"reference"`
+	ReferenceKey             string              `json:"referenceKey"`
+	State                    IssueState          `json:"state"`
+	StateEnteredAt           time.Time           `json:"stateEnteredAt"`
+	Status                   IssueStatus         `json:"status"`
+	TeamId                   openapi_types.UUID  `json:"teamId"`
+	TeamKey                  string              `json:"teamKey"`
+	Title                    string              `json:"title"`
+	TriageDecidedAt          *time.Time          `json:"triageDecidedAt,omitempty"`
+	TriageDecidedByAccountId *openapi_types.UUID `json:"triageDecidedByAccountId,omitempty"`
+	TriageDecidedByName      *string             `json:"triageDecidedByName,omitempty"`
+
+	// TriageSource Who filed it, as the routing rules see them.
+	TriageSource *TriageSource `json:"triageSource,omitempty"`
+
+	// TriageState Absent when the issue never went through triage.
+	TriageState *TriageState       `json:"triageState,omitempty"`
+	Version     int32              `json:"version"`
+	WorkspaceId openapi_types.UUID `json:"workspaceId"`
+}
+
 // IssueTemplate defines model for IssueTemplate.
 type IssueTemplate struct {
 	AssigneeId *openapi_types.UUID `json:"assigneeId,omitempty"`
@@ -9119,6 +9260,20 @@ type IssueTemplate struct {
 	UpdatedAt   time.Time           `json:"updatedAt"`
 	WorkspaceId openapi_types.UUID  `json:"workspaceId"`
 }
+
+// IssueTemplateConflictProblem defines model for IssueTemplateConflictProblem.
+type IssueTemplateConflictProblem struct {
+	Code     IssueTemplateConflictProblemCode `json:"code"`
+	Detail   *string                          `json:"detail,omitempty"`
+	Errors   *[]FieldError                    `json:"errors,omitempty"`
+	Instance *string                          `json:"instance,omitempty"`
+	Status   int32                            `json:"status"`
+	Title    string                           `json:"title"`
+	Type     string                           `json:"type"`
+}
+
+// IssueTemplateConflictProblemCode defines model for IssueTemplateConflictProblem.Code.
+type IssueTemplateConflictProblemCode string
 
 // IssueTemplateList defines model for IssueTemplateList.
 type IssueTemplateList struct {
@@ -9708,7 +9863,9 @@ type NotificationKind string
 type NotificationPage struct {
 	NextCursor    *string        `json:"nextCursor,omitempty"`
 	Notifications []Notification `json:"notifications"`
-	Unread        int32          `json:"unread"`
+
+	// Unread Unread threads, counted no further than 1000. A thousand means at least that many.
+	Unread int32 `json:"unread"`
 }
 
 // NotificationPreferences defines model for NotificationPreferences.
@@ -9734,6 +9891,12 @@ type NotificationSettings struct {
 
 // NotificationSubjectKind defines model for NotificationSubjectKind.
 type NotificationSubjectKind string
+
+// NotificationUnreadCount defines model for NotificationUnreadCount.
+type NotificationUnreadCount struct {
+	// Unread Unread threads, counted no further than 1000. A thousand means at least that many.
+	Unread int32 `json:"unread"`
+}
 
 // OidcAuthorization defines model for OidcAuthorization.
 type OidcAuthorization struct {
@@ -9877,6 +10040,16 @@ type ProjectConflictProblemCode string
 // ProjectHealth defines model for ProjectHealth.
 type ProjectHealth string
 
+// ProjectHome defines model for ProjectHome.
+type ProjectHome struct {
+	Activity ActivityPage          `json:"activity"`
+	Links    []ProjectLink         `json:"links"`
+	Members  []ProjectMember       `json:"members"`
+	Progress IssueProgress         `json:"progress"`
+	Project  Project               `json:"project"`
+	Updates  []ProjectStatusUpdate `json:"updates"`
+}
+
 // ProjectLink defines model for ProjectLink.
 type ProjectLink struct {
 	CreatedAt time.Time          `json:"createdAt"`
@@ -9911,6 +10084,28 @@ type ProjectStatusUpdate struct {
 	ProjectId       openapi_types.UUID  `json:"projectId"`
 }
 
+// ProjectSummary defines model for ProjectSummary.
+type ProjectSummary struct {
+	Archived   bool       `json:"archived"`
+	ArchivedAt *time.Time `json:"archivedAt,omitempty"`
+
+	// ConcealedWork True when the project holds issues on teams the caller cannot see. The figures they are given cover only their own teams; no count of the concealed work is disclosed.
+	ConcealedWork bool                `json:"concealedWork"`
+	CreatedAt     time.Time           `json:"createdAt"`
+	Health        *ProjectHealth      `json:"health,omitempty"`
+	Id            openapi_types.UUID  `json:"id"`
+	LeadAccountId *openapi_types.UUID `json:"leadAccountId,omitempty"`
+	LeadName      *string             `json:"leadName,omitempty"`
+	Name          string              `json:"name"`
+	Slug          string              `json:"slug"`
+	State         ProjectState        `json:"state"`
+	TargetOn      *openapi_types.Date `json:"targetOn,omitempty"`
+
+	// TeamIds The teams this project serves. Empty means it belongs to no team in particular and is the whole workspace's, which is what every project was before teams could be named.
+	TeamIds     *[]openapi_types.UUID `json:"teamIds,omitempty"`
+	WorkspaceId openapi_types.UUID    `json:"workspaceId"`
+}
+
 // PublicRoadmap defines model for PublicRoadmap.
 type PublicRoadmap struct {
 	Description *string             `json:"description,omitempty"`
@@ -9918,6 +10113,12 @@ type PublicRoadmap struct {
 	Projects    []PublicRoadmapItem `json:"projects"`
 	PublishedAt time.Time           `json:"publishedAt"`
 	Title       string              `json:"title"`
+}
+
+// PublicRoadmapEntry defines model for PublicRoadmapEntry.
+type PublicRoadmapEntry struct {
+	Item         PublicRoadmapItem `json:"item"`
+	RoadmapTitle string            `json:"roadmapTitle"`
 }
 
 // PublicRoadmapItem defines model for PublicRoadmapItem.
@@ -9963,6 +10164,14 @@ type ReadSamlMetadataRequest struct {
 	Metadata    *string `json:"metadata,omitempty"`
 	MetadataUrl *string `json:"metadataUrl,omitempty"`
 }
+
+// Readiness defines model for Readiness.
+type Readiness struct {
+	Status ReadinessStatus `json:"status"`
+}
+
+// ReadinessStatus defines model for Readiness.Status.
+type ReadinessStatus string
 
 // ReassignTriageIssueRequest defines model for ReassignTriageIssueRequest.
 type ReassignTriageIssueRequest struct {
@@ -10085,6 +10294,11 @@ type RequestSignUpRequest struct {
 	Email       string  `json:"email"`
 	Password    string  `json:"password"`
 	Timezone    *string `json:"timezone,omitempty"`
+}
+
+// ResendSignInCodeRequest defines model for ResendSignInCodeRequest.
+type ResendSignInCodeRequest struct {
+	ChallengeId string `json:"challengeId"`
 }
 
 // ReserveAttachmentRequest defines model for ReserveAttachmentRequest.
@@ -10931,6 +11145,9 @@ type SignInChallenge struct {
 	// Email The address the code went to.
 	Email     string    `json:"email"`
 	ExpiresAt time.Time `json:"expiresAt"`
+
+	// ResendableAt Asking for another code is refused before this moment.
+	ResendableAt time.Time `json:"resendableAt"`
 }
 
 // SignInCodeIncorrectProblem defines model for SignInCodeIncorrectProblem.
@@ -11483,6 +11700,7 @@ type TriageDeclineReason string
 
 // TriageQueue defines model for TriageQueue.
 type TriageQueue struct {
+	// Issues Each carries its description as markdown only, without `descriptionDoc`.
 	Issues     []Issue `json:"issues"`
 	NextCursor *string `json:"nextCursor,omitempty"`
 
@@ -11711,14 +11929,17 @@ type WebhookDelivery struct {
 	CreatedAt time.Time `json:"createdAt"`
 
 	// Event Every subscribable event, plus the test event a delivery may carry.
-	Event         WebhookDeliveryEventType `json:"event"`
-	Id            openapi_types.UUID       `json:"id"`
-	NextAttemptAt *time.Time               `json:"nextAttemptAt,omitempty"`
-	ReplayOf      *openapi_types.UUID      `json:"replayOf,omitempty"`
-	SettledAt     *time.Time               `json:"settledAt,omitempty"`
-	State         WebhookDeliveryState     `json:"state"`
-	SubjectId     *openapi_types.UUID      `json:"subjectId,omitempty"`
-	SubjectKind   *string                  `json:"subjectKind,omitempty"`
+	Event WebhookDeliveryEventType `json:"event"`
+	Id    openapi_types.UUID       `json:"id"`
+
+	// LastAttempt The latest attempt, without its response excerpt; read the delivery for that
+	LastAttempt   *WebhookAttempt      `json:"lastAttempt,omitempty"`
+	NextAttemptAt *time.Time           `json:"nextAttemptAt,omitempty"`
+	ReplayOf      *openapi_types.UUID  `json:"replayOf,omitempty"`
+	SettledAt     *time.Time           `json:"settledAt,omitempty"`
+	State         WebhookDeliveryState `json:"state"`
+	SubjectId     *openapi_types.UUID  `json:"subjectId,omitempty"`
+	SubjectKind   *string              `json:"subjectKind,omitempty"`
 }
 
 // WebhookDeliveryDetail defines model for WebhookDeliveryDetail.
@@ -12252,6 +12473,9 @@ type InvitationLinkUnusable = InvitationUnusableProblem
 // IssueConflict defines model for IssueConflict.
 type IssueConflict = IssueConflictProblem
 
+// IssueTemplateConflict defines model for IssueTemplateConflict.
+type IssueTemplateConflict = IssueTemplateConflictProblem
+
 // LabelConflict defines model for LabelConflict.
 type LabelConflict = LabelConflictProblem
 
@@ -12713,6 +12937,9 @@ type DiscoverSignInJSONRequestBody = DiscoverSignInRequest
 
 // SignInJSONRequestBody defines body for SignIn for application/json ContentType.
 type SignInJSONRequestBody = SignInRequest
+
+// ResendSignInCodeJSONRequestBody defines body for ResendSignInCode for application/json ContentType.
+type ResendSignInCodeJSONRequestBody = ResendSignInCodeRequest
 
 // VerifySignInCodeJSONRequestBody defines body for VerifySignInCode for application/json ContentType.
 type VerifySignInCodeJSONRequestBody = VerifySignInCodeRequest
@@ -13441,6 +13668,24 @@ type ClientInterface interface {
 	// Corresponds with POST /auth/login (the `SignIn` operationId).
 	SignIn(ctx context.Context, body SignInJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ResendSignInCodeWithBody Replace the code of a sign-in that is still open and send the new one
+	//
+	// The code sent before stops working. Wrong answers already given still count, so asking again buys time and not guesses.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /auth/login/resend (the `ResendSignInCode` operationId).
+	ResendSignInCodeWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ResendSignInCode Replace the code of a sign-in that is still open and send the new one
+	//
+	// The code sent before stops working. Wrong answers already given still count, so asking again buys time and not guesses.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /auth/login/resend (the `ResendSignInCode` operationId).
+	ResendSignInCode(ctx context.Context, body ResendSignInCodeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// VerifySignInCodeWithBody Finish a sign-in with the code that was sent
 	//
 	// Takes any type of body and a specified content type.
@@ -13580,6 +13825,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /public/roadmap/entries/{entryId} (the `GetPublicRoadmapEntry` operationId).
 	GetPublicRoadmapEntry(ctx context.Context, entryId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetReadiness Report whether the service can reach its stores
+	//
+	// Corresponds with GET /ready (the `GetReadiness` operationId).
+	GetReadiness(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// EnrolRunnerWithBody Bind this machine to the agent whose token authorises the call
 	//
@@ -14318,6 +14568,11 @@ type ClientInterface interface {
 	// Corresponds with POST /workspaces/{workspaceId}/cycles/{cycleId}/close (the `CloseWorkspaceCycle` operationId).
 	CloseWorkspaceCycle(ctx context.Context, workspaceId WorkspaceId, cycleId CycleId, body CloseWorkspaceCycleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetWorkspaceCycleOutcome Read what a cycle achieved, without the work it held
+	//
+	// Corresponds with GET /workspaces/{workspaceId}/cycles/{cycleId}/outcome (the `GetWorkspaceCycleOutcome` operationId).
+	GetWorkspaceCycleOutcome(ctx context.Context, workspaceId WorkspaceId, cycleId CycleId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// SetWorkspaceCycleOwnerWithBody Name the person coordinating a cycle, or leave it unassigned
 	//
 	// Takes any type of body and a specified content type.
@@ -14336,11 +14591,6 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /workspaces/{workspaceId}/cycles/{cycleId}/report (the `GetWorkspaceCycleReport` operationId).
 	GetWorkspaceCycleReport(ctx context.Context, workspaceId WorkspaceId, cycleId CycleId, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// GetWorkspaceCycleScope Separate the cycle's original scope from what changed after it started
-	//
-	// Corresponds with GET /workspaces/{workspaceId}/cycles/{cycleId}/scope (the `GetWorkspaceCycleScope` operationId).
-	GetWorkspaceCycleScope(ctx context.Context, workspaceId WorkspaceId, cycleId CycleId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetWorkspaceDecisionChannel Read where your decision requests reach you besides Reviews
 	//
@@ -14428,6 +14678,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /workspaces/{workspaceId}/docs (the `CreateWorkspaceDoc` operationId).
 	CreateWorkspaceDoc(ctx context.Context, workspaceId WorkspaceId, body CreateWorkspaceDocJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetWorkspaceDocOutline The whole tree of active docs this caller may read, by title and place only
+	//
+	// Corresponds with GET /workspaces/{workspaceId}/docs/outline (the `GetWorkspaceDocOutline` operationId).
+	GetWorkspaceDocOutline(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteWorkspaceDoc Archive a doc, keeping its history
 	//
@@ -15596,6 +15851,11 @@ type ClientInterface interface {
 	// Corresponds with DELETE /workspaces/{workspaceId}/members/{accountId} (the `RemoveWorkspaceMember` operationId).
 	RemoveWorkspaceMember(ctx context.Context, workspaceId WorkspaceId, accountId AccountId, params *RemoveWorkspaceMemberParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetWorkspaceMember Find one member of the workspace
+	//
+	// Corresponds with GET /workspaces/{workspaceId}/members/{accountId} (the `GetWorkspaceMember` operationId).
+	GetWorkspaceMember(ctx context.Context, workspaceId WorkspaceId, accountId AccountId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ChangeWorkspaceMemberRoleWithBody Change a member role
 	//
 	// Takes any type of body and a specified content type.
@@ -15850,10 +16110,20 @@ type ClientInterface interface {
 	// Corresponds with POST /workspaces/{workspaceId}/notifications/read (the `ReadAllWorkspaceNotifications` operationId).
 	ReadAllWorkspaceNotifications(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// CountUnreadWorkspaceNotifications Count the inbox entries you have not read
+	//
+	// Corresponds with GET /workspaces/{workspaceId}/notifications/unread-count (the `CountUnreadWorkspaceNotifications` operationId).
+	CountUnreadWorkspaceNotifications(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ReadWorkspaceNotification Mark one thread as read
 	//
 	// Corresponds with POST /workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/read (the `ReadWorkspaceNotification` operationId).
 	ReadWorkspaceNotification(ctx context.Context, workspaceId WorkspaceId, subjectKind NotificationSubjectKind, subjectId NotificationSubjectId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// WakeWorkspaceNotification Bring a hidden thread back before its time
+	//
+	// Corresponds with DELETE /workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/snooze (the `WakeWorkspaceNotification` operationId).
+	WakeWorkspaceNotification(ctx context.Context, workspaceId WorkspaceId, subjectKind NotificationSubjectKind, subjectId NotificationSubjectId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SnoozeWorkspaceNotificationWithBody Hide one thread until a chosen time
 	//
@@ -15887,6 +16157,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /workspaces/{workspaceId}/projects (the `CreateWorkspaceProject` operationId).
 	CreateWorkspaceProject(ctx context.Context, workspaceId WorkspaceId, body CreateWorkspaceProjectJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetWorkspaceProjectBySlug Read one project and what its page shows, by the slug in its address
+	//
+	// Corresponds with GET /workspaces/{workspaceId}/projects/by-slug/{projectSlug} (the `GetWorkspaceProjectBySlug` operationId).
+	GetWorkspaceProjectBySlug(ctx context.Context, workspaceId WorkspaceId, projectSlug string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteWorkspaceProject Delete a project, leaving its issues in place
 	//
@@ -16353,6 +16628,11 @@ type ClientInterface interface {
 	// Corresponds with DELETE /workspaces/{workspaceId}/source-control/repositories/{repositoryId} (the `RemoveWorkspaceSourceControlRepository` operationId).
 	RemoveWorkspaceSourceControlRepository(ctx context.Context, workspaceId WorkspaceId, repositoryId SourceControlRepositoryId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetWorkspaceSourceControlRepository Read one connected repository
+	//
+	// Corresponds with GET /workspaces/{workspaceId}/source-control/repositories/{repositoryId} (the `GetWorkspaceSourceControlRepository` operationId).
+	GetWorkspaceSourceControlRepository(ctx context.Context, workspaceId WorkspaceId, repositoryId SourceControlRepositoryId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// UpdateWorkspaceSourceControlRepositoryWithBody Change the label a repository mirrors on, or how often it is swept
 	//
 	// Takes any type of body and a specified content type.
@@ -16530,6 +16810,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /workspaces/{workspaceId}/sso/saml/test (the `TestWorkspaceSamlConnection` operationId).
 	TestWorkspaceSamlConnection(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListWorkspaceWorkflowStates List the workflow states of every team the caller can see
+	//
+	// Corresponds with GET /workspaces/{workspaceId}/states (the `ListWorkspaceWorkflowStates` operationId).
+	ListWorkspaceWorkflowStates(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetWorkspaceStorage How much this workspace is storing, and how much it may
 	//
@@ -17351,6 +17636,44 @@ func (c *Client) SignIn(ctx context.Context, body SignInJSONRequestBody, reqEdit
 	return c.Client.Do(req)
 }
 
+// ResendSignInCodeWithBody Replace the code of a sign-in that is still open and send the new one
+//
+// The code sent before stops working. Wrong answers already given still count, so asking again buys time and not guesses.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /auth/login/resend (the `ResendSignInCode` operationId).
+func (c *Client) ResendSignInCodeWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewResendSignInCodeRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ResendSignInCode Replace the code of a sign-in that is still open and send the new one
+//
+// The code sent before stops working. Wrong answers already given still count, so asking again buys time and not guesses.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /auth/login/resend (the `ResendSignInCode` operationId).
+func (c *Client) ResendSignInCode(ctx context.Context, body ResendSignInCodeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewResendSignInCodeRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // VerifySignInCodeWithBody Finish a sign-in with the code that was sent
 //
 // Takes any type of body and a specified content type.
@@ -17701,6 +18024,21 @@ func (c *Client) GetPublicRoadmap(ctx context.Context, reqEditors ...RequestEdit
 // Corresponds with GET /public/roadmap/entries/{entryId} (the `GetPublicRoadmapEntry` operationId).
 func (c *Client) GetPublicRoadmapEntry(ctx context.Context, entryId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetPublicRoadmapEntryRequest(c.Server, entryId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetReadiness Report whether the service can reach its stores
+//
+// Corresponds with GET /ready (the `GetReadiness` operationId).
+func (c *Client) GetReadiness(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetReadinessRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -19558,6 +19896,21 @@ func (c *Client) CloseWorkspaceCycle(ctx context.Context, workspaceId WorkspaceI
 	return c.Client.Do(req)
 }
 
+// GetWorkspaceCycleOutcome Read what a cycle achieved, without the work it held
+//
+// Corresponds with GET /workspaces/{workspaceId}/cycles/{cycleId}/outcome (the `GetWorkspaceCycleOutcome` operationId).
+func (c *Client) GetWorkspaceCycleOutcome(ctx context.Context, workspaceId WorkspaceId, cycleId CycleId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetWorkspaceCycleOutcomeRequest(c.Server, workspaceId, cycleId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // SetWorkspaceCycleOwnerWithBody Name the person coordinating a cycle, or leave it unassigned
 //
 // Takes any type of body and a specified content type.
@@ -19597,21 +19950,6 @@ func (c *Client) SetWorkspaceCycleOwner(ctx context.Context, workspaceId Workspa
 // Corresponds with GET /workspaces/{workspaceId}/cycles/{cycleId}/report (the `GetWorkspaceCycleReport` operationId).
 func (c *Client) GetWorkspaceCycleReport(ctx context.Context, workspaceId WorkspaceId, cycleId CycleId, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetWorkspaceCycleReportRequest(c.Server, workspaceId, cycleId)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// GetWorkspaceCycleScope Separate the cycle's original scope from what changed after it started
-//
-// Corresponds with GET /workspaces/{workspaceId}/cycles/{cycleId}/scope (the `GetWorkspaceCycleScope` operationId).
-func (c *Client) GetWorkspaceCycleScope(ctx context.Context, workspaceId WorkspaceId, cycleId CycleId, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetWorkspaceCycleScopeRequest(c.Server, workspaceId, cycleId)
 	if err != nil {
 		return nil, err
 	}
@@ -19849,6 +20187,21 @@ func (c *Client) CreateWorkspaceDocWithBody(ctx context.Context, workspaceId Wor
 // Corresponds with POST /workspaces/{workspaceId}/docs (the `CreateWorkspaceDoc` operationId).
 func (c *Client) CreateWorkspaceDoc(ctx context.Context, workspaceId WorkspaceId, body CreateWorkspaceDocJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateWorkspaceDocRequest(c.Server, workspaceId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetWorkspaceDocOutline The whole tree of active docs this caller may read, by title and place only
+//
+// Corresponds with GET /workspaces/{workspaceId}/docs/outline (the `GetWorkspaceDocOutline` operationId).
+func (c *Client) GetWorkspaceDocOutline(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetWorkspaceDocOutlineRequest(c.Server, workspaceId)
 	if err != nil {
 		return nil, err
 	}
@@ -22836,6 +23189,21 @@ func (c *Client) RemoveWorkspaceMember(ctx context.Context, workspaceId Workspac
 	return c.Client.Do(req)
 }
 
+// GetWorkspaceMember Find one member of the workspace
+//
+// Corresponds with GET /workspaces/{workspaceId}/members/{accountId} (the `GetWorkspaceMember` operationId).
+func (c *Client) GetWorkspaceMember(ctx context.Context, workspaceId WorkspaceId, accountId AccountId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetWorkspaceMemberRequest(c.Server, workspaceId, accountId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ChangeWorkspaceMemberRoleWithBody Change a member role
 //
 // Takes any type of body and a specified content type.
@@ -23430,11 +23798,41 @@ func (c *Client) ReadAllWorkspaceNotifications(ctx context.Context, workspaceId 
 	return c.Client.Do(req)
 }
 
+// CountUnreadWorkspaceNotifications Count the inbox entries you have not read
+//
+// Corresponds with GET /workspaces/{workspaceId}/notifications/unread-count (the `CountUnreadWorkspaceNotifications` operationId).
+func (c *Client) CountUnreadWorkspaceNotifications(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCountUnreadWorkspaceNotificationsRequest(c.Server, workspaceId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ReadWorkspaceNotification Mark one thread as read
 //
 // Corresponds with POST /workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/read (the `ReadWorkspaceNotification` operationId).
 func (c *Client) ReadWorkspaceNotification(ctx context.Context, workspaceId WorkspaceId, subjectKind NotificationSubjectKind, subjectId NotificationSubjectId, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewReadWorkspaceNotificationRequest(c.Server, workspaceId, subjectKind, subjectId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// WakeWorkspaceNotification Bring a hidden thread back before its time
+//
+// Corresponds with DELETE /workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/snooze (the `WakeWorkspaceNotification` operationId).
+func (c *Client) WakeWorkspaceNotification(ctx context.Context, workspaceId WorkspaceId, subjectKind NotificationSubjectKind, subjectId NotificationSubjectId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewWakeWorkspaceNotificationRequest(c.Server, workspaceId, subjectKind, subjectId)
 	if err != nil {
 		return nil, err
 	}
@@ -23518,6 +23916,21 @@ func (c *Client) CreateWorkspaceProjectWithBody(ctx context.Context, workspaceId
 // Corresponds with POST /workspaces/{workspaceId}/projects (the `CreateWorkspaceProject` operationId).
 func (c *Client) CreateWorkspaceProject(ctx context.Context, workspaceId WorkspaceId, body CreateWorkspaceProjectJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateWorkspaceProjectRequest(c.Server, workspaceId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetWorkspaceProjectBySlug Read one project and what its page shows, by the slug in its address
+//
+// Corresponds with GET /workspaces/{workspaceId}/projects/by-slug/{projectSlug} (the `GetWorkspaceProjectBySlug` operationId).
+func (c *Client) GetWorkspaceProjectBySlug(ctx context.Context, workspaceId WorkspaceId, projectSlug string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetWorkspaceProjectBySlugRequest(c.Server, workspaceId, projectSlug)
 	if err != nil {
 		return nil, err
 	}
@@ -24743,6 +25156,21 @@ func (c *Client) RemoveWorkspaceSourceControlRepository(ctx context.Context, wor
 	return c.Client.Do(req)
 }
 
+// GetWorkspaceSourceControlRepository Read one connected repository
+//
+// Corresponds with GET /workspaces/{workspaceId}/source-control/repositories/{repositoryId} (the `GetWorkspaceSourceControlRepository` operationId).
+func (c *Client) GetWorkspaceSourceControlRepository(ctx context.Context, workspaceId WorkspaceId, repositoryId SourceControlRepositoryId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetWorkspaceSourceControlRepositoryRequest(c.Server, workspaceId, repositoryId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // UpdateWorkspaceSourceControlRepositoryWithBody Change the label a repository mirrors on, or how often it is swept
 //
 // Takes any type of body and a specified content type.
@@ -25211,6 +25639,21 @@ func (c *Client) ReadSamlMetadata(ctx context.Context, workspaceId WorkspaceId, 
 // Corresponds with POST /workspaces/{workspaceId}/sso/saml/test (the `TestWorkspaceSamlConnection` operationId).
 func (c *Client) TestWorkspaceSamlConnection(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewTestWorkspaceSamlConnectionRequest(c.Server, workspaceId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListWorkspaceWorkflowStates List the workflow states of every team the caller can see
+//
+// Corresponds with GET /workspaces/{workspaceId}/states (the `ListWorkspaceWorkflowStates` operationId).
+func (c *Client) ListWorkspaceWorkflowStates(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListWorkspaceWorkflowStatesRequest(c.Server, workspaceId)
 	if err != nil {
 		return nil, err
 	}
@@ -26909,6 +27352,46 @@ func NewSignInRequestWithBody(server string, contentType string, body io.Reader)
 	return req, nil
 }
 
+// NewResendSignInCodeRequest calls the generic ResendSignInCode builder with application/json body
+func NewResendSignInCodeRequest(server string, body ResendSignInCodeJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewResendSignInCodeRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewResendSignInCodeRequestWithBody constructs an http.Request for the ResendSignInCode method, with any body, and a specified content type
+func NewResendSignInCodeRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/auth/login/resend")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewVerifySignInCodeRequest calls the generic VerifySignInCode builder with application/json body
 func NewVerifySignInCodeRequest(server string, body VerifySignInCodeJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -27541,6 +28024,33 @@ func NewGetPublicRoadmapEntryRequest(server string, entryId string) (*http.Reque
 	}
 
 	operationPath := fmt.Sprintf("/public/roadmap/entries/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetReadinessRequest constructs an http.Request for the GetReadiness method
+func NewGetReadinessRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/ready")
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -31140,6 +31650,47 @@ func NewCloseWorkspaceCycleRequestWithBody(server string, workspaceId WorkspaceI
 	return req, nil
 }
 
+// NewGetWorkspaceCycleOutcomeRequest constructs an http.Request for the GetWorkspaceCycleOutcome method
+func NewGetWorkspaceCycleOutcomeRequest(server string, workspaceId WorkspaceId, cycleId CycleId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "workspaceId", workspaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "cycleId", cycleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/workspaces/%s/cycles/%s/outcome", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewSetWorkspaceCycleOwnerRequest calls the generic SetWorkspaceCycleOwner builder with application/json body
 func NewSetWorkspaceCycleOwnerRequest(server string, workspaceId WorkspaceId, cycleId CycleId, body SetWorkspaceCycleOwnerJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -31218,47 +31769,6 @@ func NewGetWorkspaceCycleReportRequest(server string, workspaceId WorkspaceId, c
 	}
 
 	operationPath := fmt.Sprintf("/workspaces/%s/cycles/%s/report", pathParam0, pathParam1)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewGetWorkspaceCycleScopeRequest constructs an http.Request for the GetWorkspaceCycleScope method
-func NewGetWorkspaceCycleScopeRequest(server string, workspaceId WorkspaceId, cycleId CycleId) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "workspaceId", workspaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	var pathParam1 string
-
-	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "cycleId", cycleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/workspaces/%s/cycles/%s/scope", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -31828,6 +32338,40 @@ func NewCreateWorkspaceDocRequestWithBody(server string, workspaceId WorkspaceId
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetWorkspaceDocOutlineRequest constructs an http.Request for the GetWorkspaceDocOutline method
+func NewGetWorkspaceDocOutlineRequest(server string, workspaceId WorkspaceId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "workspaceId", workspaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/workspaces/%s/docs/outline", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -38645,6 +39189,47 @@ func NewRemoveWorkspaceMemberRequest(server string, workspaceId WorkspaceId, acc
 	return req, nil
 }
 
+// NewGetWorkspaceMemberRequest constructs an http.Request for the GetWorkspaceMember method
+func NewGetWorkspaceMemberRequest(server string, workspaceId WorkspaceId, accountId AccountId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "workspaceId", workspaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "accountId", accountId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/workspaces/%s/members/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewChangeWorkspaceMemberRoleRequest calls the generic ChangeWorkspaceMemberRole builder with application/json body
 func NewChangeWorkspaceMemberRoleRequest(server string, workspaceId WorkspaceId, accountId AccountId, body ChangeWorkspaceMemberRoleJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -39869,6 +40454,40 @@ func NewReadAllWorkspaceNotificationsRequest(server string, workspaceId Workspac
 	return req, nil
 }
 
+// NewCountUnreadWorkspaceNotificationsRequest constructs an http.Request for the CountUnreadWorkspaceNotifications method
+func NewCountUnreadWorkspaceNotificationsRequest(server string, workspaceId WorkspaceId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "workspaceId", workspaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/workspaces/%s/notifications/unread-count", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewReadWorkspaceNotificationRequest constructs an http.Request for the ReadWorkspaceNotification method
 func NewReadWorkspaceNotificationRequest(server string, workspaceId WorkspaceId, subjectKind NotificationSubjectKind, subjectId NotificationSubjectId) (*http.Request, error) {
 	var err error
@@ -39910,6 +40529,54 @@ func NewReadWorkspaceNotificationRequest(server string, workspaceId WorkspaceId,
 	}
 
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewWakeWorkspaceNotificationRequest constructs an http.Request for the WakeWorkspaceNotification method
+func NewWakeWorkspaceNotificationRequest(server string, workspaceId WorkspaceId, subjectKind NotificationSubjectKind, subjectId NotificationSubjectId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "workspaceId", workspaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "subjectKind", subjectKind, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "subjectId", subjectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/workspaces/%s/notifications/%s/%s/snooze", pathParam0, pathParam1, pathParam2)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -40118,6 +40785,47 @@ func NewCreateWorkspaceProjectRequestWithBody(server string, workspaceId Workspa
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetWorkspaceProjectBySlugRequest constructs an http.Request for the GetWorkspaceProjectBySlug method
+func NewGetWorkspaceProjectBySlugRequest(server string, workspaceId WorkspaceId, projectSlug string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "workspaceId", workspaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "projectSlug", projectSlug, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/workspaces/%s/projects/by-slug/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -42756,6 +43464,47 @@ func NewRemoveWorkspaceSourceControlRepositoryRequest(server string, workspaceId
 	return req, nil
 }
 
+// NewGetWorkspaceSourceControlRepositoryRequest constructs an http.Request for the GetWorkspaceSourceControlRepository method
+func NewGetWorkspaceSourceControlRepositoryRequest(server string, workspaceId WorkspaceId, repositoryId SourceControlRepositoryId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "workspaceId", workspaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repositoryId", repositoryId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/workspaces/%s/source-control/repositories/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewUpdateWorkspaceSourceControlRepositoryRequest calls the generic UpdateWorkspaceSourceControlRepository builder with application/json body
 func NewUpdateWorkspaceSourceControlRepositoryRequest(server string, workspaceId WorkspaceId, repositoryId SourceControlRepositoryId, body UpdateWorkspaceSourceControlRepositoryJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -43678,6 +44427,40 @@ func NewTestWorkspaceSamlConnectionRequest(server string, workspaceId WorkspaceI
 	}
 
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListWorkspaceWorkflowStatesRequest constructs an http.Request for the ListWorkspaceWorkflowStates method
+func NewListWorkspaceWorkflowStatesRequest(server string, workspaceId WorkspaceId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "workspaceId", workspaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/workspaces/%s/states", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -46526,6 +47309,24 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /auth/login (the `SignIn` operationId).
 	SignInWithResponse(ctx context.Context, body SignInJSONRequestBody, reqEditors ...RequestEditorFn) (*SignInResponse, error)
 
+	// ResendSignInCodeWithBodyWithResponse Replace the code of a sign-in that is still open and send the new one
+	//
+	// The code sent before stops working. Wrong answers already given still count, so asking again buys time and not guesses.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /auth/login/resend (the `ResendSignInCode` operationId).
+	ResendSignInCodeWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ResendSignInCodeResponse, error)
+
+	// ResendSignInCodeWithResponse Replace the code of a sign-in that is still open and send the new one
+	//
+	// The code sent before stops working. Wrong answers already given still count, so asking again buys time and not guesses.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /auth/login/resend (the `ResendSignInCode` operationId).
+	ResendSignInCodeWithResponse(ctx context.Context, body ResendSignInCodeJSONRequestBody, reqEditors ...RequestEditorFn) (*ResendSignInCodeResponse, error)
+
 	// VerifySignInCodeWithBodyWithResponse Finish a sign-in with the code that was sent
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -46681,6 +47482,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /public/roadmap/entries/{entryId} (the `GetPublicRoadmapEntry` operationId).
 	GetPublicRoadmapEntryWithResponse(ctx context.Context, entryId string, reqEditors ...RequestEditorFn) (*GetPublicRoadmapEntryResponse, error)
+
+	// GetReadinessWithResponse Report whether the service can reach its stores
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /ready (the `GetReadiness` operationId).
+	GetReadinessWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetReadinessResponse, error)
 
 	// EnrolRunnerWithBodyWithResponse Bind this machine to the agent whose token authorises the call
 	//
@@ -47523,6 +48331,13 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /workspaces/{workspaceId}/cycles/{cycleId}/close (the `CloseWorkspaceCycle` operationId).
 	CloseWorkspaceCycleWithResponse(ctx context.Context, workspaceId WorkspaceId, cycleId CycleId, body CloseWorkspaceCycleJSONRequestBody, reqEditors ...RequestEditorFn) (*CloseWorkspaceCycleResponse, error)
 
+	// GetWorkspaceCycleOutcomeWithResponse Read what a cycle achieved, without the work it held
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /workspaces/{workspaceId}/cycles/{cycleId}/outcome (the `GetWorkspaceCycleOutcome` operationId).
+	GetWorkspaceCycleOutcomeWithResponse(ctx context.Context, workspaceId WorkspaceId, cycleId CycleId, reqEditors ...RequestEditorFn) (*GetWorkspaceCycleOutcomeResponse, error)
+
 	// SetWorkspaceCycleOwnerWithBodyWithResponse Name the person coordinating a cycle, or leave it unassigned
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -47543,13 +48358,6 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /workspaces/{workspaceId}/cycles/{cycleId}/report (the `GetWorkspaceCycleReport` operationId).
 	GetWorkspaceCycleReportWithResponse(ctx context.Context, workspaceId WorkspaceId, cycleId CycleId, reqEditors ...RequestEditorFn) (*GetWorkspaceCycleReportResponse, error)
-
-	// GetWorkspaceCycleScopeWithResponse Separate the cycle's original scope from what changed after it started
-	//
-	// Returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with GET /workspaces/{workspaceId}/cycles/{cycleId}/scope (the `GetWorkspaceCycleScope` operationId).
-	GetWorkspaceCycleScopeWithResponse(ctx context.Context, workspaceId WorkspaceId, cycleId CycleId, reqEditors ...RequestEditorFn) (*GetWorkspaceCycleScopeResponse, error)
 
 	// GetWorkspaceDecisionChannelWithResponse Read where your decision requests reach you besides Reviews
 	//
@@ -47655,6 +48463,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /workspaces/{workspaceId}/docs (the `CreateWorkspaceDoc` operationId).
 	CreateWorkspaceDocWithResponse(ctx context.Context, workspaceId WorkspaceId, body CreateWorkspaceDocJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWorkspaceDocResponse, error)
+
+	// GetWorkspaceDocOutlineWithResponse The whole tree of active docs this caller may read, by title and place only
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /workspaces/{workspaceId}/docs/outline (the `GetWorkspaceDocOutline` operationId).
+	GetWorkspaceDocOutlineWithResponse(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*GetWorkspaceDocOutlineResponse, error)
 
 	// DeleteWorkspaceDocWithResponse Archive a doc, keeping its history
 	//
@@ -48993,6 +49808,13 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /workspaces/{workspaceId}/members/{accountId} (the `RemoveWorkspaceMember` operationId).
 	RemoveWorkspaceMemberWithResponse(ctx context.Context, workspaceId WorkspaceId, accountId AccountId, params *RemoveWorkspaceMemberParams, reqEditors ...RequestEditorFn) (*RemoveWorkspaceMemberResponse, error)
 
+	// GetWorkspaceMemberWithResponse Find one member of the workspace
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /workspaces/{workspaceId}/members/{accountId} (the `GetWorkspaceMember` operationId).
+	GetWorkspaceMemberWithResponse(ctx context.Context, workspaceId WorkspaceId, accountId AccountId, reqEditors ...RequestEditorFn) (*GetWorkspaceMemberResponse, error)
+
 	// ChangeWorkspaceMemberRoleWithBodyWithResponse Change a member role
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -49267,12 +50089,26 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /workspaces/{workspaceId}/notifications/read (the `ReadAllWorkspaceNotifications` operationId).
 	ReadAllWorkspaceNotificationsWithResponse(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*ReadAllWorkspaceNotificationsResponse, error)
 
+	// CountUnreadWorkspaceNotificationsWithResponse Count the inbox entries you have not read
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /workspaces/{workspaceId}/notifications/unread-count (the `CountUnreadWorkspaceNotifications` operationId).
+	CountUnreadWorkspaceNotificationsWithResponse(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*CountUnreadWorkspaceNotificationsResponse, error)
+
 	// ReadWorkspaceNotificationWithResponse Mark one thread as read
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/read (the `ReadWorkspaceNotification` operationId).
 	ReadWorkspaceNotificationWithResponse(ctx context.Context, workspaceId WorkspaceId, subjectKind NotificationSubjectKind, subjectId NotificationSubjectId, reqEditors ...RequestEditorFn) (*ReadWorkspaceNotificationResponse, error)
+
+	// WakeWorkspaceNotificationWithResponse Bring a hidden thread back before its time
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/snooze (the `WakeWorkspaceNotification` operationId).
+	WakeWorkspaceNotificationWithResponse(ctx context.Context, workspaceId WorkspaceId, subjectKind NotificationSubjectKind, subjectId NotificationSubjectId, reqEditors ...RequestEditorFn) (*WakeWorkspaceNotificationResponse, error)
 
 	// SnoozeWorkspaceNotificationWithBodyWithResponse Hide one thread until a chosen time
 	//
@@ -49308,6 +50144,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /workspaces/{workspaceId}/projects (the `CreateWorkspaceProject` operationId).
 	CreateWorkspaceProjectWithResponse(ctx context.Context, workspaceId WorkspaceId, body CreateWorkspaceProjectJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWorkspaceProjectResponse, error)
+
+	// GetWorkspaceProjectBySlugWithResponse Read one project and what its page shows, by the slug in its address
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /workspaces/{workspaceId}/projects/by-slug/{projectSlug} (the `GetWorkspaceProjectBySlug` operationId).
+	GetWorkspaceProjectBySlugWithResponse(ctx context.Context, workspaceId WorkspaceId, projectSlug string, reqEditors ...RequestEditorFn) (*GetWorkspaceProjectBySlugResponse, error)
 
 	// DeleteWorkspaceProjectWithResponse Delete a project, leaving its issues in place
 	//
@@ -49852,6 +50695,13 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /workspaces/{workspaceId}/source-control/repositories/{repositoryId} (the `RemoveWorkspaceSourceControlRepository` operationId).
 	RemoveWorkspaceSourceControlRepositoryWithResponse(ctx context.Context, workspaceId WorkspaceId, repositoryId SourceControlRepositoryId, reqEditors ...RequestEditorFn) (*RemoveWorkspaceSourceControlRepositoryResponse, error)
 
+	// GetWorkspaceSourceControlRepositoryWithResponse Read one connected repository
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /workspaces/{workspaceId}/source-control/repositories/{repositoryId} (the `GetWorkspaceSourceControlRepository` operationId).
+	GetWorkspaceSourceControlRepositoryWithResponse(ctx context.Context, workspaceId WorkspaceId, repositoryId SourceControlRepositoryId, reqEditors ...RequestEditorFn) (*GetWorkspaceSourceControlRepositoryResponse, error)
+
 	// UpdateWorkspaceSourceControlRepositoryWithBodyWithResponse Change the label a repository mirrors on, or how often it is swept
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -50061,6 +50911,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /workspaces/{workspaceId}/sso/saml/test (the `TestWorkspaceSamlConnection` operationId).
 	TestWorkspaceSamlConnectionWithResponse(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*TestWorkspaceSamlConnectionResponse, error)
+
+	// ListWorkspaceWorkflowStatesWithResponse List the workflow states of every team the caller can see
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /workspaces/{workspaceId}/states (the `ListWorkspaceWorkflowStates` operationId).
+	ListWorkspaceWorkflowStatesWithResponse(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*ListWorkspaceWorkflowStatesResponse, error)
 
 	// GetWorkspaceStorageWithResponse How much this workspace is storing, and how much it may
 	//
@@ -51582,6 +52439,75 @@ func (r SignInResponse) ContentType() string {
 	return ""
 }
 
+// ResendSignInCodeResponse429Headers the declared response headers of an HTTP 429 response for ResendSignInCode
+type ResendSignInCodeResponse429Headers struct {
+	RetryAfter *int32
+}
+
+type ResendSignInCodeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *SignInChallenge
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyAttempts
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Problem
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *ResendSignInCodeResponse429Headers
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r ResendSignInCodeResponse) GetJSON202() *SignInChallenge {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ResendSignInCodeResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ResendSignInCodeResponse) GetApplicationproblemJSON429() *TooManyAttempts {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r ResendSignInCodeResponse) GetApplicationproblemJSON500() *Problem {
+	return r.ApplicationproblemJSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r ResendSignInCodeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ResendSignInCodeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ResendSignInCodeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ResendSignInCodeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // VerifySignInCodeResponse429Headers the declared response headers of an HTTP 429 response for VerifySignInCode
 type VerifySignInCodeResponse429Headers struct {
 	RetryAfter *int32
@@ -52551,7 +53477,7 @@ type GetPublicRoadmapEntryResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *PublicRoadmapItem
+	JSON200 *PublicRoadmapEntry
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *Problem
 	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
@@ -52561,7 +53487,7 @@ type GetPublicRoadmapEntryResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r GetPublicRoadmapEntryResponse) GetJSON200() *PublicRoadmapItem {
+func (r GetPublicRoadmapEntryResponse) GetJSON200() *PublicRoadmapEntry {
 	return r.JSON200
 }
 
@@ -52598,6 +53524,54 @@ func (r GetPublicRoadmapEntryResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetPublicRoadmapEntryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetReadinessResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Readiness
+	// JSON503 the response for an HTTP 503 `application/json` response
+	JSON503 *Readiness
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetReadinessResponse) GetJSON200() *Readiness {
+	return r.JSON200
+}
+
+// GetJSON503 returns the response for an HTTP 503 `application/json` response
+func (r GetReadinessResponse) GetJSON503() *Readiness {
+	return r.JSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GetReadinessResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetReadinessResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetReadinessResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetReadinessResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -58452,6 +59426,75 @@ func (r CloseWorkspaceCycleResponse) ContentType() string {
 	return ""
 }
 
+type GetWorkspaceCycleOutcomeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CycleOutcome
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetWorkspaceCycleOutcomeResponse) GetJSON200() *CycleOutcome {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetWorkspaceCycleOutcomeResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetWorkspaceCycleOutcomeResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetWorkspaceCycleOutcomeResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GetWorkspaceCycleOutcomeResponse) GetApplicationproblemJSON500() *Problem {
+	return r.ApplicationproblemJSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetWorkspaceCycleOutcomeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetWorkspaceCycleOutcomeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetWorkspaceCycleOutcomeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetWorkspaceCycleOutcomeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type SetWorkspaceCycleOwnerResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -58598,75 +59641,6 @@ func (r GetWorkspaceCycleReportResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetWorkspaceCycleReportResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type GetWorkspaceCycleScopeResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *CycleScope
-	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
-	ApplicationproblemJSON401 *Problem
-	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
-	ApplicationproblemJSON403 *Forbidden
-	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
-	ApplicationproblemJSON404 *Problem
-	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
-	ApplicationproblemJSON500 *Problem
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r GetWorkspaceCycleScopeResponse) GetJSON200() *CycleScope {
-	return r.JSON200
-}
-
-// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
-func (r GetWorkspaceCycleScopeResponse) GetApplicationproblemJSON401() *Problem {
-	return r.ApplicationproblemJSON401
-}
-
-// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
-func (r GetWorkspaceCycleScopeResponse) GetApplicationproblemJSON403() *Forbidden {
-	return r.ApplicationproblemJSON403
-}
-
-// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r GetWorkspaceCycleScopeResponse) GetApplicationproblemJSON404() *Problem {
-	return r.ApplicationproblemJSON404
-}
-
-// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
-func (r GetWorkspaceCycleScopeResponse) GetApplicationproblemJSON500() *Problem {
-	return r.ApplicationproblemJSON500
-}
-
-// GetBody returns the raw response body bytes
-func (r GetWorkspaceCycleScopeResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r GetWorkspaceCycleScopeResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r GetWorkspaceCycleScopeResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r GetWorkspaceCycleScopeResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -59502,6 +60476,68 @@ func (r CreateWorkspaceDocResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CreateWorkspaceDocResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetWorkspaceDocOutlineResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DocOutline
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetWorkspaceDocOutlineResponse) GetJSON200() *DocOutline {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetWorkspaceDocOutlineResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetWorkspaceDocOutlineResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GetWorkspaceDocOutlineResponse) GetApplicationproblemJSON500() *Problem {
+	return r.ApplicationproblemJSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetWorkspaceDocOutlineResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetWorkspaceDocOutlineResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetWorkspaceDocOutlineResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetWorkspaceDocOutlineResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -63790,7 +64826,7 @@ type SaveWorkspaceIssueTemplateResponse struct {
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *Problem
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
-	ApplicationproblemJSON409 *Problem
+	ApplicationproblemJSON409 *IssueTemplateConflict
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
 	ApplicationproblemJSON422 *Problem
 	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
@@ -63818,7 +64854,7 @@ func (r SaveWorkspaceIssueTemplateResponse) GetApplicationproblemJSON404() *Prob
 }
 
 // GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
-func (r SaveWorkspaceIssueTemplateResponse) GetApplicationproblemJSON409() *Problem {
+func (r SaveWorkspaceIssueTemplateResponse) GetApplicationproblemJSON409() *IssueTemplateConflict {
 	return r.ApplicationproblemJSON409
 }
 
@@ -69505,6 +70541,75 @@ func (r RemoveWorkspaceMemberResponse) ContentType() string {
 	return ""
 }
 
+type GetWorkspaceMemberResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Membership
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetWorkspaceMemberResponse) GetJSON200() *Membership {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetWorkspaceMemberResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetWorkspaceMemberResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetWorkspaceMemberResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GetWorkspaceMemberResponse) GetApplicationproblemJSON500() *Problem {
+	return r.ApplicationproblemJSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetWorkspaceMemberResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetWorkspaceMemberResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetWorkspaceMemberResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetWorkspaceMemberResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ChangeWorkspaceMemberRoleResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -71128,6 +72233,68 @@ func (r ReadAllWorkspaceNotificationsResponse) ContentType() string {
 	return ""
 }
 
+type CountUnreadWorkspaceNotificationsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *NotificationUnreadCount
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CountUnreadWorkspaceNotificationsResponse) GetJSON200() *NotificationUnreadCount {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r CountUnreadWorkspaceNotificationsResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CountUnreadWorkspaceNotificationsResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r CountUnreadWorkspaceNotificationsResponse) GetApplicationproblemJSON500() *Problem {
+	return r.ApplicationproblemJSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r CountUnreadWorkspaceNotificationsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CountUnreadWorkspaceNotificationsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CountUnreadWorkspaceNotificationsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CountUnreadWorkspaceNotificationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ReadWorkspaceNotificationResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -71184,6 +72351,68 @@ func (r ReadWorkspaceNotificationResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ReadWorkspaceNotificationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type WakeWorkspaceNotificationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Problem
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r WakeWorkspaceNotificationResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r WakeWorkspaceNotificationResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r WakeWorkspaceNotificationResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r WakeWorkspaceNotificationResponse) GetApplicationproblemJSON500() *Problem {
+	return r.ApplicationproblemJSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r WakeWorkspaceNotificationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r WakeWorkspaceNotificationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r WakeWorkspaceNotificationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r WakeWorkspaceNotificationResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -71263,7 +72492,7 @@ type ListWorkspaceProjectsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *[]Project
+	JSON200 *[]ProjectSummary
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Problem
 	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
@@ -71273,7 +72502,7 @@ type ListWorkspaceProjectsResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r ListWorkspaceProjectsResponse) GetJSON200() *[]Project {
+func (r ListWorkspaceProjectsResponse) GetJSON200() *[]ProjectSummary {
 	return r.JSON200
 }
 
@@ -71391,6 +72620,75 @@ func (r CreateWorkspaceProjectResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CreateWorkspaceProjectResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetWorkspaceProjectBySlugResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ProjectHome
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetWorkspaceProjectBySlugResponse) GetJSON200() *ProjectHome {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetWorkspaceProjectBySlugResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetWorkspaceProjectBySlugResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetWorkspaceProjectBySlugResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GetWorkspaceProjectBySlugResponse) GetApplicationproblemJSON500() *Problem {
+	return r.ApplicationproblemJSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetWorkspaceProjectBySlugResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetWorkspaceProjectBySlugResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetWorkspaceProjectBySlugResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetWorkspaceProjectBySlugResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -73181,7 +74479,7 @@ type GetWorkspaceRoadmapPreviewEntryResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *PublicRoadmapItem
+	JSON200 *PublicRoadmapEntry
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Problem
 	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
@@ -73195,7 +74493,7 @@ type GetWorkspaceRoadmapPreviewEntryResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r GetWorkspaceRoadmapPreviewEntryResponse) GetJSON200() *PublicRoadmapItem {
+func (r GetWorkspaceRoadmapPreviewEntryResponse) GetJSON200() *PublicRoadmapEntry {
 	return r.JSON200
 }
 
@@ -75575,6 +76873,75 @@ func (r RemoveWorkspaceSourceControlRepositoryResponse) ContentType() string {
 	return ""
 }
 
+type GetWorkspaceSourceControlRepositoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SourceControlRepository
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetWorkspaceSourceControlRepositoryResponse) GetJSON200() *SourceControlRepository {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetWorkspaceSourceControlRepositoryResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetWorkspaceSourceControlRepositoryResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetWorkspaceSourceControlRepositoryResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GetWorkspaceSourceControlRepositoryResponse) GetApplicationproblemJSON500() *Problem {
+	return r.ApplicationproblemJSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetWorkspaceSourceControlRepositoryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetWorkspaceSourceControlRepositoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetWorkspaceSourceControlRepositoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetWorkspaceSourceControlRepositoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type UpdateWorkspaceSourceControlRepositoryResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -77163,6 +78530,75 @@ func (r TestWorkspaceSamlConnectionResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r TestWorkspaceSamlConnectionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListWorkspaceWorkflowStatesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]WorkflowState
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListWorkspaceWorkflowStatesResponse) GetJSON200() *[]WorkflowState {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListWorkspaceWorkflowStatesResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListWorkspaceWorkflowStatesResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListWorkspaceWorkflowStatesResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r ListWorkspaceWorkflowStatesResponse) GetApplicationproblemJSON500() *Problem {
+	return r.ApplicationproblemJSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r ListWorkspaceWorkflowStatesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListWorkspaceWorkflowStatesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListWorkspaceWorkflowStatesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListWorkspaceWorkflowStatesResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -81453,6 +82889,36 @@ func (c *ClientWithResponses) SignInWithResponse(ctx context.Context, body SignI
 	return ParseSignInResponse(rsp)
 }
 
+// ResendSignInCodeWithBodyWithResponse Replace the code of a sign-in that is still open and send the new one
+//
+// The code sent before stops working. Wrong answers already given still count, so asking again buys time and not guesses.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /auth/login/resend (the `ResendSignInCode` operationId).
+func (c *ClientWithResponses) ResendSignInCodeWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ResendSignInCodeResponse, error) {
+	rsp, err := c.ResendSignInCodeWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseResendSignInCodeResponse(rsp)
+}
+
+// ResendSignInCodeWithResponse Replace the code of a sign-in that is still open and send the new one
+//
+// The code sent before stops working. Wrong answers already given still count, so asking again buys time and not guesses.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /auth/login/resend (the `ResendSignInCode` operationId).
+func (c *ClientWithResponses) ResendSignInCodeWithResponse(ctx context.Context, body ResendSignInCodeJSONRequestBody, reqEditors ...RequestEditorFn) (*ResendSignInCodeResponse, error) {
+	rsp, err := c.ResendSignInCode(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseResendSignInCodeResponse(rsp)
+}
+
 // VerifySignInCodeWithBodyWithResponse Finish a sign-in with the code that was sent
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -81739,6 +83205,19 @@ func (c *ClientWithResponses) GetPublicRoadmapEntryWithResponse(ctx context.Cont
 		return nil, err
 	}
 	return ParseGetPublicRoadmapEntryResponse(rsp)
+}
+
+// GetReadinessWithResponse Report whether the service can reach its stores
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /ready (the `GetReadiness` operationId).
+func (c *ClientWithResponses) GetReadinessWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetReadinessResponse, error) {
+	rsp, err := c.GetReadiness(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetReadinessResponse(rsp)
 }
 
 // EnrolRunnerWithBodyWithResponse Bind this machine to the agent whose token authorises the call
@@ -83248,6 +84727,19 @@ func (c *ClientWithResponses) CloseWorkspaceCycleWithResponse(ctx context.Contex
 	return ParseCloseWorkspaceCycleResponse(rsp)
 }
 
+// GetWorkspaceCycleOutcomeWithResponse Read what a cycle achieved, without the work it held
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /workspaces/{workspaceId}/cycles/{cycleId}/outcome (the `GetWorkspaceCycleOutcome` operationId).
+func (c *ClientWithResponses) GetWorkspaceCycleOutcomeWithResponse(ctx context.Context, workspaceId WorkspaceId, cycleId CycleId, reqEditors ...RequestEditorFn) (*GetWorkspaceCycleOutcomeResponse, error) {
+	rsp, err := c.GetWorkspaceCycleOutcome(ctx, workspaceId, cycleId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetWorkspaceCycleOutcomeResponse(rsp)
+}
+
 // SetWorkspaceCycleOwnerWithBodyWithResponse Name the person coordinating a cycle, or leave it unassigned
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -83285,19 +84777,6 @@ func (c *ClientWithResponses) GetWorkspaceCycleReportWithResponse(ctx context.Co
 		return nil, err
 	}
 	return ParseGetWorkspaceCycleReportResponse(rsp)
-}
-
-// GetWorkspaceCycleScopeWithResponse Separate the cycle's original scope from what changed after it started
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /workspaces/{workspaceId}/cycles/{cycleId}/scope (the `GetWorkspaceCycleScope` operationId).
-func (c *ClientWithResponses) GetWorkspaceCycleScopeWithResponse(ctx context.Context, workspaceId WorkspaceId, cycleId CycleId, reqEditors ...RequestEditorFn) (*GetWorkspaceCycleScopeResponse, error) {
-	rsp, err := c.GetWorkspaceCycleScope(ctx, workspaceId, cycleId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseGetWorkspaceCycleScopeResponse(rsp)
 }
 
 // GetWorkspaceDecisionChannelWithResponse Read where your decision requests reach you besides Reviews
@@ -83493,6 +84972,19 @@ func (c *ClientWithResponses) CreateWorkspaceDocWithResponse(ctx context.Context
 		return nil, err
 	}
 	return ParseCreateWorkspaceDocResponse(rsp)
+}
+
+// GetWorkspaceDocOutlineWithResponse The whole tree of active docs this caller may read, by title and place only
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /workspaces/{workspaceId}/docs/outline (the `GetWorkspaceDocOutline` operationId).
+func (c *ClientWithResponses) GetWorkspaceDocOutlineWithResponse(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*GetWorkspaceDocOutlineResponse, error) {
+	rsp, err := c.GetWorkspaceDocOutline(ctx, workspaceId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetWorkspaceDocOutlineResponse(rsp)
 }
 
 // DeleteWorkspaceDocWithResponse Archive a doc, keeping its history
@@ -85918,6 +87410,19 @@ func (c *ClientWithResponses) RemoveWorkspaceMemberWithResponse(ctx context.Cont
 	return ParseRemoveWorkspaceMemberResponse(rsp)
 }
 
+// GetWorkspaceMemberWithResponse Find one member of the workspace
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /workspaces/{workspaceId}/members/{accountId} (the `GetWorkspaceMember` operationId).
+func (c *ClientWithResponses) GetWorkspaceMemberWithResponse(ctx context.Context, workspaceId WorkspaceId, accountId AccountId, reqEditors ...RequestEditorFn) (*GetWorkspaceMemberResponse, error) {
+	rsp, err := c.GetWorkspaceMember(ctx, workspaceId, accountId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetWorkspaceMemberResponse(rsp)
+}
+
 // ChangeWorkspaceMemberRoleWithBodyWithResponse Change a member role
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -86396,6 +87901,19 @@ func (c *ClientWithResponses) ReadAllWorkspaceNotificationsWithResponse(ctx cont
 	return ParseReadAllWorkspaceNotificationsResponse(rsp)
 }
 
+// CountUnreadWorkspaceNotificationsWithResponse Count the inbox entries you have not read
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /workspaces/{workspaceId}/notifications/unread-count (the `CountUnreadWorkspaceNotifications` operationId).
+func (c *ClientWithResponses) CountUnreadWorkspaceNotificationsWithResponse(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*CountUnreadWorkspaceNotificationsResponse, error) {
+	rsp, err := c.CountUnreadWorkspaceNotifications(ctx, workspaceId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCountUnreadWorkspaceNotificationsResponse(rsp)
+}
+
 // ReadWorkspaceNotificationWithResponse Mark one thread as read
 //
 // Returns a wrapper object for the known response body format(s).
@@ -86407,6 +87925,19 @@ func (c *ClientWithResponses) ReadWorkspaceNotificationWithResponse(ctx context.
 		return nil, err
 	}
 	return ParseReadWorkspaceNotificationResponse(rsp)
+}
+
+// WakeWorkspaceNotificationWithResponse Bring a hidden thread back before its time
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/snooze (the `WakeWorkspaceNotification` operationId).
+func (c *ClientWithResponses) WakeWorkspaceNotificationWithResponse(ctx context.Context, workspaceId WorkspaceId, subjectKind NotificationSubjectKind, subjectId NotificationSubjectId, reqEditors ...RequestEditorFn) (*WakeWorkspaceNotificationResponse, error) {
+	rsp, err := c.WakeWorkspaceNotification(ctx, workspaceId, subjectKind, subjectId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseWakeWorkspaceNotificationResponse(rsp)
 }
 
 // SnoozeWorkspaceNotificationWithBodyWithResponse Hide one thread until a chosen time
@@ -86472,6 +88003,19 @@ func (c *ClientWithResponses) CreateWorkspaceProjectWithResponse(ctx context.Con
 		return nil, err
 	}
 	return ParseCreateWorkspaceProjectResponse(rsp)
+}
+
+// GetWorkspaceProjectBySlugWithResponse Read one project and what its page shows, by the slug in its address
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /workspaces/{workspaceId}/projects/by-slug/{projectSlug} (the `GetWorkspaceProjectBySlug` operationId).
+func (c *ClientWithResponses) GetWorkspaceProjectBySlugWithResponse(ctx context.Context, workspaceId WorkspaceId, projectSlug string, reqEditors ...RequestEditorFn) (*GetWorkspaceProjectBySlugResponse, error) {
+	rsp, err := c.GetWorkspaceProjectBySlug(ctx, workspaceId, projectSlug, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetWorkspaceProjectBySlugResponse(rsp)
 }
 
 // DeleteWorkspaceProjectWithResponse Delete a project, leaving its issues in place
@@ -87467,6 +89011,19 @@ func (c *ClientWithResponses) RemoveWorkspaceSourceControlRepositoryWithResponse
 	return ParseRemoveWorkspaceSourceControlRepositoryResponse(rsp)
 }
 
+// GetWorkspaceSourceControlRepositoryWithResponse Read one connected repository
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /workspaces/{workspaceId}/source-control/repositories/{repositoryId} (the `GetWorkspaceSourceControlRepository` operationId).
+func (c *ClientWithResponses) GetWorkspaceSourceControlRepositoryWithResponse(ctx context.Context, workspaceId WorkspaceId, repositoryId SourceControlRepositoryId, reqEditors ...RequestEditorFn) (*GetWorkspaceSourceControlRepositoryResponse, error) {
+	rsp, err := c.GetWorkspaceSourceControlRepository(ctx, workspaceId, repositoryId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetWorkspaceSourceControlRepositoryResponse(rsp)
+}
+
 // UpdateWorkspaceSourceControlRepositoryWithBodyWithResponse Change the label a repository mirrors on, or how often it is swept
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -87855,6 +89412,19 @@ func (c *ClientWithResponses) TestWorkspaceSamlConnectionWithResponse(ctx contex
 		return nil, err
 	}
 	return ParseTestWorkspaceSamlConnectionResponse(rsp)
+}
+
+// ListWorkspaceWorkflowStatesWithResponse List the workflow states of every team the caller can see
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /workspaces/{workspaceId}/states (the `ListWorkspaceWorkflowStates` operationId).
+func (c *ClientWithResponses) ListWorkspaceWorkflowStatesWithResponse(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*ListWorkspaceWorkflowStatesResponse, error) {
+	rsp, err := c.ListWorkspaceWorkflowStates(ctx, workspaceId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListWorkspaceWorkflowStatesResponse(rsp)
 }
 
 // GetWorkspaceStorageWithResponse How much this workspace is storing, and how much it may
@@ -89607,6 +91177,66 @@ func ParseSignInResponse(rsp *http.Response) (*SignInResponse, error) {
 	return response, nil
 }
 
+// ParseResendSignInCodeResponse parses an HTTP response from a ResendSignInCodeWithResponse call
+func ParseResendSignInCodeResponse(rsp *http.Response) (*ResendSignInCodeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ResendSignInCodeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest SignInChallenge
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyAttempts
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 429:
+		var headers ResendSignInCodeResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int32
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers429 = &headers
+	}
+
+	return response, nil
+}
+
 // ParseVerifySignInCodeResponse parses an HTTP response from a VerifySignInCodeWithResponse call
 func ParseVerifySignInCodeResponse(rsp *http.Response) (*VerifySignInCodeResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -90429,7 +92059,7 @@ func ParseGetPublicRoadmapEntryResponse(rsp *http.Response) (*GetPublicRoadmapEn
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest PublicRoadmapItem
+		var dest PublicRoadmapEntry
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -90462,6 +92092,39 @@ func ParseGetPublicRoadmapEntryResponse(rsp *http.Response) (*GetPublicRoadmapEn
 			headers.CacheControl = &value
 		}
 		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetReadinessResponse parses an HTTP response from a GetReadinessWithResponse call
+func ParseGetReadinessResponse(rsp *http.Response) (*GetReadinessResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetReadinessResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Readiness
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Readiness
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
+
 	}
 
 	return response, nil
@@ -95154,6 +96817,60 @@ func ParseCloseWorkspaceCycleResponse(rsp *http.Response) (*CloseWorkspaceCycleR
 	return response, nil
 }
 
+// ParseGetWorkspaceCycleOutcomeResponse parses an HTTP response from a GetWorkspaceCycleOutcomeWithResponse call
+func ParseGetWorkspaceCycleOutcomeResponse(rsp *http.Response) (*GetWorkspaceCycleOutcomeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetWorkspaceCycleOutcomeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CycleOutcome
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseSetWorkspaceCycleOwnerResponse parses an HTTP response from a SetWorkspaceCycleOwnerWithResponse call
 func ParseSetWorkspaceCycleOwnerResponse(rsp *http.Response) (*SetWorkspaceCycleOwnerResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -95238,60 +96955,6 @@ func ParseGetWorkspaceCycleReportResponse(rsp *http.Response) (*GetWorkspaceCycl
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest CycleReport
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON401 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
-		var dest Forbidden
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON403 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON404 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON500 = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseGetWorkspaceCycleScopeResponse parses an HTTP response from a GetWorkspaceCycleScopeWithResponse call
-func ParseGetWorkspaceCycleScopeResponse(rsp *http.Response) (*GetWorkspaceCycleScopeResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &GetWorkspaceCycleScopeResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest CycleScope
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -95975,6 +97638,53 @@ func ParseCreateWorkspaceDocResponse(rsp *http.Response) (*CreateWorkspaceDocRes
 			return nil, err
 		}
 		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetWorkspaceDocOutlineResponse parses an HTTP response from a GetWorkspaceDocOutlineWithResponse call
+func ParseGetWorkspaceDocOutlineResponse(rsp *http.Response) (*GetWorkspaceDocOutlineResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetWorkspaceDocOutlineResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DocOutline
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest Problem
@@ -99482,7 +101192,7 @@ func ParseSaveWorkspaceIssueTemplateResponse(rsp *http.Response) (*SaveWorkspace
 		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
-		var dest Problem
+		var dest IssueTemplateConflict
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -104059,6 +105769,60 @@ func ParseRemoveWorkspaceMemberResponse(rsp *http.Response) (*RemoveWorkspaceMem
 	return response, nil
 }
 
+// ParseGetWorkspaceMemberResponse parses an HTTP response from a GetWorkspaceMemberWithResponse call
+func ParseGetWorkspaceMemberResponse(rsp *http.Response) (*GetWorkspaceMemberResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetWorkspaceMemberResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Membership
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseChangeWorkspaceMemberRoleResponse parses an HTTP response from a ChangeWorkspaceMemberRoleWithResponse call
 func ParseChangeWorkspaceMemberRoleResponse(rsp *http.Response) (*ChangeWorkspaceMemberRoleResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -105355,6 +107119,53 @@ func ParseReadAllWorkspaceNotificationsResponse(rsp *http.Response) (*ReadAllWor
 	return response, nil
 }
 
+// ParseCountUnreadWorkspaceNotificationsResponse parses an HTTP response from a CountUnreadWorkspaceNotificationsWithResponse call
+func ParseCountUnreadWorkspaceNotificationsResponse(rsp *http.Response) (*CountUnreadWorkspaceNotificationsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CountUnreadWorkspaceNotificationsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest NotificationUnreadCount
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseReadWorkspaceNotificationResponse parses an HTTP response from a ReadWorkspaceNotificationWithResponse call
 func ParseReadWorkspaceNotificationResponse(rsp *http.Response) (*ReadWorkspaceNotificationResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -105364,6 +107175,56 @@ func ParseReadWorkspaceNotificationResponse(rsp *http.Response) (*ReadWorkspaceN
 	}
 
 	response := &ReadWorkspaceNotificationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseWakeWorkspaceNotificationResponse parses an HTTP response from a WakeWorkspaceNotificationWithResponse call
+func ParseWakeWorkspaceNotificationResponse(rsp *http.Response) (*WakeWorkspaceNotificationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &WakeWorkspaceNotificationResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
@@ -105477,7 +107338,7 @@ func ParseListWorkspaceProjectsResponse(rsp *http.Response) (*ListWorkspaceProje
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest []Project
+		var dest []ProjectSummary
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -105557,6 +107418,60 @@ func ParseCreateWorkspaceProjectResponse(rsp *http.Response) (*CreateWorkspacePr
 			return nil, err
 		}
 		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetWorkspaceProjectBySlugResponse parses an HTTP response from a GetWorkspaceProjectBySlugWithResponse call
+func ParseGetWorkspaceProjectBySlugResponse(rsp *http.Response) (*GetWorkspaceProjectBySlugResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetWorkspaceProjectBySlugResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ProjectHome
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest Problem
@@ -107015,7 +108930,7 @@ func ParseGetWorkspaceRoadmapPreviewEntryResponse(rsp *http.Response) (*GetWorks
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest PublicRoadmapItem
+		var dest PublicRoadmapEntry
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -108929,6 +110844,60 @@ func ParseRemoveWorkspaceSourceControlRepositoryResponse(rsp *http.Response) (*R
 	return response, nil
 }
 
+// ParseGetWorkspaceSourceControlRepositoryResponse parses an HTTP response from a GetWorkspaceSourceControlRepositoryWithResponse call
+func ParseGetWorkspaceSourceControlRepositoryResponse(rsp *http.Response) (*GetWorkspaceSourceControlRepositoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetWorkspaceSourceControlRepositoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SourceControlRepository
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseUpdateWorkspaceSourceControlRepositoryResponse parses an HTTP response from a UpdateWorkspaceSourceControlRepositoryWithResponse call
 func ParseUpdateWorkspaceSourceControlRepositoryResponse(rsp *http.Response) (*UpdateWorkspaceSourceControlRepositoryResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -110180,6 +112149,60 @@ func ParseTestWorkspaceSamlConnectionResponse(rsp *http.Response) (*TestWorkspac
 			return nil, err
 		}
 		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListWorkspaceWorkflowStatesResponse parses an HTTP response from a ListWorkspaceWorkflowStatesWithResponse call
+func ParseListWorkspaceWorkflowStatesResponse(rsp *http.Response) (*ListWorkspaceWorkflowStatesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListWorkspaceWorkflowStatesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []WorkflowState
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest Problem
@@ -113422,6 +115445,9 @@ type ServerInterface interface {
 	// SignIn Answer a password with a code sent to the address it belongs to
 	// (POST /auth/login)
 	SignIn(w http.ResponseWriter, r *http.Request)
+	// ResendSignInCode Replace the code of a sign-in that is still open and send the new one
+	// (POST /auth/login/resend)
+	ResendSignInCode(w http.ResponseWriter, r *http.Request)
 	// VerifySignInCode Finish a sign-in with the code that was sent
 	// (POST /auth/login/verify)
 	VerifySignInCode(w http.ResponseWriter, r *http.Request)
@@ -113467,6 +115493,9 @@ type ServerInterface interface {
 	// GetPublicRoadmapEntry Read one published roadmap entry by its public identifier
 	// (GET /public/roadmap/entries/{entryId})
 	GetPublicRoadmapEntry(w http.ResponseWriter, r *http.Request, entryId string)
+	// GetReadiness Report whether the service can reach its stores
+	// (GET /ready)
+	GetReadiness(w http.ResponseWriter, r *http.Request)
 	// EnrolRunner Bind this machine to the agent whose token authorises the call
 	// (POST /runners)
 	EnrolRunner(w http.ResponseWriter, r *http.Request)
@@ -113713,15 +115742,15 @@ type ServerInterface interface {
 	// CloseWorkspaceCycle Close an ended cycle, deciding where unfinished issues go
 	// (POST /workspaces/{workspaceId}/cycles/{cycleId}/close)
 	CloseWorkspaceCycle(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, cycleId CycleId)
+	// GetWorkspaceCycleOutcome Read what a cycle achieved, without the work it held
+	// (GET /workspaces/{workspaceId}/cycles/{cycleId}/outcome)
+	GetWorkspaceCycleOutcome(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, cycleId CycleId)
 	// SetWorkspaceCycleOwner Name the person coordinating a cycle, or leave it unassigned
 	// (PUT /workspaces/{workspaceId}/cycles/{cycleId}/owner)
 	SetWorkspaceCycleOwner(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, cycleId CycleId)
 	// GetWorkspaceCycleReport Read what a cycle holds, what it achieved and how it burned down
 	// (GET /workspaces/{workspaceId}/cycles/{cycleId}/report)
 	GetWorkspaceCycleReport(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, cycleId CycleId)
-	// GetWorkspaceCycleScope Separate the cycle's original scope from what changed after it started
-	// (GET /workspaces/{workspaceId}/cycles/{cycleId}/scope)
-	GetWorkspaceCycleScope(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, cycleId CycleId)
 	// GetWorkspaceDecisionChannel Read where your decision requests reach you besides Reviews
 	// (GET /workspaces/{workspaceId}/decision-channel)
 	GetWorkspaceDecisionChannel(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId)
@@ -113758,6 +115787,9 @@ type ServerInterface interface {
 	// CreateWorkspaceDoc Write a doc for an audience, optionally beneath another doc
 	// (POST /workspaces/{workspaceId}/docs)
 	CreateWorkspaceDoc(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId)
+	// GetWorkspaceDocOutline The whole tree of active docs this caller may read, by title and place only
+	// (GET /workspaces/{workspaceId}/docs/outline)
+	GetWorkspaceDocOutline(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId)
 	// DeleteWorkspaceDoc Archive a doc, keeping its history
 	// (DELETE /workspaces/{workspaceId}/docs/{docId})
 	DeleteWorkspaceDoc(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, docId DocId, params DeleteWorkspaceDocParams)
@@ -114160,6 +116192,9 @@ type ServerInterface interface {
 	// RemoveWorkspaceMember Remove a member, optionally handing their work to another member
 	// (DELETE /workspaces/{workspaceId}/members/{accountId})
 	RemoveWorkspaceMember(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, accountId AccountId, params RemoveWorkspaceMemberParams)
+	// GetWorkspaceMember Find one member of the workspace
+	// (GET /workspaces/{workspaceId}/members/{accountId})
+	GetWorkspaceMember(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, accountId AccountId)
 	// ChangeWorkspaceMemberRole Change a member role
 	// (PATCH /workspaces/{workspaceId}/members/{accountId})
 	ChangeWorkspaceMemberRole(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, accountId AccountId)
@@ -114226,9 +116261,15 @@ type ServerInterface interface {
 	// ReadAllWorkspaceNotifications Mark everything currently in your inbox as read
 	// (POST /workspaces/{workspaceId}/notifications/read)
 	ReadAllWorkspaceNotifications(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId)
+	// CountUnreadWorkspaceNotifications Count the inbox entries you have not read
+	// (GET /workspaces/{workspaceId}/notifications/unread-count)
+	CountUnreadWorkspaceNotifications(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId)
 	// ReadWorkspaceNotification Mark one thread as read
 	// (POST /workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/read)
 	ReadWorkspaceNotification(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, subjectKind NotificationSubjectKind, subjectId NotificationSubjectId)
+	// WakeWorkspaceNotification Bring a hidden thread back before its time
+	// (DELETE /workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/snooze)
+	WakeWorkspaceNotification(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, subjectKind NotificationSubjectKind, subjectId NotificationSubjectId)
 	// SnoozeWorkspaceNotification Hide one thread until a chosen time
 	// (POST /workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/snooze)
 	SnoozeWorkspaceNotification(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, subjectKind NotificationSubjectKind, subjectId NotificationSubjectId)
@@ -114238,6 +116279,9 @@ type ServerInterface interface {
 	// CreateWorkspaceProject Start a project
 	// (POST /workspaces/{workspaceId}/projects)
 	CreateWorkspaceProject(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId)
+	// GetWorkspaceProjectBySlug Read one project and what its page shows, by the slug in its address
+	// (GET /workspaces/{workspaceId}/projects/by-slug/{projectSlug})
+	GetWorkspaceProjectBySlug(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectSlug string)
 	// DeleteWorkspaceProject Delete a project, leaving its issues in place
 	// (DELETE /workspaces/{workspaceId}/projects/{projectId})
 	DeleteWorkspaceProject(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId)
@@ -114409,6 +116453,9 @@ type ServerInterface interface {
 	// RemoveWorkspaceSourceControlRepository Disconnect a repository, leaving every link and mirror it made readable
 	// (DELETE /workspaces/{workspaceId}/source-control/repositories/{repositoryId})
 	RemoveWorkspaceSourceControlRepository(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, repositoryId SourceControlRepositoryId)
+	// GetWorkspaceSourceControlRepository Read one connected repository
+	// (GET /workspaces/{workspaceId}/source-control/repositories/{repositoryId})
+	GetWorkspaceSourceControlRepository(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, repositoryId SourceControlRepositoryId)
 	// UpdateWorkspaceSourceControlRepository Change the label a repository mirrors on, or how often it is swept
 	// (PATCH /workspaces/{workspaceId}/source-control/repositories/{repositoryId})
 	UpdateWorkspaceSourceControlRepository(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, repositoryId SourceControlRepositoryId)
@@ -114478,6 +116525,9 @@ type ServerInterface interface {
 	// TestWorkspaceSamlConnection Start a real round trip to the provider that records verification
 	// (POST /workspaces/{workspaceId}/sso/saml/test)
 	TestWorkspaceSamlConnection(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId)
+	// ListWorkspaceWorkflowStates List the workflow states of every team the caller can see
+	// (GET /workspaces/{workspaceId}/states)
+	ListWorkspaceWorkflowStates(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId)
 	// GetWorkspaceStorage How much this workspace is storing, and how much it may
 	// (GET /workspaces/{workspaceId}/storage)
 	GetWorkspaceStorage(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId)
@@ -114745,6 +116795,12 @@ func (_ Unimplemented) SignIn(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ResendSignInCode Replace the code of a sign-in that is still open and send the new one
+// (POST /auth/login/resend)
+func (_ Unimplemented) ResendSignInCode(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // VerifySignInCode Finish a sign-in with the code that was sent
 // (POST /auth/login/verify)
 func (_ Unimplemented) VerifySignInCode(w http.ResponseWriter, r *http.Request) {
@@ -114832,6 +116888,12 @@ func (_ Unimplemented) GetPublicRoadmap(w http.ResponseWriter, r *http.Request) 
 // GetPublicRoadmapEntry Read one published roadmap entry by its public identifier
 // (GET /public/roadmap/entries/{entryId})
 func (_ Unimplemented) GetPublicRoadmapEntry(w http.ResponseWriter, r *http.Request, entryId string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetReadiness Report whether the service can reach its stores
+// (GET /ready)
+func (_ Unimplemented) GetReadiness(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -115327,6 +117389,12 @@ func (_ Unimplemented) CloseWorkspaceCycle(w http.ResponseWriter, r *http.Reques
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// GetWorkspaceCycleOutcome Read what a cycle achieved, without the work it held
+// (GET /workspaces/{workspaceId}/cycles/{cycleId}/outcome)
+func (_ Unimplemented) GetWorkspaceCycleOutcome(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, cycleId CycleId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // SetWorkspaceCycleOwner Name the person coordinating a cycle, or leave it unassigned
 // (PUT /workspaces/{workspaceId}/cycles/{cycleId}/owner)
 func (_ Unimplemented) SetWorkspaceCycleOwner(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, cycleId CycleId) {
@@ -115336,12 +117404,6 @@ func (_ Unimplemented) SetWorkspaceCycleOwner(w http.ResponseWriter, r *http.Req
 // GetWorkspaceCycleReport Read what a cycle holds, what it achieved and how it burned down
 // (GET /workspaces/{workspaceId}/cycles/{cycleId}/report)
 func (_ Unimplemented) GetWorkspaceCycleReport(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, cycleId CycleId) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
-// GetWorkspaceCycleScope Separate the cycle's original scope from what changed after it started
-// (GET /workspaces/{workspaceId}/cycles/{cycleId}/scope)
-func (_ Unimplemented) GetWorkspaceCycleScope(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, cycleId CycleId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -115414,6 +117476,12 @@ func (_ Unimplemented) ListWorkspaceDocs(w http.ResponseWriter, r *http.Request,
 // CreateWorkspaceDoc Write a doc for an audience, optionally beneath another doc
 // (POST /workspaces/{workspaceId}/docs)
 func (_ Unimplemented) CreateWorkspaceDoc(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetWorkspaceDocOutline The whole tree of active docs this caller may read, by title and place only
+// (GET /workspaces/{workspaceId}/docs/outline)
+func (_ Unimplemented) GetWorkspaceDocOutline(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -116221,6 +118289,12 @@ func (_ Unimplemented) RemoveWorkspaceMember(w http.ResponseWriter, r *http.Requ
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// GetWorkspaceMember Find one member of the workspace
+// (GET /workspaces/{workspaceId}/members/{accountId})
+func (_ Unimplemented) GetWorkspaceMember(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, accountId AccountId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ChangeWorkspaceMemberRole Change a member role
 // (PATCH /workspaces/{workspaceId}/members/{accountId})
 func (_ Unimplemented) ChangeWorkspaceMemberRole(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, accountId AccountId) {
@@ -116353,9 +118427,21 @@ func (_ Unimplemented) ReadAllWorkspaceNotifications(w http.ResponseWriter, r *h
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// CountUnreadWorkspaceNotifications Count the inbox entries you have not read
+// (GET /workspaces/{workspaceId}/notifications/unread-count)
+func (_ Unimplemented) CountUnreadWorkspaceNotifications(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ReadWorkspaceNotification Mark one thread as read
 // (POST /workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/read)
 func (_ Unimplemented) ReadWorkspaceNotification(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, subjectKind NotificationSubjectKind, subjectId NotificationSubjectId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// WakeWorkspaceNotification Bring a hidden thread back before its time
+// (DELETE /workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/snooze)
+func (_ Unimplemented) WakeWorkspaceNotification(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, subjectKind NotificationSubjectKind, subjectId NotificationSubjectId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -116374,6 +118460,12 @@ func (_ Unimplemented) ListWorkspaceProjects(w http.ResponseWriter, r *http.Requ
 // CreateWorkspaceProject Start a project
 // (POST /workspaces/{workspaceId}/projects)
 func (_ Unimplemented) CreateWorkspaceProject(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetWorkspaceProjectBySlug Read one project and what its page shows, by the slug in its address
+// (GET /workspaces/{workspaceId}/projects/by-slug/{projectSlug})
+func (_ Unimplemented) GetWorkspaceProjectBySlug(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectSlug string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -116719,6 +118811,12 @@ func (_ Unimplemented) RemoveWorkspaceSourceControlRepository(w http.ResponseWri
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// GetWorkspaceSourceControlRepository Read one connected repository
+// (GET /workspaces/{workspaceId}/source-control/repositories/{repositoryId})
+func (_ Unimplemented) GetWorkspaceSourceControlRepository(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, repositoryId SourceControlRepositoryId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // UpdateWorkspaceSourceControlRepository Change the label a repository mirrors on, or how often it is swept
 // (PATCH /workspaces/{workspaceId}/source-control/repositories/{repositoryId})
 func (_ Unimplemented) UpdateWorkspaceSourceControlRepository(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, repositoryId SourceControlRepositoryId) {
@@ -116854,6 +118952,12 @@ func (_ Unimplemented) ReadSamlMetadata(w http.ResponseWriter, r *http.Request, 
 // TestWorkspaceSamlConnection Start a real round trip to the provider that records verification
 // (POST /workspaces/{workspaceId}/sso/saml/test)
 func (_ Unimplemented) TestWorkspaceSamlConnection(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListWorkspaceWorkflowStates List the workflow states of every team the caller can see
+// (GET /workspaces/{workspaceId}/states)
+func (_ Unimplemented) ListWorkspaceWorkflowStates(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -117432,6 +119536,20 @@ func (siw *ServerInterfaceWrapper) SignIn(w http.ResponseWriter, r *http.Request
 	handler.ServeHTTP(w, r)
 }
 
+// ResendSignInCode operation middleware
+func (siw *ServerInterfaceWrapper) ResendSignInCode(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResendSignInCode(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // VerifySignInCode operation middleware
 func (siw *ServerInterfaceWrapper) VerifySignInCode(w http.ResponseWriter, r *http.Request) {
 
@@ -117787,6 +119905,20 @@ func (siw *ServerInterfaceWrapper) GetPublicRoadmapEntry(w http.ResponseWriter, 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetPublicRoadmapEntry(w, r, entryId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetReadiness operation middleware
+func (siw *ServerInterfaceWrapper) GetReadiness(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetReadiness(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -120328,6 +122460,41 @@ func (siw *ServerInterfaceWrapper) CloseWorkspaceCycle(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// GetWorkspaceCycleOutcome operation middleware
+func (siw *ServerInterfaceWrapper) GetWorkspaceCycleOutcome(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "cycleId" -------------
+	var cycleId CycleId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "cycleId", chi.URLParam(r, "cycleId"), &cycleId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cycleId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetWorkspaceCycleOutcome(w, r, workspaceId, cycleId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SetWorkspaceCycleOwner operation middleware
 func (siw *ServerInterfaceWrapper) SetWorkspaceCycleOwner(w http.ResponseWriter, r *http.Request) {
 
@@ -120389,41 +122556,6 @@ func (siw *ServerInterfaceWrapper) GetWorkspaceCycleReport(w http.ResponseWriter
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetWorkspaceCycleReport(w, r, workspaceId, cycleId)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// GetWorkspaceCycleScope operation middleware
-func (siw *ServerInterfaceWrapper) GetWorkspaceCycleScope(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "workspaceId" -------------
-	var workspaceId WorkspaceId
-
-	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "cycleId" -------------
-	var cycleId CycleId
-
-	err = runtime.BindStyledParameterWithOptions("simple", "cycleId", chi.URLParam(r, "cycleId"), &cycleId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cycleId", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetWorkspaceCycleScope(w, r, workspaceId, cycleId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -120829,6 +122961,32 @@ func (siw *ServerInterfaceWrapper) CreateWorkspaceDoc(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateWorkspaceDoc(w, r, workspaceId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetWorkspaceDocOutline operation middleware
+func (siw *ServerInterfaceWrapper) GetWorkspaceDocOutline(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetWorkspaceDocOutline(w, r, workspaceId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -126068,6 +128226,41 @@ func (siw *ServerInterfaceWrapper) RemoveWorkspaceMember(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// GetWorkspaceMember operation middleware
+func (siw *ServerInterfaceWrapper) GetWorkspaceMember(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "accountId" -------------
+	var accountId AccountId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "accountId", chi.URLParam(r, "accountId"), &accountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetWorkspaceMember(w, r, workspaceId, accountId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ChangeWorkspaceMemberRole operation middleware
 func (siw *ServerInterfaceWrapper) ChangeWorkspaceMemberRole(w http.ResponseWriter, r *http.Request) {
 
@@ -126971,6 +129164,32 @@ func (siw *ServerInterfaceWrapper) ReadAllWorkspaceNotifications(w http.Response
 	handler.ServeHTTP(w, r)
 }
 
+// CountUnreadWorkspaceNotifications operation middleware
+func (siw *ServerInterfaceWrapper) CountUnreadWorkspaceNotifications(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CountUnreadWorkspaceNotifications(w, r, workspaceId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ReadWorkspaceNotification operation middleware
 func (siw *ServerInterfaceWrapper) ReadWorkspaceNotification(w http.ResponseWriter, r *http.Request) {
 
@@ -127006,6 +129225,50 @@ func (siw *ServerInterfaceWrapper) ReadWorkspaceNotification(w http.ResponseWrit
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ReadWorkspaceNotification(w, r, workspaceId, subjectKind, subjectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// WakeWorkspaceNotification operation middleware
+func (siw *ServerInterfaceWrapper) WakeWorkspaceNotification(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "subjectKind" -------------
+	var subjectKind NotificationSubjectKind
+
+	err = runtime.BindStyledParameterWithOptions("simple", "subjectKind", chi.URLParam(r, "subjectKind"), &subjectKind, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "subjectKind", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "subjectId" -------------
+	var subjectId NotificationSubjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "subjectId", chi.URLParam(r, "subjectId"), &subjectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "subjectId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.WakeWorkspaceNotification(w, r, workspaceId, subjectKind, subjectId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -127157,6 +129420,41 @@ func (siw *ServerInterfaceWrapper) CreateWorkspaceProject(w http.ResponseWriter,
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateWorkspaceProject(w, r, workspaceId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetWorkspaceProjectBySlug operation middleware
+func (siw *ServerInterfaceWrapper) GetWorkspaceProjectBySlug(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectSlug" -------------
+	var projectSlug string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectSlug", chi.URLParam(r, "projectSlug"), &projectSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectSlug", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetWorkspaceProjectBySlug(w, r, workspaceId, projectSlug)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -129127,6 +131425,41 @@ func (siw *ServerInterfaceWrapper) RemoveWorkspaceSourceControlRepository(w http
 	handler.ServeHTTP(w, r)
 }
 
+// GetWorkspaceSourceControlRepository operation middleware
+func (siw *ServerInterfaceWrapper) GetWorkspaceSourceControlRepository(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repositoryId" -------------
+	var repositoryId SourceControlRepositoryId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repositoryId", chi.URLParam(r, "repositoryId"), &repositoryId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repositoryId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetWorkspaceSourceControlRepository(w, r, workspaceId, repositoryId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // UpdateWorkspaceSourceControlRepository operation middleware
 func (siw *ServerInterfaceWrapper) UpdateWorkspaceSourceControlRepository(w http.ResponseWriter, r *http.Request) {
 
@@ -129788,6 +132121,32 @@ func (siw *ServerInterfaceWrapper) TestWorkspaceSamlConnection(w http.ResponseWr
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.TestWorkspaceSamlConnection(w, r, workspaceId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListWorkspaceWorkflowStates operation middleware
+func (siw *ServerInterfaceWrapper) ListWorkspaceWorkflowStates(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWorkspaceWorkflowStates(w, r, workspaceId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -131955,6 +134314,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/health", wrapper.GetHealth)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/ready", wrapper.GetReadiness)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/instance", wrapper.GetInstance)
 	})
 	r.Group(func(r chi.Router) {
@@ -131968,6 +134330,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/auth/login/verify", wrapper.VerifySignInCode)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/auth/login/resend", wrapper.ResendSignInCode)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/auth/discover", wrapper.DiscoverSignIn)
@@ -132139,6 +134504,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/workspaces/{workspaceId}/members/{accountId}", wrapper.RemoveWorkspaceMember)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/workspaces/{workspaceId}/members/{accountId}", wrapper.GetWorkspaceMember)
 	})
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/workspaces/{workspaceId}/members/{accountId}", wrapper.ChangeWorkspaceMemberRole)
@@ -132358,6 +134726,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/workspaces/{workspaceId}/tokens/{tokenId}", wrapper.RevokeWorkspaceAPIToken)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/workspaces/{workspaceId}/states", wrapper.ListWorkspaceWorkflowStates)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/workspaces/{workspaceId}/teams/{teamId}/states", wrapper.ListWorkflowStates)
@@ -132657,7 +135028,7 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Put(options.BaseURL+"/workspaces/{workspaceId}/cycles/{cycleId}/owner", wrapper.SetWorkspaceCycleOwner)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/workspaces/{workspaceId}/cycles/{cycleId}/scope", wrapper.GetWorkspaceCycleScope)
+		r.Get(options.BaseURL+"/workspaces/{workspaceId}/cycles/{cycleId}/outcome", wrapper.GetWorkspaceCycleOutcome)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/workspaces/{workspaceId}/cycles/{cycleId}/close", wrapper.CloseWorkspaceCycle)
@@ -132676,6 +135047,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/workspaces/{workspaceId}/projects", wrapper.CreateWorkspaceProject)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/workspaces/{workspaceId}/projects/by-slug/{projectSlug}", wrapper.GetWorkspaceProjectBySlug)
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/workspaces/{workspaceId}/projects/{projectId}", wrapper.DeleteWorkspaceProject)
@@ -132721,6 +135095,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/workspaces/{workspaceId}/docs", wrapper.CreateWorkspaceDoc)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/workspaces/{workspaceId}/docs/outline", wrapper.GetWorkspaceDocOutline)
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/workspaces/{workspaceId}/docs/{docId}", wrapper.DeleteWorkspaceDoc)
@@ -132846,10 +135223,16 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/workspaces/{workspaceId}/notifications", wrapper.ListWorkspaceNotifications)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/workspaces/{workspaceId}/notifications/unread-count", wrapper.CountUnreadWorkspaceNotifications)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/workspaces/{workspaceId}/notifications/read", wrapper.ReadAllWorkspaceNotifications)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/read", wrapper.ReadWorkspaceNotification)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/snooze", wrapper.WakeWorkspaceNotification)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/snooze", wrapper.SnoozeWorkspaceNotification)
@@ -132967,6 +135350,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/workspaces/{workspaceId}/source-control/repositories/{repositoryId}", wrapper.RemoveWorkspaceSourceControlRepository)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/workspaces/{workspaceId}/source-control/repositories/{repositoryId}", wrapper.GetWorkspaceSourceControlRepository)
 	})
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/workspaces/{workspaceId}/source-control/repositories/{repositoryId}", wrapper.UpdateWorkspaceSourceControlRepository)
@@ -133294,6 +135680,8 @@ type InvitationLinkExpiredApplicationProblemPlusJSONResponse InvitationExpiredPr
 type InvitationLinkUnusableApplicationProblemPlusJSONResponse InvitationUnusableProblem
 
 type IssueConflictApplicationProblemPlusJSONResponse IssueConflictProblem
+
+type IssueTemplateConflictApplicationProblemPlusJSONResponse IssueTemplateConflictProblem
 
 type LabelConflictApplicationProblemPlusJSONResponse LabelConflictProblem
 
@@ -134475,6 +136863,77 @@ func (response SignIn500ApplicationProblemPlusJSONResponse) VisitSignInResponse(
 	return err
 }
 
+type ResendSignInCodeRequestObject struct {
+	Body *ResendSignInCodeJSONRequestBody
+}
+
+type ResendSignInCodeResponseObject interface {
+	VisitResendSignInCodeResponse(w http.ResponseWriter) error
+}
+
+type ResendSignInCode202JSONResponse SignInChallenge
+
+func (response ResendSignInCode202JSONResponse) VisitResendSignInCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResendSignInCode409ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ResendSignInCode409ApplicationProblemPlusJSONResponse) VisitResendSignInCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResendSignInCode429ApplicationProblemPlusJSONResponse struct {
+	TooManyAttemptsApplicationProblemPlusJSONResponse
+}
+
+func (response ResendSignInCode429ApplicationProblemPlusJSONResponse) VisitResendSignInCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResendSignInCode500ApplicationProblemPlusJSONResponse Problem
+
+func (response ResendSignInCode500ApplicationProblemPlusJSONResponse) VisitResendSignInCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type VerifySignInCodeRequestObject struct {
 	Body *VerifySignInCodeJSONRequestBody
 }
@@ -135598,7 +138057,7 @@ type GetPublicRoadmapEntry200ResponseHeaders struct {
 }
 
 type GetPublicRoadmapEntry200JSONResponse struct {
-	Body    PublicRoadmapItem
+	Body    PublicRoadmapEntry
 	Headers GetPublicRoadmapEntry200ResponseHeaders
 }
 
@@ -135643,6 +138102,41 @@ func (response GetPublicRoadmapEntry500ApplicationProblemPlusJSONResponse) Visit
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetReadinessRequestObject struct {
+}
+
+type GetReadinessResponseObject interface {
+	VisitGetReadinessResponse(w http.ResponseWriter) error
+}
+
+type GetReadiness200JSONResponse Readiness
+
+func (response GetReadiness200JSONResponse) VisitGetReadinessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetReadiness503JSONResponse Readiness
+
+func (response GetReadiness503JSONResponse) VisitGetReadinessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -143025,6 +145519,89 @@ func (response CloseWorkspaceCycle500ApplicationProblemPlusJSONResponse) VisitCl
 	return err
 }
 
+type GetWorkspaceCycleOutcomeRequestObject struct {
+	WorkspaceId WorkspaceId `json:"workspaceId"`
+	CycleId     CycleId     `json:"cycleId"`
+}
+
+type GetWorkspaceCycleOutcomeResponseObject interface {
+	VisitGetWorkspaceCycleOutcomeResponse(w http.ResponseWriter) error
+}
+
+type GetWorkspaceCycleOutcome200JSONResponse CycleOutcome
+
+func (response GetWorkspaceCycleOutcome200JSONResponse) VisitGetWorkspaceCycleOutcomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceCycleOutcome401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetWorkspaceCycleOutcome401ApplicationProblemPlusJSONResponse) VisitGetWorkspaceCycleOutcomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceCycleOutcome403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response GetWorkspaceCycleOutcome403ApplicationProblemPlusJSONResponse) VisitGetWorkspaceCycleOutcomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceCycleOutcome404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetWorkspaceCycleOutcome404ApplicationProblemPlusJSONResponse) VisitGetWorkspaceCycleOutcomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceCycleOutcome500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetWorkspaceCycleOutcome500ApplicationProblemPlusJSONResponse) VisitGetWorkspaceCycleOutcomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SetWorkspaceCycleOwnerRequestObject struct {
 	WorkspaceId WorkspaceId `json:"workspaceId"`
 	CycleId     CycleId     `json:"cycleId"`
@@ -143211,89 +145788,6 @@ func (response GetWorkspaceCycleReport404ApplicationProblemPlusJSONResponse) Vis
 type GetWorkspaceCycleReport500ApplicationProblemPlusJSONResponse Problem
 
 func (response GetWorkspaceCycleReport500ApplicationProblemPlusJSONResponse) VisitGetWorkspaceCycleReportResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(500)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetWorkspaceCycleScopeRequestObject struct {
-	WorkspaceId WorkspaceId `json:"workspaceId"`
-	CycleId     CycleId     `json:"cycleId"`
-}
-
-type GetWorkspaceCycleScopeResponseObject interface {
-	VisitGetWorkspaceCycleScopeResponse(w http.ResponseWriter) error
-}
-
-type GetWorkspaceCycleScope200JSONResponse CycleScope
-
-func (response GetWorkspaceCycleScope200JSONResponse) VisitGetWorkspaceCycleScopeResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetWorkspaceCycleScope401ApplicationProblemPlusJSONResponse struct {
-	ProblemApplicationProblemPlusJSONResponse
-}
-
-func (response GetWorkspaceCycleScope401ApplicationProblemPlusJSONResponse) VisitGetWorkspaceCycleScopeResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetWorkspaceCycleScope403ApplicationProblemPlusJSONResponse struct {
-	ForbiddenApplicationProblemPlusJSONResponse
-}
-
-func (response GetWorkspaceCycleScope403ApplicationProblemPlusJSONResponse) VisitGetWorkspaceCycleScopeResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetWorkspaceCycleScope404ApplicationProblemPlusJSONResponse Problem
-
-func (response GetWorkspaceCycleScope404ApplicationProblemPlusJSONResponse) VisitGetWorkspaceCycleScopeResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetWorkspaceCycleScope500ApplicationProblemPlusJSONResponse Problem
-
-func (response GetWorkspaceCycleScope500ApplicationProblemPlusJSONResponse) VisitGetWorkspaceCycleScopeResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -144318,6 +146812,74 @@ func (response CreateWorkspaceDoc422ApplicationProblemPlusJSONResponse) VisitCre
 type CreateWorkspaceDoc500ApplicationProblemPlusJSONResponse Problem
 
 func (response CreateWorkspaceDoc500ApplicationProblemPlusJSONResponse) VisitCreateWorkspaceDocResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceDocOutlineRequestObject struct {
+	WorkspaceId WorkspaceId `json:"workspaceId"`
+}
+
+type GetWorkspaceDocOutlineResponseObject interface {
+	VisitGetWorkspaceDocOutlineResponse(w http.ResponseWriter) error
+}
+
+type GetWorkspaceDocOutline200JSONResponse DocOutline
+
+func (response GetWorkspaceDocOutline200JSONResponse) VisitGetWorkspaceDocOutlineResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceDocOutline401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetWorkspaceDocOutline401ApplicationProblemPlusJSONResponse) VisitGetWorkspaceDocOutlineResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceDocOutline403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response GetWorkspaceDocOutline403ApplicationProblemPlusJSONResponse) VisitGetWorkspaceDocOutlineResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceDocOutline500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetWorkspaceDocOutline500ApplicationProblemPlusJSONResponse) VisitGetWorkspaceDocOutlineResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -149927,7 +152489,9 @@ func (response SaveWorkspaceIssueTemplate404ApplicationProblemPlusJSONResponse) 
 	return err
 }
 
-type SaveWorkspaceIssueTemplate409ApplicationProblemPlusJSONResponse Problem
+type SaveWorkspaceIssueTemplate409ApplicationProblemPlusJSONResponse struct {
+	IssueTemplateConflictApplicationProblemPlusJSONResponse
+}
 
 func (response SaveWorkspaceIssueTemplate409ApplicationProblemPlusJSONResponse) VisitSaveWorkspaceIssueTemplateResponse(w http.ResponseWriter) error {
 
@@ -157265,6 +159829,89 @@ func (response RemoveWorkspaceMember500ApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type GetWorkspaceMemberRequestObject struct {
+	WorkspaceId WorkspaceId `json:"workspaceId"`
+	AccountId   AccountId   `json:"accountId"`
+}
+
+type GetWorkspaceMemberResponseObject interface {
+	VisitGetWorkspaceMemberResponse(w http.ResponseWriter) error
+}
+
+type GetWorkspaceMember200JSONResponse Membership
+
+func (response GetWorkspaceMember200JSONResponse) VisitGetWorkspaceMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceMember401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetWorkspaceMember401ApplicationProblemPlusJSONResponse) VisitGetWorkspaceMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceMember403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response GetWorkspaceMember403ApplicationProblemPlusJSONResponse) VisitGetWorkspaceMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceMember404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetWorkspaceMember404ApplicationProblemPlusJSONResponse) VisitGetWorkspaceMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceMember500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetWorkspaceMember500ApplicationProblemPlusJSONResponse) VisitGetWorkspaceMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ChangeWorkspaceMemberRoleRequestObject struct {
 	WorkspaceId WorkspaceId `json:"workspaceId"`
 	AccountId   AccountId   `json:"accountId"`
@@ -159337,6 +161984,74 @@ func (response ReadAllWorkspaceNotifications500ApplicationProblemPlusJSONRespons
 	return err
 }
 
+type CountUnreadWorkspaceNotificationsRequestObject struct {
+	WorkspaceId WorkspaceId `json:"workspaceId"`
+}
+
+type CountUnreadWorkspaceNotificationsResponseObject interface {
+	VisitCountUnreadWorkspaceNotificationsResponse(w http.ResponseWriter) error
+}
+
+type CountUnreadWorkspaceNotifications200JSONResponse NotificationUnreadCount
+
+func (response CountUnreadWorkspaceNotifications200JSONResponse) VisitCountUnreadWorkspaceNotificationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CountUnreadWorkspaceNotifications401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CountUnreadWorkspaceNotifications401ApplicationProblemPlusJSONResponse) VisitCountUnreadWorkspaceNotificationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CountUnreadWorkspaceNotifications403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response CountUnreadWorkspaceNotifications403ApplicationProblemPlusJSONResponse) VisitCountUnreadWorkspaceNotificationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CountUnreadWorkspaceNotifications500ApplicationProblemPlusJSONResponse Problem
+
+func (response CountUnreadWorkspaceNotifications500ApplicationProblemPlusJSONResponse) VisitCountUnreadWorkspaceNotificationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ReadWorkspaceNotificationRequestObject struct {
 	WorkspaceId WorkspaceId             `json:"workspaceId"`
 	SubjectKind NotificationSubjectKind `json:"subjectKind"`
@@ -159404,6 +162119,84 @@ func (response ReadWorkspaceNotification404ApplicationProblemPlusJSONResponse) V
 type ReadWorkspaceNotification500ApplicationProblemPlusJSONResponse Problem
 
 func (response ReadWorkspaceNotification500ApplicationProblemPlusJSONResponse) VisitReadWorkspaceNotificationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WakeWorkspaceNotificationRequestObject struct {
+	WorkspaceId WorkspaceId             `json:"workspaceId"`
+	SubjectKind NotificationSubjectKind `json:"subjectKind"`
+	SubjectId   NotificationSubjectId   `json:"subjectId"`
+}
+
+type WakeWorkspaceNotificationResponseObject interface {
+	VisitWakeWorkspaceNotificationResponse(w http.ResponseWriter) error
+}
+
+type WakeWorkspaceNotification204Response struct {
+}
+
+func (response WakeWorkspaceNotification204Response) VisitWakeWorkspaceNotificationResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type WakeWorkspaceNotification401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response WakeWorkspaceNotification401ApplicationProblemPlusJSONResponse) VisitWakeWorkspaceNotificationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WakeWorkspaceNotification403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response WakeWorkspaceNotification403ApplicationProblemPlusJSONResponse) VisitWakeWorkspaceNotificationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WakeWorkspaceNotification404ApplicationProblemPlusJSONResponse Problem
+
+func (response WakeWorkspaceNotification404ApplicationProblemPlusJSONResponse) VisitWakeWorkspaceNotificationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WakeWorkspaceNotification500ApplicationProblemPlusJSONResponse Problem
+
+func (response WakeWorkspaceNotification500ApplicationProblemPlusJSONResponse) VisitWakeWorkspaceNotificationResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -159517,7 +162310,7 @@ type ListWorkspaceProjectsResponseObject interface {
 	VisitListWorkspaceProjectsResponse(w http.ResponseWriter) error
 }
 
-type ListWorkspaceProjects200JSONResponse []Project
+type ListWorkspaceProjects200JSONResponse []ProjectSummary
 
 func (response ListWorkspaceProjects200JSONResponse) VisitListWorkspaceProjectsResponse(w http.ResponseWriter) error {
 
@@ -159665,6 +162458,89 @@ func (response CreateWorkspaceProject422ApplicationProblemPlusJSONResponse) Visi
 type CreateWorkspaceProject500ApplicationProblemPlusJSONResponse Problem
 
 func (response CreateWorkspaceProject500ApplicationProblemPlusJSONResponse) VisitCreateWorkspaceProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceProjectBySlugRequestObject struct {
+	WorkspaceId WorkspaceId `json:"workspaceId"`
+	ProjectSlug string      `json:"projectSlug"`
+}
+
+type GetWorkspaceProjectBySlugResponseObject interface {
+	VisitGetWorkspaceProjectBySlugResponse(w http.ResponseWriter) error
+}
+
+type GetWorkspaceProjectBySlug200JSONResponse ProjectHome
+
+func (response GetWorkspaceProjectBySlug200JSONResponse) VisitGetWorkspaceProjectBySlugResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceProjectBySlug401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetWorkspaceProjectBySlug401ApplicationProblemPlusJSONResponse) VisitGetWorkspaceProjectBySlugResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceProjectBySlug403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response GetWorkspaceProjectBySlug403ApplicationProblemPlusJSONResponse) VisitGetWorkspaceProjectBySlugResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceProjectBySlug404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetWorkspaceProjectBySlug404ApplicationProblemPlusJSONResponse) VisitGetWorkspaceProjectBySlugResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceProjectBySlug500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetWorkspaceProjectBySlug500ApplicationProblemPlusJSONResponse) VisitGetWorkspaceProjectBySlugResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -161968,7 +164844,7 @@ type GetWorkspaceRoadmapPreviewEntry200ResponseHeaders struct {
 }
 
 type GetWorkspaceRoadmapPreviewEntry200JSONResponse struct {
-	Body    PublicRoadmapItem
+	Body    PublicRoadmapEntry
 	Headers GetWorkspaceRoadmapPreviewEntry200ResponseHeaders
 }
 
@@ -165020,6 +167896,89 @@ func (response RemoveWorkspaceSourceControlRepository500ApplicationProblemPlusJS
 	return err
 }
 
+type GetWorkspaceSourceControlRepositoryRequestObject struct {
+	WorkspaceId  WorkspaceId               `json:"workspaceId"`
+	RepositoryId SourceControlRepositoryId `json:"repositoryId"`
+}
+
+type GetWorkspaceSourceControlRepositoryResponseObject interface {
+	VisitGetWorkspaceSourceControlRepositoryResponse(w http.ResponseWriter) error
+}
+
+type GetWorkspaceSourceControlRepository200JSONResponse SourceControlRepository
+
+func (response GetWorkspaceSourceControlRepository200JSONResponse) VisitGetWorkspaceSourceControlRepositoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceSourceControlRepository401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetWorkspaceSourceControlRepository401ApplicationProblemPlusJSONResponse) VisitGetWorkspaceSourceControlRepositoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceSourceControlRepository403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response GetWorkspaceSourceControlRepository403ApplicationProblemPlusJSONResponse) VisitGetWorkspaceSourceControlRepositoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceSourceControlRepository404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetWorkspaceSourceControlRepository404ApplicationProblemPlusJSONResponse) VisitGetWorkspaceSourceControlRepositoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceSourceControlRepository500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetWorkspaceSourceControlRepository500ApplicationProblemPlusJSONResponse) VisitGetWorkspaceSourceControlRepositoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type UpdateWorkspaceSourceControlRepositoryRequestObject struct {
 	WorkspaceId  WorkspaceId               `json:"workspaceId"`
 	RepositoryId SourceControlRepositoryId `json:"repositoryId"`
@@ -166980,6 +169939,88 @@ func (response TestWorkspaceSamlConnection422ApplicationProblemPlusJSONResponse)
 type TestWorkspaceSamlConnection500ApplicationProblemPlusJSONResponse Problem
 
 func (response TestWorkspaceSamlConnection500ApplicationProblemPlusJSONResponse) VisitTestWorkspaceSamlConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWorkspaceWorkflowStatesRequestObject struct {
+	WorkspaceId WorkspaceId `json:"workspaceId"`
+}
+
+type ListWorkspaceWorkflowStatesResponseObject interface {
+	VisitListWorkspaceWorkflowStatesResponse(w http.ResponseWriter) error
+}
+
+type ListWorkspaceWorkflowStates200JSONResponse []WorkflowState
+
+func (response ListWorkspaceWorkflowStates200JSONResponse) VisitListWorkspaceWorkflowStatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWorkspaceWorkflowStates401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListWorkspaceWorkflowStates401ApplicationProblemPlusJSONResponse) VisitListWorkspaceWorkflowStatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWorkspaceWorkflowStates403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response ListWorkspaceWorkflowStates403ApplicationProblemPlusJSONResponse) VisitListWorkspaceWorkflowStatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWorkspaceWorkflowStates404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListWorkspaceWorkflowStates404ApplicationProblemPlusJSONResponse) VisitListWorkspaceWorkflowStatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWorkspaceWorkflowStates500ApplicationProblemPlusJSONResponse Problem
+
+func (response ListWorkspaceWorkflowStates500ApplicationProblemPlusJSONResponse) VisitListWorkspaceWorkflowStatesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -172103,6 +175144,9 @@ type StrictServerInterface interface {
 	// SignIn Answer a password with a code sent to the address it belongs to
 	// (POST /auth/login)
 	SignIn(ctx context.Context, request SignInRequestObject) (SignInResponseObject, error)
+	// ResendSignInCode Replace the code of a sign-in that is still open and send the new one
+	// (POST /auth/login/resend)
+	ResendSignInCode(ctx context.Context, request ResendSignInCodeRequestObject) (ResendSignInCodeResponseObject, error)
 	// VerifySignInCode Finish a sign-in with the code that was sent
 	// (POST /auth/login/verify)
 	VerifySignInCode(ctx context.Context, request VerifySignInCodeRequestObject) (VerifySignInCodeResponseObject, error)
@@ -172148,6 +175192,9 @@ type StrictServerInterface interface {
 	// GetPublicRoadmapEntry Read one published roadmap entry by its public identifier
 	// (GET /public/roadmap/entries/{entryId})
 	GetPublicRoadmapEntry(ctx context.Context, request GetPublicRoadmapEntryRequestObject) (GetPublicRoadmapEntryResponseObject, error)
+	// GetReadiness Report whether the service can reach its stores
+	// (GET /ready)
+	GetReadiness(ctx context.Context, request GetReadinessRequestObject) (GetReadinessResponseObject, error)
 	// EnrolRunner Bind this machine to the agent whose token authorises the call
 	// (POST /runners)
 	EnrolRunner(ctx context.Context, request EnrolRunnerRequestObject) (EnrolRunnerResponseObject, error)
@@ -172394,15 +175441,15 @@ type StrictServerInterface interface {
 	// CloseWorkspaceCycle Close an ended cycle, deciding where unfinished issues go
 	// (POST /workspaces/{workspaceId}/cycles/{cycleId}/close)
 	CloseWorkspaceCycle(ctx context.Context, request CloseWorkspaceCycleRequestObject) (CloseWorkspaceCycleResponseObject, error)
+	// GetWorkspaceCycleOutcome Read what a cycle achieved, without the work it held
+	// (GET /workspaces/{workspaceId}/cycles/{cycleId}/outcome)
+	GetWorkspaceCycleOutcome(ctx context.Context, request GetWorkspaceCycleOutcomeRequestObject) (GetWorkspaceCycleOutcomeResponseObject, error)
 	// SetWorkspaceCycleOwner Name the person coordinating a cycle, or leave it unassigned
 	// (PUT /workspaces/{workspaceId}/cycles/{cycleId}/owner)
 	SetWorkspaceCycleOwner(ctx context.Context, request SetWorkspaceCycleOwnerRequestObject) (SetWorkspaceCycleOwnerResponseObject, error)
 	// GetWorkspaceCycleReport Read what a cycle holds, what it achieved and how it burned down
 	// (GET /workspaces/{workspaceId}/cycles/{cycleId}/report)
 	GetWorkspaceCycleReport(ctx context.Context, request GetWorkspaceCycleReportRequestObject) (GetWorkspaceCycleReportResponseObject, error)
-	// GetWorkspaceCycleScope Separate the cycle's original scope from what changed after it started
-	// (GET /workspaces/{workspaceId}/cycles/{cycleId}/scope)
-	GetWorkspaceCycleScope(ctx context.Context, request GetWorkspaceCycleScopeRequestObject) (GetWorkspaceCycleScopeResponseObject, error)
 	// GetWorkspaceDecisionChannel Read where your decision requests reach you besides Reviews
 	// (GET /workspaces/{workspaceId}/decision-channel)
 	GetWorkspaceDecisionChannel(ctx context.Context, request GetWorkspaceDecisionChannelRequestObject) (GetWorkspaceDecisionChannelResponseObject, error)
@@ -172439,6 +175486,9 @@ type StrictServerInterface interface {
 	// CreateWorkspaceDoc Write a doc for an audience, optionally beneath another doc
 	// (POST /workspaces/{workspaceId}/docs)
 	CreateWorkspaceDoc(ctx context.Context, request CreateWorkspaceDocRequestObject) (CreateWorkspaceDocResponseObject, error)
+	// GetWorkspaceDocOutline The whole tree of active docs this caller may read, by title and place only
+	// (GET /workspaces/{workspaceId}/docs/outline)
+	GetWorkspaceDocOutline(ctx context.Context, request GetWorkspaceDocOutlineRequestObject) (GetWorkspaceDocOutlineResponseObject, error)
 	// DeleteWorkspaceDoc Archive a doc, keeping its history
 	// (DELETE /workspaces/{workspaceId}/docs/{docId})
 	DeleteWorkspaceDoc(ctx context.Context, request DeleteWorkspaceDocRequestObject) (DeleteWorkspaceDocResponseObject, error)
@@ -172841,6 +175891,9 @@ type StrictServerInterface interface {
 	// RemoveWorkspaceMember Remove a member, optionally handing their work to another member
 	// (DELETE /workspaces/{workspaceId}/members/{accountId})
 	RemoveWorkspaceMember(ctx context.Context, request RemoveWorkspaceMemberRequestObject) (RemoveWorkspaceMemberResponseObject, error)
+	// GetWorkspaceMember Find one member of the workspace
+	// (GET /workspaces/{workspaceId}/members/{accountId})
+	GetWorkspaceMember(ctx context.Context, request GetWorkspaceMemberRequestObject) (GetWorkspaceMemberResponseObject, error)
 	// ChangeWorkspaceMemberRole Change a member role
 	// (PATCH /workspaces/{workspaceId}/members/{accountId})
 	ChangeWorkspaceMemberRole(ctx context.Context, request ChangeWorkspaceMemberRoleRequestObject) (ChangeWorkspaceMemberRoleResponseObject, error)
@@ -172907,9 +175960,15 @@ type StrictServerInterface interface {
 	// ReadAllWorkspaceNotifications Mark everything currently in your inbox as read
 	// (POST /workspaces/{workspaceId}/notifications/read)
 	ReadAllWorkspaceNotifications(ctx context.Context, request ReadAllWorkspaceNotificationsRequestObject) (ReadAllWorkspaceNotificationsResponseObject, error)
+	// CountUnreadWorkspaceNotifications Count the inbox entries you have not read
+	// (GET /workspaces/{workspaceId}/notifications/unread-count)
+	CountUnreadWorkspaceNotifications(ctx context.Context, request CountUnreadWorkspaceNotificationsRequestObject) (CountUnreadWorkspaceNotificationsResponseObject, error)
 	// ReadWorkspaceNotification Mark one thread as read
 	// (POST /workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/read)
 	ReadWorkspaceNotification(ctx context.Context, request ReadWorkspaceNotificationRequestObject) (ReadWorkspaceNotificationResponseObject, error)
+	// WakeWorkspaceNotification Bring a hidden thread back before its time
+	// (DELETE /workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/snooze)
+	WakeWorkspaceNotification(ctx context.Context, request WakeWorkspaceNotificationRequestObject) (WakeWorkspaceNotificationResponseObject, error)
 	// SnoozeWorkspaceNotification Hide one thread until a chosen time
 	// (POST /workspaces/{workspaceId}/notifications/{subjectKind}/{subjectId}/snooze)
 	SnoozeWorkspaceNotification(ctx context.Context, request SnoozeWorkspaceNotificationRequestObject) (SnoozeWorkspaceNotificationResponseObject, error)
@@ -172919,6 +175978,9 @@ type StrictServerInterface interface {
 	// CreateWorkspaceProject Start a project
 	// (POST /workspaces/{workspaceId}/projects)
 	CreateWorkspaceProject(ctx context.Context, request CreateWorkspaceProjectRequestObject) (CreateWorkspaceProjectResponseObject, error)
+	// GetWorkspaceProjectBySlug Read one project and what its page shows, by the slug in its address
+	// (GET /workspaces/{workspaceId}/projects/by-slug/{projectSlug})
+	GetWorkspaceProjectBySlug(ctx context.Context, request GetWorkspaceProjectBySlugRequestObject) (GetWorkspaceProjectBySlugResponseObject, error)
 	// DeleteWorkspaceProject Delete a project, leaving its issues in place
 	// (DELETE /workspaces/{workspaceId}/projects/{projectId})
 	DeleteWorkspaceProject(ctx context.Context, request DeleteWorkspaceProjectRequestObject) (DeleteWorkspaceProjectResponseObject, error)
@@ -173090,6 +176152,9 @@ type StrictServerInterface interface {
 	// RemoveWorkspaceSourceControlRepository Disconnect a repository, leaving every link and mirror it made readable
 	// (DELETE /workspaces/{workspaceId}/source-control/repositories/{repositoryId})
 	RemoveWorkspaceSourceControlRepository(ctx context.Context, request RemoveWorkspaceSourceControlRepositoryRequestObject) (RemoveWorkspaceSourceControlRepositoryResponseObject, error)
+	// GetWorkspaceSourceControlRepository Read one connected repository
+	// (GET /workspaces/{workspaceId}/source-control/repositories/{repositoryId})
+	GetWorkspaceSourceControlRepository(ctx context.Context, request GetWorkspaceSourceControlRepositoryRequestObject) (GetWorkspaceSourceControlRepositoryResponseObject, error)
 	// UpdateWorkspaceSourceControlRepository Change the label a repository mirrors on, or how often it is swept
 	// (PATCH /workspaces/{workspaceId}/source-control/repositories/{repositoryId})
 	UpdateWorkspaceSourceControlRepository(ctx context.Context, request UpdateWorkspaceSourceControlRepositoryRequestObject) (UpdateWorkspaceSourceControlRepositoryResponseObject, error)
@@ -173159,6 +176224,9 @@ type StrictServerInterface interface {
 	// TestWorkspaceSamlConnection Start a real round trip to the provider that records verification
 	// (POST /workspaces/{workspaceId}/sso/saml/test)
 	TestWorkspaceSamlConnection(ctx context.Context, request TestWorkspaceSamlConnectionRequestObject) (TestWorkspaceSamlConnectionResponseObject, error)
+	// ListWorkspaceWorkflowStates List the workflow states of every team the caller can see
+	// (GET /workspaces/{workspaceId}/states)
+	ListWorkspaceWorkflowStates(ctx context.Context, request ListWorkspaceWorkflowStatesRequestObject) (ListWorkspaceWorkflowStatesResponseObject, error)
 	// GetWorkspaceStorage How much this workspace is storing, and how much it may
 	// (GET /workspaces/{workspaceId}/storage)
 	GetWorkspaceStorage(ctx context.Context, request GetWorkspaceStorageRequestObject) (GetWorkspaceStorageResponseObject, error)
@@ -173807,6 +176875,37 @@ func (sh *strictHandler) SignIn(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// ResendSignInCode operation middleware
+func (sh *strictHandler) ResendSignInCode(w http.ResponseWriter, r *http.Request) {
+	var request ResendSignInCodeRequestObject
+
+	var body ResendSignInCodeJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ResendSignInCode(ctx, request.(ResendSignInCodeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ResendSignInCode")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ResendSignInCodeResponseObject); ok {
+		if err := validResponse.VisitResendSignInCodeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // VerifySignInCode operation middleware
 func (sh *strictHandler) VerifySignInCode(w http.ResponseWriter, r *http.Request) {
 	var request VerifySignInCodeRequestObject
@@ -174215,6 +177314,30 @@ func (sh *strictHandler) GetPublicRoadmapEntry(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetPublicRoadmapEntryResponseObject); ok {
 		if err := validResponse.VisitGetPublicRoadmapEntryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetReadiness operation middleware
+func (sh *strictHandler) GetReadiness(w http.ResponseWriter, r *http.Request) {
+	var request GetReadinessRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetReadiness(ctx, request.(GetReadinessRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetReadiness")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetReadinessResponseObject); ok {
+		if err := validResponse.VisitGetReadinessResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -176586,6 +179709,33 @@ func (sh *strictHandler) CloseWorkspaceCycle(w http.ResponseWriter, r *http.Requ
 	}
 }
 
+// GetWorkspaceCycleOutcome operation middleware
+func (sh *strictHandler) GetWorkspaceCycleOutcome(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, cycleId CycleId) {
+	var request GetWorkspaceCycleOutcomeRequestObject
+
+	request.WorkspaceId = workspaceId
+	request.CycleId = cycleId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetWorkspaceCycleOutcome(ctx, request.(GetWorkspaceCycleOutcomeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetWorkspaceCycleOutcome")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetWorkspaceCycleOutcomeResponseObject); ok {
+		if err := validResponse.VisitGetWorkspaceCycleOutcomeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // SetWorkspaceCycleOwner operation middleware
 func (sh *strictHandler) SetWorkspaceCycleOwner(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, cycleId CycleId) {
 	var request SetWorkspaceCycleOwnerRequestObject
@@ -176640,33 +179790,6 @@ func (sh *strictHandler) GetWorkspaceCycleReport(w http.ResponseWriter, r *http.
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetWorkspaceCycleReportResponseObject); ok {
 		if err := validResponse.VisitGetWorkspaceCycleReportResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// GetWorkspaceCycleScope operation middleware
-func (sh *strictHandler) GetWorkspaceCycleScope(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, cycleId CycleId) {
-	var request GetWorkspaceCycleScopeRequestObject
-
-	request.WorkspaceId = workspaceId
-	request.CycleId = cycleId
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.GetWorkspaceCycleScope(ctx, request.(GetWorkspaceCycleScopeRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "GetWorkspaceCycleScope")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(GetWorkspaceCycleScopeResponseObject); ok {
-		if err := validResponse.VisitGetWorkspaceCycleScopeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -177003,6 +180126,32 @@ func (sh *strictHandler) CreateWorkspaceDoc(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateWorkspaceDocResponseObject); ok {
 		if err := validResponse.VisitCreateWorkspaceDocResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetWorkspaceDocOutline operation middleware
+func (sh *strictHandler) GetWorkspaceDocOutline(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId) {
+	var request GetWorkspaceDocOutlineRequestObject
+
+	request.WorkspaceId = workspaceId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetWorkspaceDocOutline(ctx, request.(GetWorkspaceDocOutlineRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetWorkspaceDocOutline")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetWorkspaceDocOutlineResponseObject); ok {
+		if err := validResponse.VisitGetWorkspaceDocOutlineResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -180997,6 +184146,33 @@ func (sh *strictHandler) RemoveWorkspaceMember(w http.ResponseWriter, r *http.Re
 	}
 }
 
+// GetWorkspaceMember operation middleware
+func (sh *strictHandler) GetWorkspaceMember(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, accountId AccountId) {
+	var request GetWorkspaceMemberRequestObject
+
+	request.WorkspaceId = workspaceId
+	request.AccountId = accountId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetWorkspaceMember(ctx, request.(GetWorkspaceMemberRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetWorkspaceMember")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetWorkspaceMemberResponseObject); ok {
+		if err := validResponse.VisitGetWorkspaceMemberResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ChangeWorkspaceMemberRole operation middleware
 func (sh *strictHandler) ChangeWorkspaceMemberRole(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, accountId AccountId) {
 	var request ChangeWorkspaceMemberRoleRequestObject
@@ -181673,6 +184849,32 @@ func (sh *strictHandler) ReadAllWorkspaceNotifications(w http.ResponseWriter, r 
 	}
 }
 
+// CountUnreadWorkspaceNotifications operation middleware
+func (sh *strictHandler) CountUnreadWorkspaceNotifications(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId) {
+	var request CountUnreadWorkspaceNotificationsRequestObject
+
+	request.WorkspaceId = workspaceId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CountUnreadWorkspaceNotifications(ctx, request.(CountUnreadWorkspaceNotificationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CountUnreadWorkspaceNotifications")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CountUnreadWorkspaceNotificationsResponseObject); ok {
+		if err := validResponse.VisitCountUnreadWorkspaceNotificationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ReadWorkspaceNotification operation middleware
 func (sh *strictHandler) ReadWorkspaceNotification(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, subjectKind NotificationSubjectKind, subjectId NotificationSubjectId) {
 	var request ReadWorkspaceNotificationRequestObject
@@ -181694,6 +184896,34 @@ func (sh *strictHandler) ReadWorkspaceNotification(w http.ResponseWriter, r *htt
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ReadWorkspaceNotificationResponseObject); ok {
 		if err := validResponse.VisitReadWorkspaceNotificationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// WakeWorkspaceNotification operation middleware
+func (sh *strictHandler) WakeWorkspaceNotification(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, subjectKind NotificationSubjectKind, subjectId NotificationSubjectId) {
+	var request WakeWorkspaceNotificationRequestObject
+
+	request.WorkspaceId = workspaceId
+	request.SubjectKind = subjectKind
+	request.SubjectId = subjectId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.WakeWorkspaceNotification(ctx, request.(WakeWorkspaceNotificationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "WakeWorkspaceNotification")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(WakeWorkspaceNotificationResponseObject); ok {
+		if err := validResponse.VisitWakeWorkspaceNotificationResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -181789,6 +185019,33 @@ func (sh *strictHandler) CreateWorkspaceProject(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateWorkspaceProjectResponseObject); ok {
 		if err := validResponse.VisitCreateWorkspaceProjectResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetWorkspaceProjectBySlug operation middleware
+func (sh *strictHandler) GetWorkspaceProjectBySlug(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectSlug string) {
+	var request GetWorkspaceProjectBySlugRequestObject
+
+	request.WorkspaceId = workspaceId
+	request.ProjectSlug = projectSlug
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetWorkspaceProjectBySlug(ctx, request.(GetWorkspaceProjectBySlugRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetWorkspaceProjectBySlug")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetWorkspaceProjectBySlugResponseObject); ok {
+		if err := validResponse.VisitGetWorkspaceProjectBySlugResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -183449,6 +186706,33 @@ func (sh *strictHandler) RemoveWorkspaceSourceControlRepository(w http.ResponseW
 	}
 }
 
+// GetWorkspaceSourceControlRepository operation middleware
+func (sh *strictHandler) GetWorkspaceSourceControlRepository(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, repositoryId SourceControlRepositoryId) {
+	var request GetWorkspaceSourceControlRepositoryRequestObject
+
+	request.WorkspaceId = workspaceId
+	request.RepositoryId = repositoryId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetWorkspaceSourceControlRepository(ctx, request.(GetWorkspaceSourceControlRepositoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetWorkspaceSourceControlRepository")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetWorkspaceSourceControlRepositoryResponseObject); ok {
+		if err := validResponse.VisitGetWorkspaceSourceControlRepositoryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // UpdateWorkspaceSourceControlRepository operation middleware
 func (sh *strictHandler) UpdateWorkspaceSourceControlRepository(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, repositoryId SourceControlRepositoryId) {
 	var request UpdateWorkspaceSourceControlRepositoryRequestObject
@@ -184097,6 +187381,32 @@ func (sh *strictHandler) TestWorkspaceSamlConnection(w http.ResponseWriter, r *h
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(TestWorkspaceSamlConnectionResponseObject); ok {
 		if err := validResponse.VisitTestWorkspaceSamlConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListWorkspaceWorkflowStates operation middleware
+func (sh *strictHandler) ListWorkspaceWorkflowStates(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId) {
+	var request ListWorkspaceWorkflowStatesRequestObject
+
+	request.WorkspaceId = workspaceId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListWorkspaceWorkflowStates(ctx, request.(ListWorkspaceWorkflowStatesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListWorkspaceWorkflowStates")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListWorkspaceWorkflowStatesResponseObject); ok {
+		if err := validResponse.VisitListWorkspaceWorkflowStatesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

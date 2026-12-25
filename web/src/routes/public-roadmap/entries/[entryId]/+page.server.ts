@@ -16,12 +16,9 @@ export const load: PageServerLoad = async ({
 		return { view: { kind: "loading" } };
 	}
 
-	const [roadmap, item] = await Promise.all([
-		locals.api.GET("/public/roadmap"),
-		locals.api.GET("/public/roadmap/entries/{entryId}", {
-			params: { path: { entryId: params.entryId } },
-		}),
-	]);
+	const answer = await locals.api.GET("/public/roadmap/entries/{entryId}", {
+		params: { path: { entryId: params.entryId } },
+	});
 
-	return { view: readPublicRoadmapEntry(roadmap, item, locals.correlationId) };
+	return { view: readPublicRoadmapEntry(answer, locals.correlationId) };
 };

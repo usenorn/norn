@@ -1,11 +1,14 @@
 <script lang="ts">
 	import Notice from "#lib/components/norn/notice.svelte";
-	import { beforeNavigate, invalidate } from "$app/navigation";
+	import { afterNavigate, beforeNavigate, type BeforeNavigate } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { defaults, superForm } from "sveltekit-superforms";
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
 	import { api } from "#lib/api/index.js";
+	import { resumeNavigation } from "#lib/resume-navigation.js";
 	import { attempt } from "#lib/api/attempt.js";
 	import { keys } from "#lib/api/keys.js";
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
 	import * as Form from "#lib/components/ui/form/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Autosave, type SaveOutcome, type SaveState } from "#lib/editor/autosave.svelte.js";
@@ -14,6 +17,7 @@
 	import SaveStatus from "#lib/editor/save-status.svelte";
 	import Editor from "#lib/editor/editor.svelte";
 	import { docTitleFormId, docTitleFormSchema, docTitleSchema } from "./doc-schema";
+	import { useRetitledDocs } from "./retitled-docs.svelte.js";
 	import { docFailureMessage, readDocFailure, type Doc, type DocFailure } from "./docs";
 
 	let {
@@ -29,6 +33,10 @@
 		shownSave?: SaveState;
 		shownConflict?: { mine: Document; theirs: Document };
 	} = $props();
+
+	const keepaliveLimit = 60_000;
+
+	const retitledDocs = useRetitledDocs();
 
 	type Written = { title: string; content: Document };
 
@@ -48,6 +56,7 @@
 		validators: zod4Client(docTitleFormSchema),
 		validationMethod: "oninput",
 		resetForm: false,
+		invalidateAll: false,
 		onUpdate: async ({ form: entered }) => {
 			if (entered.valid) await autosave.flush();
 		},
@@ -60,7 +69,17 @@
 		(titled.success && titled.data !== base.title) || !sameDocument(content, base.content)
 	);
 
+	const unsaved = $derived(
+		conflicted !== null || $titleData.title.trim() !== base.title || !sameDocument(content, base.content)
+	);
+
 	const autosave = new Autosave(save);
+
+	let hiding = false;
+	let resuming = false;
+	let written = false;
+	let destination: BeforeNavigate | null = null;
+	let abandoning = $state(false);
 
 	const conflict = $derived(
 		shownConflict ?? (conflicted ? { mine: conflicted, theirs: asDocument(doc.content) } : null)
@@ -78,23 +97,27 @@
 
 		refusal = null;
 
+		const body = {
+			expectedVersion: version,
+			...(retitled ? { title: sent.title } : {}),
+			...(rewritten ? { content: sent.content } : {}),
+		};
+		const outlives = hiding && new Blob([JSON.stringify(body)]).size < keepaliveLimit;
+
 		const outcome = await attempt({
 			run: () =>
 				api.PATCH("/workspaces/{workspaceId}/docs/{docId}", {
 					params: { path: { workspaceId, docId: doc.id } },
-					body: {
-						expectedVersion: version,
-						...(retitled ? { title: sent.title } : {}),
-						...(rewritten ? { content: sent.content } : {}),
-					},
+					body,
+					keepalive: outlives,
 				}),
 		});
 
 		if (outcome.kind === "done") {
 			base = sent;
 			version = outcome.value.version;
-			void invalidate(keys.doc(doc.id));
-			if (retitled) void invalidate(keys.docs(workspaceId));
+			written = true;
+			if (retitled) retitledDocs.retitle(doc.id, sent.title);
 
 			return "saved";
 		}
@@ -134,18 +157,98 @@
 		autosave.rest();
 	}
 
+	const due = $derived(
+		changed && !conflicted && titled.success ? { title: titled.data, content } : null
+	);
+
 	$effect(() => {
+		if (due) autosave.schedule();
+	});
+
+	beforeNavigate((navigation) => {
+		if (resuming || !(unsaved || written)) return;
+
+		if (navigation.type === "leave" && !unsaved) return;
+
+		navigation.cancel();
+
+		if (navigation.type === "leave") {
+			flushWhileHiding();
+
+			return;
+		}
+
+		const waiting = destination !== null;
+
+		destination = navigation;
+		if (!waiting) void leave();
+	});
+
+	afterNavigate(() => {
+		resuming = false;
+	});
+
+	async function leave() {
+		let outcome: SaveOutcome = "saved";
+
+		while (unsaved && outcome === "saved") outcome = await autosave.flush();
+
+		if (unsaved) {
+			abandoning = true;
+
+			return;
+		}
+
+		await resume();
+	}
+
+	async function resume() {
+		const heading = destination;
+
+		destination = null;
+		if (!heading?.to) return;
+
+		resuming = true;
+		if (written) await invalidate(keys.doc(doc.id));
+
+		resumeNavigation(heading);
+	}
+
+	async function abandon(): Promise<null> {
+		await resume();
+
+		return null;
+	}
+
+	function flushWhileHiding() {
 		if (!changed || conflicted || !titled.success) return;
 
-		autosave.schedule();
-	});
-
-	beforeNavigate(() => {
-		if (changed && !conflicted && titled.success) void autosave.flush();
-	});
+		hiding = true;
+		void autosave.flush().finally(() => (hiding = false));
+	}
 
 	const standing = $derived(shownSave ?? autosave.state);
 </script>
+
+<svelte:document
+	onvisibilitychange={() => {
+		if (document.visibilityState === "hidden") flushWhileHiding();
+	}}
+/>
+
+<ConfirmDialog
+	bind:open={
+		() => abandoning,
+		(open) => {
+			abandoning = open;
+			if (!open) destination = null;
+		}
+	}
+	title="Leave without saving?"
+	description="Your last changes to this doc are not saved. Leaving now throws them away."
+	action="Leave without saving"
+	onconfirm={abandon}
+/>
 
 <div class="flex flex-col gap-1.5">
 	<div class="flex min-h-control-sm flex-wrap items-center gap-2">

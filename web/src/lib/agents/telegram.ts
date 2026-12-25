@@ -1,3 +1,4 @@
+import { attempt, type ApiResult } from "#lib/api/attempt.js";
 import type { components, operations } from "#lib/api/dashboard.gen.js";
 import { workspacePath } from "#lib/workspace/navigation.js";
 
@@ -115,6 +116,25 @@ export function telegramFailureMessage(failure: TelegramFailure, selfHosted: boo
 			return "Reload to see where things stand.";
 		case "unavailable":
 			return "Check your connection and try again.";
+	}
+}
+
+export function telegramFailureLine(failure: TelegramFailure, selfHosted: boolean): string {
+	return `${telegramFailureTitle(failure)}. ${telegramFailureMessage(failure, selfHosted)}`;
+}
+
+export async function askTelegram<T>(
+	run: () => Promise<ApiResult<T>>
+): Promise<{ value: T } | { failure: TelegramFailure }> {
+	const outcome = await attempt({ run });
+
+	switch (outcome.kind) {
+		case "done":
+			return { value: outcome.value };
+		case "refused":
+			return { failure: telegramFailure(outcome.problem as TelegramProblem | undefined, outcome.status) };
+		default:
+			return { failure: { kind: "unavailable" } };
 	}
 }
 

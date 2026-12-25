@@ -35,3 +35,18 @@ func (s *issuesService) broadcast(
 		s.events.Publish(ctx, event)
 	})
 }
+
+func (s *issuesService) departed(ctx context.Context, issue entity.Issue, actor uuid.UUID) {
+	event := entity.Event{
+		WorkspaceID: issue.WorkspaceID,
+		Kind:        entity.EventIssueUpdated,
+		TeamID:      issue.TeamID,
+		SubjectID:   issue.ID,
+		IssueID:     issue.ID,
+		ActorID:     actor,
+	}
+
+	postgres.AfterCommit(ctx, func(ctx context.Context) {
+		s.events.Publish(ctx, event)
+	})
+}

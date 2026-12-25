@@ -1,5 +1,6 @@
 <script lang="ts">
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
+	import Notice from "#lib/components/norn/notice.svelte";
 	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import Tag from "#lib/components/norn/tag.svelte";
@@ -11,7 +12,6 @@
 		label,
 		labels,
 		usage,
-		removing,
 		onconfirm,
 		onretry,
 		onmergeinstead,
@@ -20,11 +20,31 @@
 		label: Label | null;
 		labels: Label[];
 		usage: UsageRead;
-		removing: boolean;
-		onconfirm: () => void;
+		onconfirm: () => Promise<string | null>;
 		onretry: () => void;
 		onmergeinstead: () => void;
 	} = $props();
+
+	let removing = $state(false);
+	let failure = $state<string | null>(null);
+
+	$effect(() => {
+		if (!open) failure = null;
+	});
+
+	async function remove() {
+		if (removing) return;
+
+		removing = true;
+		failure = null;
+
+		try {
+			failure = await onconfirm();
+			if (failure === null) open = false;
+		} finally {
+			removing = false;
+		}
+	}
 
 	const canMerge = $derived(label ? mergeTargets(label, labels).length > 0 : false);
 	const inUse = $derived(usage.kind === "counted" && usage.issues > 0);
@@ -76,27 +96,28 @@
 			</SupportingText>
 		{/if}
 
+		{#if failure}
+			<Notice variant="destructive" title="That did not go through">{failure}</Notice>
+		{/if}
+
 		<AlertDialog.Footer>
 			{#if canMerge}
 				<Button variant="ghost" class="sm:mr-auto" disabled={removing} onclick={onmergeinstead}>
 					Merge instead
 				</Button>
 			{/if}
-			{#if removing}
-				<Button variant="outline" disabled>Cancel</Button>
-			{:else}
-				<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
-			{/if}
+			<AlertDialog.Cancel disabled={removing}>Cancel</AlertDialog.Cancel>
 			{#if refused}
 				<Button disabled={removing} onclick={onretry}>Try again</Button>
 			{:else}
-				<AlertDialog.Action
+				<Button
 					variant="destructive"
-					disabled={removing || usage.kind !== "counted"}
-					onclick={onconfirm}
+					loading={removing}
+					disabled={usage.kind !== "counted"}
+					onclick={remove}
 				>
 					{removing ? "Deleting" : usage.kind === "counted" ? "Delete anyway" : "Checking"}
-				</AlertDialog.Action>
+				</Button>
 			{/if}
 		</AlertDialog.Footer>
 	</AlertDialog.Content>

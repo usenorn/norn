@@ -5,6 +5,7 @@
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 	import * as Alert from "#lib/components/ui/alert/index.js";
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
 	import CommandSnippet from "#lib/components/norn/command-snippet.svelte";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -25,19 +26,15 @@
 		codebase,
 		machine,
 		timezone,
-		working,
-		copied,
-		oncopy,
 		ondisconnect,
 	}: {
 		codebase: Codebase;
 		machine: Runner | undefined;
 		timezone: string;
-		working: boolean;
-		copied: string;
-		oncopy: (text: string) => void;
-		ondisconnect: (codebase: Codebase) => void;
+		ondisconnect: (codebase: Codebase) => Promise<string | null>;
 	} = $props();
+
+	let confirming = $state(false);
 
 	const on = $derived(machine?.name ?? "a machine that is no longer listed");
 </script>
@@ -67,9 +64,7 @@
 				<CommandSnippet
 					command={reconfirmCommand}
 					label="Copy command"
-					copied={copied === reconfirmCommand}
 					variant="ghost"
-					{oncopy}
 				/>
 			</Alert.Action>
 		</Alert.Root>
@@ -143,9 +138,17 @@
 
 	{#if codebase.state !== "disconnected"}
 		<div>
-			<Button variant="ghost" size="sm" disabled={working} onclick={() => ondisconnect(codebase)}>
-				{working ? "Disconnecting" : "Disconnect this folder"}
+			<Button variant="ghost" size="sm" onclick={() => (confirming = true)}>
+				Disconnect this folder
 			</Button>
 		</div>
 	{/if}
 </article>
+
+<ConfirmDialog
+	bind:open={confirming}
+	title="Disconnect {codebase.name}?"
+	description="{machine?.agentName ?? 'The agent'} stops working in this folder. Nothing in it is deleted, and runs that already used it stay readable. To use it again, connect it from {on}."
+	action="Disconnect folder"
+	onconfirm={() => ondisconnect(codebase)}
+/>

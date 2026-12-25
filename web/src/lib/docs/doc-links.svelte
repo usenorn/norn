@@ -1,71 +1,157 @@
 <script lang="ts">
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import Chisel from "#lib/components/norn/chisel.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import Folder from "@lucide/svelte/icons/folder";
+	import { api } from "#lib/api/index.js";
+	import { attempt, unknownLine, type Outcome } from "#lib/api/attempt.js";
+	import { Tentative } from "#lib/api/tentative.svelte.js";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import StatusIcon from "#lib/components/norn/status-icon.svelte";
 	import PropertyPicker, { type PickerOption } from "#lib/issues/property-picker.svelte";
-	import type { IssueCandidate } from "#lib/issues/issues.js";
-	import type { Project } from "#lib/projects/projects.js";
+	import IssuePicker from "#lib/issues/issue-picker.svelte";
+	import type { ProjectSummary } from "#lib/projects/projects.js";
+	import { keepsFocus } from "#lib/keep-focus.js";
+	import { presence } from "#lib/presence.js";
+	import { showFailure, showSuccess } from "#lib/toast/toasts.js";
 	import { workspacePath } from "#lib/workspace/navigation.js";
 	import LinkRow from "./link-row.svelte";
-	import { unlinkedIssues, unlinkedProjects, type DocLinks } from "./docs";
+	import { docFailureMessage, readDocFailure, unlinkedProjects, type DocLink, type DocLinks } from "./docs";
 
 	let {
 		links,
-		candidates,
+		workspaceId,
 		projects,
 		workspace,
 		editable,
-		working = false,
-		onlink,
-		onunlink,
+		docId,
 	}: {
 		links: DocLinks;
-		candidates: IssueCandidate[];
-		projects: Project[];
+		workspaceId: string;
+		projects: ProjectSummary[];
 		workspace: string;
 		editable: boolean;
-		working?: boolean;
-		onlink: (target: { issueId: string } | { projectId: string }) => void;
-		onunlink: (linkId: string) => void;
+		docId: string;
 	} = $props();
 
-	let issueOpen = $state(false);
+	type Change = { kind: "added"; link: DocLink; arriving: boolean } | { kind: "removed"; linkId: string };
+	type Target = Pick<DocLink, "issue" | "project">;
+
+	type Unsettled = Exclude<Outcome<unknown>, { kind: "done" }>;
+
+	const changes = new Tentative<Change>();
+	const present = presence();
+
 	let projectOpen = $state(false);
+	let failure = $state<string | null>(null);
 
-	const held = $derived(links.kind === "ready" ? links.links : []);
-
-	const issueOptions = $derived(
-		unlinkedIssues(held, candidates).map(
-			(candidate): PickerOption => ({
-				value: candidate.id,
-				label: `${candidate.reference} ${candidate.title}`,
-				hint: candidate.state.name,
-			})
-		)
+	const current = $derived(changes.over(links));
+	const arriving = $derived(
+		new Set(current.flatMap((change) => (change.kind === "added" && change.arriving ? [change.link.id] : [])))
 	);
+	const held = $derived.by(() => {
+		let shown = links.kind === "ready" ? links.links : [];
+
+		for (const change of current) {
+			shown =
+				change.kind === "added"
+					? [...shown.filter((link) => link.id !== change.link.id), change.link]
+					: shown.filter((link) => link.id !== change.linkId);
+		}
+
+		return shown;
+	});
+
+	function failureLine(outcome: Unsettled): string {
+		return outcome.kind === "unknown" ? unknownLine : docFailureMessage(readDocFailure(outcome.problem));
+	}
+
+	function nameOf(target: Target): string {
+		return target.issue?.reference ?? target.project?.name ?? "It";
+	}
+
+	function refuse(missed: string, line: string) {
+		if (present.here) failure = line;
+		else showFailure(`${missed} ${line}`);
+	}
+
+	async function link(target: Target, at = { workspaceId, docId }) {
+		const added: DocLink = { id: crypto.randomUUID(), createdAt: new Date().toISOString(), target: target.issue ? "issue" : "project", ...target };
+		const change = changes.begin({ kind: "added", link: added, arriving: true });
+
+		failure = null;
+
+		const outcome = await attempt({
+			run: () =>
+				api.POST("/workspaces/{workspaceId}/docs/{docId}/links", {
+					params: { path: at },
+					body: target.issue ? { issueId: target.issue.id } : { projectId: target.project?.id },
+				}),
+		});
+
+		if (outcome.kind === "done") {
+			changes.settle(change, links, { kind: "added", link: outcome.value, arriving: false });
+
+			return;
+		}
+
+		changes.drop(change);
+		refuse(`${nameOf(target)} is not linked.`, failureLine(outcome));
+	}
+
+	async function unlink(removed: DocLink) {
+		const at = { workspaceId, docId };
+		const change = changes.begin({ kind: "removed", linkId: removed.id });
+
+		failure = null;
+
+		const outcome = await attempt({
+			run: () =>
+				api.DELETE("/workspaces/{workspaceId}/docs/{docId}/links/{linkId}", {
+					params: { path: { ...at, linkId: removed.id } },
+				}),
+		});
+
+		if (outcome.kind === "done") {
+			changes.settle(change, links);
+			showSuccess(`${nameOf(removed)} is unlinked`, {
+				action: "Undo",
+				onaction: () => void link({ issue: removed.issue, project: removed.project }, at),
+			});
+
+			return;
+		}
+
+		changes.drop(change);
+		refuse(`${nameOf(removed)} is still linked.`, failureLine(outcome));
+	}
+
+	const linkedIssues = $derived(held.flatMap((link) => (link.issue ? [link.issue.id] : [])));
+
+	function linkProject(projectId: string) {
+		const project = projects.find((candidate) => candidate.id === projectId);
+
+		if (project) void link({ project });
+	}
 
 	const projectOptions = $derived(
 		unlinkedProjects(held, projects).map((project): PickerOption => ({ value: project.id, label: project.name }))
 	);
 </script>
 
-<div class="flex flex-col gap-1.5">
+<div class="flex flex-col gap-1.5" {@attach keepsFocus}>
 	{#if links.kind === "unavailable"}
-		<p role="status" class="text-sm leading-normal text-muted-foreground text-pretty">
-			We could not load what this doc links to. Nothing changed — reload to try again.
-		</p>
+		<LoadFailure resource="what this doc links to" retry />
 	{:else if held.length > 0}
 		<ul class="flex flex-col">
-			{#each held as link (link.id)}
+			{#each held as link (link.issue?.id ?? link.project?.id ?? link.id)}
 				{#if link.issue}
 					<LinkRow
 						href={workspacePath(workspace, `/issues/${link.issue.reference}`)}
 						removeLabel="Unlink {link.issue.reference}"
-						{working}
-						onremove={editable ? () => onunlink(link.id) : undefined}
+						onremove={editable && !arriving.has(link.id) ? () => void unlink(link) : undefined}
 					>
 						<StatusIcon category={link.issue.state.category} name={link.issue.state.name} />
 						<Metadata format="code">{link.issue.reference}</Metadata>
@@ -75,8 +161,7 @@
 					<LinkRow
 						href={workspacePath(workspace, `/projects/${link.project.slug}`)}
 						removeLabel="Unlink {link.project.name}"
-						{working}
-						onremove={editable ? () => onunlink(link.id) : undefined}
+						onremove={editable && !arriving.has(link.id) ? () => void unlink(link) : undefined}
 					>
 						<Folder class="size-icon-row shrink-0 text-muted-foreground" aria-hidden="true" />
 						<span class="min-w-0 flex-1 truncate text-md text-ink-900">{link.project.name}</span>
@@ -93,31 +178,32 @@
 		</SupportingText>
 	{/if}
 
+	<ControlFailure line={failure} />
+
 	{#if editable && links.kind === "ready"}
 		<div class="flex flex-wrap items-center gap-1.5 pt-0.5">
-			<PropertyPicker
-				options={issueOptions}
+			<IssuePicker
+				{workspaceId}
 				placeholder="Link an issue…"
-				empty="No issues left to link"
-				bind:open={issueOpen}
-				onpick={(issueId) => onlink({ issueId })}
+				excluded={linkedIssues}
+				onpick={(candidate) => void link({ issue: candidate })}
 			>
 				{#snippet trigger(props)}
-					<Button {...props} variant="ghost" size="sm" disabled={working}>
+					<Button {...props} variant="ghost" size="sm">
 						<Chisel name="link" />
 						Link an issue
 					</Button>
 				{/snippet}
-			</PropertyPicker>
+			</IssuePicker>
 			<PropertyPicker
 				options={projectOptions}
 				placeholder="Link a project…"
 				empty="No projects left to link"
 				bind:open={projectOpen}
-				onpick={(projectId) => onlink({ projectId })}
+				onpick={linkProject}
 			>
 				{#snippet trigger(props)}
-					<Button {...props} variant="ghost" size="sm" disabled={working}>
+					<Button {...props} variant="ghost" size="sm">
 						<Folder aria-hidden="true" />
 						Link a project
 					</Button>

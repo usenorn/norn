@@ -13,6 +13,7 @@ var aggregating = regexp.MustCompile(`(?i)\b(count|sum|avg|min|max)\s*\(`)
 func TestOnlyTheReadersOwnTallyCounts(t *testing.T) {
 	for name, query := range map[string]string{
 		"deliverQuery":          deliverQuery,
+		"threadQuery":           threadQuery,
 		"digestRecipientsQuery": digestRecipientsQuery,
 		"markReadQuery":         markReadQuery,
 		"markAllReadQuery":      markAllReadQuery,
@@ -36,8 +37,11 @@ func TestOnlyTheReadersOwnTallyCounts(t *testing.T) {
 
 func TestEveryGroupedReadNarrowsToTheReadersOwnDeliveries(t *testing.T) {
 	for name, query := range map[string]string{
-		"inboxQuery":          inboxQuery,
+		"inboxQuery":          inboxQuery(false, false),
+		"inboxQuery unread":   inboxQuery(true, false),
+		"inboxQuery paged":    inboxQuery(true, true),
 		"unreadSubjectsQuery": unreadSubjectsQuery,
+		"markAllReadQuery":    markAllReadQuery,
 		"digestEntriesQuery":  digestEntriesQuery,
 	} {
 		for _, scope := range []string{"d.workspace_id = $1", "d.account_id = $2"} {
@@ -124,7 +128,7 @@ func TestTheDigestNeverMailsSomethingAlreadyReadOrAnAgent(t *testing.T) {
 }
 
 func TestTheInboxAndTheDigestReadDifferentChannels(t *testing.T) {
-	if !strings.Contains(inboxQuery, "d.inbox") {
+	if !strings.Contains(inboxQuery(false, false), "nd.inbox") || !strings.Contains(unreadSubjectsQuery, "nd.inbox") {
 		t.Fatal(
 			"the inbox does not filter on the inbox channel, so turning a kind off for the " +
 				"inbox while leaving it on for email would still put it on screen",
@@ -152,10 +156,46 @@ func TestTheStrongestReasonIsWhicheverEntityRanksFirst(t *testing.T) {
 }
 
 func TestAReasonThatIsReadAgainDropsBackToTheWeakerOne(t *testing.T) {
-	if !strings.Contains(inboxQuery, "FILTER (WHERE "+unreadRows+")") {
+	if !strings.Contains(inboxQuery(false, false), "FILTER (WHERE "+unreadEvents+")") {
 		t.Fatal(
 			"the reason is folded over every delivery rather than the unread ones, so an entry " +
 				"read after a mention would stay labelled as a mention forever",
+		)
+	}
+}
+
+func TestAThreadIsCheckedAgainstTheSameLiveVisibilityAsADelivery(t *testing.T) {
+	for name, query := range map[string]string{
+		"inboxQuery":          inboxQuery(false, false),
+		"unreadSubjectsQuery": unreadSubjectsQuery,
+	} {
+		for _, shared := range []string{subjectJoins, subjectVisible} {
+			if !strings.Contains(query, shared) {
+				t.Errorf(
+					"%s reads threads without the visibility rules the delivery read uses. A "+
+						"thread row is written once at fan-out and outlives every revocation, so "+
+						"the inbox and its badge have to apply the very same joins or they drift "+
+						"into showing a subject the digest already hides.",
+					name,
+				)
+			}
+		}
+	}
+}
+
+func TestAThreadOnlySurfacesWhileOneOfItsInboxDeliveriesStillExists(t *testing.T) {
+	if !strings.Contains(inboxQuery(false, false), "seen.delivered > 0") {
+		t.Fatal(
+			"the inbox lists a thread without proving a delivery behind it. Deliveries cascade " +
+				"away with their event while the thread row stays, so an entry would remain " +
+				"with nothing to say about who did what.",
+		)
+	}
+
+	if !strings.Contains(threadQuery, "WHERE delivered.inbox") {
+		t.Fatal(
+			"an email-only delivery opens an inbox thread, so turning a kind off for the inbox " +
+				"would still put its subject on screen",
 		)
 	}
 }

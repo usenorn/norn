@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/usenorn/norn/internal/config"
+	"github.com/usenorn/norn/internal/observability/tracing"
 )
 
 func settings() config.Webhooks {
@@ -313,7 +314,7 @@ func TestTheClientTakesNoProxyFromTheEnvironment(t *testing.T) {
 		t.Fatal("the transport is not the capped one, so response bodies are unbounded")
 	}
 
-	transport, ok := capped.inner.(*http.Transport)
+	transport, ok := capped.inner.(*tracing.Transport).Inner.(*http.Transport)
 	if !ok {
 		t.Fatal("the inner transport is not an *http.Transport")
 	}

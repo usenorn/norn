@@ -3,8 +3,6 @@ package audit
 import (
 	"context"
 
-	"github.com/google/uuid"
-
 	"github.com/usenorn/norn/internal/entity"
 	"github.com/usenorn/norn/internal/observability/logging"
 	"github.com/usenorn/norn/internal/pkg/identity"
@@ -14,17 +12,11 @@ import (
 )
 
 type recorder struct {
-	events     repository.Audit
-	accounts   repository.Account
-	workspaces repository.Workspace
+	events repository.Audit
 }
 
-func NewRecorder(
-	events repository.Audit,
-	accounts repository.Account,
-	workspaces repository.Workspace,
-) service.Audit {
-	return &recorder{events: events, accounts: accounts, workspaces: workspaces}
+func NewRecorder(events repository.Audit) service.Audit {
+	return &recorder{events: events}
 }
 
 func (r *recorder) Record(ctx context.Context, entry entity.AuditEntry) {
@@ -68,30 +60,9 @@ func (r *recorder) attributed(ctx context.Context, entry entity.AuditEntry) enti
 }
 
 func (r *recorder) write(ctx context.Context, entry entity.AuditEntry) {
-	entry = r.named(ctx, entry)
-
 	if err := r.events.Record(ctx, entry); err != nil {
 		r.failed(ctx, entry, err)
 	}
-}
-
-func (r *recorder) named(ctx context.Context, entry entity.AuditEntry) entity.AuditEntry {
-	if entry.Actor.Name == "" && entry.Actor.AccountID != uuid.Nil {
-		if account, err := r.accounts.GetByID(ctx, entry.Actor.AccountID); err == nil {
-			entry.Actor.Name = account.DisplayName
-			if entry.Actor.Name == "" {
-				entry.Actor.Name = account.Email
-			}
-		}
-	}
-
-	if entry.WorkspaceName == "" && entry.WorkspaceID != uuid.Nil {
-		if workspace, err := r.workspaces.GetByID(ctx, entry.WorkspaceID); err == nil {
-			entry.WorkspaceName = workspace.Name
-		}
-	}
-
-	return entry
 }
 
 func (r *recorder) failed(ctx context.Context, entry entity.AuditEntry, cause any) {

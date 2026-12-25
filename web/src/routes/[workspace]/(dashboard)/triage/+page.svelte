@@ -9,7 +9,9 @@
 	import Notice from "#lib/components/norn/notice.svelte";
 	import PageBar from "#lib/components/norn/page-bar.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import { goto, invalidate } from "$app/navigation";
+	import { tick, untrack } from "svelte";
+	import { goto } from "$app/navigation";
+	import { invalidate } from "#lib/api/invalidate.js";
 	import { keys } from "#lib/api/keys.js";
 	import { page } from "$app/state";
 	import Bot from "@lucide/svelte/icons/bot";
@@ -32,18 +34,18 @@
 	import StatusIcon from "#lib/components/norn/status-icon.svelte";
 	import LabelChips from "#lib/labels/label-chips.svelte";
 	import Markdown from "#lib/issues/markdown.svelte";
-	import PropertyPicker from "#lib/issues/property-picker.svelte";
 	import { api } from "#lib/api/index.js";
 	import { bindShortcuts, useShortcuts } from "#lib/shortcuts/registry.svelte.js";
 	import { listCursor } from "#lib/shortcuts/list-cursor.svelte.js";
-	import { showSuccess } from "#lib/toast/toasts.js";
+	import { presence } from "#lib/presence.js";
+	import { showFailure, showSuccess } from "#lib/toast/toasts.js";
 	import ShortcutBar from "#lib/shortcuts/shortcut-bar.svelte";
-	import { lift } from "#lib/motion.js";
 	import { priorityLabel } from "#lib/issues/issues.js";
 	import { initialsOf } from "#lib/account/accounts.js";
 	import { onDateAndTime } from "#lib/time.js";
 	import {
 		declineReasons,
+		draftFor,
 		queued,
 		readTriageFailure,
 		sourceLabels,
@@ -53,18 +55,26 @@
 		unrecordedSource,
 		unsuggestedDuplicates,
 		triageFailureMessage,
-		type TriageDeclineReason,
+		type TriageDraft,
 		type TriageFailure,
 		type TriageFlow,
 		type TriageListing,
 		type TriageSource,
 	} from "#lib/triage/triage.js";
-	import type { Issue, IssueCandidate } from "#lib/issues/issues.js";
+	import type { DescribedIssue, Issue } from "#lib/issues/issues.js";
 	import { workspacePath } from "#lib/workspace/navigation.js";
 	import Soon from "#lib/triage/soon.svelte";
-	import { triagePreviewStates, type TriagePreview } from "./preview";
+	import { triagePreviewStates } from "./preview";
 	import type { PageProps } from "./$types";
-	import { attempt } from "#lib/api/attempt.js";
+	import { attempt, type ApiResult } from "#lib/api/attempt.js";
+	import { Further } from "#lib/api/further.svelte.js";
+	import type { Page } from "#lib/api/listed.js";
+	import { Tentative } from "#lib/api/tentative.svelte.js";
+	import LoadMore from "#lib/components/norn/load-more.svelte";
+	import IssuePicker from "#lib/issues/issue-picker.svelte";
+	import { useRealtime } from "#lib/realtime/connection.svelte.js";
+	import DecisionPanel from "#lib/triage/decision-panel.svelte";
+	import { fewer, useCounts } from "#lib/workspace/counts.svelte.js";
 
 	let { data }: PageProps = $props();
 
@@ -72,25 +82,27 @@
 		import.meta.env.DEV ? triagePreviewStates[page.url.searchParams.get("state") ?? ""] : undefined
 	);
 
-	// svelte-ignore state_referenced_locally
-	const seed: Partial<TriagePreview> = preview ?? {};
+	type Missed = { issue: DescribedIssue; draft: TriageDraft };
 
-	let localFailure = $state<TriageFailure | null>(null);
-	let working = $state(Boolean(seed.working));
+	const present = presence();
+	const counts = useCounts();
+	const realtime = useRealtime();
+	const changes = new Tentative<(issues: DescribedIssue[]) => DescribedIssue[]>();
+
+	let localDraft = $state<TriageDraft | null>(null);
+	let missed = $state.raw<Missed[]>([]);
+	let sending = $state(false);
+	let underway = 0;
+	let settled = false;
+
 	const tab = $derived(readSource(page.url.searchParams.get("source")));
-	let flow = $state<TriageFlow | null>(seed.flow ?? null);
-	let reason = $state<TriageDeclineReason | null>(seed.reason ?? null);
-	let note = $state(seed.note ?? "");
-	let duplicateOf = $state<IssueCandidate | null>(seed.duplicateOf ?? null);
-	let pendingTeamId = $state("");
-
+	const working = $derived(Boolean(preview?.working));
 	const slug = $derived(data.workspace.slug);
 	const at = $derived((path: string) => workspacePath(slug, path));
 	const sourcePath = $derived((source: "all" | TriageSource) =>
 		at(source === "all" ? "/triage" : `/triage?source=${source}`)
 	);
 	const listing = $derived<TriageListing>(preview?.listing ?? data.listing);
-	const failure = $derived<TriageFailure | null>(preview?.failure ?? localFailure);
 	const teams = $derived(preview?.teams ?? data.teams);
 	const members = $derived(data.members ?? []);
 
@@ -99,9 +111,24 @@
 	);
 	const readOnly = $derived(preview?.readOnly ?? role === "viewer");
 
-	const waiting = $derived(queued(listing));
-	const counts = $derived({
-		all: waiting.length,
+	const further = new Further<DescribedIssue>(() => ({
+		source: listing,
+		scope: "triage",
+		nextCursor: listing.kind === "ready" ? listing.nextCursor : undefined,
+		read: readPage,
+		keyOf: (issue) => issue.id,
+	}));
+	const waiting = $derived(
+		changes
+			.over(listing)
+			.reduce((held, change) => change(held), further.after(queued(listing)))
+	);
+	const complete = $derived(!further.nextCursor);
+	const total = $derived(
+		preview || complete ? waiting.length : Math.max(waiting.length, counts.shown.waiting)
+	);
+	const bySource = $derived({
+		all: total,
 		user: waiting.filter((issue) => issue.triageSource === "user").length,
 		token: waiting.filter((issue) => issue.triageSource === "token").length,
 		agent: waiting.filter((issue) => issue.triageSource === "agent").length,
@@ -112,10 +139,11 @@
 	);
 	const cursor = listCursor(() => ({
 		rows: shown,
+		hrefOf: (issue) => at(`/issues/${issue.reference}`),
 		open: (issue) => void goto(at(`/issues/${issue.reference}`)),
 	}));
 
-	const item = $derived<Issue | null>(cursor.row ?? null);
+	const item = $derived<DescribedIssue | null>(cursor.row ?? null);
 
 	const teamOf = $derived((issue: Issue) => teams.find((team) => team.id === issue.teamId) ?? null);
 	const reporterOf = $derived((issue: Issue) => {
@@ -124,133 +152,255 @@
 		return member?.displayName || member?.email || sourceLabels[issue.triageSource ?? "user"];
 	});
 
-	const duplicates = $derived(
-		(data.candidates ?? []).filter(
-			(candidate) => candidate.id !== item?.id && candidate.triageState !== "waiting"
-		)
+	const previewDraft = $derived<TriageDraft | null>(
+		preview?.flow && item
+			? {
+					...draftFor(item.id, preview.flow),
+					reason: preview.reason ?? null,
+					note: preview.note ?? "",
+					duplicateOf: preview.duplicateOf ?? null,
+				}
+			: null
 	);
+	const draft = $derived(localDraft?.issueId === item?.id ? localDraft : previewDraft);
 
 	$effect(() => {
 		tab;
-		cursor.to(preview?.cursor ?? 0);
-	});
-
-	let decidedOn: string | null | undefined;
-
-	$effect(() => {
-		const current = cursor.row?.id ?? null;
-
-		if (decidedOn !== undefined && decidedOn !== current) closeFlow();
-
-		decidedOn = current;
-	});
-
-	$effect(() => {
-		const shown = preview;
-
-		flow = shown?.flow ?? null;
-		reason = shown?.reason ?? null;
-		note = shown?.note ?? "";
-		duplicateOf = shown?.duplicateOf ?? null;
-		working = Boolean(shown?.working);
+		untrack(() => cursor.to(preview?.cursor ?? 0));
 	});
 
 	function closeFlow() {
-		flow = null;
-		reason = null;
-		note = "";
-		duplicateOf = null;
+		if (!localDraft) return;
+
+		localDraft = null;
+		void cursor.reveal();
 	}
 
-	function open(next: TriageFlow) {
+	function open(flow: Exclude<TriageFlow, "send">) {
 		if (readOnly || !item) return;
 
-		flow = flow === next ? null : next;
-		localFailure = null;
+		if (draft?.flow === flow) {
+			closeFlow();
+
+			return;
+		}
+
+		localDraft = draftFor(item.id, flow);
+	}
+
+	function openSend(teamId: string) {
+		if (readOnly || !item) return;
+
+		localDraft = { ...draftFor(item.id, "send"), teamId };
+	}
+
+	function amend(change: Partial<TriageDraft>) {
+		if (draft) localDraft = { ...draft, ...change };
+	}
+
+	async function readPage(after: string): Promise<Page<DescribedIssue> | null> {
+		const outcome = await attempt({
+			run: () =>
+				api.GET("/workspaces/{workspaceId}/triage", {
+					params: { path: { workspaceId: data.workspace.id }, query: { cursor: after } },
+				}),
+		});
+
+		return outcome.kind === "done"
+			? { rows: outcome.value.issues, nextCursor: outcome.value.nextCursor }
+			: null;
 	}
 
 	async function decide(
-		issue: Issue,
-		path: "accept" | "decline" | "merge" | "reassign",
-		body?: Record<string, unknown>,
-		said?: string
+		issue: DescribedIssue,
+		asked: TriageDraft,
+		staying: (issue: DescribedIssue) => DescribedIssue | null,
+		said: (issue: Issue) => string,
+		run: () => Promise<ApiResult<Issue>>
 	) {
-		working = true;
-		localFailure = null;
+		const replace =
+			(replacement: DescribedIssue | null) =>
+			(issues: DescribedIssue[]): DescribedIssue[] =>
+				replacement
+					? issues.map((held) => (held.id === issue.id ? replacement : held))
+					: issues.filter((held) => held.id !== issue.id);
 
-		const outcome = await attempt({
-			run: () =>
-				api.POST(
-					`/workspaces/{workspaceId}/triage/{issueId}/${path}` as
-						"/workspaces/{workspaceId}/triage/{issueId}/accept",
-					{
-						params: { path: { workspaceId: data.workspace.id, issueId: issue.id } },
-						body: body as never,
-					}
-				),
-		});
+		const kept = staying(issue);
+		const change = changes.begin(replace(kept));
+		const count = kept
+			? undefined
+			: counts.begin((held) => ({ ...held, waiting: fewer(held.waiting) }));
 
-		working = false;
+		localDraft = null;
+		forget(issue.id);
+		underway += 1;
+		void cursor.reveal();
 
-		if (outcome.kind === "refused") {
-			localFailure = readTriageFailure(outcome.problem);
+		const outcome = await attempt({ run });
 
-			return;
+		underway -= 1;
+
+		if (outcome.kind === "done") {
+			const still = outcome.value.triageState === "waiting" ? { ...issue, ...outcome.value } : null;
+
+			settled = true;
+			changes.settle(change, listing, replace(still));
+			further.change(replace(still));
+
+			if (count !== undefined) counts.settle(count);
+			else if (!still) {
+				counts.settle(counts.begin((held) => ({ ...held, waiting: fewer(held.waiting) })));
+			}
+
+			showSuccess(said(outcome.value), { href: at(`/issues/${issue.reference}`) });
+		} else {
+			changes.drop(change);
+			if (count !== undefined) counts.drop(count);
+
+			const failure: TriageFailure =
+				outcome.kind === "refused" ? readTriageFailure(outcome.problem) : { kind: "uncertain" };
+
+			settled ||= outcome.kind === "refused";
+			giveBack(issue, {
+				...asked,
+				failure,
+				losingLabels: asked.losingLabels || failure.kind === "label_loss",
+			});
 		}
 
-		if (outcome.kind === "unknown") {
-			localFailure = { kind: "uncertain" };
+		if (underway === 0 && settled) {
+			settled = false;
+			catchUp();
+		}
+	}
 
-			return;
+	function forget(issueId: string) {
+		missed = missed.filter(({ issue }) => issue.id !== issueId);
+	}
+
+	function giveBack(issue: DescribedIssue, refused: TriageDraft) {
+		const line = triageFailureMessage(refused.failure ?? { kind: "unavailable" });
+		const href = at(`/issues/${issue.reference}`);
+
+		if (refused.failure?.kind === "not_waiting") {
+			showFailure(`${issue.reference} was not changed. ${line}`, { href });
+		} else if (!present.here) {
+			showFailure(`${issue.reference} is still waiting. ${line}`, { href });
+		} else if (localDraft || !resume(refused)) {
+			missed = [...missed, { issue, draft: refused }];
+		}
+	}
+
+	function resume(refused: TriageDraft): boolean {
+		const index = shown.findIndex((issue) => issue.id === refused.issueId);
+
+		if (index < 0) return false;
+
+		forget(refused.issueId);
+		cursor.to(index);
+		localDraft = refused;
+
+		return true;
+	}
+
+	async function goBackTo({ issue, draft: refused }: Missed) {
+		if (resume(refused)) return;
+
+		if (tab !== "all") {
+			await goto(sourcePath("all"));
+			await tick();
+			if (resume(refused)) return;
 		}
 
-		closeFlow();
-		showSuccess(said ?? `${issue.reference} decided`, {
+		forget(issue.id);
+		showFailure(`${issue.reference} is not in the queue any more.`, {
 			href: at(`/issues/${issue.reference}`),
 		});
-		await invalidate(keys.triage(data.workspace.id));
 	}
 
-	async function accept() {
-		if (!item) return;
+	function catchUp() {
+		const triage = keys.triage(data.workspace.id);
 
-		await decide(item, "accept", undefined, `${item.reference} is in ${teamOf(item)?.name ?? "the team"}`);
+		if (realtime?.connected) realtime.refetch(triage);
+		else void invalidate(triage);
 	}
 
-	async function decline() {
-		if (!item || !reason) return;
+	function pathOf(issue: Issue) {
+		return { workspaceId: data.workspace.id, issueId: issue.id };
+	}
 
-		await decide(
-			item,
-			"decline",
-			{ reason, ...(note.trim() ? { note: note.trim() } : {}) },
-			`Declined ${item.reference}`
+	function accept(issue: DescribedIssue, asked: TriageDraft) {
+		void decide(
+			issue,
+			asked,
+			() => null,
+			() => `${issue.reference} is in ${teamOf(issue)?.name ?? "the team"}`,
+			() =>
+				api.POST("/workspaces/{workspaceId}/triage/{issueId}/accept", {
+					params: { path: pathOf(issue) },
+				})
 		);
 	}
 
-	async function merge() {
-		if (!item || !duplicateOf) return;
+	function decline(issue: DescribedIssue, asked: TriageDraft) {
+		const { reason } = asked;
+		const note = asked.note.trim();
 
-		await decide(
-			item,
-			"merge",
-			{ duplicateOfId: duplicateOf.id },
-			`Merged ${item.reference} into ${duplicateOf.reference}`
+		if (!reason) return;
+
+		void decide(
+			issue,
+			asked,
+			() => null,
+			() => `Declined ${issue.reference}`,
+			() =>
+				api.POST("/workspaces/{workspaceId}/triage/{issueId}/decline", {
+					params: { path: pathOf(issue) },
+					body: { reason, ...(note ? { note } : {}) },
+				})
 		);
 	}
 
-	async function sendTo(teamId: string, acknowledgeLabelLoss = false) {
-		if (!item) return;
+	function merge(issue: DescribedIssue, asked: TriageDraft) {
+		const { duplicateOf } = asked;
 
-		const team = teams.find((candidate) => candidate.id === teamId);
+		if (!duplicateOf) return;
 
-		pendingTeamId = teamId;
+		void decide(
+			issue,
+			asked,
+			() => null,
+			() => `Merged ${issue.reference} into ${duplicateOf.reference}`,
+			() =>
+				api.POST("/workspaces/{workspaceId}/triage/{issueId}/merge", {
+					params: { path: pathOf(issue) },
+					body: { duplicateOfId: duplicateOf.id },
+				})
+		);
+	}
 
-		await decide(
-			item,
-			"reassign",
-			{ teamId, expectedVersion: item.version, acknowledgeLabelLoss },
-			`Sent ${item.reference} to ${team?.name ?? "the team"}`
+	function send(issue: DescribedIssue, asked: TriageDraft) {
+		const team = teams.find((candidate) => candidate.id === asked.teamId);
+
+		if (!team) return;
+
+		void decide(
+			issue,
+			asked,
+			(held) => ({ ...held, teamId: team.id, teamKey: team.key }),
+			(sent) =>
+				sent.triageState === "waiting"
+					? `${issue.reference} is waiting in ${team.name}`
+					: `Sent ${issue.reference} to ${team.name}`,
+			() =>
+				api.POST("/workspaces/{workspaceId}/triage/{issueId}/reassign", {
+					params: { path: pathOf(issue) },
+					body: {
+						teamId: team.id,
+						expectedVersion: issue.version,
+						acknowledgeLabelLoss: asked.losingLabels,
+					},
+				})
 		);
 	}
 
@@ -264,7 +414,8 @@
 		const released = [
 			shortcuts.register("triage-accept", () => open("accept")),
 			shortcuts.register("triage-decline", () => open("decline")),
-			shortcuts.register("triage-move", () => open("merge")),
+			shortcuts.register("triage-duplicate", () => open("merge")),
+			shortcuts.register("triage-send", () => (sending = true)),
 		];
 
 		return () => released.forEach((release) => release());
@@ -280,12 +431,12 @@
 
 <svelte:head><title>Triage · {data.workspace.name} · Norn</title></svelte:head>
 
-<div class="flex min-h-0 flex-1 flex-col">
+<div class="flex min-h-0 flex-1 flex-col" data-early-keys={readOnly || !item ? undefined : "a d m t"}>
 	<div class="flex-none border-b border-line-default">
 		<PageBar>
 			<Zap class="size-icon-toolbar shrink-0 text-muted-foreground" aria-hidden="true" />
 			<Heading as="h1" class="shrink-0">Triage</Heading>
-			<Metadata format="number">{counts.all}</Metadata>
+			<Metadata format="number">{total}</Metadata>
 			{#if item}
 				<span class="h-3.5 w-px bg-line-default" aria-hidden="true"></span>
 				<Metadata format="number">
@@ -312,7 +463,7 @@
 							aria-current={tab === slot.value ? "page" : undefined}
 						>
 							{slot.label}
-							<span class="tabular-nums opacity-70">{counts[slot.value]}</span>
+							<span class="tabular-nums opacity-70">{bySource[slot.value]}{slot.value !== "all" && !complete ? "+" : ""}</span>
 						</Button>
 					{/if}
 				{/each}
@@ -330,12 +481,25 @@
 		</div>
 	</div>
 
-	{#if failure}
+	{#if preview?.failure}
 		<div class="flex-none px-4 pt-3">
 			<Notice variant="destructive" title="Couldn’t update triage">
-				{triageFailureMessage(failure)}
+				{triageFailureMessage(preview.failure)}
 			</Notice>
 		</div>
+	{:else}
+		{#each missed as refused (refused.issue.id)}
+			<div class="flex-none px-4 pt-3">
+				<Notice variant="destructive" title="{refused.issue.reference} is still waiting">
+					{triageFailureMessage(refused.draft.failure ?? { kind: "unavailable" })}
+					{#snippet actions()}
+						<Button variant="secondary" size="sm" onclick={() => goBackTo(refused)}>
+							Go back to {refused.issue.reference}
+						</Button>
+					{/snippet}
+				</Notice>
+			</div>
+		{/each}
 	{/if}
 
 	{#if listing.kind === "loading"}
@@ -373,6 +537,9 @@
 				<div class="mt-1">
 					<Button variant="secondary" size="sm" href={at("/issues")}>Back to issues</Button>
 				</div>
+				{#if !complete}
+					<LoadMore loading={further.loading} failed={further.failed} onmore={() => further.more()} />
+				{/if}
 			</div>
 		</div>
 	{:else}
@@ -386,6 +553,7 @@
 						<li>
 							<Button
 								{...cursor.props(issue)}
+								data-row-anchor
 								onclick={() => cursor.to(index)}
 								variant="row"
 								size="entry"
@@ -421,8 +589,11 @@
 					{/each}
 				</ul>
 				<p class="px-3.5 py-3 caption text-muted-foreground">
-					{shown.length} waiting
+					{complete ? `${shown.length} waiting` : `The oldest ${waiting.length} of ${total} waiting`}
 				</p>
+				{#if !complete}
+					<LoadMore loading={further.loading} failed={further.failed} onmore={() => further.more()} />
+				{/if}
 			</div>
 
 			{#if item}
@@ -562,135 +733,138 @@
 						</div>
 					</div>
 
-					{#if flow === "accept"}
-						<div
-							class="floating-panel absolute right-4 bottom-14 left-4 z-50 max-h-[calc(100dvh-12rem)] max-w-130 overflow-y-auto sm:left-7"
-							transition:lift
-						>
-							<div class="flex flex-col gap-3 p-3.5">
-								<Eyebrow class="text-ink-600">Accept as issue</Eyebrow>
-								<SupportingText size="body">
-									{item.reference} joins {teamOf(item)?.name ?? item.teamKey} in
-									{item.state.name}. Everything on it stays as it is, and whoever reported it can
-									follow along.
-								</SupportingText>
-								<div class="flex items-center gap-2">
-									<div class="flex-1"></div>
-									<Button variant="ghost" size="sm" onclick={closeFlow}>Cancel</Button>
-									<Button size="sm" disabled={working} onclick={accept}>
-										{working ? "Accepting" : `Accept ${item.reference}`}
-									</Button>
-								</div>
-							</div>
-						</div>
-					{/if}
-
-					{#if flow === "decline"}
-						<div
-							class="floating-panel absolute right-4 bottom-14 left-4 z-50 max-h-[calc(100dvh-12rem)] max-w-130 overflow-y-auto sm:left-7"
-							transition:lift
-						>
-							<div class="flex flex-col gap-2.5 p-3.5">
-								<Eyebrow class="text-ink-600">Decline · pick a reason</Eyebrow>
-								<div class="flex flex-col gap-0.5">
-									{#each declineReasons as choice (choice.value)}
-										<Button
-											aria-pressed={reason === choice.value}
-											onclick={() => (reason = choice.value)}
-											variant="row"
-											size="item"
-										>
-											{choice.label}
-										</Button>
-									{/each}
-								</div>
-								<Textarea
-									bind:value={note}
-									rows={2}
-									placeholder="Note to the reporter (optional)"
-									variant="compact"
-								/>
-								<div class="flex items-center gap-2">
-									<span class="flex-1 text-sm text-muted-foreground">
-										{reason
-											? "The reason is kept in its history, and it closes."
-											: "Pick a reason first."}
-									</span>
-									<Button variant="ghost" size="sm" onclick={closeFlow}>Cancel</Button>
-									<Button variant="secondary" size="sm" disabled={!reason || working} onclick={decline}>
-										{working ? "Declining" : "Decline"}
-									</Button>
-								</div>
-							</div>
-						</div>
-					{/if}
-
-					{#if flow === "merge"}
-						<div
-							class="floating-panel absolute right-4 bottom-14 left-4 z-50 max-h-[calc(100dvh-12rem)] max-w-130 overflow-y-auto sm:left-7"
-							transition:lift
-						>
-							<div class="flex flex-col gap-2.5 p-3.5">
-								<Eyebrow class="text-ink-600">Mark as duplicate · choose the original</Eyebrow>
-								<PropertyPicker
-									options={duplicates.slice(0, 80).map((candidate) => ({
-										value: candidate.id,
-										label: `${candidate.reference} ${candidate.title}`,
-										checked: candidate.id === duplicateOf?.id,
-									}))}
-									placeholder="Search issues…"
-									empty="No issue matches that."
-									onpick={(id) =>
-										(duplicateOf = duplicates.find((candidate) => candidate.id === id) ?? null)}
+					{#if draft?.flow === "accept"}
+						<DecisionPanel title="Accept as issue" failure={draft.failure} onclose={closeFlow}>
+							<SupportingText size="body">
+								{item.reference} joins {teamOf(item)?.name ?? item.teamKey} in
+								{item.state.name}. Everything on it stays as it is, and whoever reported it can
+								follow along.
+							</SupportingText>
+							{#snippet confirm()}
+								<Button
+									size="sm"
+									data-panel-first
+									loading={working}
+									onclick={() => accept(item, draft)}
 								>
-									{#snippet trigger(props)}
-										<Button
-											{...props}
-											variant="property"
-											size="default"
-											class="w-full justify-start"
-										>
-											{#if duplicateOf}
-												<StatusIcon category={duplicateOf.state.category} decorative />
-												<Metadata format="code">
-													{duplicateOf.reference}
-												</Metadata>
-												<span class="min-w-0 flex-1 truncate">{duplicateOf.title}</span>
-											{:else}
-												<span class="min-w-0 flex-1 truncate text-muted-foreground">
-													Search issues…
-												</span>
-											{/if}
-											<ChevronDown class="size-icon-row text-muted-foreground" aria-hidden="true" />
-										</Button>
-									{/snippet}
-								</PropertyPicker>
-								<div class="flex items-center gap-2">
-									<span class="flex-1 text-sm text-muted-foreground">
-										{duplicateOf
-											? `${item.reference} closes as a duplicate and links to ${duplicateOf.reference}.`
-											: "Choose the issue this duplicates."}
-									</span>
-									<Button variant="ghost" size="sm" onclick={closeFlow}>Cancel</Button>
-									<Button size="sm" disabled={!duplicateOf || working} onclick={merge}>
-										{duplicateOf ? `Merge into ${duplicateOf.reference}` : "Merge"}
+									Accept {item.reference}
+								</Button>
+							{/snippet}
+						</DecisionPanel>
+					{:else if draft?.flow === "decline"}
+						<DecisionPanel
+							title="Decline · pick a reason"
+							hint={draft.reason
+								? "The reason is kept in its history, and it closes."
+								: "Pick a reason first."}
+							failure={draft.failure}
+							onclose={closeFlow}
+						>
+							<div class="flex flex-col gap-0.5">
+								{#each declineReasons as choice, index (choice.value)}
+									<Button
+										aria-pressed={draft.reason === choice.value}
+										data-panel-first={index === 0 ? "" : undefined}
+										onclick={() => amend({ reason: choice.value })}
+										variant="row"
+										size="item"
+									>
+										{choice.label}
 									</Button>
-								</div>
+								{/each}
 							</div>
-						</div>
+							<Textarea
+								bind:value={() => draft.note, (note) => amend({ note })}
+								rows={2}
+								placeholder="Note to the reporter (optional)"
+								aria-label="Note to the reporter"
+								variant="compact"
+							/>
+							{#snippet confirm()}
+								<Button
+									variant="secondary"
+									size="sm"
+									disabled={!draft.reason}
+									onclick={() => decline(item, draft)}
+								>
+									Decline
+								</Button>
+							{/snippet}
+						</DecisionPanel>
+					{:else if draft?.flow === "merge"}
+						<DecisionPanel
+							title="Mark as duplicate · choose the original"
+							hint={draft.duplicateOf
+								? `${item.reference} closes as a duplicate and links to ${draft.duplicateOf.reference}.`
+								: "Choose the issue this duplicates."}
+							failure={draft.failure}
+							onclose={closeFlow}
+						>
+							<IssuePicker
+								workspaceId={data.workspace.id}
+								excluded={[item.id]}
+								chosen={draft.duplicateOf?.id}
+								onpick={(duplicateOf) => amend({ duplicateOf })}
+							>
+								{#snippet trigger(props)}
+									<Button
+										{...props}
+										data-panel-first
+										variant="property"
+										size="default"
+										class="w-full justify-start"
+									>
+										{#if draft.duplicateOf}
+											<StatusIcon category={draft.duplicateOf.state.category} decorative />
+											<Metadata format="code">
+												{draft.duplicateOf.reference}
+											</Metadata>
+											<span class="min-w-0 flex-1 truncate">{draft.duplicateOf.title}</span>
+										{:else}
+											<span class="min-w-0 flex-1 truncate text-muted-foreground">
+												Search issues…
+											</span>
+										{/if}
+										<ChevronDown class="size-icon-row text-muted-foreground" aria-hidden="true" />
+									</Button>
+								{/snippet}
+							</IssuePicker>
+							{#snippet confirm()}
+								<Button size="sm" disabled={!draft.duplicateOf} onclick={() => merge(item, draft)}>
+									{draft.duplicateOf ? `Merge into ${draft.duplicateOf.reference}` : "Merge"}
+								</Button>
+							{/snippet}
+						</DecisionPanel>
+					{:else if draft?.flow === "send"}
+						{@const target = teams.find((team) => team.id === draft.teamId)}
+						<DecisionPanel
+							title="Send to {target?.name ?? 'another team'}"
+							failure={draft.failure}
+							onclose={closeFlow}
+						>
+							<SupportingText size="body">
+								{item.reference} leaves {teamOf(item)?.name ?? item.teamKey} for
+								{target?.name ?? "the other team"}. If that team triages what arrives, it waits there.
+							</SupportingText>
+							{#snippet confirm()}
+								<Button size="sm" data-panel-first onclick={() => send(item, draft)}>
+									{draft.losingLabels ? "Send without those labels" : `Send ${item.reference}`}
+								</Button>
+							{/snippet}
+						</DecisionPanel>
 					{/if}
 
 					<div
 						class="flex h-13 flex-none items-center gap-2 border-t border-line-default px-4 sm:px-7"
 					>
-						<Button size="sm" disabled={readOnly || working} onclick={() => open("accept")}>
+						<Button size="sm" disabled={readOnly} onclick={() => open("accept")}>
 							Accept
 							<Kbd class="hidden md:inline-flex" keys="A" tone="inverse" />
 						</Button>
 						<Button
 							variant="secondary"
 							size="sm"
-							disabled={readOnly || working}
+							disabled={readOnly}
 							onclick={() => open("decline")}
 						>
 							Decline
@@ -700,7 +874,7 @@
 							class="hidden md:inline-flex"
 							variant="ghost"
 							size="sm"
-							disabled={readOnly || working}
+							disabled={readOnly}
 							onclick={() => open("merge")}
 						>
 							<Chisel name="branch" />
@@ -708,24 +882,31 @@
 							<Kbd class="hidden md:inline-flex" keys="M" />
 						</Button>
 
-						<DropdownMenu.Root>
-							<DropdownMenu.Trigger disabled={readOnly || working}>
+						<DropdownMenu.Root bind:open={sending}>
+							<DropdownMenu.Trigger disabled={readOnly}>
 								{#snippet child({ props })}
-									<Button {...props} variant="ghost" size="sm" disabled={readOnly || working}>
+									<Button {...props} variant="ghost" size="sm" disabled={readOnly}>
 										<span class="md:hidden">More</span>
 										<span class="hidden md:inline">Send to team</span>
 										<ChevronDown aria-hidden="true" />
+										<Kbd class="hidden md:inline-flex" keys="T" />
 									</Button>
 								{/snippet}
 							</DropdownMenu.Trigger>
-							<DropdownMenu.Content align="start" class="max-h-80 overflow-auto">
+							<DropdownMenu.Content
+								align="start"
+								class="max-h-80 overflow-auto"
+								onCloseAutoFocus={(event) => {
+									if (draft) event.preventDefault();
+								}}
+							>
 								<DropdownMenu.Group>
 									<DropdownMenu.Item class="md:hidden" onSelect={() => open("merge")}>
 											<Chisel name="branch" /> Duplicate
 										</DropdownMenu.Item>
 										<DropdownMenu.GroupHeading>Send to team</DropdownMenu.GroupHeading>
 										{#each teams.filter((team) => team.id !== item.teamId) as team (team.id)}
-											<DropdownMenu.Item onSelect={() => sendTo(team.id)}>
+											<DropdownMenu.Item onSelect={() => openSend(team.id)}>
 												{team.key} · {team.name}
 											</DropdownMenu.Item>
 										{:else}

@@ -22,28 +22,30 @@ export type NotificationSettingsPageData = {
 	panel: NotificationSettingsPanel;
 	telegram: MemberTelegramBots;
 	selfHosted: boolean;
-	decisionForm: SuperValidated<DecisionChannelForm, DecisionChannelOutcome>;
+	decisionForm: SuperValidated<DecisionChannelForm, DecisionChannelOutcome> | null;
 };
 
 export const load: PageServerLoad = async ({
 	depends,
 	route,
 	locals,
-	parent,
 	url,
+	params,
 }): Promise<NotificationSettingsPageData> => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace } = await parent();
+	const { workspace } = await scope.reach();
 	depends(keys.telegramBots(workspace.id));
 
-	const params = { path: { workspaceId: workspace.id } };
+	const path = { workspaceId: workspace.id };
 
 	const [settings, bots, instance, channel] = await Promise.all([
-		locals.api.GET("/workspaces/{workspaceId}/notification-settings", { params }),
-		locals.api.GET("/workspaces/{workspaceId}/telegram-bots", { params }),
+		locals.api.GET("/workspaces/{workspaceId}/notification-settings", { params: { path } }),
+		locals.api.GET("/workspaces/{workspaceId}/telegram-bots", { params: { path } }),
 		reachInstance(locals.api, url),
-		locals.api.GET("/workspaces/{workspaceId}/decision-channel", { params }),
+		locals.api.GET("/workspaces/{workspaceId}/decision-channel", { params: { path } }),
 	]);
 
 	const telegram: MemberTelegramBots = bots.data
@@ -54,11 +56,13 @@ export const load: PageServerLoad = async ({
 			? { kind: "forbidden" }
 			: { kind: "unavailable" };
 
-	const decisionForm = await superValidate<DecisionChannelForm, DecisionChannelOutcome>(
-		{ channel: channel.data?.channel ?? "norn" },
-		zod4(decisionChannelSchema),
-		{ id: decisionFormId, errors: false }
-	);
+	const decisionForm = channel.data
+		? await superValidate<DecisionChannelForm, DecisionChannelOutcome>(
+				{ channel: channel.data.channel },
+				zod4(decisionChannelSchema),
+				{ id: decisionFormId, errors: false }
+			)
+		: null;
 
 	const shared = { telegram, selfHosted: instance.selfHosted, decisionForm };
 

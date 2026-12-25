@@ -7,7 +7,7 @@ const key = Symbol("norn.new-issue");
 
 export type NewIssueSurface = {
 	seed?: NewIssuePrefill;
-	onraising?: (key: string, draft: Issue) => void;
+	onraising?: (key: string, draft: Issue) => boolean;
 	onsettled?: (outcome: CreationOutcome) => void | Promise<void>;
 };
 

@@ -6,6 +6,7 @@
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
 	import { Label } from "#lib/components/ui/label/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
+	import { Pending } from "#lib/api/pending.svelte.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import ReviewComposer from "./review-composer.svelte";
 	import ReviewThread from "./review-thread.svelte";
@@ -16,7 +17,7 @@
 		diffMarks,
 		fileStatusLabel,
 		hunkExcerpt,
-		sameAnchor,
+		lineKey,
 		segmentsOf,
 		splitRows,
 		type DiffAnchor,
@@ -25,6 +26,7 @@
 		type DiffHunk,
 		type DiffLine,
 	} from "./diff";
+	import type { Drafts } from "#lib/drafts.svelte.js";
 	import { fileDiff } from "./diff.remote";
 	import { fileBodyOf, outdatedThreads, tooLargeLine, type ReviewLayout, type ReviewThread as Thread } from "./review";
 
@@ -33,10 +35,11 @@
 		file,
 		origin,
 		threads,
+		drafts,
+		subject,
 		layout,
 		viewed,
 		open,
-		working,
 		timezone,
 		onviewed,
 		oncomment,
@@ -49,22 +52,24 @@
 		file: DiffFile;
 		origin: DiffSource | undefined;
 		threads: Thread[];
+		drafts: Drafts;
+		subject: string;
 		layout: ReviewLayout;
 		viewed: boolean;
 		open: boolean;
-		working: boolean;
 		timezone: string;
 		onviewed: (viewed: boolean) => void;
-		oncomment: (anchor: DiffAnchor, hunk: string, body: string, publish: boolean) => Promise<boolean>;
-		onreply: (parentId: string, body: string, publish: boolean) => Promise<boolean>;
-		onedit: (commentId: string, body: string) => Promise<boolean>;
-		ondelete: (commentId: string) => void;
-		onresolve: (commentId: string, resolved: boolean) => void;
+		oncomment: (anchor: DiffAnchor, hunk: string, body: string, publish: boolean) => Promise<string | null>;
+		onreply: (parentId: string, body: string, publish: boolean) => Promise<string | null>;
+		onedit: (commentId: string, body: string) => Promise<string | null>;
+		ondelete: (commentId: string) => Promise<string | null>;
+		onresolve: (commentId: string, resolved: boolean) => Promise<string | null>;
 	} = $props();
 
 	let collapsed = $state<boolean | null>(null);
-	let composing = $state<DiffAnchor | null>(null);
 	let asked = $state(false);
+
+	const retrying = new Pending();
 
 	const load = $derived(asked && origin && file.deferred ? fileDiff({ ...origin, path: file.path }) : undefined);
 	const body = $derived(
@@ -83,6 +88,9 @@
 	const status = $derived(fileStatusLabel(file));
 	const rows = $derived(layout === "split" && shown ? splitRows(shown.hunks) : []);
 
+	async function retry() {
+		await retrying.once("load", async () => load?.refresh());
+	}
 
 	function threadsOn(line: DiffLine | undefined): Thread[] {
 		if (!line) return [];
@@ -94,8 +102,18 @@
 		);
 	}
 
-	function composingOn(line: DiffLine | undefined): boolean {
-		return Boolean(line && composing && sameAnchor(composing, anchorOf(line)));
+	function draftOn(line: DiffLine): string {
+		return `${subject}:${lineKey(line)}`;
+	}
+
+	function composedOn(lines: (DiffLine | undefined)[]): DiffLine[] {
+		const found = new Map<string, DiffLine>();
+
+		for (const line of lines) {
+			if (line && drafts.has(draftOn(line))) found.set(draftOn(line), line);
+		}
+
+		return [...found.values()];
 	}
 
 	function pairThreads(left: DiffLine | undefined, right: DiffLine | undefined): Thread[] {
@@ -138,8 +156,7 @@
 			size="annotation"
 			class="absolute top-0 left-0.5"
 			aria-label={`Comment on ${anchorOf(line).side === "old" ? "old" : "new"} line ${numberOf(line)}`}
-			disabled={working}
-			onclick={() => (composing = anchorOf(line))}
+			onclick={() => drafts.open(draftOn(line))}
 		>
 			<MessageSquarePlus class="size-3" aria-hidden="true" />
 		</Button>
@@ -148,42 +165,38 @@
 
 {#snippet composer(line: DiffLine)}
 	<ReviewComposer
+		{drafts}
+		draft={draftOn(line)}
 		label={`Comment on line ${numberOf(line)} of ${file.path}`}
 		placeholder="Say what should change, and why."
 		primary={{ label: "Add to review", publish: false }}
 		secondary={{ label: "Comment now", publish: true }}
-		{working}
-		onsubmit={async (body, publish) => {
-			const sent = await oncomment(anchorOf(line), hunkExcerpt(hunkOf(line), line), body, publish);
-
-			if (sent) composing = null;
-
-			return sent;
-		}}
-		oncancel={() => (composing = null)}
+		onsubmit={(body, publish) =>
+			oncomment(anchorOf(line), hunkExcerpt(hunkOf(line), line), body, publish)}
 	/>
 {/snippet}
 
-{#snippet discussion(found: Thread[], line: DiffLine | undefined, span: number)}
-	{#if found.length > 0 || composingOn(line)}
+{#snippet discussion(found: Thread[], lines: (DiffLine | undefined)[], span: number)}
+	{@const composed = composedOn(lines)}
+	{#if found.length > 0 || composed.length > 0}
 		<tr>
 			<td colspan={span} class="border-y border-line-subtle bg-paper-1 px-3 py-2.5">
 				<div class="flex max-w-3xl min-w-0 flex-col gap-2.5">
 					{#each found as thread (thread.root.id)}
 						<ReviewThread
 							{thread}
+							{drafts}
 							{timezone}
 							{open}
-							{working}
 							{onreply}
 							{onedit}
 							{ondelete}
 							{onresolve}
 						/>
 					{/each}
-					{#if line && composingOn(line)}
+					{#each composed as line (draftOn(line))}
 						{@render composer(line)}
-					{/if}
+					{/each}
 				</div>
 			</td>
 		</tr>
@@ -245,9 +258,9 @@
 					{#each outdated as thread (thread.root.id)}
 						<ReviewThread
 							{thread}
+							{drafts}
 							{timezone}
 							{open}
-							{working}
 							showHunk
 							{onreply}
 							{onedit}
@@ -276,7 +289,7 @@
 						{/if}
 					{:else}
 						<span>The changes could not be loaded.</span>
-						<Button variant="outline" size="xs" onclick={() => load?.refresh()}>Try again</Button>
+						<Button variant="outline" size="xs" loading={retrying.any} onclick={retry}>Try again</Button>
 					{/if}
 				</div>
 			{:else if shown.hunks.length === 0}
@@ -306,7 +319,7 @@
 											><span class="select-none text-muted-foreground">{diffMarks[line.kind]}</span>{@render source(line)}</td
 										>
 									</tr>
-									{@render discussion(threadsOn(line), line, 3)}
+									{@render discussion(threadsOn(line), [line], 3)}
 								{/each}
 							{/each}
 						</tbody>
@@ -360,7 +373,7 @@
 									</tr>
 									{@render discussion(
 										pairThreads(row.left, row.right),
-										composingOn(row.left) ? row.left : row.right,
+										[row.left, row.right],
 										4
 									)}
 								{/if}

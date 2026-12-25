@@ -94,7 +94,7 @@ func (h *handler) GetWorkspaceRoadmapPreviewEntry(
 	ctx context.Context,
 	request api.GetWorkspaceRoadmapPreviewEntryRequestObject,
 ) (api.GetWorkspaceRoadmapPreviewEntryResponseObject, error) {
-	item, err := h.roadmaps.PreviewEntry(ctx, request.WorkspaceId, request.EntryId)
+	entry, err := h.roadmaps.PreviewEntry(ctx, request.WorkspaceId, request.EntryId)
 	if err != nil {
 		if problem, ok := problemFor(err); ok {
 			return problem, nil
@@ -104,7 +104,7 @@ func (h *handler) GetWorkspaceRoadmapPreviewEntry(
 	}
 
 	return api.GetWorkspaceRoadmapPreviewEntry200JSONResponse{
-		Body:    publicRoadmapItemDTO(item),
+		Body:    publicRoadmapEntryDTO(entry),
 		Headers: api.GetWorkspaceRoadmapPreviewEntry200ResponseHeaders{CacheControl: &publicRoadmapCache},
 	}, nil
 }
@@ -220,7 +220,7 @@ func (h *handler) GetPublicRoadmapEntry(
 	ctx context.Context,
 	request api.GetPublicRoadmapEntryRequestObject,
 ) (api.GetPublicRoadmapEntryResponseObject, error) {
-	item, err := h.publicRoadmaps.Entry(ctx, identity.Host(ctx), request.EntryId)
+	entry, err := h.publicRoadmaps.Entry(ctx, identity.Host(ctx), request.EntryId)
 	if err != nil {
 		if problem, ok := problemFor(err); ok {
 			return problem, nil
@@ -230,7 +230,7 @@ func (h *handler) GetPublicRoadmapEntry(
 	}
 
 	return api.GetPublicRoadmapEntry200JSONResponse{
-		Body:    publicRoadmapItemDTO(item),
+		Body:    publicRoadmapEntryDTO(entry),
 		Headers: api.GetPublicRoadmapEntry200ResponseHeaders{CacheControl: &publicRoadmapCache},
 	}, nil
 }

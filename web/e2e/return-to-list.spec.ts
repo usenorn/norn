@@ -94,21 +94,30 @@ test("preview and Dock enter from the right and settle immediately with reduced 
 		await expect(panel).toHaveCSS("animation-name", "none");
 		const end = await panel.boundingBox();
 		expect(start!.x).toBeGreaterThan(end!.x);
-		expect(start).toMatchObject({ y: end!.y, width: end!.width, height: end!.height });
+		expect(start!.y).toBeCloseTo(end!.y, 1);
+		expect(start!.width).toBeCloseTo(end!.width, 1);
+		expect(start!.height).toBeCloseTo(end!.height, 1);
 
 		await page.keyboard.press("Escape");
 		await expect(panel).toBeHidden();
 	}
 });
 
-test("Space previews the focused task and Enter opens it beside My tasks", async ({ page }) => {
+test("Space previews the focused task with its description and Enter opens it beside My tasks", async ({ page }) => {
 	await page.goto(at("/my-tasks"));
 	const task = page.locator("[data-row-anchor]").first();
 	const preview = page.getByRole("complementary", { name: "Issue preview" });
 
 	await task.focus();
+	const described = page.waitForResponse(
+		(answer) => /\/v1\/workspaces\/[^/]+\/issues\/[^/]+$/.test(new URL(answer.url()).pathname) && answer.ok()
+	);
+
 	await task.press("Space");
 	await expect(preview).toBeVisible();
+	await described;
+	await expect(preview.getByRole("status")).toHaveCount(0);
+	await expect(preview.getByRole("alert")).toHaveCount(0);
 	await page.keyboard.press("Escape");
 	await expect(preview).toBeHidden();
 	await task.press("Enter");
