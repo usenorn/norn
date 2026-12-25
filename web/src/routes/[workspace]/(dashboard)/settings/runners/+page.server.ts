@@ -48,11 +48,19 @@ function grouped(agents: MachineAgent[], machines: Runner[], folders: Folders[])
 		.sort((left, right) => right.machines.length - left.machines.length);
 }
 
-export const load: PageServerLoad = async ({ depends, route, locals }): Promise<RunnersPageData> => {
+export const load: PageServerLoad = async ({
+	depends,
+	route,
+	locals,
+	params,
+	url,
+}): Promise<RunnersPageData> => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace } = await locals.scope.reach();
-	const { now } = locals.scope;
+	const { workspace } = await scope.reach();
+	const { now } = scope;
 
 	const [runners, agents] = await Promise.all([
 		locals.api.GET("/workspaces/{workspaceId}/runners", {

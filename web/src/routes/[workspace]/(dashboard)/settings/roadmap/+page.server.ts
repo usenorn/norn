@@ -46,8 +46,10 @@ async function readView(api: Client<paths>, workspaceId: string): Promise<Roadma
 	return { kind: "ready", roadmap: roadmap.data, projects: projects.data ?? null };
 }
 
-export const load: PageServerLoad = async ({ depends, route, locals, url }) => {
-	const { workspace } = await locals.scope.reach();
+export const load: PageServerLoad = async ({ depends, route, locals, url, params }) => {
+	const scope = locals.scope({ params, url });
+
+	const { workspace } = await scope.reach();
 
 	depends(keys.page(route.id), keys.roadmap(workspace.id));
 

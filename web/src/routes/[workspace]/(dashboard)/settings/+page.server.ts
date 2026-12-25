@@ -22,12 +22,14 @@ type WorkspaceSettingsForm = Infer<typeof workspaceSettingsSchema>;
 const formId = "workspace-settings-form";
 const defaultTeamMessage = "That team cannot be the default.";
 
-export const load: PageServerLoad = async ({ depends, locals, route, url }) => {
+export const load: PageServerLoad = async ({ depends, locals, route, url, params }) => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
 	const [{ workspace }, teams] = await Promise.all([
-		locals.scope.reach(),
-		locals.scope.teams(),
+		scope.reach(),
+		scope.teams(),
 	]);
 	depends(keys.workspaceScope(workspace.id));
 	depends(keys.teams(workspace.id));

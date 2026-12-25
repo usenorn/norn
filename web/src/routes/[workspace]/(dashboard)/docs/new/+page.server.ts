@@ -3,13 +3,16 @@ import { message, setError, superValidate, type Infer } from "sveltekit-superfor
 import { zod4 } from "sveltekit-superforms/adapters";
 import { newDocFormId, newDocSchema } from "#lib/docs/doc-schema.js";
 import { docEditPath, readDocFailure, type Doc, type DocAudience, type DocFailure } from "#lib/docs/docs.js";
+import type { WorkspaceReach } from "#lib/workspace/scope.server.js";
 import type { Actions, PageServerLoad } from "./$types";
 
 type NewDocForm = Infer<typeof newDocSchema>;
 
-export const load: PageServerLoad = async ({ locals, url }) => {
+export const load: PageServerLoad = async ({ locals, url, params }) => {
+	const scope = locals.scope({ params, url });
+
 	const parentId = url.searchParams.get("parent") ?? "";
-	const parentDoc = parentId ? await docOf(locals, parentId) : undefined;
+	const parentDoc = parentId ? await docOf(locals.api, await scope.reach(), parentId) : undefined;
 
 	const form = await superValidate<NewDocForm, DocFailure>(zod4(newDocSchema), { id: newDocFormId });
 
@@ -22,9 +25,12 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	return { form, parentDoc };
 };
 
-async function docOf(locals: App.Locals, docId: string): Promise<Doc | undefined> {
-	const { workspace } = await locals.scope.reach();
-	const { data } = await locals.api.GET("/workspaces/{workspaceId}/docs/{docId}", {
+async function docOf(
+	api: App.Locals["api"],
+	{ workspace }: WorkspaceReach,
+	docId: string
+): Promise<Doc | undefined> {
+	const { data } = await api.GET("/workspaces/{workspaceId}/docs/{docId}", {
 		params: { path: { workspaceId: workspace.id, docId } },
 	});
 

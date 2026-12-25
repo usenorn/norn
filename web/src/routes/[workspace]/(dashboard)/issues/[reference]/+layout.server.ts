@@ -16,20 +16,22 @@ export const load: LayoutServerLoad = async ({
 	route,
 	isDataRequest,
 }) => {
+	const scope = locals.scope({ params, url });
+
 	const from = listReturn(url, params.workspace, "");
 	if (!from) return { queue: null };
 
 	const source = new URL(from, url.origin);
 	const [{ workspace, member }, teams, states, views] = await Promise.all([
-		locals.scope.reach(),
-		locals.scope.teams(),
-		locals.scope.states(),
-		locals.scope.views(),
+		scope.reach(),
+		scope.teams(),
+		scope.states(),
+		scope.views(),
 	]);
 	depends(keys.states(workspace.id));
 	depends(keys.teams(workspace.id));
 	depends(keys.views(workspace.id));
-	const { now } = locals.scope;
+	const { now } = scope;
 
 	depends(keys.page(route.id));
 	depends(keys.issues(workspace.id));

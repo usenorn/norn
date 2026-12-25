@@ -4,10 +4,12 @@ import { listMemories, readProjects } from "#lib/memories/memories.server.js";
 import { memoriesPreviewStates } from "./preview";
 import type { PageServerLoad } from "./$types";
 
-export const load: PageServerLoad = async ({ depends, route, locals, url }) => {
+export const load: PageServerLoad = async ({ depends, route, locals, url, params }) => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace } = await locals.scope.reach();
+	const { workspace } = await scope.reach();
 
 	depends(keys.memories(workspace.id));
 	depends(keys.projects(workspace.id));

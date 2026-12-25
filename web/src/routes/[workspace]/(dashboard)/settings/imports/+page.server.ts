@@ -18,10 +18,12 @@ type StartForm = Infer<typeof startImportSchema>;
 
 const startFormId = "start-import-form";
 
-export const load: PageServerLoad = async ({ depends, route, locals }) => {
+export const load: PageServerLoad = async ({ depends, route, locals, params, url }) => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace } = await locals.scope.reach();
+	const { workspace } = await scope.reach();
 	const view = await readImports(locals.api, workspace.id);
 	const form = await superValidate<StartForm, StartImportOutcome>(
 		{ sourceKind: view.kind === "sources" ? (view.sources[0]?.kind ?? "") : "", sourceLabel: "" },
@@ -53,7 +55,9 @@ async function readImports(api: Client<paths>, workspaceId: string): Promise<Imp
 }
 
 export const actions: Actions = {
-	start: async ({ locals, request }) => {
+	start: async ({ locals, request, params, url }) => {
+		const scope = locals.scope({ params, url });
+
 		const form = await superValidate<StartForm, StartImportOutcome>(
 			request,
 			zod4(startImportSchema),
@@ -62,7 +66,7 @@ export const actions: Actions = {
 
 		if (!form.valid) return fail(400, { form });
 
-		const { workspace } = await locals.scope.reach();
+		const { workspace } = await scope.reach();
 		const { data, error, response } = await locals.api.POST("/workspaces/{workspaceId}/imports", {
 			params: { path: { workspaceId: workspace.id } },
 			body: {

@@ -43,13 +43,15 @@ export const load: PageServerLoad = async ({
 	route,
 	url,
 }): Promise<{ panel: AgentPanel }> => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
 	const preview = import.meta.env.DEV
 		? agentRecordPreviewStates[url.searchParams.get("state") ?? ""]
 		: undefined;
 	const tab = preview?.tab ?? agentTab(url.searchParams);
-	const { workspace } = await locals.scope.reach();
+	const { workspace } = await scope.reach();
 	const path = { workspaceId: workspace.id, agentId: params.agentId };
 
 	switch (tab) {

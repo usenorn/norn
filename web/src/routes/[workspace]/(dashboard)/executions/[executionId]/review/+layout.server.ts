@@ -7,9 +7,11 @@ import type { LayoutServerLoad } from "./$types";
 export type ReviewDiffs = { diffs: Record<string, RepositoryDiff> };
 
 export const load: LayoutServerLoad = async ({ depends, locals, params, url }): Promise<ReviewDiffs> => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.executionDiffs(params.executionId));
 
-	const { workspace } = await locals.scope.reach();
+	const { workspace } = await scope.reach();
 
 	if (import.meta.env.DEV && reviewPreviewStates[url.searchParams.get("state") ?? ""]) {
 		return { diffs: {} };

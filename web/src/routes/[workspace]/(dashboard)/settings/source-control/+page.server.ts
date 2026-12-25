@@ -42,10 +42,18 @@ function unusable(
 	return { kind: found.response.status === 404 ? "expired" : "unavailable" };
 }
 
-export const load: PageServerLoad = async ({ depends, route, url, locals }): Promise<SourceControlPageData> => {
+export const load: PageServerLoad = async ({
+	depends,
+	route,
+	url,
+	locals,
+	params,
+}): Promise<SourceControlPageData> => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace } = await locals.scope.reach();
+	const { workspace } = await scope.reach();
 
 	const handle = url.searchParams.get("installations") ?? "";
 
@@ -118,7 +126,9 @@ export const load: PageServerLoad = async ({ depends, route, url, locals }): Pro
 };
 
 export const actions: Actions = {
-	connect: async ({ locals, request }) => {
+	connect: async ({ locals, request, params, url }) => {
+		const scope = locals.scope({ params, url });
+
 		const form = await superValidate<ConnectForm, SourceControlOutcome<SourceControlConnection>>(
 			request,
 			zod4(connectSourceControlSchema),
@@ -130,7 +140,7 @@ export const actions: Actions = {
 
 		if (!form.valid) return fail(400, { form });
 
-		const { workspace } = await locals.scope.reach();
+		const { workspace } = await scope.reach();
 		const { data, error, response } = await locals.api.POST(
 			"/workspaces/{workspaceId}/source-control/connections",
 			{

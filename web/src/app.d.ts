@@ -1,7 +1,7 @@
 import type { Client } from "openapi-fetch";
 import type { paths } from "#lib/api/dashboard.gen.js";
 import type { ActingSession, SignedInAccount } from "#lib/account/accounts.js";
-import type { WorkspaceScopeReader } from "#lib/workspace/scope.server.js";
+import type { WorkspaceScope } from "#lib/workspace/scope.server.js";
 
 declare global {
 	namespace App {
@@ -15,7 +15,7 @@ declare global {
 			apiAs: (slot: string) => Client<paths>;
 			signedIn: Promise<SignedInAccount[]>;
 			acting: Promise<string | null>;
-			scope: WorkspaceScopeReader;
+			scope: WorkspaceScope;
 			correlationId: string;
 		}
 		interface PageData {

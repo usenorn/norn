@@ -4,11 +4,19 @@ import { readAgents, readDoc } from "#lib/docs/docs.server.js";
 import { docHistoryPreviewStates } from "./preview";
 import type { LayoutServerLoad } from "./$types";
 
-export const load: LayoutServerLoad = async ({ depends, route, locals, params, url }): Promise<{ history: DocHistory }> => {
+export const load: LayoutServerLoad = async ({
+	depends,
+	route,
+	locals,
+	params,
+	url,
+}): Promise<{ history: DocHistory }> => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 	depends(keys.doc(params.docId));
 
-	const { workspace } = await locals.scope.reach();
+	const { workspace } = await scope.reach();
 
 	if (import.meta.env.DEV && docHistoryPreviewStates[url.searchParams.get("state") ?? ""]) {
 		return { history: { kind: "loading" } };

@@ -18,14 +18,16 @@ const formId = "register-agent-form";
 
 type AgentOutcome = { kind: "issued"; agent: Agent; value: string } | AgentFailure;
 
-export const load: PageServerLoad = async ({ depends, route, locals }) => {
+export const load: PageServerLoad = async ({ depends, route, locals, params, url }) => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
 	const [{ workspace, member }, teams, projects, members] = await Promise.all([
-		locals.scope.reach(),
-		locals.scope.teams(),
-		locals.scope.projects(),
-		locals.scope.members(),
+		scope.reach(),
+		scope.teams(),
+		scope.projects(),
+		scope.members(),
 	]);
 	depends(keys.members(workspace.id));
 	depends(keys.projects(workspace.id));

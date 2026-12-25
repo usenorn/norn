@@ -12,8 +12,10 @@ type TeamPath = { workspaceId: string; teamId: string };
 
 const settingsFormId = "team-settings-form";
 
-export const load: PageServerLoad = async ({ locals, params }) => {
-	const team = teamOf(await teamSettingsOf(locals.scope, params.teamKey));
+export const load: PageServerLoad = async ({ locals, params, url }) => {
+	const scope = locals.scope({ params, url });
+
+	const team = teamOf(await teamSettingsOf(scope, params.teamKey));
 	const form = await superValidate<TeamSettingsForm, TeamSettings>(
 		team ? teamSettingsValues(team) : null,
 		zod4(teamSettingsSchema),

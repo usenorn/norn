@@ -32,16 +32,24 @@ export type SCMIdentityPageData = {
 	form: Awaited<ReturnType<typeof mapForm>>;
 };
 
-export const load: PageServerLoad = async ({ depends, route, locals }): Promise<SCMIdentityPageData> => {
+export const load: PageServerLoad = async ({
+	depends,
+	route,
+	locals,
+	params,
+	url,
+}): Promise<SCMIdentityPageData> => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace } = await locals.scope.reach();
+	const { workspace } = await scope.reach();
 
 	const [identities, members, form] = await Promise.all([
 		locals.api.GET("/workspaces/{workspaceId}/source-control/identities", {
 			params: { path: { workspaceId: workspace.id } },
 		}),
-		locals.scope.members(),
+		scope.members(),
 		mapForm(),
 	]);
 
@@ -59,7 +67,9 @@ export const load: PageServerLoad = async ({ depends, route, locals }): Promise<
 };
 
 export const actions: Actions = {
-	map: async ({ locals, request }) => {
+	map: async ({ locals, request, params, url }) => {
+		const scope = locals.scope({ params, url });
+
 		const form = await superValidate<MapIdentityInput, SourceControlOutcome<SCMIdentity>>(
 			request,
 			zod4(mapIdentitySchema),
@@ -68,7 +78,7 @@ export const actions: Actions = {
 
 		if (!form.valid) return fail(400, { form });
 
-		const { workspace } = await locals.scope.reach();
+		const { workspace } = await scope.reach();
 		const { data, error, response } = await locals.api.POST(
 			"/workspaces/{workspaceId}/source-control/identities",
 			{ params: { path: { workspaceId: workspace.id } }, body: form.data }

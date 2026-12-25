@@ -29,10 +29,12 @@ const samlFormId = "saml-connection-form";
 
 const unreachable: SsoOutcome = { kind: "failed", failure: { kind: "unavailable" } };
 
-export const load: PageServerLoad = async ({ depends, route, locals }) => {
+export const load: PageServerLoad = async ({ depends, route, locals, params, url }) => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace } = await locals.scope.reach();
+	const { workspace } = await scope.reach();
 
 	const [configuration, enforcement, domains] = await Promise.all([
 		readConfiguration(locals.api, workspace.id),
@@ -91,7 +93,9 @@ async function readEnforcement(api: Client<paths>, workspaceId: string): Promise
 }
 
 export const actions: Actions = {
-	oidc: async ({ locals, request }) => {
+	oidc: async ({ locals, request, params, url }) => {
+		const scope = locals.scope({ params, url });
+
 		const form = await superValidate<OidcForm, SsoOutcome>(request, zod4(ssoConnectionSchema), {
 			id: oidcFormId,
 		});
@@ -102,7 +106,7 @@ export const actions: Actions = {
 
 		if (!form.valid) return fail(400, { form });
 
-		const { workspace } = await locals.scope.reach();
+		const { workspace } = await scope.reach();
 
 		const { data, error } = await locals.api.PUT("/workspaces/{workspaceId}/sso/oidc", {
 			params: { path: { workspaceId: workspace.id } },
@@ -141,14 +145,16 @@ export const actions: Actions = {
 		return message(form, { kind: "saved" });
 	},
 
-	saml: async ({ locals, request }) => {
+	saml: async ({ locals, request, params, url }) => {
+		const scope = locals.scope({ params, url });
+
 		const form = await superValidate<SamlForm, SsoOutcome>(request, zod4(samlConnectionSchema), {
 			id: samlFormId,
 		});
 
 		if (!form.valid) return fail(400, { form });
 
-		const { workspace } = await locals.scope.reach();
+		const { workspace } = await scope.reach();
 
 		const { data, error } = await locals.api.PUT("/workspaces/{workspaceId}/sso/saml", {
 			params: { path: { workspaceId: workspace.id } },

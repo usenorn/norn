@@ -50,10 +50,12 @@ function isFormField(field: string): field is AiProviderField {
 	return field in fieldMessages;
 }
 
-export const load: PageServerLoad = async ({ depends, route, locals, url }) => {
+export const load: PageServerLoad = async ({ depends, route, locals, url, params }) => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace } = await locals.scope.reach();
+	const { workspace } = await scope.reach();
 
 	const [view, instance] = await Promise.all([
 		readView(locals.api, workspace.id),

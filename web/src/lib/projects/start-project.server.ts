@@ -13,7 +13,7 @@ export function startProjectForm() {
 }
 
 export async function startProject(
-	{ locals, request }: Pick<RequestEvent, "locals" | "request">,
+	{ locals, params, request, url }: Pick<RequestEvent, "locals" | "params" | "request" | "url">,
 	teamKey?: string
 ) {
 	const form = await superValidate<{ name: string; slug: string }, string>(
@@ -27,9 +27,11 @@ export async function startProject(
 
 	if (slug === "") return setError(form, "slug", "Give the project an address.");
 
+	const scope = locals.scope({ params, url });
+
 	const [{ workspace }, teams] = await Promise.all([
-		locals.scope.reach(),
-		teamKey ? locals.scope.teams() : null,
+		scope.reach(),
+		teamKey ? scope.teams() : null,
 	]);
 	const team = teams?.find((candidate) => candidate.key === teamKey?.toUpperCase());
 

@@ -7,11 +7,19 @@ import type { LayoutServerLoad } from "./$types";
 
 type HistoryScope = { history: MemoryHistory; projects: ProjectSummary[] };
 
-export const load: LayoutServerLoad = async ({ depends, route, locals, params, url }): Promise<HistoryScope> => {
+export const load: LayoutServerLoad = async ({
+	depends,
+	route,
+	locals,
+	params,
+	url,
+}): Promise<HistoryScope> => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 	depends(keys.memory(params.memoryId));
 
-	const { workspace } = await locals.scope.reach();
+	const { workspace } = await scope.reach();
 
 	if (import.meta.env.DEV && memoryHistoryPreviewStates[url.searchParams.get("state") ?? ""]) {
 		return { history: { kind: "loading" }, projects: [] };

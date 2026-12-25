@@ -18,10 +18,12 @@ type CreateForm = Infer<typeof createWebhookSchema>;
 
 const createFormId = "create-webhook-form";
 
-export const load: PageServerLoad = async ({ depends, route, locals }) => {
+export const load: PageServerLoad = async ({ depends, route, locals, params, url }) => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace } = await locals.scope.reach();
+	const { workspace } = await scope.reach();
 	const [view, form] = await Promise.all([
 		readWebhooks(locals.api, workspace.id),
 		superValidate<CreateForm, CreateWebhookOutcome>(zod4(createWebhookSchema), {
@@ -45,7 +47,9 @@ async function readWebhooks(api: Client<paths>, workspaceId: string): Promise<We
 }
 
 export const actions: Actions = {
-	create: async ({ locals, request }) => {
+	create: async ({ locals, request, params, url }) => {
+		const scope = locals.scope({ params, url });
+
 		const form = await superValidate<CreateForm, CreateWebhookOutcome>(
 			request,
 			zod4(createWebhookSchema),
@@ -54,7 +58,7 @@ export const actions: Actions = {
 
 		if (!form.valid) return fail(400, { form });
 
-		const { workspace } = await locals.scope.reach();
+		const { workspace } = await scope.reach();
 		const { data, error, response } = await locals.api.POST("/workspaces/{workspaceId}/webhooks", {
 			params: { path: { workspaceId: workspace.id } },
 			body: {

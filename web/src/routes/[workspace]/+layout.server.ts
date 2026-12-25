@@ -33,8 +33,15 @@ export type WorkspaceScope = {
 	panels: PanelSizes;
 };
 
-export const load: LayoutServerLoad = async ({ cookies, depends, locals }): Promise<WorkspaceScope> => {
-	const { scope } = locals;
+export const load: LayoutServerLoad = async ({
+	cookies,
+	depends,
+	locals,
+	params,
+	url,
+}): Promise<WorkspaceScope> => {
+	const scope = locals.scope({ params, url });
+
 	const { workspace, workspaces, accounts, member } = await scope.reach();
 
 	cookies.set(lastWorkspaceCookie(member.id), workspace.slug, {

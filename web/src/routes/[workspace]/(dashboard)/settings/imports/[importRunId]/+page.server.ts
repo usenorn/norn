@@ -6,6 +6,7 @@ import {
 	type ImportTargets,
 } from "#lib/imports/imports.js";
 import { memberName } from "#lib/workspace/members.js";
+import type { WorkspaceScopeReader } from "#lib/workspace/scope.server.js";
 import type { PageServerLoad } from "./$types";
 
 export type ImportRunPageData = {
@@ -14,8 +15,11 @@ export type ImportRunPageData = {
 
 type Api = App.Locals["api"];
 
-async function targetsFor(locals: App.Locals, workspaceId: string): Promise<ImportTargets> {
-	const { api, scope } = locals;
+async function targetsFor(
+	api: Api,
+	scope: WorkspaceScopeReader,
+	workspaceId: string
+): Promise<ImportTargets> {
 	const [teams, members, labels, states, projects] = await Promise.all([
 		scope.teams(),
 		scope.members(),
@@ -75,10 +79,18 @@ async function reportView(
 	return { kind, run, report: report.data };
 }
 
-export const load: PageServerLoad = async ({ depends, route, locals, params }): Promise<ImportRunPageData> => {
+export const load: PageServerLoad = async ({
+	depends,
+	route,
+	locals,
+	params,
+	url,
+}): Promise<ImportRunPageData> => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace } = await locals.scope.reach();
+	const { workspace } = await scope.reach();
 	const path = { workspaceId: workspace.id, importRunId: params.importRunId };
 
 	const found = await locals.api.GET("/workspaces/{workspaceId}/imports/{importRunId}", {
@@ -106,7 +118,7 @@ export const load: PageServerLoad = async ({ depends, route, locals, params }): 
 				locals.api.GET("/workspaces/{workspaceId}/imports/{importRunId}/mappings", {
 					params: { path },
 				}),
-				targetsFor(locals, workspace.id),
+				targetsFor(locals.api, scope, workspace.id),
 			]);
 
 			if (!plan.data) return { view: { kind: "unavailable" } };

@@ -4,9 +4,11 @@ import { memoryHistoryPreviewStates } from "./preview";
 import type { PageServerLoad } from "./$types";
 
 export const load: PageServerLoad = async ({ depends, locals, params, parent, url }) => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.memory(params.memoryId));
 
-	const { workspace } = await locals.scope.reach();
+	const { workspace } = await scope.reach();
 
 	if (import.meta.env.DEV && memoryHistoryPreviewStates[url.searchParams.get("state") ?? ""]) {
 		return { chosen: undefined };

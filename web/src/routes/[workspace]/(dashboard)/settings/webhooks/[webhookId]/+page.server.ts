@@ -19,10 +19,12 @@ type EditForm = Infer<typeof editWebhookSchema>;
 
 const editFormId = "edit-webhook-form";
 
-export const load: PageServerLoad = async ({ depends, route, locals, params }) => {
+export const load: PageServerLoad = async ({ depends, route, locals, params, url }) => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace } = await locals.scope.reach();
+	const { workspace } = await scope.reach();
 	const view = await readWebhook(locals.api, workspace.id, params.webhookId);
 	const form = await superValidate<EditForm, SaveWebhookOutcome>(
 		view.kind === "detail" ? { url: view.webhook.url, events: view.webhook.events } : undefined,
@@ -61,7 +63,9 @@ async function readWebhook(
 }
 
 export const actions: Actions = {
-	save: async ({ locals, params, request }) => {
+	save: async ({ locals, params, request, url }) => {
+		const scope = locals.scope({ params, url });
+
 		const form = await superValidate<EditForm, SaveWebhookOutcome>(
 			request,
 			zod4(editWebhookSchema),
@@ -70,7 +74,7 @@ export const actions: Actions = {
 
 		if (!form.valid) return fail(400, { form });
 
-		const { workspace } = await locals.scope.reach();
+		const { workspace } = await scope.reach();
 		const { data, error, response } = await locals.api.PATCH(
 			"/workspaces/{workspaceId}/webhooks/{webhookId}",
 			{

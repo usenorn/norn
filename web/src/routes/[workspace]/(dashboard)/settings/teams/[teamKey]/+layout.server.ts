@@ -3,11 +3,13 @@ import { settingsFor, type TeamSettings } from "#lib/team/team-settings.js";
 import { managesTeams } from "#lib/workspace/members.js";
 import type { LayoutServerLoad } from "./$types";
 
-export const load: LayoutServerLoad = async ({ depends, params, locals }) => {
+export const load: LayoutServerLoad = async ({ depends, params, locals, url }) => {
+	const scope = locals.scope({ params, url });
+
 	const [{ member, workspace }, teams, members] = await Promise.all([
-		locals.scope.reach(),
-		locals.scope.teams(),
-		locals.scope.members(),
+		scope.reach(),
+		scope.teams(),
+		scope.members(),
 	]);
 	depends(keys.teams(workspace.id));
 	depends(keys.members(workspace.id));

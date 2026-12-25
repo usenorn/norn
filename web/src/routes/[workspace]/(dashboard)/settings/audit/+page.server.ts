@@ -18,11 +18,14 @@ export const load: PageServerLoad = async ({
 	route,
 	locals,
 	url,
+	params,
 }): Promise<AuditPageData> => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
 	const filters = auditFilters(url.searchParams);
-	const { workspace } = await locals.scope.reach();
+	const { workspace } = await scope.reach();
 	const { data, error, response } = await locals.api.GET("/workspaces/{workspaceId}/audit", {
 		params: {
 			path: { workspaceId: workspace.id },

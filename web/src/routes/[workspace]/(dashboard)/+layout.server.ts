@@ -2,8 +2,10 @@ import { keys } from "#lib/api/keys.js";
 import { waitingTotal } from "#lib/triage/triage.js";
 import type { LayoutServerLoad } from "./$types";
 
-export const load: LayoutServerLoad = async ({ depends, locals }) => {
-	const { workspace } = await locals.scope.reach();
+export const load: LayoutServerLoad = async ({ depends, locals, params, url }) => {
+	const scope = locals.scope({ params, url });
+
+	const { workspace } = await scope.reach();
 
 	depends(keys.triage(workspace.id));
 	depends(keys.inbox(workspace.id));

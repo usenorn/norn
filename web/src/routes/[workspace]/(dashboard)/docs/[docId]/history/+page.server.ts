@@ -10,9 +10,11 @@ import type { Actions, PageServerLoad } from "./$types";
 type RestoreForm = Infer<typeof restoreDocSchema>;
 
 export const load: PageServerLoad = async ({ depends, locals, params, parent, url }) => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.doc(params.docId));
 
-	const { workspace } = await locals.scope.reach();
+	const { workspace } = await scope.reach();
 	const restoreForm = await superValidate<RestoreForm, DocFailure>(zod4(restoreDocSchema), { id: restoreFormId });
 
 	if (import.meta.env.DEV && docHistoryPreviewStates[url.searchParams.get("state") ?? ""]) {

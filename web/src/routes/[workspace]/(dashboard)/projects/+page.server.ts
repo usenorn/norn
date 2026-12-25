@@ -7,14 +7,22 @@ import type { Actions, PageServerLoad } from "./$types";
 
 export type ProjectsData = { listing: ProjectListing; form: StartProjectForm };
 
-export const load: PageServerLoad = async ({ depends, route, locals, params, url }): Promise<ProjectsData> => {
+export const load: PageServerLoad = async ({
+	depends,
+	route,
+	locals,
+	params,
+	url,
+}): Promise<ProjectsData> => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
 	const form = await startProjectForm();
 
 	const [{ workspace }, teams] = await Promise.all([
-		locals.scope.reach(),
-		locals.scope.teams(),
+		scope.reach(),
+		scope.teams(),
 	]);
 	depends(keys.teams(workspace.id));
 

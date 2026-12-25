@@ -5,9 +5,11 @@ import { memoryPreviewStates } from "./preview";
 import type { PageServerLoad } from "./$types";
 
 export const load: PageServerLoad = async ({ depends, route, locals, params, url }) => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace } = await locals.scope.reach();
+	const { workspace } = await scope.reach();
 
 	depends(keys.memory(params.memoryId));
 	depends(keys.projects(workspace.id));

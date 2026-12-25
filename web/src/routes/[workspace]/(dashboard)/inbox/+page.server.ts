@@ -7,10 +7,18 @@ export type InboxPageData = {
 	filter: InboxFilter;
 };
 
-export const load: PageServerLoad = async ({ depends, route, locals, url }): Promise<InboxPageData> => {
+export const load: PageServerLoad = async ({
+	depends,
+	route,
+	locals,
+	url,
+	params,
+}): Promise<InboxPageData> => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace } = await locals.scope.reach();
+	const { workspace } = await scope.reach();
 
 	depends(keys.inbox(workspace.id));
 

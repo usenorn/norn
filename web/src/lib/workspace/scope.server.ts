@@ -1,6 +1,6 @@
 import { signInFor } from "#lib/auth/return-to.js";
 import { error, redirect, type RequestEvent } from "@sveltejs/kit";
-import { reachOfSlug, withSlot, type SignedInAccount } from "#lib/account/accounts.js";
+import { reachOfSlug, sessionParam, withSlot, type SignedInAccount } from "#lib/account/accounts.js";
 import { apiForEvent } from "#lib/api/server.js";
 import type { components } from "#lib/api/dashboard.gen.js";
 import type { TeamCycle } from "#lib/cycles/cycles.js";
@@ -36,6 +36,10 @@ export type WorkspaceScopeReader = {
 };
 
 const sharedMemberLimit = 200;
+
+type AskedOf = { params: { workspace?: string }; url: URL };
+
+export type WorkspaceScope = (asked: AskedOf) => WorkspaceScopeReader;
 
 function once<T>(read: () => Promise<T>): () => Promise<T> {
 	let held: Promise<T> | undefined;
@@ -108,7 +112,7 @@ async function reachOf(event: RequestEvent): Promise<WorkspaceReach> {
 	};
 }
 
-export function workspaceScope(event: RequestEvent): WorkspaceScopeReader {
+function readerOf(event: RequestEvent): WorkspaceScopeReader {
 	const reach = once(() => reachOf(event));
 	const path = async () => ({ workspaceId: (await reach()).workspace.id });
 	const api = () => event.locals.api;
@@ -176,5 +180,19 @@ export function workspaceScope(event: RequestEvent): WorkspaceScopeReader {
 
 			return data ?? [];
 		}),
+	};
+}
+
+// SvelteKit runs a load again only when something the load itself read has changed, and it cannot see
+// what is read from the request held here. Reading the workspace and the account slot through the
+// load's own arguments is what makes switching either of them load everything again.
+export function workspaceScope(event: RequestEvent): WorkspaceScope {
+	const reader = readerOf(event);
+
+	return ({ params, url }) => {
+		void params.workspace;
+		void url.searchParams.get(sessionParam);
+
+		return reader;
 	};
 }

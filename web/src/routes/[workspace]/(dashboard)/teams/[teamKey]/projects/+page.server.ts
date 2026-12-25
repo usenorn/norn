@@ -11,14 +11,22 @@ export type TeamProjectsData = {
 	team: { id: string; name: string };
 };
 
-export const load: PageServerLoad = async ({ depends, route, locals, params, url }): Promise<TeamProjectsData> => {
+export const load: PageServerLoad = async ({
+	depends,
+	route,
+	locals,
+	params,
+	url,
+}): Promise<TeamProjectsData> => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
 	const form = await startProjectForm();
 
 	const [{ workspace }, teams] = await Promise.all([
-		locals.scope.reach(),
-		locals.scope.teams(),
+		scope.reach(),
+		scope.teams(),
 	]);
 	depends(keys.teams(workspace.id));
 

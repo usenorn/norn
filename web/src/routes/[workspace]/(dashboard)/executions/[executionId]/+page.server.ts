@@ -7,9 +7,11 @@ import type { PageServerLoad } from "./$types";
 export type RunPageData = { run: RunView };
 
 export const load: PageServerLoad = async ({ depends, route, locals, params, url }): Promise<RunPageData> => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace } = await locals.scope.reach();
+	const { workspace } = await scope.reach();
 
 	if (import.meta.env.DEV && runPreviewStates[url.searchParams.get("state") ?? ""]) {
 		return { run: { kind: "loading" } };

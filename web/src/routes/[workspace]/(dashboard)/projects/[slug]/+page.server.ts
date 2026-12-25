@@ -20,10 +20,18 @@ const unavailable: ProjectPageData = {
 	progress: undefined,
 };
 
-export const load: PageServerLoad = async ({ depends, route, locals, params, url }): Promise<ProjectPageData> => {
+export const load: PageServerLoad = async ({
+	depends,
+	route,
+	locals,
+	params,
+	url,
+}): Promise<ProjectPageData> => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace } = await locals.scope.reach();
+	const { workspace } = await scope.reach();
 
 	depends(keys.projects(workspace.id));
 	depends(keys.issues(workspace.id));

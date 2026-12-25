@@ -13,16 +13,19 @@ import { membersPreviewStates } from "./preview";
 import type { PageServerLoad } from "./$types";
 
 export type MembersData = {
+	now: string;
 	listing: MemberListing;
 	query: string;
 	segment: MemberSegment;
 	removal: MemberRemoval;
 };
 
-export const load: PageServerLoad = async ({ depends, route, locals, url }): Promise<MembersData> => {
+export const load: PageServerLoad = async ({ depends, route, locals, url, params }): Promise<MembersData> => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace } = await locals.scope.reach();
+	const { workspace } = await scope.reach();
 
 	depends(keys.members(workspace.id));
 
@@ -31,7 +34,7 @@ export const load: PageServerLoad = async ({ depends, route, locals, url }): Pro
 	const leaving = url.searchParams.get("remove");
 
 	if (import.meta.env.DEV && membersPreviewStates[url.searchParams.get("state") ?? ""]) {
-		return { listing: { kind: "loading" }, query, segment, removal: { kind: "closed" } };
+		return { now: scope.now, listing: { kind: "loading" }, query, segment, removal: { kind: "closed" } };
 	}
 
 	const [members, preflight] = await Promise.all([
@@ -49,6 +52,7 @@ export const load: PageServerLoad = async ({ depends, route, locals, url }): Pro
 	]);
 
 	return {
+		now: scope.now,
 		listing: listingFor(members.data, query),
 		query,
 		segment,

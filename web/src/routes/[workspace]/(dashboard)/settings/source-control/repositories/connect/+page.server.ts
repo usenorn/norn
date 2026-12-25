@@ -34,10 +34,12 @@ export type ConnectRepositoriesPageData = {
 	teams: { id: string; key: string; name: string }[];
 };
 
-export const load: PageServerLoad = async ({ depends, route, url, locals }) => {
+export const load: PageServerLoad = async ({ depends, route, url, locals, params }) => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace } = await locals.scope.reach();
+	const { workspace } = await scope.reach();
 
 	depends(keys.sourceControlConnect(workspace.id));
 
@@ -48,7 +50,7 @@ export const load: PageServerLoad = async ({ depends, route, url, locals }) => {
 		locals.api.GET("/workspaces/{workspaceId}/source-control/repositories", {
 			params: { path: { workspaceId: workspace.id } },
 		}),
-		locals.scope.teams(),
+		scope.teams(),
 	]);
 
 	const reachable = (teams ?? []).map((team) => ({
@@ -87,7 +89,9 @@ export const load: PageServerLoad = async ({ depends, route, url, locals }) => {
 };
 
 export const actions: Actions = {
-	default: async ({ request, locals, params }) => {
+	default: async ({ request, locals, params, url }) => {
+		const scope = locals.scope({ params, url });
+
 		const form = await superValidate<ConnectRepositoriesInput, ConnectRepositoriesOutcome>(
 			request,
 			zod4(connectRepositoriesSchema),
@@ -96,7 +100,7 @@ export const actions: Actions = {
 
 		if (!form.valid) return fail(400, { form });
 
-		const { workspace } = await locals.scope.reach();
+		const { workspace } = await scope.reach();
 		const { connectionId, fullNames, mirrorLabel, teamId, pathPrefix } = form.data;
 
 		const connect = async (fullName: string): Promise<RefusedRepository | null> => {

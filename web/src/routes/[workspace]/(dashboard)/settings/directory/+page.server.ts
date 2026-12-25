@@ -6,10 +6,18 @@ export type DirectoryPageData = {
 	view: DirectoryView;
 };
 
-export const load: PageServerLoad = async ({ depends, route, locals }): Promise<DirectoryPageData> => {
+export const load: PageServerLoad = async ({
+	depends,
+	route,
+	locals,
+	params,
+	url,
+}): Promise<DirectoryPageData> => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace } = await locals.scope.reach();
+	const { workspace } = await scope.reach();
 
 	const path = { workspaceId: workspace.id };
 	const [availability, settings, runs] = await Promise.all([

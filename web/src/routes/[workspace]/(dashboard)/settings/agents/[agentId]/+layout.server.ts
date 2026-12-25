@@ -17,7 +17,9 @@ export const load: LayoutServerLoad = async ({
 	untrack,
 	url,
 }): Promise<AgentRecordData> => {
-	const { workspace } = await locals.scope.reach();
+	const scope = locals.scope({ params, url });
+
+	const { workspace } = await scope.reach();
 
 	depends(keys.agent(workspace.id, params.agentId));
 

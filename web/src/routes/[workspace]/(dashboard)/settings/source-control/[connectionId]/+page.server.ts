@@ -25,10 +25,18 @@ export type SourceControlDetailPageData = {
 	form: Awaited<ReturnType<typeof tokenForm>>;
 };
 
-export const load: PageServerLoad = async ({ depends, route, params, locals }): Promise<SourceControlDetailPageData> => {
+export const load: PageServerLoad = async ({
+	depends,
+	route,
+	params,
+	locals,
+	url,
+}): Promise<SourceControlDetailPageData> => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace } = await locals.scope.reach();
+	const { workspace } = await scope.reach();
 
 	const [connection, repositories, application, form] = await Promise.all([
 		locals.api.GET("/workspaces/{workspaceId}/source-control/connections/{connectionId}", {
@@ -70,7 +78,9 @@ export const load: PageServerLoad = async ({ depends, route, params, locals }): 
 };
 
 export const actions: Actions = {
-	replaceToken: async ({ locals, params, request }) => {
+	replaceToken: async ({ locals, params, request, url }) => {
+		const scope = locals.scope({ params, url });
+
 		const form = await superValidate<ReplaceTokenInput, SourceControlOutcome<SourceControlConnection>>(
 			request,
 			zod4(replaceTokenSchema),
@@ -82,7 +92,7 @@ export const actions: Actions = {
 
 		if (!form.valid) return fail(400, { form });
 
-		const { workspace } = await locals.scope.reach();
+		const { workspace } = await scope.reach();
 		const { data, error } = await locals.api.PUT(
 			"/workspaces/{workspaceId}/source-control/connections/{connectionId}/token",
 			{

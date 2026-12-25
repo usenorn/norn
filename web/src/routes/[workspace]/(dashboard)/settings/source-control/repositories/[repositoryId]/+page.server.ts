@@ -25,10 +25,18 @@ export type SourceControlRepositoryPageData = {
 	form: Awaited<ReturnType<typeof routeForm>>;
 };
 
-export const load: PageServerLoad = async ({ depends, route, params, locals }): Promise<SourceControlRepositoryPageData> => {
+export const load: PageServerLoad = async ({
+	depends,
+	route,
+	params,
+	locals,
+	url,
+}): Promise<SourceControlRepositoryPageData> => {
+	const scope = locals.scope({ params, url });
+
 	depends(keys.page(route.id));
 
-	const { workspace } = await locals.scope.reach();
+	const { workspace } = await scope.reach();
 	const path = { workspaceId: workspace.id, repositoryId: params.repositoryId };
 
 	const [repositories, connections, routes, deliveries, teams, form] = await Promise.all([
@@ -46,7 +54,7 @@ export const load: PageServerLoad = async ({ depends, route, params, locals }): 
 			"/workspaces/{workspaceId}/source-control/repositories/{repositoryId}/deliveries",
 			{ params: { path } },
 		),
-		locals.scope.teams(),
+		scope.teams(),
 		routeForm(),
 	]);
 
@@ -90,7 +98,9 @@ export const load: PageServerLoad = async ({ depends, route, params, locals }): 
 };
 
 export const actions: Actions = {
-	addRoute: async ({ locals, params, request }) => {
+	addRoute: async ({ locals, params, request, url }) => {
+		const scope = locals.scope({ params, url });
+
 		const form = await superValidate<AddRouteInput, SourceControlOutcome<SourceControlRoute>>(
 			request,
 			zod4(addRouteSchema),
@@ -99,7 +109,7 @@ export const actions: Actions = {
 
 		if (!form.valid) return fail(400, { form });
 
-		const { workspace } = await locals.scope.reach();
+		const { workspace } = await scope.reach();
 		const { data, error, response } = await locals.api.POST(
 			"/workspaces/{workspaceId}/source-control/repositories/{repositoryId}/routes",
 			{

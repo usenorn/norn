@@ -6,8 +6,10 @@ import type { LayoutServerLoad } from "./$types";
 
 export type DocsScope = { tree: DocTree; reachable: ProjectSummary[] };
 
-export const load: LayoutServerLoad = async ({ depends, locals }): Promise<DocsScope> => {
-	const { workspace } = await locals.scope.reach();
+export const load: LayoutServerLoad = async ({ depends, locals, params, url }): Promise<DocsScope> => {
+	const scope = locals.scope({ params, url });
+
+	const { workspace } = await scope.reach();
 
 	depends(keys.docs(workspace.id));
 	depends(keys.projects(workspace.id));
