@@ -25,7 +25,8 @@
 	let resuming = false;
 
 	beforeNavigate((navigation) => {
-		if (resuming || !(bar.kind === "unsaved" || conflict)) return;
+		if (resuming || bar.kind === "hidden") return;
+		if (saving && navigation.type === "goto") return;
 		if (navigation.to?.url.pathname === navigation.from?.url.pathname) return;
 
 		navigation.cancel();
@@ -34,6 +35,10 @@
 
 	afterNavigate(() => {
 		resuming = false;
+	});
+
+	$effect(() => {
+		if (bar.kind === "hidden" && !failed && destination) void abandon();
 	});
 
 	async function abandon(): Promise<null> {
@@ -49,7 +54,7 @@
 
 <ConfirmDialog
 	bind:open={
-		() => destination !== null,
+		() => destination !== null && !saving,
 		(open) => {
 			if (!open) destination = null;
 		}

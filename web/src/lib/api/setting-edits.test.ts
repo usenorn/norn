@@ -1,4 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
+
+const around = vi.hoisted(() => ({
+	page: { url: new URL("https://norn.test/northwind/settings/webhooks") },
+	raised: [] as string[],
+}));
+
+vi.mock("$app/state", () => ({ page: around.page }));
+vi.mock("#lib/toast/toasts.js", () => ({
+	showFailure: (line: string) => around.raised.push(line),
+}));
+
 import { unknownLine, type ApiResult } from "./attempt.js";
 import { SettingEdits } from "./setting-edits.svelte.js";
 
@@ -84,5 +95,17 @@ describe("editing a setting one control at a time", () => {
 		expect(line).toBe(unknownLine);
 		expect(edits.saving("agents")).toBe(false);
 		expect(refresh).toHaveBeenCalledTimes(1);
+	});
+
+	it("raises a refusal that lands after its screen was left", async () => {
+		const edits = new SettingEdits<Rules>(async () => {});
+		const answer = held();
+		const asked = edits.perform(turnOn("agents", () => answer.asked));
+
+		around.page.url = new URL("https://norn.test/northwind/issues");
+		answer.answer({ error: { status: 403 }, response: new Response(null, { status: 403 }) });
+		await asked;
+
+		expect(around.raised).toEqual(["Not allowed."]);
 	});
 });

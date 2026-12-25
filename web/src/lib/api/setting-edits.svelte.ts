@@ -1,3 +1,5 @@
+import { page } from "$app/state";
+import { showFailure } from "#lib/toast/toasts.js";
 import { attempt, unknownLine, type ApiResult } from "./attempt.js";
 import { Overlay } from "./overlay.svelte.js";
 import { Turns } from "./turns.js";
@@ -42,6 +44,7 @@ export class SettingEdits<T extends object> {
 	}
 
 	async perform<R>(edit: SettingEdit<T, R>): Promise<string | null> {
+		const asked = page.url.pathname;
 		const id = this.#overlay.begin(edit.change ?? unchanged);
 
 		this.#saving = [...this.#saving, edit.control];
@@ -70,6 +73,8 @@ export class SettingEdits<T extends object> {
 		const line = outcome.kind === "unknown" ? unknownLine : edit.refused(outcome.problem);
 
 		this.#failures = { ...this.#failures, [edit.control]: line };
+
+		if (page.url.pathname !== asked) showFailure(line);
 
 		return line;
 	}
