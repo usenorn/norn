@@ -142,3 +142,20 @@ test("a replaced secret survives a save, and removing asks first", async ({ page
 	await expect(page).toHaveURL(/\/settings\/webhooks$/);
 	await expect(page.getByRole("link", { name: "Replaced" })).toHaveCount(0);
 });
+
+test("an undo refused after leaving the subscription is said out loud", async ({ page }) => {
+	const url = await subscribed(page, "Left behind");
+	const change = new RegExp(`/v1/workspaces/${fixture().workspaceId}/webhooks/[^/]+$`);
+
+	await page.goto(url);
+	await button(page, "Turn off").click();
+
+	const undoing = page.getByRole("button", { name: "Undo" });
+
+	await expect(undoing).toBeVisible();
+	await page.getByRole("link", { name: "Webhooks", exact: true }).first().click();
+	await expect(page).toHaveURL(/\/settings\/webhooks$/);
+	await refuse(page, change, 403);
+	await undoing.click();
+	await expect(page.getByText("The subscription is still turned off.")).toBeVisible();
+});

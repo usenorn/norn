@@ -254,3 +254,55 @@ test("a code change rule and the branch name save in place and explain a refusal
 	await expect(template).toHaveValue("{reference}-{title}");
 	await expect(merged).toHaveValue(chosen);
 });
+
+test("a second team that is refused says so instead of repeating the first one's success", async ({
+	page,
+}) => {
+	await page.goto(at("/settings/teams?new"));
+	await page.getByLabel("Team name").fill("Taken first");
+	await page.getByLabel("Key").fill("TKN");
+	await page.getByRole("button", { name: "Create team" }).click();
+	await expect(page.getByText("Taken first is ready")).toBeVisible();
+
+	await page.getByRole("link", { name: "New team" }).click();
+	await page.getByLabel("Team name").fill("Taken second");
+	await page.getByLabel("Key").fill("TKN");
+	await page.getByRole("button", { name: "Create team" }).click();
+	await expect(page.getByText("TKN is already used in this workspace.")).toBeVisible();
+	await expect(page.getByText("Taken first is ready")).toHaveCount(0);
+	await expect(page.getByLabel("Team name")).toHaveValue("Taken second");
+
+	await page.getByRole("link", { name: "General", exact: true }).first().click();
+	await page
+		.getByRole("alertdialog", { name: "Leave without saving?" })
+		.getByRole("button", { name: "Cancel" })
+		.click();
+	await expect(page.getByLabel("Team name")).toHaveValue("Taken second");
+});
+
+test("a state dialog stays open while it saves, so a refusal is read where it was typed", async ({
+	page,
+}) => {
+	await teamAt(page, "HELD", "states");
+
+	const saving = /\/teams\/[^/]+\/states$/;
+
+	await refuse(page, saving, 403);
+
+	const release = await hold(page, saving);
+
+	await page.getByRole("button", { name: "Add a state" }).click();
+
+	const dialog = page.getByRole("dialog", { name: "Add a state" });
+
+	await dialog.getByLabel("Name").fill("Refused state");
+	await dialog.getByRole("button", { name: "Add state" }).click();
+	await expect(dialog.getByLabel("Name")).toBeDisabled();
+	await page.keyboard.press("Escape");
+	await expect(dialog).toBeVisible();
+	release();
+	await expect(dialog.getByRole("alert")).toBeVisible();
+	await expect(dialog.getByLabel("Name")).toHaveValue("Refused state");
+	await page.keyboard.press("Escape");
+	await expect(dialog).toHaveCount(0);
+});

@@ -140,6 +140,10 @@ test("a logo shows while it uploads and leaves an unsaved name alone", async ({ 
 	await expect(field).toHaveValue(`${name} draft`);
 
 	await main.getByRole("button", { name: "Remove" }).click();
+	await page
+		.getByRole("alertdialog", { name: "Remove the logo?" })
+		.getByRole("button", { name: "Remove logo" })
+		.click();
 	await expect(main.locator("img")).toHaveCount(0);
 	await expect(main.getByRole("button", { name: "Remove" })).toBeDisabled();
 	await expect(field).toHaveValue(`${name} draft`);

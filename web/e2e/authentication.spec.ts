@@ -88,11 +88,30 @@ test("requiring sign-on too early explains itself without locking the page", asy
 	const release = await hold(page, /\/auth-policy$/);
 
 	await require.click();
-	await expect(require).toHaveAttribute("aria-busy", "true");
-	await expect(page.getByRole("button", { name: "Add domain" })).toBeEnabled();
+
+	const dialog = page.getByRole("alertdialog", { name: "Require single sign-on?" });
+	const confirm = dialog.getByRole("button", { name: "Require single sign-on" });
+
+	await confirm.click();
+	await expect(confirm).toHaveAttribute("aria-busy", "true");
 	release();
+	await expect(dialog).toHaveCount(0);
 	await expect(page.getByText(/Test the connection first/)).toBeVisible();
 	await expect(require).toBeEnabled();
+});
+
+test("a pasted SAML draft survives a look at the other protocol", async ({ page }) => {
+	await page.goto(at("/settings/authentication"));
+	await page.getByText("Provider configuration", { exact: true }).click();
+	await page.getByRole("button", { name: "SAML 2.0" }).click();
+
+	const draft = page.getByLabel(/^(Metadata address|Provider metadata)$/).first();
+
+	await draft.fill("https://login.example.com/metadata");
+	await page.getByRole("button", { name: "OpenID Connect" }).click();
+	await expect(draft).toBeHidden();
+	await page.getByRole("button", { name: "SAML 2.0" }).click();
+	await expect(draft).toHaveValue("https://login.example.com/metadata");
 });
 
 test("a domain joins the list at once and is removed after asking", async ({ page }) => {

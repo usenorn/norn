@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { at } from "./fixture";
-import { hold, refuse } from "./queues";
+import { hold, refuse, writeAs } from "./queues";
 
 test.describe.configure({ mode: "serial" });
 
@@ -172,4 +172,49 @@ test("waiting on a run asks only for the run, and survives a poll that fails", a
 	});
 	expect(polls).toBeGreaterThan(1);
 	expect(reloads).toBe(1);
+});
+
+test("what is typed for the next import stays while another one is working", async ({ page }) => {
+	const tag = `busy${Date.now().toString(36)}`;
+
+	await started(page, "Long one");
+	await page.locator("input[type=file]").setInputFiles(file("rows.csv", rows(30_000, tag)));
+	await button(page, "Upload and read the columns").click();
+	await button(page, "Read this file into Norn").click();
+	await expect(page.getByRole("heading", { name: "Reading the source" })).toBeVisible();
+
+	await page.goto(at("/settings/imports"));
+	await page.locator("summary", { hasText: "Start an import" }).click();
+
+	const source = page.getByLabel("Where the backlog is coming from");
+
+	await source.click();
+	await page.getByRole("option", { name: "CSV file" }).click();
+	await page.getByLabel("Name this run").fill("Typed meanwhile");
+	await page.waitForResponse((answer) => answer.url().includes("__data.json"));
+	await page.waitForTimeout(500);
+	await expect(page.getByLabel("Name this run")).toHaveValue("Typed meanwhile");
+	await expect(source).toHaveText(/CSV file/);
+});
+
+test("states that share a name are told apart from the keyboard", async ({ page }) => {
+	await writeAs(page, "post", "/teams", { key: "TWIN", name: "Twin" });
+	await started(page, "Same names");
+	await page.locator("input[type=file]").setInputFiles(file("rows.csv", rows(2, "twin")));
+	await button(page, "Upload and read the columns").click();
+	await button(page, "Read this file into Norn").click();
+	await button(page, "Decide what becomes what").click({ timeout: 30_000 });
+
+	await page.getByLabel("What to do with Todo", { exact: true }).click();
+	await page.getByRole("option", { name: "Use one already here" }).click();
+	await page.getByLabel("What Todo becomes", { exact: true }).click();
+	await page.getByPlaceholder("Search").fill("Todo");
+
+	const offered = page.getByRole("option", { name: /^Todo/ });
+
+	expect(await offered.count()).toBeGreaterThan(1);
+	await expect(page.getByRole("option", { selected: true })).toHaveCount(1);
+	await page.keyboard.press("ArrowDown");
+	await expect(offered.nth(1)).toHaveAttribute("aria-selected", "true");
+	await expect(page.getByRole("option", { selected: true })).toHaveCount(1);
 });

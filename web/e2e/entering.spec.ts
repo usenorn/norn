@@ -179,6 +179,11 @@ test.describe("on a signed-in account", () => {
 		await page.getByRole("button", { name: "Mint token" }).click();
 		await expect(page.getByText(`Copy ${name} now`)).toBeVisible();
 
+		const secret = page.getByRole("region", { name: `Copy ${name} now` });
+
+		await expect(secret).toBeFocused();
+		await expect(secret).toBeInViewport();
+
 		const row = page.getByRole("listitem").filter({ hasText: name });
 
 		await expect(row).toBeVisible();

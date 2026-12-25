@@ -97,3 +97,21 @@ test("a registration that was closed keeps what was typed, and the new agent joi
 	await open.click();
 	await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue("");
 });
+
+test("an agent registered on the page itself shows its credential and joins the list", async ({
+	page,
+}) => {
+	const name = `inline-${Date.now().toString(36)}`;
+
+	await page.goto(at("/settings/agents?register=1"));
+	await page.getByLabel("Name", { exact: true }).fill(name);
+	await page.getByLabel("Read issues and memory").click();
+	await page.getByRole("button", { name: "Register agent" }).click();
+
+	const credential = page.getByTestId("agent-credential");
+
+	await expect(credential).toBeVisible();
+	await expect(page.getByRole("region", { name: `Copy ${name}'s credential now` })).toBeFocused();
+	await page.getByRole("link", { name: "I have copied it" }).click();
+	await expect(row(page, name)).toBeVisible();
+});
