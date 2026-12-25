@@ -73,7 +73,7 @@ test("a screen with no list of its own says the issue is being created", async (
 
 	release();
 
-	await expect(page.getByText(/^Created BIL-/)).toBeVisible();
+	await expect(page.getByText(/^Created [A-Z]+-\d+/)).toBeVisible();
 	await expect(page.getByText(`Creating “${typed}”`)).toBeHidden();
 });
 
@@ -88,7 +88,7 @@ test("a brief outage is retried with the same key and nobody notices", async ({ 
 	await title(page).fill(typed);
 	await page.keyboard.press("ControlOrMeta+Enter");
 
-	await expect(page.getByText(/^Created BIL-/)).toBeVisible();
+	await expect(page.getByText(/^Created [A-Z]+-\d+/)).toBeVisible();
 	expect(keys).toHaveLength(2);
 	expect(new Set(keys).size).toBe(1);
 });
@@ -113,7 +113,7 @@ test("an outage that lasts gives the form back, and trying again cannot file it 
 	await expect(dialog(page).getByRole("alert").filter({ hasText: "will not be created twice" })).toBeVisible();
 
 	await again.click();
-	await expect(page.getByText(/^Created BIL-/)).toBeVisible();
+	await expect(page.getByText(/^Created [A-Z]+-\d+/)).toBeVisible();
 	await expect(dialog(page)).toBeHidden();
 	expect(keys).toHaveLength(4);
 	expect(new Set(keys).size).toBe(1);
@@ -173,7 +173,7 @@ test("a second issue can be written and filed while the first is still being cre
 	await expect(title(page)).toHaveValue(second);
 
 	release();
-	await expect(page.getByText(/^Created BIL-/)).toBeVisible();
+	await expect(page.getByText(/^Created [A-Z]+-\d+/)).toBeVisible();
 	await expect(title(page)).toHaveValue(second);
 });
 
@@ -199,4 +199,19 @@ test("files on an unfinished issue are still there when it is resumed", async ({
 	await open(page);
 	await dialog(page).getByRole("button", { name: typed, exact: true }).click();
 	await expect(dialog(page).getByText("plan.txt")).toBeVisible();
+});
+
+test("typing a title does not ask for the team's templates again", async ({ page }) => {
+	let asked = 0;
+
+	page.on("request", (request) => {
+		if (request.url().includes("/issue-templates")) asked += 1;
+	});
+
+	await page.goto(at("/docs"));
+	await open(page);
+	await title(page).pressSequentially("Refunds stall after checkout");
+	await page.waitForTimeout(300);
+	expect(asked).toBeLessThanOrEqual(1);
+	await title(page).fill("");
 });

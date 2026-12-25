@@ -916,8 +916,10 @@
 		return () => clearTimeout(pause);
 	});
 
+	const shelvedTeamId = $derived($formData.teamId);
+
 	$effect(() => {
-		const chosen = $formData.teamId;
+		const chosen = shelvedTeamId;
 
 		if (!open || chosen === "") return;
 
