@@ -16615,6 +16615,11 @@ type ClientInterface interface {
 	// Corresponds with DELETE /workspaces/{workspaceId}/source-control/repositories/{repositoryId} (the `RemoveWorkspaceSourceControlRepository` operationId).
 	RemoveWorkspaceSourceControlRepository(ctx context.Context, workspaceId WorkspaceId, repositoryId SourceControlRepositoryId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetWorkspaceSourceControlRepository Read one connected repository
+	//
+	// Corresponds with GET /workspaces/{workspaceId}/source-control/repositories/{repositoryId} (the `GetWorkspaceSourceControlRepository` operationId).
+	GetWorkspaceSourceControlRepository(ctx context.Context, workspaceId WorkspaceId, repositoryId SourceControlRepositoryId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// UpdateWorkspaceSourceControlRepositoryWithBody Change the label a repository mirrors on, or how often it is swept
 	//
 	// Takes any type of body and a specified content type.
@@ -25128,6 +25133,21 @@ func (c *Client) AddWorkspaceSourceControlRepository(ctx context.Context, worksp
 // Corresponds with DELETE /workspaces/{workspaceId}/source-control/repositories/{repositoryId} (the `RemoveWorkspaceSourceControlRepository` operationId).
 func (c *Client) RemoveWorkspaceSourceControlRepository(ctx context.Context, workspaceId WorkspaceId, repositoryId SourceControlRepositoryId, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRemoveWorkspaceSourceControlRepositoryRequest(c.Server, workspaceId, repositoryId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetWorkspaceSourceControlRepository Read one connected repository
+//
+// Corresponds with GET /workspaces/{workspaceId}/source-control/repositories/{repositoryId} (the `GetWorkspaceSourceControlRepository` operationId).
+func (c *Client) GetWorkspaceSourceControlRepository(ctx context.Context, workspaceId WorkspaceId, repositoryId SourceControlRepositoryId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetWorkspaceSourceControlRepositoryRequest(c.Server, workspaceId, repositoryId)
 	if err != nil {
 		return nil, err
 	}
@@ -43431,6 +43451,47 @@ func NewRemoveWorkspaceSourceControlRepositoryRequest(server string, workspaceId
 	return req, nil
 }
 
+// NewGetWorkspaceSourceControlRepositoryRequest constructs an http.Request for the GetWorkspaceSourceControlRepository method
+func NewGetWorkspaceSourceControlRepositoryRequest(server string, workspaceId WorkspaceId, repositoryId SourceControlRepositoryId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "workspaceId", workspaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repositoryId", repositoryId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/workspaces/%s/source-control/repositories/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewUpdateWorkspaceSourceControlRepositoryRequest calls the generic UpdateWorkspaceSourceControlRepository builder with application/json body
 func NewUpdateWorkspaceSourceControlRepositoryRequest(server string, workspaceId WorkspaceId, repositoryId SourceControlRepositoryId, body UpdateWorkspaceSourceControlRepositoryJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -50620,6 +50681,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with DELETE /workspaces/{workspaceId}/source-control/repositories/{repositoryId} (the `RemoveWorkspaceSourceControlRepository` operationId).
 	RemoveWorkspaceSourceControlRepositoryWithResponse(ctx context.Context, workspaceId WorkspaceId, repositoryId SourceControlRepositoryId, reqEditors ...RequestEditorFn) (*RemoveWorkspaceSourceControlRepositoryResponse, error)
+
+	// GetWorkspaceSourceControlRepositoryWithResponse Read one connected repository
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /workspaces/{workspaceId}/source-control/repositories/{repositoryId} (the `GetWorkspaceSourceControlRepository` operationId).
+	GetWorkspaceSourceControlRepositoryWithResponse(ctx context.Context, workspaceId WorkspaceId, repositoryId SourceControlRepositoryId, reqEditors ...RequestEditorFn) (*GetWorkspaceSourceControlRepositoryResponse, error)
 
 	// UpdateWorkspaceSourceControlRepositoryWithBodyWithResponse Change the label a repository mirrors on, or how often it is swept
 	//
@@ -76792,6 +76860,75 @@ func (r RemoveWorkspaceSourceControlRepositoryResponse) ContentType() string {
 	return ""
 }
 
+type GetWorkspaceSourceControlRepositoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SourceControlRepository
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetWorkspaceSourceControlRepositoryResponse) GetJSON200() *SourceControlRepository {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetWorkspaceSourceControlRepositoryResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetWorkspaceSourceControlRepositoryResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetWorkspaceSourceControlRepositoryResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GetWorkspaceSourceControlRepositoryResponse) GetApplicationproblemJSON500() *Problem {
+	return r.ApplicationproblemJSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetWorkspaceSourceControlRepositoryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetWorkspaceSourceControlRepositoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetWorkspaceSourceControlRepositoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetWorkspaceSourceControlRepositoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type UpdateWorkspaceSourceControlRepositoryResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -88859,6 +88996,19 @@ func (c *ClientWithResponses) RemoveWorkspaceSourceControlRepositoryWithResponse
 		return nil, err
 	}
 	return ParseRemoveWorkspaceSourceControlRepositoryResponse(rsp)
+}
+
+// GetWorkspaceSourceControlRepositoryWithResponse Read one connected repository
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /workspaces/{workspaceId}/source-control/repositories/{repositoryId} (the `GetWorkspaceSourceControlRepository` operationId).
+func (c *ClientWithResponses) GetWorkspaceSourceControlRepositoryWithResponse(ctx context.Context, workspaceId WorkspaceId, repositoryId SourceControlRepositoryId, reqEditors ...RequestEditorFn) (*GetWorkspaceSourceControlRepositoryResponse, error) {
+	rsp, err := c.GetWorkspaceSourceControlRepository(ctx, workspaceId, repositoryId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetWorkspaceSourceControlRepositoryResponse(rsp)
 }
 
 // UpdateWorkspaceSourceControlRepositoryWithBodyWithResponse Change the label a repository mirrors on, or how often it is swept
@@ -110681,6 +110831,60 @@ func ParseRemoveWorkspaceSourceControlRepositoryResponse(rsp *http.Response) (*R
 	return response, nil
 }
 
+// ParseGetWorkspaceSourceControlRepositoryResponse parses an HTTP response from a GetWorkspaceSourceControlRepositoryWithResponse call
+func ParseGetWorkspaceSourceControlRepositoryResponse(rsp *http.Response) (*GetWorkspaceSourceControlRepositoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetWorkspaceSourceControlRepositoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SourceControlRepository
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseUpdateWorkspaceSourceControlRepositoryResponse parses an HTTP response from a UpdateWorkspaceSourceControlRepositoryWithResponse call
 func ParseUpdateWorkspaceSourceControlRepositoryResponse(rsp *http.Response) (*UpdateWorkspaceSourceControlRepositoryResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -116236,6 +116440,9 @@ type ServerInterface interface {
 	// RemoveWorkspaceSourceControlRepository Disconnect a repository, leaving every link and mirror it made readable
 	// (DELETE /workspaces/{workspaceId}/source-control/repositories/{repositoryId})
 	RemoveWorkspaceSourceControlRepository(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, repositoryId SourceControlRepositoryId)
+	// GetWorkspaceSourceControlRepository Read one connected repository
+	// (GET /workspaces/{workspaceId}/source-control/repositories/{repositoryId})
+	GetWorkspaceSourceControlRepository(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, repositoryId SourceControlRepositoryId)
 	// UpdateWorkspaceSourceControlRepository Change the label a repository mirrors on, or how often it is swept
 	// (PATCH /workspaces/{workspaceId}/source-control/repositories/{repositoryId})
 	UpdateWorkspaceSourceControlRepository(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, repositoryId SourceControlRepositoryId)
@@ -118588,6 +118795,12 @@ func (_ Unimplemented) AddWorkspaceSourceControlRepository(w http.ResponseWriter
 // RemoveWorkspaceSourceControlRepository Disconnect a repository, leaving every link and mirror it made readable
 // (DELETE /workspaces/{workspaceId}/source-control/repositories/{repositoryId})
 func (_ Unimplemented) RemoveWorkspaceSourceControlRepository(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, repositoryId SourceControlRepositoryId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetWorkspaceSourceControlRepository Read one connected repository
+// (GET /workspaces/{workspaceId}/source-control/repositories/{repositoryId})
+func (_ Unimplemented) GetWorkspaceSourceControlRepository(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, repositoryId SourceControlRepositoryId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -131199,6 +131412,41 @@ func (siw *ServerInterfaceWrapper) RemoveWorkspaceSourceControlRepository(w http
 	handler.ServeHTTP(w, r)
 }
 
+// GetWorkspaceSourceControlRepository operation middleware
+func (siw *ServerInterfaceWrapper) GetWorkspaceSourceControlRepository(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repositoryId" -------------
+	var repositoryId SourceControlRepositoryId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repositoryId", chi.URLParam(r, "repositoryId"), &repositoryId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repositoryId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetWorkspaceSourceControlRepository(w, r, workspaceId, repositoryId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // UpdateWorkspaceSourceControlRepository operation middleware
 func (siw *ServerInterfaceWrapper) UpdateWorkspaceSourceControlRepository(w http.ResponseWriter, r *http.Request) {
 
@@ -135089,6 +135337,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/workspaces/{workspaceId}/source-control/repositories/{repositoryId}", wrapper.RemoveWorkspaceSourceControlRepository)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/workspaces/{workspaceId}/source-control/repositories/{repositoryId}", wrapper.GetWorkspaceSourceControlRepository)
 	})
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/workspaces/{workspaceId}/source-control/repositories/{repositoryId}", wrapper.UpdateWorkspaceSourceControlRepository)
@@ -167632,6 +167883,89 @@ func (response RemoveWorkspaceSourceControlRepository500ApplicationProblemPlusJS
 	return err
 }
 
+type GetWorkspaceSourceControlRepositoryRequestObject struct {
+	WorkspaceId  WorkspaceId               `json:"workspaceId"`
+	RepositoryId SourceControlRepositoryId `json:"repositoryId"`
+}
+
+type GetWorkspaceSourceControlRepositoryResponseObject interface {
+	VisitGetWorkspaceSourceControlRepositoryResponse(w http.ResponseWriter) error
+}
+
+type GetWorkspaceSourceControlRepository200JSONResponse SourceControlRepository
+
+func (response GetWorkspaceSourceControlRepository200JSONResponse) VisitGetWorkspaceSourceControlRepositoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceSourceControlRepository401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetWorkspaceSourceControlRepository401ApplicationProblemPlusJSONResponse) VisitGetWorkspaceSourceControlRepositoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceSourceControlRepository403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response GetWorkspaceSourceControlRepository403ApplicationProblemPlusJSONResponse) VisitGetWorkspaceSourceControlRepositoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceSourceControlRepository404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetWorkspaceSourceControlRepository404ApplicationProblemPlusJSONResponse) VisitGetWorkspaceSourceControlRepositoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkspaceSourceControlRepository500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetWorkspaceSourceControlRepository500ApplicationProblemPlusJSONResponse) VisitGetWorkspaceSourceControlRepositoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type UpdateWorkspaceSourceControlRepositoryRequestObject struct {
 	WorkspaceId  WorkspaceId               `json:"workspaceId"`
 	RepositoryId SourceControlRepositoryId `json:"repositoryId"`
@@ -175805,6 +176139,9 @@ type StrictServerInterface interface {
 	// RemoveWorkspaceSourceControlRepository Disconnect a repository, leaving every link and mirror it made readable
 	// (DELETE /workspaces/{workspaceId}/source-control/repositories/{repositoryId})
 	RemoveWorkspaceSourceControlRepository(ctx context.Context, request RemoveWorkspaceSourceControlRepositoryRequestObject) (RemoveWorkspaceSourceControlRepositoryResponseObject, error)
+	// GetWorkspaceSourceControlRepository Read one connected repository
+	// (GET /workspaces/{workspaceId}/source-control/repositories/{repositoryId})
+	GetWorkspaceSourceControlRepository(ctx context.Context, request GetWorkspaceSourceControlRepositoryRequestObject) (GetWorkspaceSourceControlRepositoryResponseObject, error)
 	// UpdateWorkspaceSourceControlRepository Change the label a repository mirrors on, or how often it is swept
 	// (PATCH /workspaces/{workspaceId}/source-control/repositories/{repositoryId})
 	UpdateWorkspaceSourceControlRepository(ctx context.Context, request UpdateWorkspaceSourceControlRepositoryRequestObject) (UpdateWorkspaceSourceControlRepositoryResponseObject, error)
@@ -186349,6 +186686,33 @@ func (sh *strictHandler) RemoveWorkspaceSourceControlRepository(w http.ResponseW
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RemoveWorkspaceSourceControlRepositoryResponseObject); ok {
 		if err := validResponse.VisitRemoveWorkspaceSourceControlRepositoryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetWorkspaceSourceControlRepository operation middleware
+func (sh *strictHandler) GetWorkspaceSourceControlRepository(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, repositoryId SourceControlRepositoryId) {
+	var request GetWorkspaceSourceControlRepositoryRequestObject
+
+	request.WorkspaceId = workspaceId
+	request.RepositoryId = repositoryId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetWorkspaceSourceControlRepository(ctx, request.(GetWorkspaceSourceControlRepositoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetWorkspaceSourceControlRepository")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetWorkspaceSourceControlRepositoryResponseObject); ok {
+		if err := validResponse.VisitGetWorkspaceSourceControlRepositoryResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

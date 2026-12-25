@@ -4846,7 +4846,8 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /** Read one connected repository */
+        get: operations["getWorkspaceSourceControlRepository"];
         put?: never;
         post?: never;
         /** Disconnect a repository, leaving every link and mirror it made readable */
@@ -21963,6 +21964,33 @@ export interface operations {
             429: components["responses"]["SourceControlRateLimited"];
             500: components["responses"]["Problem"];
             503: components["responses"]["SourceControlSealingUnavailable"];
+        };
+    };
+    getWorkspaceSourceControlRepository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+                repositoryId: components["parameters"]["SourceControlRepositoryId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The repository */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceControlRepository"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
         };
     };
     removeWorkspaceSourceControlRepository: {

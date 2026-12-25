@@ -40,6 +40,17 @@ func (s *connections) ListRepositories(
 	return s.repositories.ListByConnection(ctx, connectionID)
 }
 
+func (s *connections) GetRepository(
+	ctx context.Context,
+	workspaceID, repositoryID uuid.UUID,
+) (entity.SCMRepository, error) {
+	if _, err := s.administers(ctx, workspaceID); err != nil {
+		return entity.SCMRepository{}, err
+	}
+
+	return s.repositories.GetByID(ctx, workspaceID, repositoryID)
+}
+
 func validateRepository(input service.AddRepositoryInput) error {
 	fields := make([]entity.FieldError, 0, 2)
 

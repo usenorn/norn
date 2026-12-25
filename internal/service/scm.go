@@ -330,6 +330,7 @@ type SourceControl interface {
 
 	ListRepositories(ctx context.Context, workspaceID, connectionID uuid.UUID) ([]entity.SCMRepository, error)
 	AddRepository(ctx context.Context, workspaceID uuid.UUID, input AddRepositoryInput) (ConnectedRepository, error)
+	GetRepository(ctx context.Context, workspaceID, repositoryID uuid.UUID) (entity.SCMRepository, error)
 	UpdateRepository(ctx context.Context, workspaceID, repositoryID uuid.UUID, input UpdateRepositoryInput) (entity.SCMRepository, error)
 	RemoveRepository(ctx context.Context, workspaceID, repositoryID uuid.UUID) error
 	Deliveries(ctx context.Context, workspaceID, repositoryID uuid.UUID) ([]entity.SCMDelivery, error)

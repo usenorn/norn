@@ -39,9 +39,9 @@ export const load: PageServerLoad = async ({
 	const { workspace } = await scope.reach();
 	const path = { workspaceId: workspace.id, repositoryId: params.repositoryId };
 
-	const [repositories, connections, routes, deliveries, teams, form] = await Promise.all([
-		locals.api.GET("/workspaces/{workspaceId}/source-control/repositories", {
-			params: { path: { workspaceId: workspace.id } },
+	const [found, connections, routes, deliveries, teams, form] = await Promise.all([
+		locals.api.GET("/workspaces/{workspaceId}/source-control/repositories/{repositoryId}", {
+			params: { path },
 		}),
 		locals.api.GET("/workspaces/{workspaceId}/source-control/connections", {
 			params: { path: { workspaceId: workspace.id } },
@@ -64,19 +64,18 @@ export const load: PageServerLoad = async ({
 		name: team.name,
 	}));
 
-	if (repositories.error) {
-		if (repositories.response.status === 403) {
-			return { view: { kind: "forbidden" }, teams: reachable, form };
-		}
+	if (!found.data) {
+		const kind =
+			found.response.status === 403
+				? "forbidden"
+				: found.response.status === 404
+					? "not_found"
+					: "unavailable";
 
-		return { view: { kind: "unavailable" }, teams: reachable, form };
+		return { view: { kind }, teams: reachable, form };
 	}
 
-	const repository = (repositories.data ?? []).find(
-		(one) => one.id === params.repositoryId,
-	);
-
-	if (!repository) return { view: { kind: "not_found" }, teams: reachable, form };
+	const repository = found.data;
 
 	const connection = connections.data?.find((one) => one.id === repository.connectionId);
 

@@ -66,6 +66,7 @@ var unmeasured = map[string]string{
 	"/workspaces/{workspaceId}/directory/runs/{runId}/changes":                                   "needs a licence",
 	"/workspaces/{workspaceId}/source-control/connections/{connectionId}":                        "needs a source control app",
 	"/workspaces/{workspaceId}/source-control/connections/{connectionId}/available-repositories": "calls the provider",
+	"/workspaces/{workspaceId}/source-control/repositories/{repositoryId}":                       "needs a source control app",
 	"/workspaces/{workspaceId}/source-control/repositories/{repositoryId}/deliveries":            "needs a source control app",
 	"/workspaces/{workspaceId}/source-control/repositories/{repositoryId}/routes":                "needs a source control app",
 }
