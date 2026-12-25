@@ -13,7 +13,7 @@
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import Notice from "#lib/components/norn/notice.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import { untrack } from "svelte";
+	import { onDestroy, untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { invalidate } from "#lib/api/invalidate.js";
 	import { page } from "$app/state";
@@ -30,13 +30,13 @@
 	import { Input } from "#lib/components/ui/input/index.js";
 	import Tag from "#lib/components/norn/tag.svelte";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
-	import { attempt, unknownLine } from "#lib/api/attempt.js";
+	import { attempt, outcomeLine, retryLine, unknownLine } from "#lib/api/attempt.js";
 	import { Further } from "#lib/api/further.svelte.js";
 	import { api } from "#lib/api/index.js";
 	import { keys } from "#lib/api/keys.js";
 	import { pollWhileVisible } from "#lib/api/polling.js";
 	import { SettingEdits } from "#lib/api/setting-edits.svelte.js";
-	import { showSuccess } from "#lib/toast/toasts.js";
+	import { showFailure, showSuccess } from "#lib/toast/toasts.js";
 	import DeliveryAttempts from "#lib/webhooks/delivery-attempts.svelte";
 	import { onDateAndTime } from "#lib/time.js";
 	import { editWebhookSchema } from "#lib/webhooks/webhook-schema.js";
@@ -86,6 +86,9 @@
 	let testedId = $state.raw<string | null>(null);
 	let confirmation = $state<"rotate" | "remove">("rotate");
 	let confirming = $state(false);
+	let left = false;
+
+	onDestroy(() => (left = true));
 
 	const refresh = () => invalidate(keys.page(page.route.id));
 	const edits = new SettingEdits<WebhookDetailView>(refresh);
@@ -184,13 +187,14 @@
 	}
 
 	async function setEnabled(control: "alert" | "state", enabled: boolean) {
+		const turned = { path, at: page.url.pathname, key: keys.page(page.route.id) };
 		const line = await edits.perform({
 			control,
 			loaded: () => loaded,
 			change: withEnabled(enabled),
 			run: () =>
 				api.PATCH("/workspaces/{workspaceId}/webhooks/{webhookId}", {
-					params: { path },
+					params: { path: turned.path },
 					body: { enabled },
 				}),
 			confirmed: withWebhook,
@@ -203,9 +207,33 @@
 		else {
 			showSuccess("Subscription turned off.", {
 				action: "Undo",
-				onaction: () => void setEnabled("alert", true),
+				onaction: () => void turnBackOn(turned),
 			});
 		}
+	}
+
+	async function turnBackOn(turnedOff: { path: typeof path; at: string; key: string }) {
+		if (!left && page.url.pathname === turnedOff.at) return setEnabled("alert", true);
+
+		const outcome = await attempt({
+			run: () =>
+				api.PATCH("/workspaces/{workspaceId}/webhooks/{webhookId}", {
+					params: { path: turnedOff.path },
+					body: { enabled: true },
+				}),
+		});
+
+		if (outcome.kind === "done") showSuccess("Events are being sent again.");
+		else {
+			showFailure("The subscription is still turned off.", {
+				detail: outcomeLine(
+					outcome,
+					outcome.kind === "refused" ? refusedLine(outcome.problem) : retryLine
+				),
+			});
+		}
+
+		void invalidate(turnedOff.key);
 	}
 
 	function rotate() {
