@@ -10,6 +10,8 @@ type Send = (
 	body: components["schemas"]["UpdateIssueRequest"]
 ) => Promise<ApiResult<unknown>>;
 
+type Versioned = Pick<DescribedIssue, "id" | "version">;
+
 type Shown = { id: number; issueId: string; fields: Partial<DescribedIssue> };
 
 export class IssueEdits {
@@ -66,7 +68,7 @@ export class IssueEdits {
 	}
 
 	change(
-		issue: DescribedIssue,
+		issue: Versioned,
 		body: IssueChange,
 		fields: Partial<DescribedIssue>,
 		expected?: () => number
@@ -77,7 +79,7 @@ export class IssueEdits {
 	}
 
 	perform(
-		issue: DescribedIssue,
+		issue: Versioned,
 		fields: Partial<DescribedIssue>,
 		run: (version: number) => Promise<ApiResult<unknown>>
 	): Promise<Outcome<DescribedIssue | null>> {
