@@ -78,8 +78,15 @@
 	}
 </script>
 
-<Dialog.Root bind:open={opened}>
-	<Dialog.Content class="max-h-[calc(100dvh-6rem)] overflow-y-auto sm:max-w-2xl">
+<Dialog.Root
+	bind:open={
+		() => opened,
+		(open) => {
+			if (open || !$submitting) opened = open;
+		}
+	}
+>
+	<Dialog.Content showCloseButton={!$submitting} class="max-h-[calc(100dvh-6rem)] overflow-y-auto sm:max-w-2xl">
 		<Dialog.Header>
 			<Dialog.Title>{stored ? "Change this template" : "A new template"}</Dialog.Title>
 			<Dialog.Description>

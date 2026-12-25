@@ -54,7 +54,7 @@
 	const edits = new SettingEdits<StateList>(refresh);
 
 	let editingId = $state("");
-	let reassignTo = $state("");
+	let chosen = $state.raw<{ from: string; to: string } | null>(null);
 	let composing = $state(false);
 	let moved = $state("");
 
@@ -62,6 +62,7 @@
 	const removalId = $derived(page.url.searchParams.get("remove") ?? "");
 	const removalState = $derived(states.find((state) => state.id === removalId) ?? null);
 	const blocker = $derived(removalState ? removalBlocker(states, removalState) : null);
+	const reassignTo = $derived(chosen?.from === removalId ? chosen.to : "");
 	const alternatives = $derived(states.filter((state) => state.id !== removalId));
 	const editing = $derived(states.find((state) => state.id === editingId) ?? null);
 
@@ -113,7 +114,8 @@
 	});
 	const { form: formData, enhance, errors, submitting, reset } = form;
 
-	const removing = $derived(edits.saving("remove"));
+	const removalOf = (stateId: string) => `remove:${stateId}`;
+	const removing = $derived(edits.saving(removalOf(removalId)));
 
 	async function refresh() {
 		await Promise.all([
@@ -196,7 +198,8 @@
 	async function closeRemoval() {
 		const next = new URL(page.url.href);
 		next.searchParams.delete("remove");
-		reassignTo = "";
+		chosen = null;
+		edits.forgive(removalOf(removalId));
 
 		await goto(next, { replace: true, reset: false });
 	}
@@ -208,7 +211,7 @@
 		if (!removed || !target || removing) return;
 
 		const line = await edits.perform({
-			control: "remove",
+			control: removalOf(removed.id),
 			loaded: () => list,
 			run: () =>
 				api.DELETE("/workspaces/{workspaceId}/teams/{teamId}/states/{stateId}", {
@@ -225,7 +228,7 @@
 		if (line !== null) return;
 
 		showSuccess(`${removed.name} was removed. Its issues moved to ${target.name}.`);
-		await closeRemoval();
+		if (removalId === removed.id) await closeRemoval();
 	}
 </script>
 
@@ -333,7 +336,7 @@
 									type="single"
 									value={reassignTo}
 									disabled={removing}
-									onValueChange={(value) => (reassignTo = value)}
+									onValueChange={(value) => (chosen = { from: state.id, to: value })}
 								>
 									<Select.Trigger aria-label="Move issues to">
 										{alternatives.find((candidate) => candidate.id === reassignTo)?.name ??
@@ -362,7 +365,7 @@
 										Keep it
 									</Button>
 								</div>
-								<ControlFailure line={edits.failure("remove")} />
+								<ControlFailure line={edits.failure(removalOf(state.id))} />
 							{/if}
 						</div>
 					{/if}
@@ -380,12 +383,14 @@
 </section>
 
 <Dialog.Root
-	bind:open={composing}
-	onOpenChange={(open) => {
-		if (!open) stopEditing();
-	}}
+	bind:open={
+		() => composing,
+		(open) => {
+			if (open || !$submitting) composing = open;
+		}
+	}
 >
-	<Dialog.Content>
+	<Dialog.Content showCloseButton={!$submitting}>
 		<Dialog.Header>
 			<Dialog.Title>{editing ? `Edit ${editing.name}` : "Add a state"}</Dialog.Title>
 			<Dialog.Description>
