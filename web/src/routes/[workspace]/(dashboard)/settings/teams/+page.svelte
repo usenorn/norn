@@ -24,6 +24,7 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import UnsavedGuard from "#lib/settings/unsaved-guard.svelte";
 	import SettingsPage from "#lib/settings/settings-page.svelte";
 	import { createTeamSchema } from "#lib/team/create-team-schema.js";
 	import {
@@ -58,7 +59,9 @@
 		validators: zod4Client(createTeamSchema),
 		resetForm: false,
 		invalidateAll: false,
+		applyAction: "never",
 		onSubmit: () => {
+			created = null;
 			lost = false;
 		},
 		onUpdated: async ({ form: result }) => {
@@ -76,7 +79,7 @@
 			lost = true;
 		},
 	});
-	const { form: formData, enhance, submitting, message, reset } = form;
+	const { form: formData, enhance, submitting, message, reset, tainted, isTainted } = form;
 
 	let created = $state.raw<Team | null>(null);
 	let lost = $state(false);
@@ -185,6 +188,11 @@
 					Ask a workspace administrator to create it for you.
 				</Notice>
 			{/if}
+
+			<UnsavedGuard
+				dirty={isTainted($tainted)}
+				description="The team you were filling in has not been created. Leaving now throws it away."
+			/>
 
 			{#if creating}
 				<SectionPanel>

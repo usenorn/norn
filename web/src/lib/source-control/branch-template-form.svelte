@@ -5,6 +5,7 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Form from "#lib/components/ui/form/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
+	import UnsavedGuard from "#lib/settings/unsaved-guard.svelte";
 	import { branchTemplateSchema } from "./source-control-schema";
 
 	let {
@@ -44,6 +45,8 @@
 		});
 	});
 </script>
+
+<UnsavedGuard dirty={$formData.branchTemplate !== stored} />
 
 <form method="POST" use:enhance>
 	<Form.Field {form} name="branchTemplate">

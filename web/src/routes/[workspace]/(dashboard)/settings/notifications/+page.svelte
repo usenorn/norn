@@ -94,9 +94,7 @@
 	description="Your delivery preferences for this workspace"
 >
 	{#snippet saveBar()}
-		{#if !connections}
-			<SaveBar bar={saveBarOf(dirty, saving, false)} {failure} onsave={save} ondiscard={discard} />
-		{/if}
+		<SaveBar bar={saveBarOf(dirty, saving, false)} {failure} onsave={save} ondiscard={discard} />
 	{/snippet}
 	{#if !connections}
 		{#if panel.kind === "loading"}
@@ -149,6 +147,7 @@
 				data={data.decisionForm}
 				workspaceId={data.workspace.id}
 				telegramReady={telegramLinked(telegram)}
+				guarding={!dirty}
 			/>
 		{:else}
 			<LoadFailure resource="where decision requests reach you" retry />
