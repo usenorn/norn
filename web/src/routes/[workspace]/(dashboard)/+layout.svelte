@@ -24,7 +24,6 @@
 	import NewIssueDialog from "#lib/issues/deferred-new-issue-dialog.svelte";
 	import { provideNewIssue } from "#lib/issues/new-issue.svelte.js";
 	import { provideCommandTargets } from "#lib/command/scope.svelte.js";
-	import { applyDensity, readDensity } from "#lib/layout/density.js";
 	import { announceCreated, answerRefusal } from "#lib/issues/created-toast.js";
 	import type { CreationOutcome } from "#lib/issues/creating.js";
 	import { calendarDate } from "#lib/time.js";
@@ -161,8 +160,6 @@
 	const states = $derived(statesByTeam(data.states));
 
 	provideCommandTargets();
-
-	$effect(() => applyDensity(readDensity()));
 
 	holdShortcuts(() => raising.open);
 

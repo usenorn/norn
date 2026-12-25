@@ -1,23 +1,25 @@
-import { readStored, store } from "#lib/storage.js";
-
 export type Density = "comfortable" | "compact";
 
-const storageKey = "norn.density";
+export const densityCookie = "norn.density";
 
-export function readDensity(): Density {
-	return readStored(storageKey) === "compact" ? "compact" : "comfortable";
+const remembered = 60 * 60 * 24 * 365;
+
+export function readDensity(held: string | undefined): Density {
+	return held === "compact" ? "compact" : "comfortable";
 }
 
-export function applyDensity(density: Density) {
-	if (density === "compact") document.documentElement.dataset.density = density;
-	else delete document.documentElement.dataset.density;
+export function withDensity(html: string, density: Density): string {
+	return density === "compact" ? html.replace("<html", `<html data-density="${density}"`) : html;
 }
 
 export function toggleDensity(): Density {
-	const next: Density = readDensity() === "compact" ? "comfortable" : "compact";
+	const root = document.documentElement;
+	const next: Density = root.dataset.density === "compact" ? "comfortable" : "compact";
 
-	store(storageKey, next);
-	applyDensity(next);
+	if (next === "compact") root.dataset.density = next;
+	else delete root.dataset.density;
+
+	document.cookie = `${densityCookie}=${next};path=/;max-age=${remembered};samesite=lax`;
 
 	return next;
 }

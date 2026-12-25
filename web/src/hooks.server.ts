@@ -3,6 +3,7 @@ import * as env from "$app/env/public";
 import type { Handle, HandleServerError, ResolveOptions } from "@sveltejs/kit/hooks";
 import { actingSlot, signedInAccounts } from "#lib/api/acting.server.js";
 import captureEarlyKeys from "#lib/shortcuts/capture-early-keys.js?raw";
+import { densityCookie, readDensity, withDensity } from "#lib/layout/density.js";
 import { apiForEvent, correlationHeader } from "#lib/api/server.js";
 import { isPublicRoadmapRoute, onRoadmapHost } from "#lib/roadmap/host.js";
 import { workspacePath } from "#lib/workspace/navigation.js";
@@ -48,11 +49,16 @@ export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.apiAs = (slot: string) => apiForEvent(event, Promise.resolve(slot));
 	event.locals.scope = workspaceScope(event);
 
+	const density = readDensity(event.cookies.get(densityCookie));
+
 	return resolve(event, {
 		preload,
 		transformPageChunk: ({ html }) =>
 			event.route.id?.startsWith("/[workspace]")
-				? html.replace("</head>", () => `<script>${captureEarlyKeys}</script></head>`)
+				? withDensity(html, density).replace(
+						"</head>",
+						() => `<script>${captureEarlyKeys}</script></head>`
+					)
 				: html,
 	});
 };
