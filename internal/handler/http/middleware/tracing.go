@@ -21,10 +21,12 @@ func Tracing(tracer *tracing.Tracer) func(http.Handler) http.Handler {
 		}
 
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			method := methodLabel(r.Method)
+
 			ctx, span := tracer.Join(
-				r.Context(), propagation.HeaderCarrier(r.Header), r.Method,
+				r.Context(), propagation.HeaderCarrier(r.Header), method,
 				trace.WithSpanKind(trace.SpanKindServer),
-				trace.WithAttributes(semconv.HTTPRequestMethodKey.String(r.Method)),
+				trace.WithAttributes(semconv.HTTPRequestMethodKey.String(method)),
 			)
 			defer span.End()
 
@@ -39,7 +41,7 @@ func Tracing(tracer *tracing.Tracer) func(http.Handler) http.Handler {
 
 			route := routePattern(r)
 
-			span.SetName(r.Method + " " + route)
+			span.SetName(method + " " + route)
 			span.SetAttributes(semconv.HTTPResponseStatusCode(recorder.status))
 
 			if route != unroutedPattern {
