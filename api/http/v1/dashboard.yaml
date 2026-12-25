@@ -5168,7 +5168,7 @@ paths:
     get:
       tags: [projects]
       operationId: getWorkspaceProjectBySlug
-      summary: Read one project by the slug in its address
+      summary: Read one project and what its page shows, by the slug in its address
       parameters:
         - $ref: '#/components/parameters/WorkspaceId'
         - name: projectSlug
@@ -5177,10 +5177,10 @@ paths:
           schema: { type: string }
       responses:
         '200':
-          description: The project
+          description: The project with its people, links, updates, progress and latest activity
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Project' }
+              schema: { $ref: '#/components/schemas/ProjectHome' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/Problem' }
@@ -12354,6 +12354,23 @@ components:
                 Standing instructions for agents at this level, written the way an AGENTS.md file is.
                 The workspace's, the project's and the agent's own instructions are added together
                 rather than replacing one another, the workspace's carrying the most weight.
+
+    ProjectHome:
+      type: object
+      required: [project, members, links, updates, progress, activity]
+      properties:
+        project: { $ref: '#/components/schemas/Project' }
+        members:
+          type: array
+          items: { $ref: '#/components/schemas/ProjectMember' }
+        links:
+          type: array
+          items: { $ref: '#/components/schemas/ProjectLink' }
+        updates:
+          type: array
+          items: { $ref: '#/components/schemas/ProjectStatusUpdate' }
+        progress: { $ref: '#/components/schemas/IssueProgress' }
+        activity: { $ref: '#/components/schemas/ActivityPage' }
 
     CreateProjectRequest:
       type: object

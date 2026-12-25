@@ -10,7 +10,6 @@ const settledAfterMs = 700;
 
 const ordinaryCalls = 6;
 const issueCalls = 19;
-const projectCalls = 11;
 
 type Handled = { correlation_id: string; method: string; path: string };
 
@@ -25,7 +24,7 @@ const screens: Record<string, { path: () => string; calls?: number }> = {
 	reviews: { path: () => "/reviews" },
 	triage: { path: () => "/triage" },
 	projects: { path: () => "/projects" },
-	"a project": { path: () => "/projects/billing", calls: projectCalls },
+	"a project": { path: () => "/projects/billing" },
 	cycles: { path: () => made.cycles },
 	"a cycle": { path: () => made.cycle },
 	docs: { path: () => "/docs" },

@@ -79,8 +79,6 @@ export type ProjectListing =
 	| { kind: "no_matches" }
 	| { kind: "ready"; projects: ProjectSummary[] };
 
-export type ProjectPart = "members" | "links" | "updates";
-
 export type ProjectDetail =
 	| { kind: "loading" }
 	| { kind: "unavailable" }
@@ -93,7 +91,6 @@ export type ProjectDetail =
 			docs: DocBacklinks;
 			memories: ProjectMemories;
 			updates: ProjectStatusUpdate[];
-			unread: ProjectPart[];
 			rows: Listed<Issue>;
 			activity: ActivityFeed;
 	  };

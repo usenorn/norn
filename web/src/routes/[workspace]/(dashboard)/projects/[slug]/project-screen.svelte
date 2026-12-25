@@ -195,7 +195,6 @@
 		further.change((held) => held.map((row) => (row.id === issue.id ? { ...row, state } : row)));
 	}
 
-	const unread = $derived(ready?.unread ?? []);
 	const members = $derived(ready?.members ?? []);
 	const links = $derived(ready?.links ?? []);
 	// svelte-ignore state_referenced_locally
@@ -790,9 +789,7 @@
 						/>
 					{/if}
 
-					{#if unread.includes("updates")}
-						<LoadFailure resource="updates on this project" retry />
-					{:else if latest}
+					{#if latest}
 						<div class="flex flex-col gap-1.5 rounded-lg border border-line-subtle p-3">
 							<div class="flex items-center gap-2">
 								<Tag
@@ -935,9 +932,7 @@
 
 				<section class="flex flex-col gap-2" {@attach keepsFocus}>
 					<Eyebrow class="text-ink-600">Members</Eyebrow>
-					{#if unread.includes("members")}
-						<LoadFailure resource="who is on this project" retry />
-					{:else if members.length === 0}
+					{#if members.length === 0}
 						<SupportingText>
 							Nobody is on this project yet. Project members are separate from the teams the work
 							comes from.
@@ -961,7 +956,7 @@
 					{/if}
 
 					{@render failed("members")}
-					{#if !project.archived && !unread.includes("members")}
+					{#if !project.archived}
 						<MemberSearch
 							workspaceId={data.workspace.id}
 							label="Add someone"
@@ -1067,7 +1062,6 @@
 						{project}
 						{members}
 						{links}
-						{unread}
 						{progress}
 						teams={data.teams ?? []}
 						timezone={data.workspace.timezone}

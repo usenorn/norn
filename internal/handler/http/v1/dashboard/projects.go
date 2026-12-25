@@ -91,7 +91,7 @@ func (h *handler) GetWorkspaceProjectBySlug(
 	ctx context.Context,
 	request api.GetWorkspaceProjectBySlugRequestObject,
 ) (api.GetWorkspaceProjectBySlugResponseObject, error) {
-	view, err := h.projects.GetBySlug(ctx, request.WorkspaceId, request.ProjectSlug)
+	home, err := h.projects.Home(ctx, request.WorkspaceId, request.ProjectSlug)
 	if err != nil {
 		if problem, ok := problemFor(err); ok {
 			return problem, nil
@@ -100,7 +100,14 @@ func (h *handler) GetWorkspaceProjectBySlug(
 		return nil, err
 	}
 
-	return api.GetWorkspaceProjectBySlug200JSONResponse(projectDTO(view)), nil
+	return api.GetWorkspaceProjectBySlug200JSONResponse{
+		Project:  projectDTO(home.ProjectView),
+		Members:  projectMemberDTOs(home.Members),
+		Links:    projectLinkDTOs(home.Links),
+		Updates:  projectStatusDTOs(home.Updates),
+		Progress: projectProgressDTO(home.Progress),
+		Activity: activityPageDTO(home.Activity),
+	}, nil
 }
 
 func (h *handler) UpdateWorkspaceProject(

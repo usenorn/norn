@@ -3395,7 +3395,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read one project by the slug in its address */
+        /** Read one project and what its page shows, by the slug in its address */
         get: operations["getWorkspaceProjectBySlug"];
         put?: never;
         post?: never;
@@ -7916,6 +7916,14 @@ export interface components {
             description: string;
             /** @description Standing instructions for agents at this level, written the way an AGENTS.md file is. The workspace's, the project's and the agent's own instructions are added together rather than replacing one another, the workspace's carrying the most weight. */
             agentInstructions?: string;
+        };
+        ProjectHome: {
+            project: components["schemas"]["Project"];
+            members: components["schemas"]["ProjectMember"][];
+            links: components["schemas"]["ProjectLink"][];
+            updates: components["schemas"]["ProjectStatusUpdate"][];
+            progress: components["schemas"]["IssueProgress"];
+            activity: components["schemas"]["ActivityPage"];
         };
         CreateProjectRequest: {
             slug: string;
@@ -19065,13 +19073,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The project */
+            /** @description The project with its people, links, updates, progress and latest activity */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Project"];
+                    "application/json": components["schemas"]["ProjectHome"];
                 };
             };
             401: components["responses"]["Problem"];

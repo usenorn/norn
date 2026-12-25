@@ -10040,6 +10040,16 @@ type ProjectConflictProblemCode string
 // ProjectHealth defines model for ProjectHealth.
 type ProjectHealth string
 
+// ProjectHome defines model for ProjectHome.
+type ProjectHome struct {
+	Activity ActivityPage          `json:"activity"`
+	Links    []ProjectLink         `json:"links"`
+	Members  []ProjectMember       `json:"members"`
+	Progress IssueProgress         `json:"progress"`
+	Project  Project               `json:"project"`
+	Updates  []ProjectStatusUpdate `json:"updates"`
+}
+
 // ProjectLink defines model for ProjectLink.
 type ProjectLink struct {
 	CreatedAt time.Time          `json:"createdAt"`
@@ -16148,7 +16158,7 @@ type ClientInterface interface {
 	// Corresponds with POST /workspaces/{workspaceId}/projects (the `CreateWorkspaceProject` operationId).
 	CreateWorkspaceProject(ctx context.Context, workspaceId WorkspaceId, body CreateWorkspaceProjectJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetWorkspaceProjectBySlug Read one project by the slug in its address
+	// GetWorkspaceProjectBySlug Read one project and what its page shows, by the slug in its address
 	//
 	// Corresponds with GET /workspaces/{workspaceId}/projects/by-slug/{projectSlug} (the `GetWorkspaceProjectBySlug` operationId).
 	GetWorkspaceProjectBySlug(ctx context.Context, workspaceId WorkspaceId, projectSlug string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -23916,7 +23926,7 @@ func (c *Client) CreateWorkspaceProject(ctx context.Context, workspaceId Workspa
 	return c.Client.Do(req)
 }
 
-// GetWorkspaceProjectBySlug Read one project by the slug in its address
+// GetWorkspaceProjectBySlug Read one project and what its page shows, by the slug in its address
 //
 // Corresponds with GET /workspaces/{workspaceId}/projects/by-slug/{projectSlug} (the `GetWorkspaceProjectBySlug` operationId).
 func (c *Client) GetWorkspaceProjectBySlug(ctx context.Context, workspaceId WorkspaceId, projectSlug string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -50135,7 +50145,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /workspaces/{workspaceId}/projects (the `CreateWorkspaceProject` operationId).
 	CreateWorkspaceProjectWithResponse(ctx context.Context, workspaceId WorkspaceId, body CreateWorkspaceProjectJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWorkspaceProjectResponse, error)
 
-	// GetWorkspaceProjectBySlugWithResponse Read one project by the slug in its address
+	// GetWorkspaceProjectBySlugWithResponse Read one project and what its page shows, by the slug in its address
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -72620,7 +72630,7 @@ type GetWorkspaceProjectBySlugResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *Project
+	JSON200 *ProjectHome
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Problem
 	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
@@ -72632,7 +72642,7 @@ type GetWorkspaceProjectBySlugResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r GetWorkspaceProjectBySlugResponse) GetJSON200() *Project {
+func (r GetWorkspaceProjectBySlugResponse) GetJSON200() *ProjectHome {
 	return r.JSON200
 }
 
@@ -87995,7 +88005,7 @@ func (c *ClientWithResponses) CreateWorkspaceProjectWithResponse(ctx context.Con
 	return ParseCreateWorkspaceProjectResponse(rsp)
 }
 
-// GetWorkspaceProjectBySlugWithResponse Read one project by the slug in its address
+// GetWorkspaceProjectBySlugWithResponse Read one project and what its page shows, by the slug in its address
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -107436,7 +107446,7 @@ func ParseGetWorkspaceProjectBySlugResponse(rsp *http.Response) (*GetWorkspacePr
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest Project
+		var dest ProjectHome
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -116269,7 +116279,7 @@ type ServerInterface interface {
 	// CreateWorkspaceProject Start a project
 	// (POST /workspaces/{workspaceId}/projects)
 	CreateWorkspaceProject(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId)
-	// GetWorkspaceProjectBySlug Read one project by the slug in its address
+	// GetWorkspaceProjectBySlug Read one project and what its page shows, by the slug in its address
 	// (GET /workspaces/{workspaceId}/projects/by-slug/{projectSlug})
 	GetWorkspaceProjectBySlug(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectSlug string)
 	// DeleteWorkspaceProject Delete a project, leaving its issues in place
@@ -118453,7 +118463,7 @@ func (_ Unimplemented) CreateWorkspaceProject(w http.ResponseWriter, r *http.Req
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// GetWorkspaceProjectBySlug Read one project by the slug in its address
+// GetWorkspaceProjectBySlug Read one project and what its page shows, by the slug in its address
 // (GET /workspaces/{workspaceId}/projects/by-slug/{projectSlug})
 func (_ Unimplemented) GetWorkspaceProjectBySlug(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectSlug string) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -162468,7 +162478,7 @@ type GetWorkspaceProjectBySlugResponseObject interface {
 	VisitGetWorkspaceProjectBySlugResponse(w http.ResponseWriter) error
 }
 
-type GetWorkspaceProjectBySlug200JSONResponse Project
+type GetWorkspaceProjectBySlug200JSONResponse ProjectHome
 
 func (response GetWorkspaceProjectBySlug200JSONResponse) VisitGetWorkspaceProjectBySlugResponse(w http.ResponseWriter) error {
 
@@ -175968,7 +175978,7 @@ type StrictServerInterface interface {
 	// CreateWorkspaceProject Start a project
 	// (POST /workspaces/{workspaceId}/projects)
 	CreateWorkspaceProject(ctx context.Context, request CreateWorkspaceProjectRequestObject) (CreateWorkspaceProjectResponseObject, error)
-	// GetWorkspaceProjectBySlug Read one project by the slug in its address
+	// GetWorkspaceProjectBySlug Read one project and what its page shows, by the slug in its address
 	// (GET /workspaces/{workspaceId}/projects/by-slug/{projectSlug})
 	GetWorkspaceProjectBySlug(ctx context.Context, request GetWorkspaceProjectBySlugRequestObject) (GetWorkspaceProjectBySlugResponseObject, error)
 	// DeleteWorkspaceProject Delete a project, leaving its issues in place

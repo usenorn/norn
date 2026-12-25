@@ -247,11 +247,7 @@ func (h *handler) GetWorkspaceIssueProgress(
 			return nil, err
 		}
 
-		dto := issueProgressDTO(progress.IssueProgress)
-		raised := int32(progress.RaisedSinceStart)
-		dto.RaisedSinceStart = &raised
-
-		return api.GetWorkspaceIssueProgress200JSONResponse(dto), nil
+		return api.GetWorkspaceIssueProgress200JSONResponse(projectProgressDTO(progress)), nil
 	}
 
 	progress, err := h.issues.Progress(ctx, request.WorkspaceId, service.ProgressInput{

@@ -1370,6 +1370,14 @@ func activityChangeDTOs(changes []entity.Activity) []api.ActivityChange {
 	return dtos
 }
 
+func projectProgressDTO(progress entity.ProjectIssueProgress) api.IssueProgress {
+	dto := issueProgressDTO(progress.IssueProgress)
+	raised := int32(progress.RaisedSinceStart)
+	dto.RaisedSinceStart = &raised
+
+	return dto
+}
+
 func activityPageDTO(page service.ActivityPage) api.ActivityPage {
 	events := make([]api.ActivityEvent, 0, len(page.Events))
 

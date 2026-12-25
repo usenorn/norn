@@ -148,6 +148,21 @@ func (mr *MockProjectsMockRecorder) GetBySlug(ctx, workspaceID, slug any) *gomoc
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetBySlug", reflect.TypeOf((*MockProjects)(nil).GetBySlug), ctx, workspaceID, slug)
 }
 
+// Home mocks base method.
+func (m *MockProjects) Home(ctx context.Context, workspaceID uuid.UUID, slug string) (service.ProjectHome, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Home", ctx, workspaceID, slug)
+	ret0, _ := ret[0].(service.ProjectHome)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Home indicates an expected call of Home.
+func (mr *MockProjectsMockRecorder) Home(ctx, workspaceID, slug any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Home", reflect.TypeOf((*MockProjects)(nil).Home), ctx, workspaceID, slug)
+}
+
 // List mocks base method.
 func (m *MockProjects) List(ctx context.Context, workspaceID uuid.UUID, input service.ListProjectsInput) ([]service.ProjectView, error) {
 	m.ctrl.T.Helper()

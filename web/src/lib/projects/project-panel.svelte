@@ -1,6 +1,5 @@
 <script lang="ts">
 	import Chisel from "#lib/components/norn/chisel.svelte";
-	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import { keepsFocus } from "#lib/keep-focus.js";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
@@ -13,7 +12,7 @@
 	import { totalIssues, type IssueProgress } from "#lib/issues/board.js";
 	import { onCalendarDate, onDate } from "#lib/time.js";
 	import type { Team } from "#lib/team/teams.js";
-	import { projectStanding, teamsLine, type Project, type ProjectLink, type ProjectMember, type ProjectPart, type ProjectRefusal } from "./projects";
+	import { projectStanding, teamsLine, type Project, type ProjectLink, type ProjectMember, type ProjectRefusal } from "./projects";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import ProjectLinkForm from "./project-link-form.svelte";
 	import type { ProjectLinkInput } from "./project-link-schema";
@@ -23,7 +22,6 @@
 		project,
 		members,
 		links,
-		unread,
 		progress,
 		teams,
 		timezone,
@@ -35,7 +33,6 @@
 		project: Project;
 		members: ProjectMember[];
 		links: ProjectLink[];
-		unread: ProjectPart[];
 		progress: IssueProgress | undefined;
 		teams: Team[];
 		timezone: string;
@@ -85,7 +82,7 @@
 					Members
 				</dt>
 				<dd class="text-ink-900 tabular-nums">
-					{unread.includes("members") ? "Unknown" : members.length === 1 ? "1 person" : `${members.length} people`}
+					{members.length === 1 ? "1 person" : `${members.length} people`}
 				</dd>
 			</div>
 			<div class="flex items-baseline justify-between gap-3">
@@ -149,9 +146,7 @@
 	{/if}
 	<section class="flex flex-col gap-2.5" {@attach keepsFocus}>
 		<Eyebrow class="text-ink-600">Links</Eyebrow>
-		{#if unread.includes("links")}
-			<LoadFailure resource="the pinned links" retry />
-		{:else if links.length > 0}
+		{#if links.length > 0}
 			<ul class="flex flex-col gap-1.5">
 				{#each links as link (link.id)}
 					<li class="group flex items-center gap-1.5">
@@ -190,7 +185,7 @@
 			<p role="alert" class="text-sm text-destructive">{failure}</p>
 		{/if}
 
-		{#if !locked && !unread.includes("links")}
+		{#if !locked}
 			{#if adding}
 				<ProjectLinkForm onadd={add} oncancel={() => (adding = false)} />
 			{:else}
