@@ -2,45 +2,42 @@
 	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import ActionGroup from "#lib/components/norn/action-group.svelte";
 	import Metadata from "#lib/components/norn/metadata.svelte";
-	import { untrack } from "svelte";
 	import { Pending } from "#lib/api/pending.svelte.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
+	import type { Drafts } from "#lib/drafts.svelte.js";
 	import { reviewBodyMaxLength } from "./review";
 
 	type Choice = { label: string; publish: boolean };
 
 	let {
+		drafts,
+		draft,
 		label,
-		initial = "",
 		placeholder,
 		primary,
 		secondary,
 		onsubmit,
-		oncancel,
 	}: {
+		drafts: Drafts;
+		draft: string;
 		label: string;
-		initial?: string;
 		placeholder: string;
 		primary: Choice;
 		secondary?: Choice;
 		onsubmit: (body: string, publish: boolean) => Promise<string | null>;
-		oncancel: () => void;
 	} = $props();
 
-	let body = $state(untrack(() => initial));
+	const body = $derived(drafts.of(draft));
+
 	let failure = $state<string | null>(null);
 	let sending = $state("");
-	let field = $state<HTMLTextAreaElement | null>(null);
 
 	const pending = new Pending();
 
-	$effect(() => {
-		field?.focus();
-	});
-
 	async function send(choice: Choice) {
 		const said = body.trim();
+		const sent = draft;
 
 		if (said === "") return;
 
@@ -48,13 +45,14 @@
 			sending = choice.label;
 			failure = null;
 			failure = await onsubmit(said, choice.publish);
+			if (failure === null) drafts.close(sent);
 		});
 	}
 
 	function keyed(event: KeyboardEvent) {
 		if (event.key === "Escape" && !pending.any) {
 			event.preventDefault();
-			oncancel();
+			drafts.close(draft);
 		}
 
 		if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
@@ -66,8 +64,8 @@
 
 <div class="flex min-w-0 flex-col gap-2 font-sans">
 	<Textarea
-		bind:ref={field}
-		bind:value={body}
+		bind:value={() => body, (text) => drafts.write(draft, text)}
+		{@attach drafts.focusOnce(draft)}
 		rows={3}
 		maxlength={reviewBodyMaxLength}
 		readonly={pending.any}
@@ -95,7 +93,7 @@
 				{secondary.label}
 			</Button>
 		{/if}
-		<Button variant="ghost" size="sm" disabled={pending.any} onclick={oncancel}>Cancel</Button>
+		<Button variant="ghost" size="sm" disabled={pending.any} onclick={() => drafts.close(draft)}>Cancel</Button>
 		<Metadata size="micro">Markdown works. Ctrl or ⌘ with Enter sends it.</Metadata>
 	</ActionGroup>
 	<ControlFailure line={failure} />

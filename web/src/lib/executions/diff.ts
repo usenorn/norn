@@ -339,10 +339,6 @@ export function anchorOf(line: DiffLine): DiffAnchor {
 	return { side: "new", line: line.newLine ?? 0 };
 }
 
-export function sameAnchor(left: DiffAnchor, right: DiffAnchor): boolean {
-	return left.side === right.side && left.line === right.line;
-}
-
 export function lineKey(line: DiffLine): string {
 	const anchor = anchorOf(line);
 

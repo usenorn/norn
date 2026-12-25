@@ -20,6 +20,7 @@
 	import { api } from "#lib/api/index.js";
 	import { keys } from "#lib/api/keys.js";
 	import { attempt, unknownLine, type ApiResult, type Outcome } from "#lib/api/attempt.js";
+	import { Drafts } from "#lib/drafts.svelte.js";
 	import { Tentative } from "#lib/api/tentative.svelte.js";
 	import { showSuccess } from "#lib/toast/toasts.js";
 	import { useRealtime } from "#lib/realtime/connection.svelte.js";
@@ -80,6 +81,7 @@
 	const workspace = $derived(data.workspace);
 	const base = $derived<ReviewView>(preview?.review ?? data.review);
 	const changes = new Tentative<CommentChange>();
+	const writing = new Drafts();
 
 	let sought = $state.raw<ReviewView | null>(null);
 
@@ -642,6 +644,8 @@
 											? { workspaceId: workspace.id, executionId: execution.id, artifactId: repository.artifactId }
 											: undefined}
 										threads={threadsOn(threads, repository.repository, file.path)}
+										drafts={writing}
+										subject={`${execution.id}:${repository.repository}:${file.path}`}
 										{layout}
 										viewed={isViewed(repository, file.path)}
 										{open}

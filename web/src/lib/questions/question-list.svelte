@@ -7,6 +7,8 @@
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 	import Tag from "#lib/components/norn/tag.svelte";
 	import { Pending } from "#lib/api/pending.svelte.js";
+	import { Drafts } from "#lib/drafts.svelte.js";
+	import { keepsFocus } from "#lib/keep-focus.js";
 	import { onDateAndTime } from "#lib/time.js";
 	import { standingLine, statusLine, type IssueQuestion } from "./questions";
 
@@ -17,6 +19,7 @@
 		refusal,
 		onanswer,
 		ondismiss,
+		drafts = new Drafts(),
 	}: {
 		questions: IssueQuestion[];
 		timezone: string;
@@ -24,10 +27,9 @@
 		refusal?: string;
 		onanswer: (question: IssueQuestion, answer: string) => Promise<string | null>;
 		ondismiss: (question: IssueQuestion) => Promise<string | null>;
+		drafts?: Drafts;
 	} = $props();
 
-	let answering = $state("");
-	let draft = $state("");
 	let sent = $state.raw<Record<string, string>>({});
 	let failures = $state.raw<Record<string, string | null>>({});
 	let dismissing = $state.raw<IssueQuestion | null>(null);
@@ -36,8 +38,7 @@
 	const pending = new Pending();
 
 	function open(question: IssueQuestion) {
-		answering = question.id;
-		draft = question.allowFreeText ? question.standing : "";
+		drafts.open(question.id, question.allowFreeText ? question.standing : "");
 	}
 
 	async function send(question: IssueQuestion, answer: string) {
@@ -52,10 +53,7 @@
 
 		failures = { ...failures, [question.id]: line };
 
-		if (line !== null || answering !== question.id) return;
-
-		answering = "";
-		draft = "";
+		if (line === null) drafts.close(question.id);
 	}
 
 	function askToDismiss(question: IssueQuestion) {
@@ -64,7 +62,7 @@
 	}
 </script>
 
-<ul class="flex min-w-0 flex-col divide-y divide-line-subtle">
+<ul {@attach keepsFocus} class="flex min-w-0 flex-col divide-y divide-line-subtle">
 	{#each questions as question (question.id)}
 		{@const waiting = pending.busy(question.id)}
 		{@const open_ = question.state === "asked" && !question.expired}
@@ -133,10 +131,14 @@
 							</div>
 						{/if}
 
-						{#if answering === question.id}
+						{#if drafts.has(question.id)}
 							<div class="flex min-w-0 flex-col gap-1.5">
 								<Textarea
-									bind:value={draft}
+									bind:value={
+										() => drafts.of(question.id),
+										(text) => drafts.write(question.id, text)
+									}
+									{@attach drafts.focusOnce(question.id)}
 									rows={2}
 									aria-label="Your answer"
 									disabled={waiting}
@@ -144,13 +146,13 @@
 								<div class="flex flex-wrap gap-1.5">
 									<Button
 										size="sm"
-										disabled={draft.trim() === ""}
+										disabled={drafts.of(question.id).trim() === ""}
 										loading={waiting}
-										onclick={() => send(question, draft)}
+										onclick={() => send(question, drafts.of(question.id))}
 									>
 										Answer
 									</Button>
-									<Button variant="ghost" size="sm" disabled={waiting} onclick={() => (answering = "")}>
+									<Button variant="ghost" size="sm" disabled={waiting} onclick={() => drafts.close(question.id)}>
 										Cancel
 									</Button>
 								</div>

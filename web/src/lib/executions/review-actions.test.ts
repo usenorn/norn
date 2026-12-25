@@ -1,5 +1,6 @@
 import { flushSync, mount, unmount } from "svelte";
 import { describe, expect, it, vi } from "vitest";
+import { Drafts } from "#lib/drafts.svelte.js";
 import ReviewThread from "./review-thread.svelte";
 import type { ReviewComment } from "./review";
 
@@ -38,6 +39,7 @@ function opened(answers: Partial<Record<"onreply" | "onresolve", () => Promise<s
 		target,
 		props: {
 			thread: { root, replies: [] },
+			drafts: new Drafts(),
 			timezone: "UTC",
 			open: true,
 			onreply: answers.onreply ?? (async () => null),

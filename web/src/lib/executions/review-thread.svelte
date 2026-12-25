@@ -7,10 +7,12 @@
 	import Markdown from "#lib/issues/markdown.svelte";
 	import { onDateAndTime } from "#lib/time.js";
 	import ReviewComposer from "./review-composer.svelte";
+	import type { Drafts } from "#lib/drafts.svelte.js";
 	import type { ReviewComment, ReviewThread } from "./review";
 
 	let {
 		thread,
+		drafts,
 		timezone,
 		open,
 		showHunk = false,
@@ -20,6 +22,7 @@
 		onresolve,
 	}: {
 		thread: ReviewThread;
+		drafts: Drafts;
 		timezone: string;
 		open: boolean;
 		showHunk?: boolean;
@@ -29,8 +32,6 @@
 		onresolve: (commentId: string, resolved: boolean) => Promise<string | null>;
 	} = $props();
 
-	let replying = $state(false);
-	let editing = $state<string | null>(null);
 	let expanded = $state(false);
 	let failure = $state<string | null>(null);
 	let deleting = $state.raw<ReviewComment | null>(null);
@@ -38,11 +39,16 @@
 
 	const resolved = $derived(Boolean(thread.root.resolvedAt));
 	const folded = $derived(resolved && !expanded);
+	const reply = $derived(`reply:${thread.root.id}`);
 	const comments = $derived([thread.root, ...thread.replies]);
 
 	async function toggleResolved() {
 		failure = null;
 		failure = await onresolve(thread.root.id, !resolved);
+	}
+
+	function editOf(held: ReviewComment): string {
+		return `edit:${held.id}`;
 	}
 
 	function askToDelete(held: ReviewComment) {
@@ -71,27 +77,21 @@
 			{/if}
 		</header>
 
-		{#if editing === held.id}
+		{#if drafts.has(editOf(held))}
 			<ReviewComposer
+				{drafts}
+				draft={editOf(held)}
 				label="Edit your comment"
-				initial={held.body}
 				placeholder="Say what should change."
 				primary={{ label: "Save", publish: false }}
-				onsubmit={async (body) => {
-					const refused = await onedit(held.id, body);
-
-					if (refused === null) editing = null;
-
-					return refused;
-				}}
-				oncancel={() => (editing = null)}
+				onsubmit={(body) => onedit(held.id, body)}
 			/>
 		{:else}
 			<Markdown source={held.body} class="text-sm" />
 
 			{#if open && held.mine}
 				<div class="flex flex-wrap gap-1">
-					<Button variant="ghost" size="xs" onclick={() => (editing = held.id)}>
+					<Button variant="ghost" size="xs" onclick={() => drafts.open(editOf(held), held.body)}>
 						Edit
 					</Button>
 					<Button variant="ghost" size="xs" onclick={() => askToDelete(held)}>
@@ -146,24 +146,19 @@
 
 		{#if open}
 			<div class="border-t border-line-subtle px-3 py-2">
-				{#if replying}
+				{#if drafts.has(reply)}
 					<ReviewComposer
+						{drafts}
+						draft={reply}
 						label="Reply to this thread"
 						placeholder="Reply…"
 						primary={{ label: "Add to review", publish: false }}
 						secondary={{ label: "Reply now", publish: true }}
-								onsubmit={async (body, publish) => {
-							const refused = await onreply(thread.root.id, body, publish);
-
-							if (refused === null) replying = false;
-
-							return refused;
-						}}
-						oncancel={() => (replying = false)}
+						onsubmit={(body, publish) => onreply(thread.root.id, body, publish)}
 					/>
 				{:else}
 					<div class="flex flex-wrap gap-1">
-						<Button variant="ghost" size="xs" onclick={() => (replying = true)}>
+						<Button variant="ghost" size="xs" onclick={() => drafts.open(reply)}>
 							Reply
 						</Button>
 						{#if !thread.root.pending}
