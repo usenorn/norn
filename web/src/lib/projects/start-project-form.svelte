@@ -2,6 +2,7 @@
 	import { untrack } from "svelte";
 	import { superForm, type SuperValidated } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";
+	import DroppedSubmission, { Dropped } from "#lib/auth/dropped-submission.svelte";
 	import Heading from "#lib/components/norn/heading.svelte";
 	import Notice from "#lib/components/norn/notice.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
@@ -24,9 +25,16 @@
 		closed: string;
 	} = $props();
 
+	const dropped = new Dropped();
+
 	const form = superForm(
 		untrack(() => initial),
-		{ validators: zod4Client(startProjectSchema), resetForm: false }
+		{
+			validators: zod4Client(startProjectSchema),
+			resetForm: false,
+			applyAction: "never",
+			...dropped.events,
+		}
 	);
 
 	const { form: formData, enhance, message, submitting } = form;
@@ -56,6 +64,8 @@
 	{#if $message}
 		<Notice variant="destructive" title="Couldn’t create the project">{$message}</Notice>
 	{/if}
+
+	<DroppedSubmission {dropped} />
 
 	<Form.Field {form} name="name">
 		<Form.Control>

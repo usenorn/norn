@@ -10,6 +10,7 @@
 	import * as Form from "#lib/components/ui/form/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
+	import DroppedSubmission, { Dropped } from "#lib/auth/dropped-submission.svelte";
 	import AudienceFields from "#lib/docs/audience-fields.svelte";
 	import DocsHeader from "#lib/docs/docs-header.svelte";
 	import { newDocFormId, newDocSchema } from "#lib/docs/doc-schema.js";
@@ -17,17 +18,21 @@
 	import { newDocPreviewStates } from "./preview";
 	import type { PageProps } from "./$types";
 
-	let { data }: PageProps = $props();
+	let { data }: Pick<PageProps, "data"> = $props();
 
 	const slug = $derived(data.workspace.slug);
 	const known = $derived(data.tree.kind === "ready" ? data.tree.docs : []);
 	const trail = $derived(data.parentDoc ? [...ancestry(known, data.parentDoc.id), data.parentDoc] : []);
+
+	const dropped = new Dropped();
 
 	// svelte-ignore state_referenced_locally
 	const form = superForm(data.form, {
 		id: newDocFormId,
 		validators: zod4Client(newDocSchema),
 		resetForm: false,
+		applyAction: "never",
+		...dropped.events,
 	});
 
 	const { form: formData, enhance, message, submitting } = form;
@@ -64,6 +69,8 @@
 			</Notice>
 		{/if}
 
+		<DroppedSubmission {dropped} />
+
 		<form method="POST" use:enhance class="flex flex-col gap-4">
 			<input type="hidden" name="workspaceId" value={data.workspace.id} />
 			<input type="hidden" name="parentId" value={$formData.parentId} />
@@ -81,7 +88,7 @@
 			<AudienceFields {form} projects={data.reachable} disabled={busy} />
 
 			<ActionGroup>
-				<Button type="submit" disabled={busy}>
+				<Button type="submit" loading={busy}>
 					{busy ? "Creating" : "Create doc"}
 				</Button>
 				<Button

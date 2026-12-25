@@ -11,6 +11,7 @@
 	import { superForm } from "sveltekit-superforms";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
+	import DroppedSubmission, { Dropped } from "#lib/auth/dropped-submission.svelte";
 	import RevisionByline from "#lib/docs/revision-byline.svelte";
 	import RevisionDiff from "#lib/docs/revision-diff.svelte";
 	import DocsHeader from "#lib/docs/docs-header.svelte";
@@ -57,11 +58,14 @@
 	);
 	const cursor = $derived(page.url.searchParams.get("cursor"));
 
+	const dropped = new Dropped();
+
 	// svelte-ignore state_referenced_locally
 	const restore = superForm(data.restoreForm, {
 		id: restoreFormId,
 		resetForm: false,
 		invalidateAll: false,
+		...dropped.events,
 	});
 
 	const { enhance, message, submitting } = restore;
@@ -219,12 +223,13 @@
 						</div>
 
 						{#if restorable}
+							<DroppedSubmission {dropped} />
 							<form method="POST" use:enhance>
 								<input type="hidden" name="workspaceId" value={data.workspace.id} />
 								<input type="hidden" name="revisionId" value={chosen.revision.id} />
 								<input type="hidden" name="expectedVersion" value={doc.version} />
-								<Button type="submit" size="sm" disabled={restoring}>
-									<RotateCcw aria-hidden="true" />
+								<Button type="submit" size="sm" loading={restoring}>
+									{#if !restoring}<RotateCcw aria-hidden="true" />{/if}
 									{restoring ? "Putting it back" : "Put this version back"}
 								</Button>
 							</form>
