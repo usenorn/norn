@@ -666,8 +666,6 @@
 	);
 	const shownCommentUploads = $derived(attachmentPreview?.uploads ?? writing.commentUploads.tasks);
 
-	// The branch name is asked for rather than built here: the template belongs to the team
-	// and only the server knows it.
 	function problemOf(outcome: Outcome<unknown>): unknown {
 		return outcome.kind === "refused" ? outcome.problem : undefined;
 	}
