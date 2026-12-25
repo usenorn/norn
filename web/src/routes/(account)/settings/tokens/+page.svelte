@@ -5,6 +5,7 @@
 	import CopyButton from "#lib/components/norn/copy-button.svelte";
 	import OneTimeSecret from "#lib/components/norn/one-time-secret.svelte";
 	import DroppedSubmission, { Dropped } from "#lib/auth/dropped-submission.svelte";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import LoadingStack from "#lib/components/norn/loading-stack.svelte";
 	import RowGroup from "#lib/components/norn/row-group.svelte";
 	import SectionPanel from "#lib/components/norn/section-panel.svelte";
@@ -77,6 +78,10 @@
 		applyAction: "never",
 		invalidateAll: false,
 		...dropped.events,
+		onSubmit() {
+			dropped.events.onSubmit();
+			outcome = null;
+		},
 		onUpdated({ form: answered }) {
 			outcome = answered.message ?? null;
 
@@ -233,14 +238,6 @@
 	Icon={KeyRound}
 	meta={listing.kind === "loading" ? "loading" : `${current.length} active`}
 >
-			<DroppedSubmission {dropped} />
-
-			{#if failure}
-				<Notice variant="destructive" title="Couldn’t update API tokens">
-					{failureMessage(failure)}
-				</Notice>
-			{/if}
-
 			{#if listing.kind === "forbidden"}
 				<Notice variant="muted" title="You may not manage tokens">
 					Ask an administrator if you need one.
@@ -403,8 +400,10 @@
 												</div>
 
 												{#if !grant.allTeams}
-													{@const teams = data.teams[workspace.id] ?? []}
-													{#if teams.length === 0}
+													{@const teams = data.teams[workspace.id]}
+													{#if !teams}
+														<LoadFailure resource="the teams of {workspace.name}" retry />
+													{:else if teams.length === 0}
 														<SupportingText size="caption">
 															No teams you can see in this workspace.
 														</SupportingText>
@@ -489,6 +488,14 @@
 							</Form.Control>
 							<Form.FieldErrors />
 						</Form.Field>
+
+						<DroppedSubmission {dropped} />
+
+						{#if failure}
+							<Notice variant="destructive" title="Couldn’t mint the token">
+								{failureMessage(failure)}
+							</Notice>
+						{/if}
 
 						<div>
 							<Form.Button loading={$submitting} disabled={busy}>
