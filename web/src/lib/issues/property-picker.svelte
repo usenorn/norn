@@ -13,6 +13,7 @@
 <script lang="ts">
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import type { Snippet } from "svelte";
+	import { computeCommandScore } from "bits-ui";
 	import Check from "@lucide/svelte/icons/check";
 	import ChevronRight from "@lucide/svelte/icons/chevron-right";
 	import * as Command from "#lib/components/ui/command/index.js";
@@ -56,6 +57,12 @@
 		class?: string;
 	} = $props();
 
+	const identity = (option: PickerOption) => `option:${option.value}`;
+
+	function byLabel(value: string, sought: string, keywords: string[] = []): number {
+		return computeCommandScore(keywords.join(" ") || value, sought);
+	}
+
 	$effect(() => {
 		if (!open) search = "";
 	});
@@ -85,7 +92,7 @@
 		collisionPadding={8}
 		class={cn("w-max max-w-[min(20rem,calc(100vw-1rem))] min-w-51.5", className)}
 	>
-		<Command.Root shouldFilter={filter}>
+		<Command.Root shouldFilter={filter} filter={byLabel}>
 			<Command.Input {placeholder} bind:value={search}>
 				{#if shortcut}
 					{@render shortcut()}
@@ -124,7 +131,8 @@
 						{#if option.href}
 							<Command.LinkItem
 								href={option.href}
-								value={option.label}
+								value={identity(option)}
+								keywords={[option.label]}
 								disabled={option.disabled}
 								onSelect={() => (open = false)}
 							>
@@ -132,7 +140,8 @@
 							</Command.LinkItem>
 						{:else}
 							<Command.Item
-								value={option.label}
+								value={identity(option)}
+								keywords={[option.label]}
 								disabled={option.disabled}
 								onSelect={() => {
 									if (closeOnPick) open = false;
