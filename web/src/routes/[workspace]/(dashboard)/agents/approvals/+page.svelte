@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { keepsFocus } from "#lib/keep-focus.js";
 	import Illustration from "#lib/components/norn/illustration.svelte";
 	import { indexBody } from "#lib/components/norn/index-body.js";
 	import PageBar from "#lib/components/norn/page-bar.svelte";
@@ -117,6 +118,7 @@
 
 	<div class="flex-1 overflow-auto">
 		<div
+			{@attach keepsFocus}
 			class={indexBody({ layout: "activity" })}
 		>
 			<SupportingText>

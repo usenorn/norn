@@ -49,6 +49,24 @@ describe("focus after a row removes itself", () => {
 		expect(document.activeElement?.id).toBe("add");
 	});
 
+	it("stays on the row when only the control that was pressed goes", async () => {
+		region(["a", "b"]);
+		document.getElementById("remove-b")?.focus();
+		document.getElementById("remove-b")?.remove();
+		await settled();
+
+		expect(document.activeElement?.id).toBe("b");
+	});
+
+	it("counts a card once, whatever lists it holds", async () => {
+		region(["a", "b", "c"]);
+		document.getElementById("a")?.insertAdjacentHTML("beforeend", "<ol><li></li><li></li></ol>");
+		remove("b");
+		await settled();
+
+		expect(document.activeElement?.id).toBe("remove-c");
+	});
+
 	it("rests on the region when nothing in it can be reached", async () => {
 		const element = region(["a"]);
 

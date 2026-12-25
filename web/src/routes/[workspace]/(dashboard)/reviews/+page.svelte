@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { keepsFocus } from "#lib/keep-focus.js";
 	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import Heading from "#lib/components/norn/heading.svelte";
 	import Illustration from "#lib/components/norn/illustration.svelte";
@@ -121,6 +122,7 @@
 
 	<div class="flex-1 overflow-auto">
 		<div
+			{@attach keepsFocus}
 			class={indexBody({ layout: "activity" })}
 		>
 			{#if queue.kind === "loading"}

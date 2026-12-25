@@ -169,3 +169,37 @@ describe("approving", () => {
 		target.remove();
 	});
 });
+
+describe("where the keyboard goes", () => {
+	it("rests on the way out while confirming, and returns to the button that asked", async () => {
+		const { target, held } = mounted({});
+
+		target.querySelector("button")?.focus();
+		press(target, "Approve the plan");
+		await settled();
+		expect(document.activeElement?.textContent?.trim()).toBe("Not yet");
+
+		press(target, "Not yet");
+		await settled();
+		expect(document.activeElement?.textContent?.trim()).toBe("Approve the plan");
+
+		unmount(held);
+		target.remove();
+	});
+
+	it("moves into the feedback field and back out again", async () => {
+		const { target, held } = mounted({});
+
+		target.querySelectorAll("button")[1]?.focus();
+		press(target, "Ask for changes");
+		await settled();
+		expect(document.activeElement).toBe(said(target));
+
+		press(target, "Cancel");
+		await settled();
+		expect(document.activeElement?.textContent?.trim()).toBe("Ask for changes");
+
+		unmount(held);
+		target.remove();
+	});
+});
