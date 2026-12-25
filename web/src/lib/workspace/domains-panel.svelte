@@ -14,6 +14,7 @@
 	import { Input } from "#lib/components/ui/input/index.js";
 	import CommandSnippet from "#lib/components/norn/command-snippet.svelte";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
+	import { attempt } from "#lib/api/attempt.js";
 	import { api } from "#lib/api/index.js";
 	import { pollWhileVisible } from "#lib/api/polling.js";
 	import { SettingEdits } from "#lib/api/setting-edits.svelte.js";
@@ -33,10 +34,12 @@
 		workspace,
 		domains,
 		tested,
+		paused = false,
 	}: {
 		workspace: { id: string; name: string; timezone: string };
 		domains: DomainList;
 		tested: boolean;
+		paused?: boolean;
 	} = $props();
 
 	const recheckMs = 30_000;
@@ -73,11 +76,11 @@
 			: list;
 
 	$effect(() => {
-		if (awaited.length === 0) return;
+		if (paused || awaited.length === 0) return;
 
 		const waiting = awaited;
 
-		return pollWhileVisible(() => Promise.all(waiting.map(verify)), recheckMs);
+		return pollWhileVisible(() => recheck(waiting), recheckMs);
 	});
 
 	const form = superForm(defaults(zod4(domainSchema)), {
@@ -107,14 +110,28 @@
 
 	const { form: formData, enhance, submitting } = form;
 
+	const askForRecord = (domain: WorkspaceDomain) =>
+		api.POST("/workspaces/{workspaceId}/sso/domains/{domainId}/verify", {
+			params: { path: { workspaceId: workspace.id, domainId: domain.id } },
+		});
+
+	async function recheck(waiting: WorkspaceDomain[]) {
+		const answers = await Promise.all(
+			waiting
+				.filter((domain) => !edits.saving(domain.id))
+				.map((domain) => attempt({ run: () => askForRecord(domain) }))
+		);
+
+		if (answers.some((answer) => answer.kind === "done")) {
+			await invalidate(keys.page(page.route.id));
+		}
+	}
+
 	function verify(domain: WorkspaceDomain) {
 		return edits.perform({
 			control: domain.id,
 			loaded: () => domains,
-			run: () =>
-				api.POST("/workspaces/{workspaceId}/sso/domains/{domainId}/verify", {
-					params: { path: { workspaceId: workspace.id, domainId: domain.id } },
-				}),
+			run: () => askForRecord(domain),
 			confirmed: withDomain,
 			refused,
 		});

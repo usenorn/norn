@@ -68,6 +68,8 @@
 	let confirmingRemove = $state(false);
 	let discovering = $state(false);
 	let testing = $state(false);
+	let holdingCodes = $state(false);
+	let samlDraft = $state(0);
 
 	const configuration = $derived<SsoProviderConfiguration>(
 		preview?.configuration ??
@@ -238,7 +240,8 @@
 		chosen = null;
 		changed = { over: data.configuration, value: { kind: "unconfigured" } };
 		form.reset({ data: defaultValues(zod4(ssoConnectionSchema)) });
-		void invalidate(keys.page(page.route.id));
+		await invalidate(keys.page(page.route.id));
+		samlDraft += 1;
 
 		return null;
 	}
@@ -294,6 +297,7 @@
 						{workspace}
 						enforcement={preview?.enforcement ?? data.enforcement}
 						codes={preview?.codes ?? { kind: "none" }}
+						bind:holding={holdingCodes}
 					/>
 				{/if}
 
@@ -362,19 +366,25 @@
 						{/if}
 					</section>
 
-					{#if protocol === "saml"}
-						<SamlPanel
-							{workspace}
-							connection={samlConnection}
-							form={data.samlForm}
-							previewed={preview !== undefined}
-							onoutcome={(next) => {
-								entry = { kind: "idle" };
-								liveOutcome = next;
-							}}
-							onsaved={saved}
-						/>
-					{:else}
+					<div hidden={protocol !== "saml"}>
+						{#key samlDraft}
+							<div class="flex min-w-0 flex-col gap-5">
+								<SamlPanel
+									{workspace}
+									connection={samlConnection}
+									form={data.samlForm}
+									previewed={preview !== undefined}
+									onoutcome={(next) => {
+										entry = { kind: "idle" };
+										liveOutcome = next;
+									}}
+									onsaved={saved}
+								/>
+							</div>
+						{/key}
+					</div>
+
+					{#if protocol === "oidc"}
 						<form
 							id={formId}
 							method="POST"
@@ -674,6 +684,7 @@
 						{workspace}
 						domains={preview?.domains ?? data.domains}
 						tested={Boolean(connection?.verifiedAt ?? samlConnection?.verifiedAt)}
+						paused={holdingCodes}
 					/>
 				{/if}
 

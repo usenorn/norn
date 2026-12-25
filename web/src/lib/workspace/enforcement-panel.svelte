@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { arrive } from "#lib/components/norn/arrive.js";
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
 	import Chisel from "#lib/components/norn/chisel.svelte";
 	import Heading from "#lib/components/norn/heading.svelte";
 	import Notice from "#lib/components/norn/notice.svelte";
@@ -24,22 +26,28 @@
 		workspace,
 		enforcement,
 		codes,
+		holding = $bindable(false),
 	}: {
 		workspace: { id: string; name: string };
 		enforcement: Enforcement;
 		codes: RecoveryCodes;
+		holding?: boolean;
 	} = $props();
+
+	const id = $props.id();
 
 	let saved = $state.raw<{ over: Enforcement; value: Enforcement } | null>(null);
 	let issued = $state.raw<RecoveryCodes | null>(null);
 	let failure = $state<string | null>(null);
 	let working = $state(false);
+	let confirming = $state(false);
+	let codesPanel = $state<HTMLElement | null>(null);
 
 	const policy = $derived<Enforcement>(saved?.over === enforcement ? saved.value : enforcement);
 	const shown = $derived<RecoveryCodes>(issued ?? codes);
 	const enforcing = $derived(policy.kind === "available" && policy.enforcing);
 
-	async function set(next: "any" | "sso") {
+	async function set(next: "any" | "sso"): Promise<string | null> {
 		working = true;
 		failure = null;
 
@@ -56,17 +64,14 @@
 		if (answer.kind === "refused") {
 			const blocker = enforcementProblem(answer.problem as PolicyProblem);
 
-			if (blocker) saved = { over: enforcement, value: { kind: "blocked", blocker } };
-			else failure = "The sign-in policy was not changed. Try again in a moment.";
+			if (!blocker) return "The sign-in policy was not changed. Try again in a moment.";
 
-			return;
+			saved = { over: enforcement, value: { kind: "blocked", blocker } };
+
+			return null;
 		}
 
-		if (answer.kind === "unknown") {
-			failure = unknownLine;
-
-			return;
-		}
+		if (answer.kind === "unknown") return unknownLine;
 
 		const { policy: settled, recoveryCodes } = answer.value;
 
@@ -76,6 +81,19 @@
 		};
 		issued = recoveryCodes?.length ? { kind: "issued", codes: recoveryCodes } : { kind: "none" };
 
+		holding = issued.kind === "issued";
+		if (!holding) void refreshAll();
+
+		return null;
+	}
+
+	async function allowPasswords() {
+		failure = await set("any");
+	}
+
+	function keepCodes() {
+		issued = { kind: "none" };
+		holding = false;
 		void refreshAll();
 	}
 </script>
@@ -96,9 +114,16 @@
 	{/if}
 
 	{#if shown.kind === "issued"}
-		<div class="flex flex-col gap-2 rounded-lg border border-line-strong bg-paper-1 p-3">
+		<section
+			class="flex flex-col gap-2 rounded-lg border border-line-strong bg-paper-1 p-3"
+			tabindex="-1"
+			aria-labelledby="{id}-codes"
+			aria-describedby="{id}-codes-note"
+			bind:this={codesPanel}
+			{@attach arrive}
+		>
 			<div class="flex items-baseline justify-between gap-2">
-				<Eyebrow class="text-ink-600">Recovery codes — shown once</Eyebrow>
+				<Eyebrow id="{id}-codes" class="text-ink-600">Recovery codes — shown once</Eyebrow>
 				<CopyButton text={shown.codes.join("\n")} label="Copy all" />
 			</div>
 			<ul class="grid grid-cols-1 gap-1 sm:grid-cols-2">
@@ -106,12 +131,15 @@
 					<li class="font-mono text-sm break-all text-ink-900">{code}</li>
 				{/each}
 			</ul>
-			<SupportingText>
+			<SupportingText id="{id}-codes-note">
 				Keep these somewhere that does not depend on signing in. If your provider becomes
 				permanently unavailable, one of these lifts the requirement so passwords work again.
 				Each one can be used once.
 			</SupportingText>
-		</div>
+			<div>
+				<Button size="sm" onclick={keepCodes}>I have copied them</Button>
+			</div>
+		</section>
 	{/if}
 
 	{#if policy.kind === "unavailable"}
@@ -136,11 +164,11 @@
 
 		<div>
 			{#if enforcing}
-				<Button variant="secondary" loading={working} onclick={() => set("any")}>
+				<Button variant="secondary" loading={working} onclick={allowPasswords}>
 					Allow passwords again
 				</Button>
 			{:else}
-				<Button loading={working} disabled={policy.kind === "loading"} onclick={() => set("sso")}>
+				<Button disabled={policy.kind === "loading"} onclick={() => (confirming = true)}>
 					Require single sign-on
 				</Button>
 			{/if}
@@ -149,3 +177,13 @@
 		<ControlFailure line={failure} />
 	{/if}
 </section>
+
+<ConfirmDialog
+	bind:open={confirming}
+	title="Require single sign-on?"
+	description="A Norn password stops opening {workspace.name} for everyone, including you. You get recovery codes to keep in case your provider is ever unavailable."
+	action="Require single sign-on"
+	destructive={false}
+	onconfirm={() => set("sso")}
+	landing={() => codesPanel}
+/>

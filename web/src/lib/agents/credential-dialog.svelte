@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { arrive } from "#lib/components/norn/arrive.js";
 	import Heading from "#lib/components/norn/heading.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
@@ -73,6 +74,8 @@
 {#if inline}
 	<section
 		class="floating-panel flex flex-col gap-6 p-6"
+		tabindex="-1"
+		{@attach arrive}
 		aria-labelledby="agent-credential-title"
 		aria-describedby="agent-credential-description"
 	>

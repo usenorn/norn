@@ -69,7 +69,8 @@
 
 	const pending = new Pending();
 
-	let liveOutcome = $state<TelegramOutcome>({ kind: "idle" });
+	// svelte-ignore state_referenced_locally
+	let liveOutcome = $state<TelegramOutcome>(connectForm.message ?? { kind: "idle" });
 	let kept = $state.raw<{ over: TelegramPanel; panel: TelegramPanel } | null>(null);
 	let asked = $state.raw<Asked>({ kind: "unlink" });
 	let confirming = $state(false);
@@ -94,9 +95,9 @@
 			liveOutcome = { kind: "failed", failure: { kind: "unavailable" } };
 		},
 	});
-	const { form: formData, enhance, submitting, message } = form;
+	const { form: formData, enhance, submitting } = form;
 
-	const outcome = $derived<TelegramOutcome>(opened ?? (liveOutcome.kind === "idle" ? ($message ?? liveOutcome) : liveOutcome));
+	const outcome = $derived<TelegramOutcome>(opened ?? liveOutcome);
 	const shown = $derived(kept?.over === panel ? kept.panel : panel);
 	const bot = $derived(shown.kind === "connected" ? shown.bot : null);
 

@@ -148,6 +148,9 @@
 
 	function registered(agent: Agent, value: string) {
 		issued = { agent, value };
+	}
+
+	function relist() {
 		void invalidate(keys.agents(workspace.id));
 		void invalidate(keys.members(workspace.id));
 	}
@@ -174,6 +177,7 @@
 		refusal={preview?.failure}
 		onclose={() => (registerOpen = false)}
 		onissued={registered}
+		onregistered={relist}
 	/>
 {/snippet}
 

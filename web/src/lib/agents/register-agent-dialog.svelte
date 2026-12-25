@@ -56,6 +56,7 @@
 		refusal,
 		onclose,
 		onissued,
+		onregistered,
 	}: {
 		open: boolean;
 		workspaceId: string;
@@ -72,6 +73,7 @@
 		refusal?: AgentFailure;
 		onclose: () => void;
 		onissued: (agent: Agent, value: string) => void | Promise<void>;
+		onregistered: () => void;
 	} = $props();
 
 	// svelte-ignore state_referenced_locally
@@ -80,6 +82,7 @@
 		validators: zod4Client(registerAgentSchema),
 		resetForm: false,
 		invalidateAll: false,
+		applyAction: "never",
 		onError: () => {
 			message.set({ kind: "unavailable" });
 		},
@@ -127,9 +130,12 @@
 	$effect(() => {
 		const issued = outcome?.kind === "issued" ? outcome : null;
 
-		if (inline || !issued || issued.agent.id === deliveredAgentId) return;
+		if (!issued || issued.agent.id === deliveredAgentId) return;
 
 		deliveredAgentId = issued.agent.id;
+		onregistered();
+		if (inline) return;
+
 		const pending = onissued(issued.agent, issued.value);
 		message.set(undefined);
 		startOver();
