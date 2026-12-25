@@ -1,20 +1,24 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { at, fixture } from "./fixture";
-import { hold } from "./queues";
+import { hold, raised } from "./queues";
 
 function numberOf(reference: string): string {
 	return reference.split("-")[1];
 }
 
+function foundIssue(page: Page, reference: string) {
+	return page.locator(`[role="option"][data-group="Issues"][href$="/issues/${reference}"]`);
+}
+
 test("a bare issue number finds that issue and opens it", async ({ page }) => {
-	const reference = fixture().issues[0].reference;
+	const { reference } = await raised(page, `Numbered ${Date.now()}`);
 
 	await page.goto(at("/my-tasks"));
 	await page.getByRole("button", { name: /Search/ }).first().click();
 
 	await page.getByRole("combobox").fill(numberOf(reference));
 
-	const found = page.getByRole("option", { name: new RegExp(`${reference}(?!\\d)`) });
+	const found = foundIssue(page, reference);
 
 	await expect(found).toBeVisible();
 
@@ -32,7 +36,7 @@ test("the number with its team key in front finds the same issue", async ({ page
 
 	await page.getByRole("combobox").fill(`${key.toLowerCase()}${number}`);
 
-	await expect(page.getByRole("option", { name: new RegExp(`${reference}(?!\\d)`) })).toBeVisible();
+	await expect(foundIssue(page, reference)).toBeVisible();
 });
 
 test("opening a result while still typing goes to the result", async ({ page }) => {

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { at, fixture } from "./fixture";
-import { filedByAnother, followLink, hold, refuse, undo, writeAs } from "./queues";
+import { freshKey, filedByAnother, followLink, hold, refuse, undo, writeAs } from "./queues";
 
 type Raised = { id: string };
 
@@ -22,10 +22,6 @@ async function ready(page: Page) {
 async function write(page: Page, words: string) {
 	await page.getByRole("textbox", { name: "Doc text" }).click();
 	await page.keyboard.type(words);
-}
-
-function lettersOf(stamp: number): string {
-	return `D${[...String(stamp).slice(-4)].map((digit) => String.fromCharCode(65 + Number(digit))).join("")}`;
 }
 
 test("leaving straight after typing waits for the save and shows the new words", async ({ page }) => {
@@ -83,7 +79,7 @@ test("the doc editor offers no upload it cannot carry out", async ({ page }) => 
 
 test("an issue is linked and unlinked at once, and comes back when that is refused", async ({ page, browser }) => {
 	const stamp = Date.now();
-	const { issues } = await filedByAnother(browser, lettersOf(stamp), [`Linkable ${stamp}`], {
+	const { issues } = await filedByAnother(browser, freshKey("D"), [`Linkable ${stamp}`], {
 		triaged: false,
 		assigned: false,
 	});

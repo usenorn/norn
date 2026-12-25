@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectBoardLive, moveCard } from "./board";
 import { at, fixture } from "./fixture";
+import { freshKey } from "./queues";
 
 const flat = () => at(`/teams/${fixture().teamKey}/issues?layout=list&group=none&tab=all`);
 
@@ -104,9 +105,10 @@ test("a card dropped on another team's status says why it stayed", async ({ page
 	const held = fixture();
 	const card = held.issues[1];
 	const origin = new URL(test.info().project.use.baseURL ?? "").origin;
+	const key = freshKey("O");
 	const added = await page.request.post(`/v1/workspaces/${held.workspaceId}/teams`, {
 		headers: { origin },
-		data: { key: "OPS", name: "Operations" },
+		data: { key, name: `Operations ${key}` },
 	});
 
 	expect(added.ok()).toBe(true);
@@ -116,7 +118,7 @@ test("a card dropped on another team's status says why it stayed", async ({ page
 	await expectBoardLive(page);
 
 	const elsewhere = await page
-		.getByRole("group", { name: /Operations/ })
+		.getByRole("group", { name: new RegExp(`Operations ${key}`) })
 		.first()
 		.getAttribute("aria-label");
 

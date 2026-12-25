@@ -6,6 +6,12 @@ const headers = { origin, referer: `${origin}/` };
 
 export type Filed = { id: string; reference: string; title: string; version: number };
 
+export function freshKey(initial: string): string {
+	const letters = [...String(Date.now()).slice(-4)].map((digit) => String.fromCharCode(65 + Number(digit)));
+
+	return `${initial}${letters.join("")}`;
+}
+
 export async function writeAs<T>(
 	page: Page,
 	method: "post" | "put",
@@ -68,6 +74,24 @@ export async function filedByAnother(
 	await other.close();
 
 	return { teamId: team.id, issues };
+}
+
+export async function raised(page: Page, title: string): Promise<Filed> {
+	return writeAs<Filed>(page, "post", "/issues", { teamId: fixture().teamId, title });
+}
+
+export async function clearTriage(browser: Browser) {
+	const owner = await browser.newContext({ storageState: statePath, baseURL: origin });
+	const page = await owner.newPage();
+	const queue = await page.request.get(`/v1/workspaces/${fixture().workspaceId}/triage?limit=200`);
+
+	expect(queue.ok(), await queue.text()).toBe(true);
+
+	for (const { id } of ((await queue.json()) as { issues: { id: string }[] }).issues) {
+		await writeAs(page, "post", `/triage/${id}/decline`, { reason: "out_of_scope" });
+	}
+
+	await owner.close();
 }
 
 export async function refuse(page: Page, pattern: RegExp, status = 500) {

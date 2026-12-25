@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { at, fixture } from "./fixture";
-import { filedByAnother, hold, refuse, type Filed, undo } from "./queues";
+import { freshKey, filedByAnother, hold, refuse, type Filed, undo } from "./queues";
 
 const stamp = Date.now().toString().slice(-6);
 const titles = ["Alpha", "Bravo", "Charlie", "Delta", "Echo"].map((word) => `${word} arrival ${stamp}`);
@@ -12,7 +12,7 @@ test.describe.configure({ mode: "serial" });
 test.beforeAll(async ({ browser }) => {
 	test.setTimeout(120_000);
 
-	filed = (await filedByAnother(browser, "INB", titles, { triaged: false, assigned: true })).issues;
+	filed = (await filedByAnother(browser, freshKey("I"), titles, { triaged: false, assigned: true })).issues;
 });
 
 function row(page: Page, title: string) {

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { at } from "./fixture";
-import { hold, refuse, writeAs } from "./queues";
+import { freshKey, hold, refuse, writeAs } from "./queues";
 
 test.describe.configure({ mode: "serial" });
 
@@ -204,7 +204,7 @@ test("what is typed for the next import stays while another one is working", asy
 });
 
 test("states that share a name are told apart from the keyboard", async ({ page }) => {
-	await writeAs(page, "post", "/teams", { key: "TWIN", name: "Twin" });
+	await writeAs(page, "post", "/teams", { key: freshKey("W"), name: "Twin" });
 	await started(page, "Same names");
 	await page.locator("input[type=file]").setInputFiles(file("rows.csv", rows(2, "twin")));
 	await button(page, "Upload and read the columns").click();

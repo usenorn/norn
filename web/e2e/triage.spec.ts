@@ -1,9 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { at, fixture, ordinaryStatePath } from "./fixture";
-import { filedByAnother, hold, refuse, writeAs, type Filed } from "./queues";
+import { clearTriage, freshKey, filedByAnother, hold, refuse, writeAs, type Filed } from "./queues";
 
 const stamp = Date.now().toString().slice(-6);
 const titles = ["Alpha", "Bravo", "Charlie", "Delta", "Echo"].map((word) => `${word} report ${stamp}`);
+
+const key = freshKey("T");
 
 let filed: Filed[] = [];
 let teamId = "";
@@ -11,7 +13,8 @@ let teamId = "";
 test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async ({ browser }) => {
-	({ issues: filed, teamId } = await filedByAnother(browser, "TRI", titles, {
+	await clearTriage(browser);
+	({ issues: filed, teamId } = await filedByAnother(browser, key, titles, {
 		triaged: true,
 		assigned: false,
 		labelled: true,
@@ -42,7 +45,7 @@ test("accepting from the keyboard moves on before the server answers", async ({ 
 
 	release();
 
-	await expect(page.getByText(`${filed[0].reference} is in Team TRI`)).toBeVisible();
+	await expect(page.getByText(`${filed[0].reference} is in Team ${key}`)).toBeVisible();
 	await expect(entry(page, 0)).toBeHidden();
 });
 

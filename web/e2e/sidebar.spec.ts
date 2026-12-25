@@ -11,7 +11,7 @@ test("every row in the sidebar tree shares one band, and a team's pages sit one 
 		.evaluate((side) => {
 			const edge = side.getBoundingClientRect();
 			const rows = [...side.querySelectorAll("[data-slot='sidebar-row']")].filter((row) =>
-				/^(Inbox|My tasks|Billing|Issues|Projects)$/.test(row.textContent?.trim() ?? "")
+				/^(Inbox\s*[\d+]*|My tasks|Billing|Issues|Projects)$/.test(row.textContent?.trim() ?? "")
 			);
 
 			return rows.map((row) => {
@@ -38,9 +38,9 @@ test("every row in the sidebar tree shares one band, and a team's pages sit one 
 	expect(new Set(measured.map((row) => row.right)).size).toBe(1);
 	expect(new Set(measured.map((row) => row.height)).size).toBe(1);
 
-	const top = measured.find((row) => row.label === "Inbox");
+	const top = measured.find((row) => row.label.startsWith("Inbox"));
 	const team = measured.find((row) => row.label === "Billing");
-	const child = measured.findLast((row) => row.label === "Issues");
+	const child = measured.find((row, index) => row.label === "Issues" && index > measured.indexOf(team!));
 
 	expect(team?.icon).toBe(top?.icon);
 	expect(child?.icon).toBeGreaterThan(team?.icon ?? 0);

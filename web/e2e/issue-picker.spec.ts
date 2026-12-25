@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { at } from "./fixture";
-import { writeAs, type Filed } from "./queues";
+import { freshKey, writeAs, type Filed } from "./queues";
 
 test("a relation is searched for on the server and never offered twice", async ({ page }) => {
 	const stamp = Date.now();
 	const team = await writeAs<{ id: string }>(page, "post", "/teams", {
-		key: "PCK",
+		key: freshKey("P"),
 		name: "Pickers",
 	});
 	const issue = await writeAs<Filed>(page, "post", "/issues", {
