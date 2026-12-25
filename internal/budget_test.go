@@ -52,7 +52,7 @@ type budget struct {
 var (
 	ordinary    = budget{elapsed: 50 * time.Millisecond, statements: 10, bytes: 100 << 10}
 	grouped     = budget{elapsed: 120 * time.Millisecond, statements: 10, bytes: 210 << 10}
-	changed     = budget{elapsed: 50 * time.Millisecond, statements: 16, bytes: 100 << 10}
+	changed     = budget{elapsed: 50 * time.Millisecond, statements: 12, bytes: 100 << 10}
 	changedMany = budget{elapsed: 120 * time.Millisecond, statements: 30, bytes: 100 << 10}
 )
 
