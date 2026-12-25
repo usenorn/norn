@@ -23,6 +23,7 @@
 	import { attempt, outcomeLine, retryLine } from "#lib/api/attempt.js";
 	import { Tentative } from "#lib/api/tentative.svelte.js";
 	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
+	import LeaveGuard from "#lib/components/norn/leave-guard.svelte";
 	import { showSuccess } from "#lib/toast/toasts.js";
 	import { keys } from "#lib/api/keys.js";
 	import { teamIssuesPath } from "#lib/issues/listing.js";
@@ -34,7 +35,7 @@
 	import { teamOverviewPreviewStates } from "./preview";
 	import type { PageProps } from "./$types";
 
-	let { data }: PageProps = $props();
+	let { data }: Pick<PageProps, "data"> = $props();
 
 	const slug = $derived(data.workspace.slug);
 	const preview = $derived(
@@ -54,6 +55,7 @@
 	const readOnly = $derived(!managesTeams(data.members, data.member.id));
 
 	let editing = $state(false);
+	let opened = $state.raw({ name: "", description: "" });
 	let discarding = $state(false);
 
 	const form = superForm(defaults(zod4(teamProfileSchema)), {
@@ -96,19 +98,23 @@
 		},
 	});
 
-	const { form: formData, enhance, submitting, errors, isTainted } = form;
+	const { form: formData, enhance, submitting, errors } = form;
+
+	const unsaved = $derived(
+		editing &&
+			($formData.name !== opened.name || $formData.description !== opened.description)
+	);
 
 	function edit() {
 		if (!team) return;
 
-		const { name, description } = team;
-
-		form.reset({ keepMessage: false, data: { name, description } });
+		opened = { name: team.name, description: team.description };
+		form.reset({ keepMessage: false, data: opened });
 		editing = true;
 	}
 
 	function cancel() {
-		if (isTainted()) discarding = true;
+		if (unsaved) discarding = true;
 		else editing = false;
 	}
 </script>
@@ -271,6 +277,8 @@
 		</div>
 	</div>
 </div>
+
+<LeaveGuard {unsaved} description="What you wrote about this team has not been saved. Leaving now throws it away." />
 
 <ConfirmDialog
 	bind:open={discarding}
