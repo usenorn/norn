@@ -569,7 +569,7 @@ func (b *bench) fill(route string) (string, []string) {
 
 func TestTheDashboardStaysWithinItsBudgets(t *testing.T) {
 	issues := scaleIssues(t)
-	timed := issues >= fullScaleIssues
+	timed := issues >= fullScaleIssues && os.Getenv("NORN_BENCH_UNTIMED") != "true"
 
 	client := postgrestest.Scratch(t, "norn_bench")
 	b := startBench(t, client)

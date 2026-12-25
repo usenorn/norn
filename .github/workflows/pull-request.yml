@@ -58,6 +58,62 @@ jobs:
       - name: Vulnerabilities
         run: go tool govulncheck ./...
 
+  dashboard-budgets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg18-trixie
+        env:
+          POSTGRES_USER: norn
+          POSTGRES_PASSWORD: norn
+          POSTGRES_DB: norn
+        options: >-
+          --health-cmd "pg_isready -U norn"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432:5432
+
+      valkey:
+        image: valkey/valkey:9.1.1-alpine
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 6379:6379
+
+    env:
+      NORN_ENV: test
+      NORN_TEST_INTEGRATION: "true"
+      NORN_TEST_POSTGRES_DSN: postgres://norn:norn@127.0.0.1:5432/norn?sslmode=disable
+      NORN_BENCH_ISSUES: "4000"
+      NORN_BENCH_UNTIMED: "true"
+      NORN_VALKEY_ADDR: 127.0.0.1:6379
+      NORN_ASYNQ_ADDR: 127.0.0.1:6379
+      NORN_SMTP_HOST: smtp.invalid
+      NORN_SMTP_FROM_ADDRESS: no-reply@smtp.invalid
+      NORN_STORAGE_BACKEND: filesystem
+      NORN_STORAGE_ROOT: ./data/blobs
+      NORN_SECURITY_ENCRYPTION_KEY: bm9ybi1lbmQtdG8tZW5kLW9ubHkta2V5LTMyLWJ5dGU=
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Statement and byte budgets
+        run: go test ./internal/ -run TestTheDashboardStaysWithinItsBudgets -count=1 -timeout 25m -v
+
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 30
