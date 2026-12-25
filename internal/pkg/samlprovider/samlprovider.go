@@ -16,6 +16,7 @@ import (
 
 	"github.com/usenorn/norn/internal/config"
 	"github.com/usenorn/norn/internal/entity"
+	"github.com/usenorn/norn/internal/observability/tracing"
 	"github.com/usenorn/norn/internal/pkg/samlkey"
 )
 
@@ -31,7 +32,7 @@ func New(cfg config.SAML) *Client {
 	return &Client{
 		http: &http.Client{
 			Timeout:   cfg.RequestTimeout,
-			Transport: &cappedTransport{inner: http.DefaultTransport, limit: cfg.MaxResponseSize},
+			Transport: &cappedTransport{inner: &tracing.Transport{}, limit: cfg.MaxResponseSize},
 			CheckRedirect: func(*http.Request, []*http.Request) error {
 				return http.ErrUseLastResponse
 			},

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/usenorn/norn/internal/config"
+	"github.com/usenorn/norn/internal/observability/tracing"
 )
 
 type Client struct {
@@ -39,7 +40,7 @@ func New(cfg config.Webhooks) (*Client, error) {
 	return &Client{
 		http: &http.Client{
 			Timeout:   cfg.RequestTimeout,
-			Transport: &cappedTransport{inner: transport, limit: cfg.MaxResponseSize},
+			Transport: &cappedTransport{inner: &tracing.Transport{Inner: transport}, limit: cfg.MaxResponseSize},
 			CheckRedirect: func(*http.Request, []*http.Request) error {
 				return http.ErrUseLastResponse
 			},

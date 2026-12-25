@@ -15,6 +15,7 @@ import (
 
 	"github.com/usenorn/norn/internal/config"
 	"github.com/usenorn/norn/internal/entity"
+	"github.com/usenorn/norn/internal/observability/tracing"
 	"github.com/usenorn/norn/internal/repository"
 )
 
@@ -29,12 +30,12 @@ func New(cfg config.Gateway) repository.Norn {
 	return &nornRepository{
 		client: &http.Client{
 			Timeout: cfg.RequestTimeout,
-			Transport: &http.Transport{
+			Transport: &tracing.Transport{Carries: true, Inner: &http.Transport{
 				Proxy:               http.ProxyFromEnvironment,
 				MaxIdleConnsPerHost: 64,
 				IdleConnTimeout:     90 * time.Second,
 				ForceAttemptHTTP2:   true,
-			},
+			}},
 		},
 		server: strings.TrimSuffix(cfg.Server, "/"),
 	}

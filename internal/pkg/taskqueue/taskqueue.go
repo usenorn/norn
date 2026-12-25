@@ -9,13 +9,43 @@ import (
 	"time"
 
 	"github.com/hibiken/asynq"
+	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/usenorn/norn/internal/config"
 	"github.com/usenorn/norn/internal/observability/logging"
+	"github.com/usenorn/norn/internal/observability/tracing"
 )
 
 type Client struct {
 	*asynq.Client
+}
+
+func (c *Client) EnqueueContext(
+	ctx context.Context,
+	task *asynq.Task,
+	options ...asynq.Option,
+) (*asynq.TaskInfo, error) {
+	ctx, span, started := tracing.Beneath(
+		ctx, "enqueue "+task.Type(), trace.WithSpanKind(trace.SpanKindProducer),
+	)
+	if !started {
+		return c.Client.EnqueueContext(ctx, task, options...)
+	}
+
+	defer span.End()
+
+	headers := propagation.MapCarrier{}
+	tracing.Carry(ctx, headers)
+
+	info, err := c.Client.EnqueueContext(
+		ctx, asynq.NewTaskWithHeaders(task.Type(), task.Payload(), headers), options...,
+	)
+	if !errors.Is(err, asynq.ErrDuplicateTask) && !errors.Is(err, asynq.ErrTaskIDConflict) {
+		tracing.Fail(span, err)
+	}
+
+	return info, err
 }
 
 type Inspector struct {

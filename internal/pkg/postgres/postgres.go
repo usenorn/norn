@@ -7,12 +7,14 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/jackc/pgx/v5/multitracer"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/usenorn/norn/internal/config"
 	"github.com/usenorn/norn/internal/observability/metrics"
 	"github.com/usenorn/norn/internal/observability/querystats"
+	"github.com/usenorn/norn/internal/observability/tracing"
 )
 
 const (
@@ -48,7 +50,7 @@ func New(cfg config.Postgres) (*Client, func(), error) {
 	poolConfig.MaxConnLifetime = cfg.MaxConnLifetime
 	poolConfig.MaxConnIdleTime = cfg.MaxConnIdleTime
 	poolConfig.ConnConfig.ConnectTimeout = cfg.ConnectTimeout
-	poolConfig.ConnConfig.Tracer = querystats.Tracer{}
+	poolConfig.ConnConfig.Tracer = multitracer.New(querystats.Tracer{}, tracing.Statements{})
 
 	// Most list queries switch optional filters off with a boolean parameter. Under a cached
 	// generic plan PostgreSQL cannot fold those switches away, so it picks one index for every

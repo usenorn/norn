@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/usenorn/norn/internal/config"
+	"github.com/usenorn/norn/internal/observability/tracing"
 )
 
 const paddingHeader = "Add-Padding"
@@ -20,7 +21,7 @@ type Client struct {
 
 func New(cfg config.Password) *Client {
 	return &Client{
-		Client:   &http.Client{Timeout: cfg.BreachCheckTimeout},
+		Client:   &http.Client{Timeout: cfg.BreachCheckTimeout, Transport: &tracing.Transport{}},
 		endpoint: cfg.BreachCheckEndpoint,
 		enabled:  cfg.BreachCheckEnabled,
 	}

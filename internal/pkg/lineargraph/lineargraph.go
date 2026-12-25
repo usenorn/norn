@@ -14,6 +14,7 @@ import (
 
 	"github.com/usenorn/norn/internal/config"
 	"github.com/usenorn/norn/internal/entity"
+	"github.com/usenorn/norn/internal/observability/tracing"
 )
 
 const (
@@ -34,7 +35,7 @@ type Client struct {
 
 func New(cfg config.Linear) *Client {
 	return &Client{
-		http:     &http.Client{Timeout: cfg.RequestTimeout},
+		http:     &http.Client{Timeout: cfg.RequestTimeout, Transport: &tracing.Transport{}},
 		endpoint: strings.TrimSpace(cfg.Endpoint),
 		limit:    cfg.MaxResponseSize,
 	}

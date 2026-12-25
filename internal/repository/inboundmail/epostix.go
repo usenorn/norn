@@ -15,6 +15,7 @@ import (
 
 	"github.com/usenorn/norn/internal/config"
 	"github.com/usenorn/norn/internal/entity"
+	"github.com/usenorn/norn/internal/observability/tracing"
 	"github.com/usenorn/norn/internal/repository"
 )
 
@@ -29,7 +30,7 @@ type epostixMail struct {
 }
 
 func New(cfg config.Epostix) repository.InboundMail {
-	transport := &http.Client{Timeout: cfg.RequestTimeout}
+	transport := &http.Client{Timeout: cfg.RequestTimeout, Transport: &tracing.Transport{}}
 
 	options := []epostix.Option{
 		epostix.WithHTTPClient(transport),
