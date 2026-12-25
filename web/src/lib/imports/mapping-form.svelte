@@ -112,6 +112,7 @@
 			})
 		)
 	);
+	const answered = $derived(JSON.stringify(planned));
 	const unsaved = $derived(
 		$formData.decisions.some((row, index) => {
 			const held = planned[index];
@@ -125,7 +126,7 @@
 	);
 
 	$effect(() => {
-		const rows = planned;
+		const rows: Row[] = JSON.parse(answered);
 
 		formData.update((entered) => ({ ...entered, decisions: rows }), { taint: false });
 	});
