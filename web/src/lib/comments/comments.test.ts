@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findComment, threadWith, withReaction, type IssueComment } from "./comments.js";
+import { aheadOf, findComment, holdsReaction, threadWith, withReaction, type IssueComment } from "./comments.js";
 
 const comment = (id: string, fields: Partial<IssueComment> = {}) =>
 	({ id, body: id, reactions: [], replies: [], mentions: [], ...fields }) as unknown as IssueComment;
@@ -37,11 +37,39 @@ describe("a discussion assembled from what has been heard", () => {
 	});
 });
 
+describe("a reload that was read before a comment was posted", () => {
+	it("keeps the comment it does not list, and drops the copies it does", () => {
+		const page = { kind: "ready" as const, comments: [comment("a", { replies: [comment("r")] })] };
+
+		expect(aheadOf(page, [comment("a"), comment("r"), comment("new")]).map((held) => held.id)).toEqual([
+			"new",
+		]);
+		expect(aheadOf({ kind: "empty" }, [comment("new")])).toHaveLength(1);
+	});
+
+	it("never brings a deleted comment back", () => {
+		const standing = comment("a", { deleted: false, editedAt: "2026-08-01T10:00:00Z" });
+		const gone = comment("a", { deleted: true });
+
+		expect(aheadOf({ kind: "ready", comments: [gone] }, [standing])).toHaveLength(0);
+		expect(aheadOf({ kind: "ready", comments: [standing] }, [gone])).toHaveLength(1);
+	});
+
+	it("keeps an edit the reload has not caught up with", () => {
+		const page = { kind: "ready" as const, comments: [comment("a", { editedAt: "2026-08-01T10:00:00Z" })] };
+
+		expect(aheadOf(page, [comment("a", { editedAt: "2026-08-01T10:05:00Z" })])).toHaveLength(1);
+		expect(aheadOf(page, [comment("a", { editedAt: "2026-08-01T09:00:00Z" })])).toHaveLength(0);
+	});
+});
+
 describe("reacting", () => {
 	it("adds one person once, and forgets a reaction nobody holds", () => {
 		const once = withReaction(withReaction(comment("a"), "up", "me", true), "up", "me", true);
 
 		expect(once.reactions).toEqual([{ reaction: "up", accountIds: ["me"] }]);
 		expect(withReaction(once, "up", "me", false).reactions).toEqual([]);
+		expect(holdsReaction(once, "up", "me")).toBe(true);
+		expect(holdsReaction(once, "up", "someone")).toBe(false);
 	});
 });

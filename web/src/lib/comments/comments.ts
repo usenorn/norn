@@ -18,6 +18,7 @@ export type CommentFailure =
 	| { kind: "not_yours" }
 	| { kind: "invalid"; fields: string[] }
 	| { kind: "gone" }
+	| { kind: "uncertain" }
 	| { kind: "unavailable" };
 
 export const reactions: CommentReaction[] = [
@@ -53,6 +54,8 @@ const failureMessages: Record<CommentFailure["kind"], string> = {
 	not_yours: "Only the person who wrote a comment can edit it.",
 	invalid: "Write something first — a comment cannot be empty.",
 	gone: "This comment is no longer here.",
+	uncertain:
+		"We could not tell whether this was posted. Look for it in the discussion before sending it again.",
 	unavailable: "Nothing was saved. Wait a moment and try again.",
 };
 
@@ -111,6 +114,29 @@ export function placeComment(comments: IssueComment[], arrived: IssueComment): I
 		comment.id === arrived.parentCommentId
 			? { ...comment, replies: [...comment.replies, arrived] }
 			: comment
+	);
+}
+
+export function aheadOf(read: CommentThread, heard: IssueComment[]): IssueComment[] {
+	const listed = read.kind === "ready" ? read.comments : [];
+
+	return heard.filter((comment) => {
+		const known = findComment(listed, comment.id);
+
+		if (!known) return !comment.deleted;
+		if (known.deleted !== comment.deleted) return comment.deleted;
+
+		return (comment.editedAt ?? "") > (known.editedAt ?? "");
+	});
+}
+
+export function holdsReaction(
+	comment: IssueComment,
+	reaction: CommentReaction,
+	accountId: string
+): boolean {
+	return comment.reactions.some(
+		(tally) => tally.reaction === reaction && tally.accountIds.includes(accountId)
 	);
 }
 
