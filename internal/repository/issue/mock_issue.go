@@ -119,6 +119,21 @@ func (mr *MockIssueMockRecorder) GetVisible(ctx, workspaceID, issueID, scope any
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetVisible", reflect.TypeOf((*MockIssue)(nil).GetVisible), ctx, workspaceID, issueID, scope)
 }
 
+// GetVisibleBrief mocks base method.
+func (m *MockIssue) GetVisibleBrief(ctx context.Context, workspaceID, issueID uuid.UUID, scope entity.TeamScope) (entity.Issue, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetVisibleBrief", ctx, workspaceID, issueID, scope)
+	ret0, _ := ret[0].(entity.Issue)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetVisibleBrief indicates an expected call of GetVisibleBrief.
+func (mr *MockIssueMockRecorder) GetVisibleBrief(ctx, workspaceID, issueID, scope any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetVisibleBrief", reflect.TypeOf((*MockIssue)(nil).GetVisibleBrief), ctx, workspaceID, issueID, scope)
+}
+
 // GetVisibleByReference mocks base method.
 func (m *MockIssue) GetVisibleByReference(ctx context.Context, workspaceID uuid.UUID, reference entity.IssueReference, scope entity.TeamScope) (entity.Issue, error) {
 	m.ctrl.T.Helper()

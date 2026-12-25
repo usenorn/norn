@@ -14,6 +14,7 @@ import (
 type Team interface {
 	Create(ctx context.Context, team entity.Team) (entity.Team, error)
 	GetByID(ctx context.Context, id uuid.UUID) (entity.Team, error)
+	ListByIDs(ctx context.Context, ids []uuid.UUID) ([]entity.Team, error)
 	ListVisibleTo(ctx context.Context, workspaceID, accountID uuid.UUID, status entity.TeamStatus, includePrivate bool) ([]entity.Team, error)
 	ListByWorkspaceMember(ctx context.Context, workspaceID, accountID uuid.UUID) ([]entity.Team, error)
 	UpdateSettings(ctx context.Context, id uuid.UUID, settings TeamSettings) (entity.Team, error)

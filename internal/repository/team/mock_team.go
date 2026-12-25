@@ -89,6 +89,21 @@ func (mr *MockTeamMockRecorder) GetByID(ctx, id any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetByID", reflect.TypeOf((*MockTeam)(nil).GetByID), ctx, id)
 }
 
+// ListByIDs mocks base method.
+func (m *MockTeam) ListByIDs(ctx context.Context, ids []uuid.UUID) ([]entity.Team, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListByIDs", ctx, ids)
+	ret0, _ := ret[0].([]entity.Team)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListByIDs indicates an expected call of ListByIDs.
+func (mr *MockTeamMockRecorder) ListByIDs(ctx, ids any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListByIDs", reflect.TypeOf((*MockTeam)(nil).ListByIDs), ctx, ids)
+}
+
 // ListByWorkspaceMember mocks base method.
 func (m *MockTeam) ListByWorkspaceMember(ctx context.Context, workspaceID, accountID uuid.UUID) ([]entity.Team, error) {
 	m.ctrl.T.Helper()

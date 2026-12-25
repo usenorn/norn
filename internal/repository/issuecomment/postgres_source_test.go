@@ -74,9 +74,9 @@ func fields(list string) int {
 
 func TestEveryCommentInsertSuppliesAValueForEveryColumnItNames(t *testing.T) {
 	for name, query := range map[string]string{
-		"createCommentQuery": createCommentQuery,
-		"recordMentionQuery": recordMentionQuery,
-		"reactQuery":         reactQuery,
+		"createCommentQuery":  createCommentQuery,
+		"recordMentionsQuery": recordMentionsQuery,
+		"reactQuery":          reactQuery,
 	} {
 		columns, values := writtenColumns(query), writtenValues(query)
 
@@ -131,7 +131,7 @@ func TestWhatEachInsertWritesTheMatchingReadReturns(t *testing.T) {
 		skipped      map[string]bool
 	}{
 		"a comment": {createCommentQuery, commentColumns, nil},
-		"a mention": {recordMentionQuery, mentionsQuery, map[string]bool{"workspace_id": true}},
+		"a mention": {recordMentionsQuery, surroundingsQuery, map[string]bool{"workspace_id": true}},
 	} {
 		for _, raw := range strings.Split(writtenColumns(pair.insert), ",") {
 			column := strings.TrimSpace(raw)
@@ -159,9 +159,8 @@ func TestNoCommentQueryAggregatesAnything(t *testing.T) {
 		"commentByIDQuery":      commentByIDQuery,
 		"threadRootsQuery":      threadRootsQuery,
 		"repliesQuery":          repliesQuery,
-		"mentionsQuery":         mentionsQuery,
-		"reactionsQuery":        reactionsQuery,
-		"recordMentionQuery":    recordMentionQuery,
+		"surroundingsQuery":     surroundingsQuery,
+		"recordMentionsQuery":   recordMentionsQuery,
 		"editCommentQuery":      editCommentQuery,
 		"tombstoneCommentQuery": tombstoneCommentQuery,
 		"reactQuery":            reactQuery,

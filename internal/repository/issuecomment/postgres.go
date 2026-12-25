@@ -92,16 +92,23 @@ const repliesQuery = `SELECT` + commentColumns + commentJoins + `
 WHERE c.parent_comment_id = ANY($1::uuid[])
 ORDER BY c.created_at, c.id`
 
-const mentionsQuery = `
-SELECT m.comment_id,
-       m.kind,
-       coalesce(m.account_id::text, ''),
-       coalesce(m.team_id::text, ''),
-       m.mentioned_name,
-       m.visible
+const surroundingsQuery = `
+SELECT m.comment_id::text AS comment_id,
+       'mention' AS found,
+       '' AS reaction,
+       m.kind AS kind,
+       coalesce(m.account_id::text, '') AS account_id,
+       coalesce(m.team_id::text, '') AS team_id,
+       m.mentioned_name AS name,
+       m.visible AS visible,
+       m.created_at AS created_at
 FROM workspace_issue_comment_mentions m
 WHERE m.comment_id = ANY($1::uuid[])
-ORDER BY m.created_at, m.mentioned_name`
+UNION ALL
+SELECT r.comment_id::text, 'reaction', r.reaction, '', r.account_id::text, '', '', true, r.created_at
+FROM workspace_issue_comment_reactions r
+WHERE r.comment_id = ANY($1::uuid[])
+ORDER BY found, reaction, created_at, name`
 
 const visibleMentionsQuery = `
 SELECT m.kind,
@@ -112,17 +119,13 @@ FROM workspace_issue_comment_mentions m
 WHERE m.comment_id = $1 AND m.visible
 ORDER BY m.created_at, m.mentioned_name`
 
-const reactionsQuery = `
-SELECT r.comment_id, r.reaction, r.account_id
-FROM workspace_issue_comment_reactions r
-WHERE r.comment_id = ANY($1::uuid[])
-ORDER BY r.reaction, r.created_at`
-
-const recordMentionQuery = `
+const recordMentionsQuery = `
 INSERT INTO workspace_issue_comment_mentions
     (comment_id, workspace_id, kind, account_id, team_id, mentioned_name, visible)
-SELECT c.id, c.workspace_id, $2, nullif($3, '')::uuid, nullif($4, '')::uuid, $5, $6
+SELECT c.id, c.workspace_id, named.kind, nullif(named.account_id, '')::uuid, nullif(named.team_id, '')::uuid, named.name, named.visible
 FROM workspace_issue_comments c
+CROSS JOIN unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::boolean[])
+    AS named (kind, account_id, team_id, name, visible)
 WHERE c.id = $1
 ON CONFLICT DO NOTHING`
 
@@ -131,9 +134,15 @@ DELETE FROM workspace_issue_comment_mentions
 WHERE comment_id = $1`
 
 const editCommentQuery = `
-UPDATE workspace_issue_comments
-SET body = $2, body_doc = $4::jsonb, edited_at = $3, updated_at = $3, version = version + 1
-WHERE id = $1 AND deleted_at IS NULL`
+WITH edited AS (
+    UPDATE workspace_issue_comments
+    SET body = $2, body_doc = $4::jsonb, edited_at = $3, updated_at = $3, version = version + 1
+    WHERE id = $1 AND deleted_at IS NULL
+    RETURNING *
+)
+SELECT` + commentColumns + `
+FROM edited c
+LEFT JOIN accounts a ON a.id = c.author_account_id`
 
 const tombstoneCommentQuery = `
 UPDATE workspace_issue_comments
@@ -326,26 +335,33 @@ func (r *issueCommentRepository) Create(
 	return created, nil
 }
 
+func (r *issueCommentRepository) GetBrief(
+	ctx context.Context,
+	workspaceID, commentID uuid.UUID,
+) (entity.IssueComment, error) {
+	return r.find(ctx, commentByIDQuery, commentID.String(), workspaceID.String())
+}
+
 func (r *issueCommentRepository) GetByID(
 	ctx context.Context,
 	workspaceID, commentID uuid.UUID,
 ) (entity.IssueComment, error) {
-	return r.hydrated(ctx, commentByIDQuery, commentID, workspaceID)
+	return r.hydrated(ctx, commentByIDQuery, commentID.String(), workspaceID.String())
 }
 
 func (r *issueCommentRepository) LockByID(
 	ctx context.Context,
 	workspaceID, commentID uuid.UUID,
 ) (entity.IssueComment, error) {
-	return r.hydrated(ctx, lockCommentQuery, commentID, workspaceID)
+	return r.hydrated(ctx, lockCommentQuery, commentID.String(), workspaceID.String())
 }
 
 func (r *issueCommentRepository) hydrated(
 	ctx context.Context,
 	query string,
-	commentID, workspaceID uuid.UUID,
+	args ...any,
 ) (entity.IssueComment, error) {
-	comment, err := r.find(ctx, query, commentID.String(), workspaceID.String())
+	comment, err := r.find(ctx, query, args...)
 	if err != nil {
 		return entity.IssueComment{}, err
 	}
@@ -434,87 +450,31 @@ func (r *issueCommentRepository) hydrate(
 		at[comment.ID] = i
 	}
 
-	raw := identifiers(ids)
-
-	mentions, err := r.db.Querier(ctx).QueryContext(ctx, mentionsQuery, raw)
+	rows, err := r.db.Querier(ctx).QueryContext(ctx, surroundingsQuery, identifiers(ids))
 	if err != nil {
-		return fmt.Errorf("read comment mentions: %w", err)
-	}
-
-	defer func() { _ = mentions.Close() }()
-
-	for mentions.Next() {
-		var (
-			mention       entity.CommentMention
-			comment, kind string
-			account, team string
-		)
-
-		if err := mentions.Scan(
-			&comment, &kind, &account, &team, &mention.Name, &mention.Visible,
-		); err != nil {
-			return fmt.Errorf("scan comment mention: %w", err)
-		}
-
-		mention.Kind = entity.MentionKind(kind)
-
-		if account != "" {
-			if mention.AccountID, err = uuid.Parse(account); err != nil {
-				return fmt.Errorf("parse mentioned account id: %w", err)
-			}
-		}
-
-		if team != "" {
-			if mention.TeamID, err = uuid.Parse(team); err != nil {
-				return fmt.Errorf("parse mentioned team id: %w", err)
-			}
-		}
-
-		commentID, err := uuid.Parse(comment)
-		if err != nil {
-			return fmt.Errorf("parse mention comment id: %w", err)
-		}
-
-		if index, ok := at[commentID]; ok {
-			comments[index].Mentions = append(comments[index].Mentions, mention)
-		}
-	}
-
-	if err := mentions.Err(); err != nil {
-		return fmt.Errorf("iterate comment mentions: %w", err)
-	}
-
-	return r.hydrateReactions(ctx, comments, at, raw)
-}
-
-func (r *issueCommentRepository) hydrateReactions(
-	ctx context.Context,
-	comments []entity.IssueComment,
-	at map[uuid.UUID]int,
-	ids []string,
-) error {
-	rows, err := r.db.Querier(ctx).QueryContext(ctx, reactionsQuery, ids)
-	if err != nil {
-		return fmt.Errorf("read comment reactions: %w", err)
+		return fmt.Errorf("read what surrounds comments: %w", err)
 	}
 
 	defer func() { _ = rows.Close() }()
 
 	for rows.Next() {
-		var comment, reaction, account string
+		var (
+			commentID              uuid.UUID
+			found, reaction, kind  string
+			account, team, mention string
+			visible                bool
+			createdAt              time.Time
+		)
 
-		if err := rows.Scan(&comment, &reaction, &account); err != nil {
-			return fmt.Errorf("scan comment reaction: %w", err)
+		if err := rows.Scan(
+			&commentID, &found, &reaction, &kind, &account, &team, &mention, &visible, &createdAt,
+		); err != nil {
+			return fmt.Errorf("scan what surrounds a comment: %w", err)
 		}
 
-		commentID, err := uuid.Parse(comment)
+		accountID, err := identifier(account)
 		if err != nil {
-			return fmt.Errorf("parse reaction comment id: %w", err)
-		}
-
-		accountID, err := uuid.Parse(account)
-		if err != nil {
-			return fmt.Errorf("parse reaction account id: %w", err)
+			return fmt.Errorf("parse account beside a comment: %w", err)
 		}
 
 		index, ok := at[commentID]
@@ -522,16 +482,41 @@ func (r *issueCommentRepository) hydrateReactions(
 			continue
 		}
 
-		comments[index].Reactions = tally(
-			comments[index].Reactions, entity.CommentReaction(reaction), accountID,
-		)
+		if found == "reaction" {
+			comments[index].Reactions = tally(
+				comments[index].Reactions, entity.CommentReaction(reaction), accountID,
+			)
+
+			continue
+		}
+
+		teamID, err := identifier(team)
+		if err != nil {
+			return fmt.Errorf("parse mentioned team id: %w", err)
+		}
+
+		comments[index].Mentions = append(comments[index].Mentions, entity.CommentMention{
+			Kind:      entity.MentionKind(kind),
+			AccountID: accountID,
+			TeamID:    teamID,
+			Name:      mention,
+			Visible:   visible,
+		})
 	}
 
 	if err := rows.Err(); err != nil {
-		return fmt.Errorf("iterate comment reactions: %w", err)
+		return fmt.Errorf("iterate what surrounds comments: %w", err)
 	}
 
 	return nil
+}
+
+func identifier(raw string) (uuid.UUID, error) {
+	if raw == "" {
+		return uuid.Nil, nil
+	}
+
+	return uuid.Parse(raw)
 }
 
 func tally(
@@ -559,11 +544,8 @@ func (r *issueCommentRepository) Edit(
 	body string,
 	document entity.Document,
 	at time.Time,
-) error {
-	return r.write(
-		ctx, "edit comment", editCommentQuery,
-		commentID.String(), body, at, documentOf(document),
-	)
+) (entity.IssueComment, error) {
+	return r.hydrated(ctx, editCommentQuery, commentID.String(), body, at, documentOf(document))
 }
 
 func documentOf(document entity.Document) any {
@@ -632,20 +614,30 @@ func (r *issueCommentRepository) RecordMentions(
 	commentID uuid.UUID,
 	mentions []entity.CommentMention,
 ) error {
-	querier := r.db.Querier(ctx)
+	if len(mentions) == 0 {
+		return nil
+	}
+
+	var (
+		kinds    = make([]string, 0, len(mentions))
+		accounts = make([]string, 0, len(mentions))
+		teams    = make([]string, 0, len(mentions))
+		names    = make([]string, 0, len(mentions))
+		visible  = make([]bool, 0, len(mentions))
+	)
 
 	for _, mention := range mentions {
-		if _, err := querier.ExecContext(
-			ctx, recordMentionQuery,
-			commentID.String(),
-			string(mention.Kind),
-			text(mention.AccountID),
-			text(mention.TeamID),
-			mention.Name,
-			mention.Visible,
-		); err != nil {
-			return fmt.Errorf("record comment mention: %w", err)
-		}
+		kinds = append(kinds, string(mention.Kind))
+		accounts = append(accounts, text(mention.AccountID))
+		teams = append(teams, text(mention.TeamID))
+		names = append(names, mention.Name)
+		visible = append(visible, mention.Visible)
+	}
+
+	if _, err := r.db.Querier(ctx).ExecContext(
+		ctx, recordMentionsQuery, commentID.String(), kinds, accounts, teams, names, visible,
+	); err != nil {
+		return fmt.Errorf("record comment mentions: %w", err)
 	}
 
 	return nil

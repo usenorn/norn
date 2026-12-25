@@ -85,7 +85,7 @@ func (s *issueCommentsService) onVisibleIssue(
 		return entity.Decision{}, entity.Issue{}, err
 	}
 
-	issue, err := s.issues.GetVisible(ctx, workspaceID, issueID, decision.Scope)
+	issue, err := s.issues.GetVisibleBrief(ctx, workspaceID, issueID, decision.Scope)
 	if err != nil {
 		return entity.Decision{}, entity.Issue{}, err
 	}
@@ -96,14 +96,14 @@ func (s *issueCommentsService) onVisibleIssue(
 func (s *issueCommentsService) reachable(
 	ctx context.Context,
 	workspaceID, issueID, commentID uuid.UUID,
-	action entity.Action,
+	read func(context.Context, uuid.UUID, uuid.UUID) (entity.IssueComment, error),
 ) (entity.Decision, entity.Issue, entity.IssueComment, error) {
-	decision, issue, err := s.onVisibleIssue(ctx, workspaceID, issueID, action)
+	decision, issue, err := s.onVisibleIssue(ctx, workspaceID, issueID, entity.ActionManage)
 	if err != nil {
 		return entity.Decision{}, entity.Issue{}, entity.IssueComment{}, err
 	}
 
-	comment, err := s.comments.GetByID(ctx, workspaceID, commentID)
+	comment, err := read(ctx, workspaceID, commentID)
 	if err != nil {
 		return entity.Decision{}, entity.Issue{}, entity.IssueComment{}, err
 	}
@@ -120,7 +120,12 @@ func (s *issueCommentsService) List(
 	workspaceID, issueID uuid.UUID,
 	input service.ListCommentsInput,
 ) (service.CommentThread, error) {
-	if _, _, err := s.onVisibleIssue(ctx, workspaceID, issueID, entity.ActionRead); err != nil {
+	decision, err := s.decide(ctx, workspaceID, entity.ActionRead)
+	if err != nil {
+		return service.CommentThread{}, err
+	}
+
+	if err := s.issues.VisibleExists(ctx, workspaceID, issueID, decision.Scope); err != nil {
 		return service.CommentThread{}, err
 	}
 
@@ -237,14 +242,10 @@ func (s *issueCommentsService) Post(
 			return err
 		}
 
-		for _, follower := range append(mentionedAccounts(mentions), decision.Actor.AccountID) {
-			if err := s.followers.Follow(ctx, entity.IssueFollower{
-				IssueID:     issueID,
-				WorkspaceID: workspaceID,
-				AccountID:   follower,
-			}); err != nil {
-				return err
-			}
+		if err := s.followers.FollowAll(
+			ctx, workspaceID, issueID, append(mentionedAccounts(mentions), decision.Actor.AccountID),
+		); err != nil {
+			return err
 		}
 
 		attribution := decision.ActivityActor()
@@ -284,7 +285,7 @@ func (s *issueCommentsService) replyable(
 		return nil
 	}
 
-	parent, err := s.comments.GetByID(ctx, workspaceID, parentCommentID)
+	parent, err := s.comments.GetBrief(ctx, workspaceID, parentCommentID)
 	if err != nil {
 		return err
 	}
@@ -337,10 +338,14 @@ func (s *issueCommentsService) resolve(
 	}
 
 	accountIDs := make([]uuid.UUID, 0, len(requested))
+	teamIDs := make([]uuid.UUID, 0, len(requested))
 
 	for _, mention := range requested {
-		if mention.Kind == entity.MentionKindAccount {
+		switch mention.Kind {
+		case entity.MentionKindAccount:
 			accountIDs = append(accountIDs, mention.AccountID)
+		case entity.MentionKindTeam:
+			teamIDs = append(teamIDs, mention.TeamID)
 		}
 	}
 
@@ -354,9 +359,24 @@ func (s *issueCommentsService) resolve(
 		known[member.AccountID] = member
 	}
 
+	named, err := s.teams.ListByIDs(ctx, teamIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	teams := make(map[uuid.UUID]entity.Team, len(named))
+	for _, team := range named {
+		teams[team.ID] = team
+	}
+
 	for _, mention := range requested {
 		if mention.Kind == entity.MentionKindTeam {
-			resolved, err := s.mentionedTeam(ctx, workspaceID, decision, mention.TeamID)
+			team, ok := teams[mention.TeamID]
+			if !ok {
+				return nil, entity.ErrTeamNotFound
+			}
+
+			resolved, err := mentionedTeam(workspaceID, decision, team)
 			if err != nil {
 				return nil, err
 			}
@@ -382,17 +402,11 @@ func (s *issueCommentsService) resolve(
 	return mentions, nil
 }
 
-func (s *issueCommentsService) mentionedTeam(
-	ctx context.Context,
+func mentionedTeam(
 	workspaceID uuid.UUID,
 	decision entity.Decision,
-	teamID uuid.UUID,
+	team entity.Team,
 ) (entity.CommentMention, error) {
-	team, err := s.teams.GetByID(ctx, teamID)
-	if err != nil {
-		return entity.CommentMention{}, err
-	}
-
 	if team.WorkspaceID != workspaceID || !decision.Scope.Covers(team.ID) {
 		return entity.CommentMention{}, unmentionable()
 	}
@@ -417,7 +431,7 @@ func (s *issueCommentsService) Edit(
 	workspaceID, issueID, commentID uuid.UUID,
 	input service.EditCommentInput,
 ) (entity.IssueComment, error) {
-	decision, issue, comment, err := s.reachable(ctx, workspaceID, issueID, commentID, entity.ActionManage)
+	decision, issue, comment, err := s.reachable(ctx, workspaceID, issueID, commentID, s.comments.GetBrief)
 	if err != nil {
 		return entity.IssueComment{}, err
 	}
@@ -449,7 +463,8 @@ func (s *issueCommentsService) Edit(
 	var edited entity.IssueComment
 
 	if err := s.transactor.WithTx(ctx, func(ctx context.Context) error {
-		if err := s.comments.Edit(ctx, commentID, body, document, time.Now().UTC()); err != nil {
+		edited, err = s.comments.Edit(ctx, commentID, body, document, time.Now().UTC())
+		if err != nil {
 			return err
 		}
 
@@ -462,20 +477,11 @@ func (s *issueCommentsService) Edit(
 				return err
 			}
 
-			for _, follower := range mentionedAccounts(mentions) {
-				if err := s.followers.Follow(ctx, entity.IssueFollower{
-					IssueID:     issueID,
-					WorkspaceID: workspaceID,
-					AccountID:   follower,
-				}); err != nil {
-					return err
-				}
+			if err := s.followers.FollowAll(
+				ctx, workspaceID, issueID, mentionedAccounts(mentions),
+			); err != nil {
+				return err
 			}
-		}
-
-		edited, err = s.comments.GetByID(ctx, workspaceID, commentID)
-		if err != nil {
-			return err
 		}
 
 		edited.Mentions = mentions
@@ -518,7 +524,7 @@ func (s *issueCommentsService) Remove(
 	ctx context.Context,
 	workspaceID, issueID, commentID uuid.UUID,
 ) error {
-	decision, issue, comment, err := s.reachable(ctx, workspaceID, issueID, commentID, entity.ActionManage)
+	decision, issue, comment, err := s.reachable(ctx, workspaceID, issueID, commentID, s.comments.GetByID)
 	if err != nil {
 		return err
 	}
@@ -577,7 +583,7 @@ func (s *issueCommentsService) reacted(
 	reaction entity.CommentReaction,
 	apply func(context.Context, uuid.UUID, uuid.UUID, entity.CommentReaction) error,
 ) (entity.IssueComment, error) {
-	decision, _, comment, err := s.reachable(ctx, workspaceID, issueID, commentID, entity.ActionManage)
+	decision, _, comment, err := s.reachable(ctx, workspaceID, issueID, commentID, s.comments.GetBrief)
 	if err != nil {
 		return entity.IssueComment{}, err
 	}

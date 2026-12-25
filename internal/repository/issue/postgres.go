@@ -117,6 +117,12 @@ WHERE i.id = $1
   AND i.workspace_id = $2
   AND ($3::boolean IS TRUE OR i.team_id = ANY($4::uuid[]))`
 
+const visibleBriefIssueQuery = `
+SELECT` + briefIssueColumns + issueJoins + `
+WHERE i.id = $1
+  AND i.workspace_id = $2
+  AND ($3::boolean IS TRUE OR i.team_id = ANY($4::uuid[]))`
+
 const visibleIssueExistsQuery = `
 SELECT EXISTS (
     SELECT 1
@@ -755,14 +761,41 @@ func (r *issueRepository) Create(ctx context.Context, issue entity.Issue) (entit
 	return created, nil
 }
 
+func (r *issueRepository) GetVisibleBrief(
+	ctx context.Context,
+	workspaceID, issueID uuid.UUID,
+	scope entity.TeamScope,
+) (entity.Issue, error) {
+	return r.visible(ctx, visibleBriefIssueQuery, workspaceID, issueID, scope)
+}
+
 func (r *issueRepository) GetVisible(
 	ctx context.Context,
 	workspaceID, issueID uuid.UUID,
 	scope entity.TeamScope,
 ) (entity.Issue, error) {
+	issue, err := r.visible(ctx, visibleIssueQuery, workspaceID, issueID, scope)
+	if err != nil {
+		return entity.Issue{}, err
+	}
+
+	hydrated := []entity.Issue{issue}
+	if err := r.hydrate(ctx, scope, hydrated); err != nil {
+		return entity.Issue{}, err
+	}
+
+	return hydrated[0], nil
+}
+
+func (r *issueRepository) visible(
+	ctx context.Context,
+	statement string,
+	workspaceID, issueID uuid.UUID,
+	scope entity.TeamScope,
+) (entity.Issue, error) {
 	issue, err := scanIssue(r.db.Querier(ctx).QueryRowContext(
 		ctx,
-		visibleIssueQuery,
+		statement,
 		issueID.String(),
 		workspaceID.String(),
 		scope.AllTeams,
@@ -776,12 +809,7 @@ func (r *issueRepository) GetVisible(
 		return entity.Issue{}, fmt.Errorf("find visible issue: %w", err)
 	}
 
-	hydrated := []entity.Issue{issue}
-	if err := r.hydrate(ctx, scope, hydrated); err != nil {
-		return entity.Issue{}, err
-	}
-
-	return hydrated[0], nil
+	return issue, nil
 }
 
 func (r *issueRepository) VisibleExists(
