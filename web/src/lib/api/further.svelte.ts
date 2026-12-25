@@ -12,12 +12,11 @@ export type FurtherSurface<T> = {
 type Held<T> = Page<T> & { source: unknown; scope: string };
 
 export class Further<T> {
-	loading = $state(false);
-	failed = $state(false);
-
 	#surface: () => FurtherSurface<T>;
 	#held = $state.raw<Held<T> | null>(null);
-	#turn = 0;
+	#asking = $state.raw<string | null>(null);
+	#failed = $state.raw<string | null>(null);
+	#refreshing = false;
 
 	#current = $derived.by(() =>
 		this.#held?.scope === this.#surface().scope ? this.#held : null
@@ -27,13 +26,17 @@ export class Further<T> {
 		this.#surface = surface;
 
 		$effect(() => {
-			const { source } = surface();
-			const held = untrack(() => this.#current);
-
-			if (held && held.source !== source) {
-				untrack(() => void this.#refresh(held.rows.length));
-			}
+			void surface().source;
+			untrack(() => void this.#catchUp());
 		});
+	}
+
+	get loading(): boolean {
+		return this.#asking !== null && this.#asking === this.#surface().scope;
+	}
+
+	get failed(): boolean {
+		return this.#failed !== null && this.#failed === this.#surface().scope;
 	}
 
 	get nextCursor(): string | undefined {
@@ -53,38 +56,47 @@ export class Further<T> {
 
 		if (!cursor || this.loading) return;
 
-		const turn = ++this.#turn;
 		const { source, scope, read } = this.#surface();
 
-		this.loading = true;
-		this.failed = false;
+		this.#asking = scope;
+		this.#failed = null;
 
 		const page = await read(cursor);
 
-		this.loading = false;
+		if (this.#asking === scope) this.#asking = null;
+		if (scope !== this.#surface().scope) return;
 
-		if (turn !== this.#turn || scope !== this.#surface().scope) return;
-
-		if (!page) {
-			this.failed = true;
-
-			return;
+		if (page) {
+			this.#held = {
+				source: this.#current?.source ?? source,
+				scope,
+				rows: this.#joined(this.#current?.rows ?? [], page.rows),
+				nextCursor: page.nextCursor,
+			};
+		} else {
+			this.#failed = scope;
 		}
 
-		this.#held = {
-			source,
-			scope,
-			rows: this.#joined(this.#current?.rows ?? [], page.rows),
-			nextCursor: page.nextCursor,
-		};
+		void this.#catchUp();
 	}
 
-	async #refresh(wanted: number) {
-		const turn = ++this.#turn;
+	async #catchUp() {
+		const held = this.#current;
 		const { source, scope, nextCursor, read } = this.#surface();
-		const page = await gather(read, nextCursor, wanted);
 
-		if (turn === this.#turn && page) this.#held = { source, scope, ...page };
+		if (!held || held.source === source || this.loading || this.#refreshing) return;
+
+		this.#refreshing = true;
+
+		const page = await gather(read, nextCursor, held.rows.length);
+
+		this.#refreshing = false;
+
+		if (this.#held === held && !this.loading) {
+			this.#held = page ? { source, scope, ...page } : { ...held, source };
+		}
+
+		void this.#catchUp();
 	}
 
 	#joined(first: T[], rest: T[]): T[] {
