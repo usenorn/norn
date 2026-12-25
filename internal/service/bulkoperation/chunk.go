@@ -248,6 +248,7 @@ func (s *operationsService) apply(
 			outcome.Outcome = entity.OutcomeFor(err)
 		} else if planned.changes() {
 			plans = append(plans, planned)
+			held.settle(planned)
 		}
 
 		outcomes = append(outcomes, outcome)
@@ -271,6 +272,18 @@ func (s *operationsService) apply(
 	return outcomes, nil
 }
 
+func (c *chunk) settle(planned plan) {
+	if !planned.edited || c.state.Category != entity.StateCategoryComplete {
+		return
+	}
+
+	parentID := planned.issue.ParentIssueID
+
+	c.open[parentID] = slices.DeleteFunc(c.open[parentID], func(child entity.Issue) bool {
+		return child.ID == planned.issue.ID
+	})
+}
+
 func (p plan) changes() bool {
 	return p.labelled || p.edited || p.lifecycle != nil
 }
@@ -283,7 +296,9 @@ func (c *chunk) plan(issue entity.Issue) (plan, error) {
 	}
 
 	if c.action.Change.Lifecycle() {
-		return planned, c.restatus(&planned)
+		err := c.restatus(&planned)
+
+		return planned, err
 	}
 
 	if c.action.Change.AddLabelID != nil {
@@ -292,7 +307,9 @@ func (c *chunk) plan(issue entity.Issue) (plan, error) {
 		}
 	}
 
-	return planned, c.edit(&planned)
+	err := c.edit(&planned)
+
+	return planned, err
 }
 
 func (c *chunk) restatus(planned *plan) error {

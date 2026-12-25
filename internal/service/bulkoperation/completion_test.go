@@ -122,3 +122,71 @@ func TestABulkCloseIsRefusedPerIssueAndTheRestStillApply(t *testing.T) {
 		)
 	}
 }
+
+func TestABulkCloseTakesAParentWhoseOnlyOpenChildClosesBeforeIt(t *testing.T) {
+	for name, asked := range map[string]struct {
+		childFirst bool
+		parent     entity.BulkOutcome
+	}{
+		"child first":  {childFirst: true, parent: entity.BulkOutcomeApplied},
+		"parent first": {childFirst: false, parent: entity.BulkOutcomeConflict},
+	} {
+		t.Run(name, func(t *testing.T) {
+			workspaceID, teamID := uuid.New(), uuid.New()
+
+			h := newHarness(t, entity.TeamScope{WorkspaceID: workspaceID, AllTeams: true})
+			h.actor = entity.Actor{Kind: entity.ActorKindAgent, AccountID: uuid.New()}
+
+			done := entity.WorkflowState{
+				ID: uuid.New(), TeamID: teamID, Name: "Done", Category: entity.StateCategoryComplete,
+			}
+			open := func(parentID uuid.UUID) entity.Issue {
+				return entity.Issue{
+					ID: uuid.New(), WorkspaceID: workspaceID, TeamID: teamID, ParentIssueID: parentID,
+					Version: 1, Status: entity.IssueStatusActive,
+					State: entity.IssueState{ID: uuid.New(), Category: entity.StateCategoryActive},
+				}
+			}
+
+			parent := open(uuid.Nil)
+			child := open(parent.ID)
+
+			h.completingBulk(t, workspaceID, []entity.Issue{child, parent}, done)
+			h.issues.EXPECT().
+				ListChildrenOf(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).
+				Return([]entity.Issue{child}, nil)
+
+			outcomes := map[uuid.UUID]entity.BulkOutcome{}
+
+			h.actions.EXPECT().
+				RecordOutcomes(gomock.Any(), gomock.Any(), gomock.Any()).
+				DoAndReturn(func(_ context.Context, _ uuid.UUID, recorded []entity.BulkActionOutcome) error {
+					for _, outcome := range recorded {
+						outcomes[outcome.IssueID] = outcome.Outcome
+					}
+
+					return nil
+				})
+
+			ids := []uuid.UUID{parent.ID, child.ID}
+			if asked.childFirst {
+				ids = []uuid.UUID{child.ID, parent.ID}
+			}
+
+			if _, err := h.service.Apply(context.Background(), workspaceID, service.ApplyBulkInput{
+				Set:    entity.BulkSet{IssueIDs: ids},
+				Change: entity.BulkChange{StateID: &done.ID},
+			}); err != nil {
+				t.Fatalf("Apply: %v", err)
+			}
+
+			if outcomes[child.ID] != entity.BulkOutcomeApplied {
+				t.Errorf("the child was recorded as %q, want applied", outcomes[child.ID])
+			}
+
+			if outcomes[parent.ID] != asked.parent {
+				t.Errorf("the parent was recorded as %q, want %q", outcomes[parent.ID], asked.parent)
+			}
+		})
+	}
+}
