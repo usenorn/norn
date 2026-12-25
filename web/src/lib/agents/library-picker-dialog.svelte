@@ -1,9 +1,11 @@
 <script lang="ts">
 	import RowGroup from "#lib/components/norn/row-group.svelte";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import Notice from "#lib/components/norn/notice.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import Cable from "@lucide/svelte/icons/cable";
 	import Puzzle from "@lucide/svelte/icons/puzzle";
+	import { keys } from "#lib/api/keys.js";
 	import { api } from "#lib/api/index.js";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -14,6 +16,7 @@
 		mcpServerSummary,
 		type AgentCapabilityFailure,
 		type AgentCapabilityKind,
+		type AgentLibraryListing,
 		type AgentMcpServer,
 		type AgentSkill,
 	} from "./agent-capabilities";
@@ -21,6 +24,7 @@
 	let {
 		open = $bindable(false),
 		kind,
+		listing,
 		workspaceId,
 		workspaceSlug,
 		agentId,
@@ -31,6 +35,7 @@
 	}: {
 		open?: boolean;
 		kind: AgentCapabilityKind;
+		listing: AgentLibraryListing["kind"];
 		workspaceId: string;
 		workspaceSlug: string;
 		agentId: string;
@@ -107,7 +112,13 @@
 			</Notice>
 		{/if}
 
-		{#if items.length === 0}
+		{#if listing === "unavailable" || listing === "forbidden"}
+			{#if listing === "forbidden"}
+				<SupportingText>You may not read the agent library. Ask an administrator.</SupportingText>
+			{:else}
+				<LoadFailure resource="the agent library" retry source={keys.agentLibrary(workspaceId)} />
+			{/if}
+		{:else if items.length === 0}
 			<SupportingText>
 				{kind === "skill"
 					? "Every library skill is already in use here, or the library has none."

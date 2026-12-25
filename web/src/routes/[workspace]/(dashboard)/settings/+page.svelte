@@ -37,6 +37,8 @@
 	import { unknownLine } from "#lib/api/attempt.js";
 	import { keys } from "#lib/api/keys.js";
 	import { Pending } from "#lib/api/pending.svelte.js";
+	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
+	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import SaveBar from "#lib/settings/save-bar.svelte";
 	import SettingRow from "#lib/settings/setting-row.svelte";
 	import SettingsPage from "#lib/settings/settings-page.svelte";
@@ -95,6 +97,7 @@
 	let confirmation = $state("");
 	const pending = new Pending();
 	let confirmingDelete = $state(false);
+	let confirmingLogo = $state(false);
 	let logo = $state<LogoActivity>({ kind: "idle" });
 	let chosenLogo = $state<string | null>(null);
 	let saveFailure = $state<string | null>(null);
@@ -201,7 +204,8 @@
 		});
 	});
 
-	const teams = $derived(preview?.teams ?? data.teams);
+	const roster = $derived(preview?.teams ?? data.teams);
+	const teams = $derived(roster ?? []);
 	const storage = $derived(preview?.storage ?? data.storage);
 	const storageTone = $derived(storageToneOf(storage));
 	const headroomClass = $derived(
@@ -315,20 +319,22 @@
 		reset({ newState: workspaceSettingsValues(workspace) });
 	}
 
-	async function changeLogo(kind: "uploading" | "removing", run: () => Promise<LogoOutcome>) {
+	async function changeLogo(
+		kind: "uploading" | "removing",
+		run: () => Promise<LogoOutcome>
+	): Promise<LogoOutcome> {
 		logo = { kind };
 
 		const outcome = await run();
 
-		if (outcome.kind === "failed") {
-			logo = outcome;
+		logo = { kind: "idle" };
 
-			return;
+		if (outcome.kind !== "failed") {
+			keep(settingsFor(outcome.workspace));
+			void refresh();
 		}
 
-		keep(settingsFor(outcome.workspace));
-		logo = { kind: "idle" };
-		void refresh();
+		return outcome;
 	}
 
 	async function replaceLogo(event: Event & { currentTarget: HTMLInputElement }) {
@@ -349,15 +355,23 @@
 		chosenLogo = shown;
 
 		try {
-			await changeLogo("uploading", () => uploadLogo(workspace.id, file));
+			const outcome = await changeLogo("uploading", () => uploadLogo(workspace.id, file));
+
+			if (outcome.kind === "failed") logo = outcome;
 		} finally {
 			chosenLogo = null;
 			URL.revokeObjectURL(shown);
 		}
 	}
 
-	function clearLogo() {
-		return changeLogo("removing", () => removeLogo(workspace.id));
+	async function clearLogo(): Promise<string | null> {
+		const outcome = await changeLogo("removing", () => removeLogo(workspace.id));
+
+		if (outcome.kind === "failed") return logoFailureMessage(outcome.failure);
+
+		showSuccess("The logo was removed.");
+
+		return null;
 	}
 </script>
 
@@ -446,7 +460,7 @@
 
 		<DirectoryGroup title="People and access">
 			<DirectoryRow title="Members" glyph="group" value={data.members.length} href={workspaceLink("/settings/members")} />
-			<DirectoryRow title="Teams" glyph="teams" value={teams.length} href={workspaceLink("/settings/teams")} />
+			<DirectoryRow title="Teams" glyph="teams" value={roster ? teams.length : "Unavailable"} href={workspaceLink("/settings/teams")} />
 		</DirectoryGroup>
 
 		{#if !locked}
@@ -505,7 +519,7 @@
 								size="sm"
 								loading={logo.kind === "removing"}
 								disabled={locked || logoBusy || !workspace.logoUrl}
-								onclick={clearLogo}
+								onclick={() => (confirmingLogo = true)}
 							>
 								{logo.kind === "removing" ? "Removing" : "Remove"}
 							</Button>
@@ -617,7 +631,7 @@
 					{form}
 					name="defaultTeamId"
 					label="Default team for new members"
-					hint={teams.length === 0 ? "This workspace has no teams yet." : undefined}
+					hint={roster?.length === 0 ? "This workspace has no teams yet." : undefined}
 				>
 					{#snippet control(props)}
 						<Select.Root
@@ -641,6 +655,12 @@
 					{/snippet}
 				</SettingRow>
 			</RowGroup>
+
+			{#if !roster}
+				<div class="mt-4">
+					<LoadFailure resource="the teams" retry source={keys.teams(workspace.id)} />
+				</div>
+			{/if}
 		</section>
 
 		<section hidden={section !== "instructions"} aria-labelledby="agents-section">
@@ -731,6 +751,14 @@
 	{/if}
 </SettingsPage>
 
+<ConfirmDialog
+	bind:open={confirmingLogo}
+	title="Remove the logo?"
+	description="{workspace.name} goes back to showing its initial everywhere. To bring the logo back, upload the file again."
+	action="Remove logo"
+	onconfirm={clearLogo}
+/>
+
 <AlertDialog.Root
 	open={confirmingDelete}
 	onOpenChange={(open) => {
@@ -749,7 +777,8 @@
 				<Eyebrow tone="danger">Locks immediately</Eyebrow>
 				<AlertDialog.Title>Delete {workspace.name}</AlertDialog.Title>
 				<AlertDialog.Description>
-					{teams.length} {teams.length === 1 ? "team" : "teams"} and {data.members.length}
+					{#if roster}{teams.length} {teams.length === 1 ? "team" : "teams"} and{/if}
+					{data.members.length}
 					{data.members.length === 1 ? "member" : "members"} lose access immediately. An administrator
 					can restore it until it is removed for good.
 				</AlertDialog.Description>

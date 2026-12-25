@@ -118,7 +118,7 @@
 	const offered = $derived(offer?.kind === "offered" ? offer.repositories : []);
 	const connected = $derived(
 		view.kind === "choose"
-			? view.connected.filter((one) => one.connectionId === chosen?.id).map((one) => one.fullName)
+			? (view.connected ?? []).filter((one) => one.connectionId === chosen?.id).map((one) => one.fullName)
 			: []
 	);
 	const selectable = $derived(offeredMatching(offered, connected, ""));
@@ -347,7 +347,9 @@
 						{/if}
 					{/if}
 
-					{#if connected.length > 0}
+					{#if view.connected === null}
+						<LoadFailure resource="which repositories are already connected" retry />
+					{:else if connected.length > 0}
 						<SupportingText>
 							Already connected: {connected.join(", ")}.
 						</SupportingText>
@@ -428,7 +430,7 @@
 									bind:value={$fields.teamId}
 								>
 									<NativeSelect.Option value="">Any team</NativeSelect.Option>
-									{#each teams as team (team.id)}
+									{#each teams ?? [] as team (team.id)}
 										<NativeSelect.Option value={team.id}>{team.key} · {team.name}</NativeSelect.Option>
 									{/each}
 								</NativeSelect.Root>
@@ -436,6 +438,10 @@
 						</Form.Control>
 						<Form.FieldErrors />
 					</Form.Field>
+
+					{#if teams === null}
+						<LoadFailure resource="the teams" retry />
+					{/if}
 
 					{#if $fields.teamId}
 						<Form.Field {form} name="pathPrefix">

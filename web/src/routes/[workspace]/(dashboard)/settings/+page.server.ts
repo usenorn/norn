@@ -55,7 +55,7 @@ export const load: PageServerLoad = async ({ depends, locals, route, url, params
 		settings: settingsFor(workspace),
 		storage: storageReading(storage.data),
 		workspace,
-		teams: (teams ?? []).filter((team) => team.status === "active"),
+		teams: teams?.filter((team) => team.status === "active") ?? null,
 		form,
 	};
 };

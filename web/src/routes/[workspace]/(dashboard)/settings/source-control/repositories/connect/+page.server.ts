@@ -23,7 +23,7 @@ export type ConnectRepositoriesView =
 			kind: "choose";
 			connections: SourceControlConnection[];
 			chosenId: string;
-			connected: { connectionId: string; fullName: string }[];
+			connected: { connectionId: string; fullName: string }[] | null;
 			offer?: RepositoryOffer;
 	  }
 	| { kind: "forbidden" }
@@ -31,7 +31,7 @@ export type ConnectRepositoriesView =
 
 export type ConnectRepositoriesPageData = {
 	view: ConnectRepositoriesView;
-	teams: { id: string; key: string; name: string }[];
+	teams: { id: string; key: string; name: string }[] | null;
 };
 
 export const load: PageServerLoad = async ({ depends, route, url, locals, params }) => {
@@ -53,11 +53,7 @@ export const load: PageServerLoad = async ({ depends, route, url, locals, params
 		scope.teams(),
 	]);
 
-	const reachable = (teams ?? []).map((team) => ({
-		id: team.id,
-		key: team.key,
-		name: team.name,
-	}));
+	const reachable = teams?.map(({ id, key, name }) => ({ id, key, name })) ?? null;
 
 	if (listing.error) {
 		const kind = listing.response.status === 403 ? "forbidden" : "unavailable";
@@ -79,10 +75,8 @@ export const load: PageServerLoad = async ({ depends, route, url, locals, params
 			kind: "choose",
 			connections,
 			chosenId: chosen.id,
-			connected: (repositories.data ?? []).map(({ connectionId, fullName }) => ({
-				connectionId,
-				fullName,
-			})),
+			connected:
+				repositories.data?.map(({ connectionId, fullName }) => ({ connectionId, fullName })) ?? null,
 		} as ConnectRepositoriesView,
 		teams: reachable,
 	};

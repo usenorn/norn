@@ -415,6 +415,7 @@
 	<LibraryPickerDialog
 		bind:open={pickerOpen}
 		kind={pickerKind}
+		listing={library?.kind ?? "loading"}
 		workspaceId={workspace.id}
 		workspaceSlug={workspace.slug}
 		{agentId}
