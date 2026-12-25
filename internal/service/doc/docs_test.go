@@ -1074,3 +1074,27 @@ func TestEveryDocWriteRebuildsItsPassagesAndSchedulesARefresh(t *testing.T) {
 		t.Fatalf("checked memory evidence for %v, want one check per write in this workspace", h.checked)
 	}
 }
+
+func TestDocsReadTogetherLeaveOutWhatTheReaderMayNotSee(t *testing.T) {
+	h := newHarness(t)
+
+	open := entity.Doc{DocSummary: entity.DocSummary{
+		ID: uuid.New(), WorkspaceID: h.workspaceID, Title: "Handbook",
+		Audience: entity.WorkspaceAudience(), AuthorID: uuid.New(), Status: entity.DocStatusActive,
+	}}
+	hidden := open
+	hidden.ID, hidden.Audience = uuid.New(), entity.ProjectAudience(uuid.New())
+
+	h.docs.EXPECT().
+		ListByIDs(gomock.Any(), h.workspaceID, []uuid.UUID{open.ID, hidden.ID}).
+		Return([]entity.Doc{hidden, open}, nil)
+
+	docs, err := h.service.ListByIDs(context.Background(), h.workspaceID, []uuid.UUID{open.ID, hidden.ID})
+	if err != nil {
+		t.Fatalf("ListByIDs: %v", err)
+	}
+
+	if len(docs) != 1 || docs[0].ID != open.ID {
+		t.Fatalf("read %+v, want only the doc the reader may see", docs)
+	}
+}

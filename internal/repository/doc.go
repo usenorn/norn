@@ -34,6 +34,7 @@ type DocSearch struct {
 type Doc interface {
 	Create(ctx context.Context, doc entity.Doc) error
 	GetByID(ctx context.Context, workspaceID, docID uuid.UUID) (entity.Doc, error)
+	ListByIDs(ctx context.Context, workspaceID uuid.UUID, docIDs []uuid.UUID) ([]entity.Doc, error)
 	LockByID(ctx context.Context, workspaceID, docID uuid.UUID) (entity.Doc, error)
 	Update(ctx context.Context, doc entity.Doc, expectedVersion int) error
 	List(ctx context.Context, workspaceID uuid.UUID, filter DocFilter, page entity.DocPage) ([]entity.DocSummary, error)

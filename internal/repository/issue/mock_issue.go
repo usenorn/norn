@@ -194,6 +194,21 @@ func (mr *MockIssueMockRecorder) ListChildrenOf(ctx, workspaceID, parentIDs, sco
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListChildrenOf", reflect.TypeOf((*MockIssue)(nil).ListChildrenOf), ctx, workspaceID, parentIDs, scope)
 }
 
+// ListDescribedByIDs mocks base method.
+func (m *MockIssue) ListDescribedByIDs(ctx context.Context, scope entity.TeamScope, issueIDs []uuid.UUID) ([]entity.Issue, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListDescribedByIDs", ctx, scope, issueIDs)
+	ret0, _ := ret[0].([]entity.Issue)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListDescribedByIDs indicates an expected call of ListDescribedByIDs.
+func (mr *MockIssueMockRecorder) ListDescribedByIDs(ctx, scope, issueIDs any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListDescribedByIDs", reflect.TypeOf((*MockIssue)(nil).ListDescribedByIDs), ctx, scope, issueIDs)
+}
+
 // ListVisible mocks base method.
 func (m *MockIssue) ListVisible(ctx context.Context, scope entity.TeamScope, page entity.IssuePage) ([]entity.Issue, error) {
 	m.ctrl.T.Helper()

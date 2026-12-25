@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -184,6 +185,50 @@ func TestADocReadsBackAsItWasWrittenAndRefusesAStaleWrite(t *testing.T) {
 
 		if _, err := docs.GetByID(ctx, uuid.New(), created.ID); !errors.Is(err, entity.ErrDocNotFound) {
 			return fmt.Errorf("a doc read through another workspace returned %v", err)
+		}
+
+		return nil
+	})
+}
+
+func TestDocsReadTogetherAreTheDocsReadAlone(t *testing.T) {
+	withDocFixture(t, func(ctx context.Context, client *postgres.Client, fixture docFixture) error {
+		docs := New(client)
+		at := time.Date(2026, 10, 24, 9, 0, 0, 0, time.UTC)
+		alone := map[uuid.UUID]entity.Doc{}
+		wanted := []uuid.UUID{uuid.New()}
+
+		for _, title := range []string{"Runbook", "Handbook"} {
+			created, err := createDoc(ctx, docs, draftDoc(fixture, title, entity.WorkspaceAudience(), nil, at))
+			if err != nil {
+				return fmt.Errorf("create doc: %w", err)
+			}
+
+			alone[created.ID] = created
+			wanted = append(wanted, created.ID)
+		}
+
+		if _, err := createDoc(ctx, docs, draftDoc(fixture, "Unasked", entity.WorkspaceAudience(), nil, at)); err != nil {
+			return fmt.Errorf("create doc: %w", err)
+		}
+
+		together, err := docs.ListByIDs(ctx, fixture.workspaceID, wanted)
+		if err != nil {
+			return fmt.Errorf("list by ids: %w", err)
+		}
+
+		if len(together) != len(alone) {
+			return fmt.Errorf("read %d docs, want %d", len(together), len(alone))
+		}
+
+		for _, doc := range together {
+			if !reflect.DeepEqual(doc, alone[doc.ID]) {
+				return fmt.Errorf("together %+v, alone %+v", doc, alone[doc.ID])
+			}
+		}
+
+		if elsewhere, err := docs.ListByIDs(ctx, uuid.New(), wanted); err != nil || len(elsewhere) != 0 {
+			return fmt.Errorf("another workspace read %v, %v", elsewhere, err)
 		}
 
 		return nil

@@ -58,6 +58,7 @@ type Issue interface {
 	ReassignState(ctx context.Context, fromStateID, toStateID uuid.UUID) error
 	ListByStateID(ctx context.Context, stateID uuid.UUID) ([]entity.Issue, error)
 	ListVisibleByIDs(ctx context.Context, scope entity.TeamScope, issueIDs []uuid.UUID) ([]entity.Issue, error)
+	ListDescribedByIDs(ctx context.Context, scope entity.TeamScope, issueIDs []uuid.UUID) ([]entity.Issue, error)
 	LockByCycleID(ctx context.Context, cycleID uuid.UUID) ([]entity.Issue, error)
 	LockByIDs(ctx context.Context, workspaceID uuid.UUID, issueIDs []uuid.UUID, scope entity.TeamScope) ([]entity.Issue, error)
 	CyclesOf(ctx context.Context, workspaceID uuid.UUID, issueIDs []uuid.UUID, scope entity.TeamScope) (map[uuid.UUID]uuid.UUID, error)

@@ -437,6 +437,24 @@ func (s *issuesService) GetByReference(
 	return s.issues.GetVisibleByReference(ctx, workspaceID, parsed, decision.Scope)
 }
 
+func (s *issuesService) ListByIDs(
+	ctx context.Context,
+	workspaceID uuid.UUID,
+	issueIDs []uuid.UUID,
+) ([]entity.Issue, error) {
+	decision, err := s.authorizer.Decide(ctx, entity.AccessRequest{
+		Resource:    entity.ResourceIssue,
+		Action:      entity.ActionRead,
+		WorkspaceID: workspaceID,
+		Scoped:      true,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return s.issues.ListDescribedByIDs(ctx, decision.Scope, issueIDs)
+}
+
 func (s *issuesService) List(
 	ctx context.Context,
 	workspaceID uuid.UUID,

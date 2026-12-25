@@ -50,6 +50,11 @@ SELECT` + questionColumns + `
 WHERE q.workspace_id = $1 AND q.issue_id = $2
 ORDER BY q.created_at, q.id`
 
+const questionsByIssuesQuery = `
+SELECT` + questionColumns + `
+WHERE q.workspace_id = $1 AND q.issue_id = ANY($2::uuid[])
+ORDER BY q.created_at, q.id`
+
 const questionsByExecutionQuery = `
 SELECT` + questionColumns + `
 WHERE q.workspace_id = $1 AND q.execution_id = $2
@@ -314,6 +319,23 @@ func (r *questionRepository) ListByIssue(
 	workspaceID, issueID uuid.UUID,
 ) ([]entity.IssueQuestion, error) {
 	return r.list(ctx, questionsByIssueQuery, workspaceID.String(), issueID.String())
+}
+
+func (r *questionRepository) ListByIssues(
+	ctx context.Context,
+	workspaceID uuid.UUID,
+	issueIDs []uuid.UUID,
+) ([]entity.IssueQuestion, error) {
+	if len(issueIDs) == 0 {
+		return []entity.IssueQuestion{}, nil
+	}
+
+	wanted := make([]string, 0, len(issueIDs))
+	for _, issueID := range issueIDs {
+		wanted = append(wanted, issueID.String())
+	}
+
+	return r.list(ctx, questionsByIssuesQuery, workspaceID.String(), wanted)
 }
 
 func (r *questionRepository) ListByExecution(

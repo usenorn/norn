@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -145,115 +146,176 @@ func (s *agentsService) Waiting(
 		return nil, err
 	}
 
-	reachable := make([]service.WaitingProposal, 0, len(waiting))
+	reachable := make([]entity.AgentProposal, 0, len(waiting))
 
 	for _, proposal := range waiting {
 		if !covers(decision.Scope, proposal) {
 			continue
 		}
 
-		reachable = append(reachable, s.context(ctx, proposal))
+		reachable = append(reachable, proposal)
 	}
 
-	return reachable, nil
+	return s.contexts(ctx, workspaceID, reachable), nil
 }
 
-func (s *agentsService) context(
+type proposalSurroundings struct {
+	teams     map[uuid.UUID]entity.Team
+	docs      map[uuid.UUID]entity.Doc
+	issues    map[uuid.UUID]entity.Issue
+	questions map[uuid.UUID][]entity.IssueQuestion
+	states    map[uuid.UUID]entity.WorkflowState
+}
+
+func (s *agentsService) contexts(
 	ctx context.Context,
-	proposal entity.AgentProposal,
-) service.WaitingProposal {
-	waiting := service.WaitingProposal{Proposal: proposal}
+	workspaceID uuid.UUID,
+	proposals []entity.AgentProposal,
+) []service.WaitingProposal {
+	around := s.surroundings(ctx, workspaceID, proposals)
+	waiting := make([]service.WaitingProposal, 0, len(proposals))
 
-	if proposal.DocID != uuid.Nil {
-		waiting.Doc = s.heldDoc(ctx, proposal)
-	}
-
-	if proposal.TeamID != uuid.Nil {
-		if team, err := s.teams.GetByID(ctx, proposal.TeamID); err == nil {
-			waiting.Team = team
+	for _, proposal := range proposals {
+		shown := service.WaitingProposal{
+			Proposal: proposal,
+			Team:     around.teams[proposal.TeamID],
+			Doc:      around.docs[proposal.DocID],
 		}
+
+		if proposal.DocID != uuid.Nil && shown.Doc.ID == uuid.Nil {
+			unseen(ctx, "doc", proposal, entity.ErrDocNotFound)
+		}
+
+		issue, found := around.issues[proposal.IssueID]
+
+		switch {
+		case found:
+			shown.Issue = issue
+			shown.Questions = entity.UnansweredQuestions(around.questions[issue.ID])
+
+			if proposal.Change.StateID != nil {
+				if state := around.states[*proposal.Change.StateID]; state.TeamID == issue.TeamID {
+					shown.State = state
+				}
+			}
+		case proposal.IssueID != uuid.Nil:
+			unseen(ctx, "issue", proposal, entity.ErrIssueNotFound)
+		}
+
+		waiting = append(waiting, shown)
 	}
-
-	if proposal.IssueID == uuid.Nil {
-		return waiting
-	}
-
-	issue, err := s.issues.Get(ctx, proposal.WorkspaceID, proposal.IssueID)
-	if err != nil {
-		logging.From(ctx).WarnContext(
-			ctx,
-			"reading the issue a held proposal belongs to failed, so the approver sees less of it",
-			"proposal_id", proposal.ID.String(),
-			"error", err.Error(),
-		)
-
-		return waiting
-	}
-
-	waiting.Issue = issue
-
-	waiting.Questions = s.unanswered(ctx, proposal)
-	waiting.State = s.targetState(ctx, issue, proposal)
 
 	return waiting
 }
 
-func (s *agentsService) heldDoc(ctx context.Context, proposal entity.AgentProposal) entity.Doc {
-	doc, err := s.docs.Get(ctx, proposal.WorkspaceID, proposal.DocID)
-	if err != nil {
-		logging.From(ctx).WarnContext(
-			ctx,
-			"reading the doc a held proposal belongs to failed, so the approver sees less of it",
-			"proposal_id", proposal.ID.String(),
-			"error", err.Error(),
-		)
-
-		return entity.Doc{}
-	}
-
-	return doc
-}
-
-func (s *agentsService) unanswered(
+func (s *agentsService) surroundings(
 	ctx context.Context,
-	proposal entity.AgentProposal,
-) []entity.IssueQuestion {
-	asked, err := s.questions.ListByIssue(ctx, proposal.WorkspaceID, proposal.IssueID)
-	if err != nil {
-		logging.From(ctx).WarnContext(
-			ctx,
-			"reading the questions on a held proposal's issue failed, so the approver sees less of it",
-			"proposal_id", proposal.ID.String(),
-			"error", err.Error(),
-		)
-
-		return nil
+	workspaceID uuid.UUID,
+	proposals []entity.AgentProposal,
+) proposalSurroundings {
+	around := proposalSurroundings{
+		teams:     map[uuid.UUID]entity.Team{},
+		docs:      map[uuid.UUID]entity.Doc{},
+		issues:    map[uuid.UUID]entity.Issue{},
+		questions: map[uuid.UUID][]entity.IssueQuestion{},
+		states:    map[uuid.UUID]entity.WorkflowState{},
 	}
 
-	return entity.UnansweredQuestions(asked)
-}
+	if teamIDs := named(proposals, func(p entity.AgentProposal) uuid.UUID { return p.TeamID }); len(teamIDs) > 0 {
+		teams, err := s.teams.ListByIDs(ctx, teamIDs)
+		unread(ctx, "teams", err)
 
-func (s *agentsService) targetState(
-	ctx context.Context,
-	issue entity.Issue,
-	proposal entity.AgentProposal,
-) entity.WorkflowState {
-	if proposal.Change.StateID == nil || *proposal.Change.StateID == uuid.Nil {
-		return entity.WorkflowState{}
-	}
-
-	states, err := s.states.ListByTeamID(ctx, issue.TeamID)
-	if err != nil {
-		return entity.WorkflowState{}
-	}
-
-	for _, state := range states {
-		if state.ID == *proposal.Change.StateID {
-			return state
+		for _, team := range teams {
+			around.teams[team.ID] = team
 		}
 	}
 
-	return entity.WorkflowState{}
+	if docIDs := named(proposals, func(p entity.AgentProposal) uuid.UUID { return p.DocID }); len(docIDs) > 0 {
+		docs, err := s.docs.ListByIDs(ctx, workspaceID, docIDs)
+		unread(ctx, "docs", err)
+
+		for _, doc := range docs {
+			around.docs[doc.ID] = doc
+		}
+	}
+
+	issueIDs := named(proposals, func(p entity.AgentProposal) uuid.UUID { return p.IssueID })
+	if len(issueIDs) == 0 {
+		return around
+	}
+
+	issues, err := s.issues.ListByIDs(ctx, workspaceID, issueIDs)
+	unread(ctx, "issues", err)
+
+	if len(issues) == 0 {
+		return around
+	}
+
+	for _, issue := range issues {
+		around.issues[issue.ID] = issue
+	}
+
+	asked, err := s.questions.ListByIssues(ctx, workspaceID, issueIDs)
+	unread(ctx, "questions", err)
+
+	for _, question := range asked {
+		around.questions[question.IssueID] = append(around.questions[question.IssueID], question)
+	}
+
+	teamIDs := named(proposals, func(p entity.AgentProposal) uuid.UUID {
+		if p.Change.StateID == nil || *p.Change.StateID == uuid.Nil {
+			return uuid.Nil
+		}
+
+		return around.issues[p.IssueID].TeamID
+	})
+	if len(teamIDs) == 0 {
+		return around
+	}
+
+	states, err := s.states.ListByTeamIDs(ctx, teamIDs)
+	unread(ctx, "states", err)
+
+	for _, state := range states {
+		around.states[state.ID] = state
+	}
+
+	return around
+}
+
+func named(proposals []entity.AgentProposal, id func(entity.AgentProposal) uuid.UUID) []uuid.UUID {
+	ids := make([]uuid.UUID, 0, len(proposals))
+
+	for _, proposal := range proposals {
+		if found := id(proposal); found != uuid.Nil && !slices.Contains(ids, found) {
+			ids = append(ids, found)
+		}
+	}
+
+	return ids
+}
+
+func unread(ctx context.Context, what string, err error) {
+	if err == nil {
+		return
+	}
+
+	logging.From(ctx).WarnContext(
+		ctx,
+		"reading what held proposals belong to failed, so the approver sees less of it",
+		"missing", what,
+		"error", err.Error(),
+	)
+}
+
+func unseen(ctx context.Context, what string, proposal entity.AgentProposal, err error) {
+	logging.From(ctx).WarnContext(
+		ctx,
+		"what a held proposal belongs to cannot be read, so the approver sees less of it",
+		"missing", what,
+		"proposal_id", proposal.ID.String(),
+		"error", err.Error(),
+	)
 }
 
 func (s *agentsService) Approve(

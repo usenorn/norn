@@ -14,6 +14,7 @@ type Issues interface {
 	Create(ctx context.Context, input CreateIssueInput) (entity.Issue, error)
 	Get(ctx context.Context, workspaceID, issueID uuid.UUID) (entity.Issue, error)
 	GetByReference(ctx context.Context, workspaceID uuid.UUID, reference string) (entity.Issue, error)
+	ListByIDs(ctx context.Context, workspaceID uuid.UUID, issueIDs []uuid.UUID) ([]entity.Issue, error)
 	List(ctx context.Context, workspaceID uuid.UUID, input ListIssuesInput) (IssuePage, error)
 	Query(ctx context.Context, workspaceID uuid.UUID, input QueryIssuesInput) (IssueQueryResult, error)
 	Update(ctx context.Context, workspaceID, issueID uuid.UUID, input UpdateIssueInput) (entity.Issue, error)

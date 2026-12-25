@@ -35,6 +35,8 @@ import (
 )
 
 type harness struct {
+	teams          *teamrepo.MockTeam
+	states         *workflowstaterepo.MockWorkflowState
 	agents         *agentrepo.MockAgent
 	runners        *runnerrepo.MockRunner
 	accounts       *accountrepo.MockAccount
@@ -62,6 +64,8 @@ func newHarness(t *testing.T, role entity.MembershipRole) *harness {
 	ctrl := gomock.NewController(t)
 
 	h := &harness{
+		teams:          teamrepo.NewMockTeam(ctrl),
+		states:         workflowstaterepo.NewMockWorkflowState(ctrl),
 		agents:         agentrepo.NewMockAgent(ctrl),
 		runners:        runnerrepo.NewMockRunner(ctrl),
 		accounts:       accountrepo.NewMockAccount(ctrl),
@@ -122,9 +126,9 @@ func newHarness(t *testing.T, role entity.MembershipRole) *harness {
 		h.projects,
 		h.projectMembers,
 		h.tokens,
-		teamrepo.NewMockTeam(ctrl),
+		h.teams,
 		activityrepo.NewMockActivity(ctrl),
-		workflowstaterepo.NewMockWorkflowState(ctrl),
+		h.states,
 		h.issues,
 		(service.IssueComments)(nil),
 		h.docs,

@@ -196,3 +196,36 @@ func TestRanksAreReadOnlyForIssuesInsideTheScope(t *testing.T) {
 		t.Errorf("another workspace read %v, %v, want nothing", others, err)
 	}
 }
+
+func TestDescribedIssuesReadTogetherAreTheIssuesReadAlone(t *testing.T) {
+	client := postgrestest.Scratch(t, "norn_issue_described")
+	issues := &issueRepository{db: client}
+	workspaceID := populatedWorkspace(t, client)
+	first, second, _ := pairOnOneTeam(t, client, workspaceID)
+	scope := entity.TeamScope{WorkspaceID: workspaceID, AllTeams: true}
+	ctx := context.Background()
+	description := "The header is lost."
+	doc := entity.DocumentFromMarkdown(description)
+
+	if _, err := issues.Update(ctx, first, 1, entity.IssueChange{
+		Description: &description, DescriptionDoc: &doc,
+	}, nil, time.Now().UTC()); err != nil {
+		t.Fatalf("describe the issue: %v", err)
+	}
+
+	together, err := issues.ListDescribedByIDs(ctx, scope, []uuid.UUID{first, uuid.New(), second})
+	if err != nil || len(together) != 2 {
+		t.Fatalf("read %d issues, %v, want 2", len(together), err)
+	}
+
+	for _, issue := range together {
+		alone, err := issues.GetVisible(ctx, workspaceID, issue.ID, scope)
+		if err != nil {
+			t.Fatalf("GetVisible: %v", err)
+		}
+
+		if !reflect.DeepEqual(issue, alone) || (issue.ID == first && issue.Description != description) {
+			t.Errorf("together %+v, alone %+v", issue, alone)
+		}
+	}
+}

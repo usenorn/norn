@@ -40,11 +40,16 @@ const docColumns = summaryColumns + `,
                  FROM workspace_doc_revisions r
                  WHERE r.doc_id = d.id AND r.account_id IS NOT NULL), '')`
 
-const docByIDQuery = `
+const docsSource = `
 SELECT` + docColumns + `
 FROM workspace_docs d
-LEFT JOIN accounts a ON a.id = d.author_account_id
+LEFT JOIN accounts a ON a.id = d.author_account_id`
+
+const docByIDQuery = docsSource + `
 WHERE d.id = $1 AND d.workspace_id = $2`
+
+const docsByIDsQuery = docsSource + `
+WHERE d.id = ANY($1::uuid[]) AND d.workspace_id = $2`
 
 const lockDocQuery = docByIDQuery + `
 FOR UPDATE OF d`
@@ -316,6 +321,40 @@ func (r *docRepository) Create(ctx context.Context, doc entity.Doc) error {
 
 func (r *docRepository) GetByID(ctx context.Context, workspaceID, docID uuid.UUID) (entity.Doc, error) {
 	return r.find(ctx, docByIDQuery, workspaceID, docID)
+}
+
+func (r *docRepository) ListByIDs(
+	ctx context.Context,
+	workspaceID uuid.UUID,
+	docIDs []uuid.UUID,
+) ([]entity.Doc, error) {
+	if len(docIDs) == 0 {
+		return []entity.Doc{}, nil
+	}
+
+	rows, err := r.db.Querier(ctx).QueryContext(ctx, docsByIDsQuery, idStrings(docIDs), workspaceID.String())
+	if err != nil {
+		return nil, fmt.Errorf("list docs by id: %w", err)
+	}
+
+	defer func() { _ = rows.Close() }()
+
+	docs := make([]entity.Doc, 0, len(docIDs))
+
+	for rows.Next() {
+		doc, err := scanDoc(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan doc: %w", err)
+		}
+
+		docs = append(docs, doc)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read docs by id: %w", err)
+	}
+
+	return docs, nil
 }
 
 func (r *docRepository) LockByID(ctx context.Context, workspaceID, docID uuid.UUID) (entity.Doc, error) {

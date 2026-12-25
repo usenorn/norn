@@ -153,6 +153,7 @@ func statements() map[string]string {
 		"insertQuestionQuery":       insertQuestionQuery,
 		"questionByIDQuery":         questionByIDQuery,
 		"questionsByIssueQuery":     questionsByIssueQuery,
+		"questionsByIssuesQuery":    questionsByIssuesQuery,
 		"questionsByExecutionQuery": questionsByExecutionQuery,
 		"lapsedQuestionsQuery":      lapsedQuestionsQuery,
 		"waitingQuestionsQuery":     waitingQuestionsQuery,

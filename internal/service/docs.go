@@ -74,6 +74,7 @@ type DocHistory struct {
 type Docs interface {
 	Create(ctx context.Context, workspaceID uuid.UUID, input CreateDocInput) (entity.Doc, error)
 	Get(ctx context.Context, workspaceID, docID uuid.UUID) (entity.Doc, error)
+	ListByIDs(ctx context.Context, workspaceID uuid.UUID, docIDs []uuid.UUID) ([]entity.Doc, error)
 	List(ctx context.Context, workspaceID uuid.UUID, input ListDocsInput) (DocList, error)
 	Outline(ctx context.Context, workspaceID uuid.UUID) (DocOutline, error)
 	Search(ctx context.Context, workspaceID uuid.UUID, input SearchDocsInput) ([]entity.DocMatch, error)

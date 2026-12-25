@@ -134,6 +134,21 @@ func (mr *MockIssueQuestionMockRecorder) ListByIssue(ctx, workspaceID, issueID a
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListByIssue", reflect.TypeOf((*MockIssueQuestion)(nil).ListByIssue), ctx, workspaceID, issueID)
 }
 
+// ListByIssues mocks base method.
+func (m *MockIssueQuestion) ListByIssues(ctx context.Context, workspaceID uuid.UUID, issueIDs []uuid.UUID) ([]entity.IssueQuestion, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListByIssues", ctx, workspaceID, issueIDs)
+	ret0, _ := ret[0].([]entity.IssueQuestion)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListByIssues indicates an expected call of ListByIssues.
+func (mr *MockIssueQuestionMockRecorder) ListByIssues(ctx, workspaceID, issueIDs any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListByIssues", reflect.TypeOf((*MockIssueQuestion)(nil).ListByIssues), ctx, workspaceID, issueIDs)
+}
+
 // ListWaiting mocks base method.
 func (m *MockIssueQuestion) ListWaiting(ctx context.Context, scope entity.TeamScope, limit int) ([]entity.IssueQuestion, error) {
 	m.ctrl.T.Helper()

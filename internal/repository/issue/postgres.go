@@ -189,7 +189,12 @@ LEFT JOIN workspace_projects pr ON pr.id = i.project_id
 LEFT JOIN accounts td ON td.id = i.triage_decided_by_account_id`
 
 const visibleIssuesByIDsQuery = `
-SELECT` + briefIssueColumns + issueJoins + `
+SELECT` + briefIssueColumns + issueJoins + visibleByIDs
+
+const describedIssuesByIDsQuery = `
+SELECT` + issueColumns + issueJoins + visibleByIDs
+
+const visibleByIDs = `
 WHERE i.id = ANY($1::uuid[])
   AND i.workspace_id = $2
   AND ($3::boolean IS TRUE OR i.team_id = ANY($4::uuid[]))
@@ -1586,6 +1591,23 @@ func (r *issueRepository) ListVisibleByIDs(
 	scope entity.TeamScope,
 	issueIDs []uuid.UUID,
 ) ([]entity.Issue, error) {
+	return r.byIDs(ctx, visibleIssuesByIDsQuery, scope, issueIDs)
+}
+
+func (r *issueRepository) ListDescribedByIDs(
+	ctx context.Context,
+	scope entity.TeamScope,
+	issueIDs []uuid.UUID,
+) ([]entity.Issue, error) {
+	return r.byIDs(ctx, describedIssuesByIDsQuery, scope, issueIDs)
+}
+
+func (r *issueRepository) byIDs(
+	ctx context.Context,
+	query string,
+	scope entity.TeamScope,
+	issueIDs []uuid.UUID,
+) ([]entity.Issue, error) {
 	if len(issueIDs) == 0 {
 		return []entity.Issue{}, nil
 	}
@@ -1596,7 +1618,7 @@ func (r *issueRepository) ListVisibleByIDs(
 	}
 
 	rows, err := r.db.Querier(ctx).QueryContext(
-		ctx, visibleIssuesByIDsQuery,
+		ctx, query,
 		wanted, scope.WorkspaceID.String(), scope.AllTeams, teamIDs(scope),
 	)
 	if err != nil {
