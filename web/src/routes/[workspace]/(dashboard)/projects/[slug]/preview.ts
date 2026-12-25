@@ -34,6 +34,7 @@ export const projectPreviewStates: Record<string, ProjectPreview> = import.meta.
 						createdAt: "2026-06-01T09:00:00Z",
 					},
 					links: [],
+					unread: [],
 					memories: { kind: "ready", memories: [], more: false, awaiting: false },
 					docs: { kind: "ready", docs: [] },
 					members: [
@@ -146,6 +147,7 @@ export const projectPreviewStates: Record<string, ProjectPreview> = import.meta.
 						createdAt: "2026-06-01T09:00:00Z",
 					},
 					links: [],
+					unread: [],
 					memories: { kind: "ready", memories: [], more: false, awaiting: false },
 					docs: { kind: "ready", docs: [] },
 					members: [
@@ -178,6 +180,7 @@ export const projectPreviewStates: Record<string, ProjectPreview> = import.meta.
 						createdAt: "2026-09-01T09:00:00Z",
 					},
 					links: [],
+					unread: ["members", "links", "updates"],
 					memories: { kind: "ready", memories: [], more: false, awaiting: false },
 					docs: { kind: "ready", docs: [] },
 					members: [],
@@ -202,6 +205,7 @@ export const projectPreviewStates: Record<string, ProjectPreview> = import.meta.
 						createdAt: "2026-09-01T09:00:00Z",
 					},
 					links: [],
+					unread: [],
 					memories: { kind: "ready", memories: [], more: false, awaiting: false },
 					docs: { kind: "ready", docs: [] },
 					members: [],
@@ -230,6 +234,7 @@ export const projectPreviewStates: Record<string, ProjectPreview> = import.meta.
 						createdAt: "2026-06-01T09:00:00Z",
 					},
 					links: [],
+					unread: [],
 					memories: { kind: "ready", memories: [], more: false, awaiting: false },
 					docs: { kind: "ready", docs: [] },
 					members: [
@@ -330,6 +335,7 @@ export const projectPreviewStates: Record<string, ProjectPreview> = import.meta.
 						createdAt: "2026-06-01T09:00:00Z",
 					},
 					links: [],
+					unread: [],
 					memories: {
 						kind: "ready",
 						more: true,
@@ -482,6 +488,7 @@ export const projectPreviewStates: Record<string, ProjectPreview> = import.meta.
 						createdAt: "2026-06-01T09:00:00Z",
 					},
 					links: [],
+					unread: [],
 					memories: { kind: "unavailable" },
 					docs: { kind: "unavailable" },
 					members: [
@@ -582,6 +589,7 @@ export const projectPreviewStates: Record<string, ProjectPreview> = import.meta.
 						createdAt: "2026-06-01T09:00:00Z",
 					},
 					links: [],
+					unread: [],
 					memories: { kind: "ready", memories: [], more: false, awaiting: false },
 					docs: { kind: "ready", docs: [] },
 					members: [
@@ -683,6 +691,7 @@ export const projectPreviewStates: Record<string, ProjectPreview> = import.meta.
 						createdAt: "2026-06-01T09:00:00Z",
 					},
 					links: [],
+					unread: [],
 					memories: { kind: "ready", memories: [], more: false, awaiting: false },
 					docs: { kind: "ready", docs: [] },
 					members: [
@@ -784,6 +793,7 @@ export const projectPreviewStates: Record<string, ProjectPreview> = import.meta.
 						createdAt: "2026-06-01T09:00:00Z",
 					},
 					links: [],
+					unread: [],
 					memories: { kind: "ready", memories: [], more: false, awaiting: false },
 					docs: { kind: "ready", docs: [] },
 					members: [
@@ -881,6 +891,7 @@ export const projectPreviewStates: Record<string, ProjectPreview> = import.meta.
 						createdAt: "2026-01-08T09:00:00Z",
 					},
 					links: [],
+					unread: [],
 					memories: { kind: "ready", memories: [], more: false, awaiting: false },
 					docs: { kind: "ready", docs: [] },
 					members: [],
@@ -905,6 +916,7 @@ export const projectPreviewStates: Record<string, ProjectPreview> = import.meta.
 						createdAt: "2026-07-14T09:00:00Z",
 					},
 					links: [],
+					unread: [],
 					memories: { kind: "ready", memories: [], more: false, awaiting: false },
 					docs: { kind: "ready", docs: [] },
 					members: [],

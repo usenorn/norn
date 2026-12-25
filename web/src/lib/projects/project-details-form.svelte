@@ -54,6 +54,7 @@
 		SPA: true,
 		validators: zod4Client(projectDetailsSchema),
 		resetForm: false,
+		invalidateAll: false,
 		onUpdate: async ({ form: pending }) => {
 			if (!pending.valid) return;
 

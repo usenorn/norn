@@ -3,14 +3,18 @@
 	import ConfirmDialog from "#lib/components/norn/confirm-dialog.svelte";
 	import { resumeNavigation } from "#lib/resume-navigation.js";
 
-	let { unsaved, description }: { unsaved: boolean; description: string } = $props();
+	let {
+		unsaved,
+		description,
+		scope = "page",
+	}: { unsaved: boolean; description: string; scope?: "page" | "address" } = $props();
 
 	let destination = $state.raw<BeforeNavigate | null>(null);
 	let resuming = false;
 
 	beforeNavigate((navigation) => {
 		if (resuming || !unsaved) return;
-		if (navigation.to?.url.pathname === navigation.from?.url.pathname) return;
+		if (scope === "page" && navigation.to?.url.pathname === navigation.from?.url.pathname) return;
 
 		navigation.cancel();
 		if (navigation.type !== "leave") destination = navigation;

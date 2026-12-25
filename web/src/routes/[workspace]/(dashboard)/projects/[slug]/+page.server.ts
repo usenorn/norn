@@ -2,7 +2,7 @@ import type { IssueProgress } from "#lib/issues/board.js";
 import { keys } from "#lib/api/keys.js";
 import { listed } from "#lib/api/listed.js";
 import { issuePageSize } from "#lib/issues/filter.js";
-import type { ProjectDetail } from "#lib/projects/projects.js";
+import type { ProjectDetail, ProjectPart } from "#lib/projects/projects.js";
 import { readProjectDocs } from "#lib/docs/docs.server.js";
 import { readProjectMemories } from "#lib/memories/memories.server.js";
 import { projectPreviewStates } from "./preview";
@@ -75,6 +75,12 @@ export const load: PageServerLoad = async ({
 		readProjectMemories(locals.api, workspace.id, project.id),
 	]);
 
+	const unread: ProjectPart[] = [];
+
+	if (!members.data) unread.push("members");
+	if (!links.data) unread.push("links");
+	if (!updates.data) unread.push("updates");
+
 	return {
 		detail: {
 			kind: "ready",
@@ -84,6 +90,7 @@ export const load: PageServerLoad = async ({
 			docs,
 			memories,
 			updates: updates.data ?? [],
+			unread,
 			rows: listed(
 				issues.data && {
 					data: { rows: issues.data.issues, nextCursor: issues.data.nextCursor },

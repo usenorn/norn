@@ -11,16 +11,22 @@
 	let {
 		onpost,
 		oncancel,
+		ondirty,
 	}: {
 		onpost: (input: ProjectStatusInput) => Promise<ProjectRefusal | null>;
 		oncancel: () => void;
+		ondirty: (dirty: boolean) => void;
 	} = $props();
 
-	const form = superForm(defaults(zod4(projectStatusSchema)), {
+	const blank = defaults(zod4(projectStatusSchema));
+	const { health: startingHealth } = blank.data;
+
+	const form = superForm(blank, {
 		id: "project-status-form",
 		SPA: true,
 		validators: zod4Client(projectStatusSchema),
 		resetForm: false,
+		invalidateAll: false,
 		onUpdate: async ({ form: pending }) => {
 			if (!pending.valid) return;
 
@@ -31,6 +37,10 @@
 	});
 
 	const { form: formData, enhance, errors, submitting } = form;
+
+	$effect(() => {
+		ondirty($formData.body.trim() !== "" || $formData.health !== startingHealth);
+	});
 </script>
 
 <form
