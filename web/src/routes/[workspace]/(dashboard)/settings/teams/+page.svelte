@@ -140,6 +140,12 @@
 		keyEdited = keyFieldValue(event).trim() !== "";
 	}
 
+	function abandon() {
+		reset();
+		message.set(undefined);
+		keyEdited = false;
+	}
+
 	function pickKey(key: string) {
 		keyEdited = true;
 		$formData.key = key;
@@ -190,7 +196,7 @@
 			{/if}
 
 			<UnsavedGuard
-				dirty={isTainted($tainted)}
+				dirty={creating && isTainted($tainted)}
 				description="The team you were filling in has not been created. Leaving now throws it away."
 			/>
 
@@ -313,7 +319,12 @@
 							Create team
 						</Button>
 						{#if listing.kind !== "empty"}
-							<Button variant="ghost" href={workspacePath(slug, "/settings/teams")} disabled={busy}>
+							<Button
+								variant="ghost"
+								href={workspacePath(slug, "/settings/teams")}
+								disabled={busy}
+								onclick={abandon}
+							>
 								Cancel
 							</Button>
 						{/if}
