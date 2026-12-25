@@ -49,7 +49,9 @@ export const load: PageServerLoad = async ({
 	if (cycles.error || !cycles.data) return { listing: { kind: "unavailable" } };
 
 	if (cadence.error && cycles.data.length === 0) {
-		return { listing: { kind: "disabled", teamKey: team.key, teamName: team.name } };
+		return cadence.response.status === 404
+			? { listing: { kind: "disabled", teamKey: team.key, teamName: team.name } }
+			: { listing: { kind: "unavailable" } };
 	}
 
 	return {

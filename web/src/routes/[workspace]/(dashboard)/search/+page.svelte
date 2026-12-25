@@ -7,7 +7,7 @@
 	import Metadata from "#lib/components/norn/metadata.svelte";
 	import PageBar from "#lib/components/norn/page-bar.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import { goto } from "$app/navigation";
+	import { beforeNavigate, goto } from "$app/navigation";
 	import { invalidate } from "#lib/api/invalidate.js";
 	import { page } from "$app/state";
 	import CircleDot from "@lucide/svelte/icons/circle-dot";
@@ -102,6 +102,10 @@
 			reset: false,
 		});
 	}
+
+	beforeNavigate(({ from, to }) => {
+		if (to?.url.pathname !== from?.url.pathname) clearTimeout(timer);
+	});
 
 	function steer(event: KeyboardEvent) {
 		if (event.key === "ArrowDown" || event.key === "ArrowUp") {
