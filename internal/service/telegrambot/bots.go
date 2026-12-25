@@ -375,10 +375,34 @@ func (s *bots) Mine(ctx context.Context, workspaceID uuid.UUID) ([]service.Membe
 
 	mine := make([]service.MemberTelegramBot, 0, len(connected))
 
+	if len(connected) == 0 {
+		return mine, nil
+	}
+
+	registered, err := s.agents.ListByWorkspaceID(ctx, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+
+	agents := make(map[uuid.UUID]entity.Agent, len(registered))
+	for _, agent := range registered {
+		agents[agent.ID] = agent
+	}
+
+	botIDs := make([]uuid.UUID, 0, len(connected))
 	for _, bot := range connected {
-		agent, err := s.agents.GetByID(ctx, workspaceID, bot.AgentID)
-		if err != nil {
-			return nil, err
+		botIDs = append(botIDs, bot.ID)
+	}
+
+	linked, err := s.audience.AccountsFor(ctx, botIDs, decision.Actor.AccountID)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, bot := range connected {
+		agent, found := agents[bot.AgentID]
+		if !found {
+			return nil, entity.ErrAgentNotFound
 		}
 
 		if agent.Disabled() {
@@ -387,14 +411,9 @@ func (s *bots) Mine(ctx context.Context, workspaceID uuid.UUID) ([]service.Membe
 
 		entry := service.MemberTelegramBot{Bot: bot, AgentName: agent.Name}
 
-		linked, err := s.audience.AccountFor(ctx, bot.ID, decision.Actor.AccountID)
-
-		switch {
-		case err == nil:
+		if account, found := linked[bot.ID]; found {
 			entry.Linked = true
-			entry.LinkedAs = linked.Username
-		case !errors.Is(err, entity.ErrTelegramAccountNotLinked):
-			return nil, err
+			entry.LinkedAs = account.Username
 		}
 
 		mine = append(mine, entry)

@@ -61,6 +61,9 @@ WHERE l.bot_id = $1 AND l.telegram_user_id = $2 AND a.status = 'active'`
 const accountForQuery = `SELECT` + accountColumns + `
 WHERE l.bot_id = $1 AND l.account_id = $2 AND a.status = 'active'`
 
+const accountsForQuery = `SELECT` + accountColumns + `
+WHERE l.bot_id = ANY($1::uuid[]) AND l.account_id = $2 AND a.status = 'active'`
+
 const accountsQuery = `SELECT` + accountColumns + `
 WHERE l.bot_id = $1 AND a.status = 'active'
 ORDER BY lower(coalesce(a.display_name, '')), l.account_id`
@@ -262,11 +265,47 @@ func (r *telegramAudienceRepository) AccountFor(
 	return scanAccount(r.db.Querier(ctx).QueryRowContext(ctx, accountForQuery, botID.String(), accountID.String()))
 }
 
+func (r *telegramAudienceRepository) AccountsFor(
+	ctx context.Context,
+	botIDs []uuid.UUID,
+	accountID uuid.UUID,
+) (map[uuid.UUID]entity.TelegramAccount, error) {
+	linked := make(map[uuid.UUID]entity.TelegramAccount, len(botIDs))
+
+	if len(botIDs) == 0 {
+		return linked, nil
+	}
+
+	wanted := make([]string, 0, len(botIDs))
+	for _, botID := range botIDs {
+		wanted = append(wanted, botID.String())
+	}
+
+	accounts, err := r.accounts(ctx, accountsForQuery, wanted, accountID.String())
+	if err != nil {
+		return nil, err
+	}
+
+	for _, account := range accounts {
+		linked[account.BotID] = account
+	}
+
+	return linked, nil
+}
+
 func (r *telegramAudienceRepository) Accounts(
 	ctx context.Context,
 	botID uuid.UUID,
 ) ([]entity.TelegramAccount, error) {
-	rows, err := r.db.Querier(ctx).QueryContext(ctx, accountsQuery, botID.String())
+	return r.accounts(ctx, accountsQuery, botID.String())
+}
+
+func (r *telegramAudienceRepository) accounts(
+	ctx context.Context,
+	query string,
+	args ...any,
+) ([]entity.TelegramAccount, error) {
+	rows, err := r.db.Querier(ctx).QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list telegram accounts: %w", err)
 	}

@@ -221,3 +221,39 @@ func TestAMemberGetsAPrivateLinkBoundToThemselves(t *testing.T) {
 		t.Error("the link carries a code whose hash was not stored")
 	}
 }
+
+func TestAMemberIsShownEveryBotTheyCanTalkTo(t *testing.T) {
+	h := newHarness(t)
+
+	quiet := entity.Agent{ID: uuid.New(), Name: "Bo", Status: entity.AgentStatusDisabled}
+	other := entity.Agent{ID: uuid.New(), Name: "Cy", Status: entity.AgentStatusActive}
+	quietBot := entity.TelegramBot{ID: uuid.New(), AgentID: quiet.ID}
+	otherBot := entity.TelegramBot{ID: uuid.New(), AgentID: other.ID}
+
+	h.bots.EXPECT().
+		ListByWorkspace(gomock.Any(), h.workspaceID).
+		Return([]entity.TelegramBot{otherBot, quietBot, h.bot}, nil)
+	h.agents.EXPECT().
+		ListByWorkspaceID(gomock.Any(), h.workspaceID).
+		Return([]entity.Agent{h.agent, quiet, other}, nil)
+	h.audience.EXPECT().
+		AccountsFor(gomock.Any(), []uuid.UUID{otherBot.ID, quietBot.ID, h.bot.ID}, h.caller.AccountID).
+		Return(map[uuid.UUID]entity.TelegramAccount{h.bot.ID: {BotID: h.bot.ID, Username: "rae"}}, nil)
+
+	mine, err := h.botsService().Mine(context.Background(), h.workspaceID)
+	if err != nil {
+		t.Fatalf("Mine: %v", err)
+	}
+
+	if len(mine) != 2 {
+		t.Fatalf("shown %+v, want the two bots of agents still running", mine)
+	}
+
+	if mine[0].Bot.ID != otherBot.ID || mine[0].AgentName != "Cy" || mine[0].Linked {
+		t.Errorf("first bot = %+v, want Cy's, not linked", mine[0])
+	}
+
+	if mine[1].Bot.ID != h.bot.ID || !mine[1].Linked || mine[1].LinkedAs != "rae" {
+		t.Errorf("second bot = %+v, want the one linked as rae", mine[1])
+	}
+}
