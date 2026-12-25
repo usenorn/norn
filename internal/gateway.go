@@ -10,6 +10,7 @@ import (
 
 	"github.com/usenorn/norn/internal/config"
 	"github.com/usenorn/norn/internal/observability/logging"
+	"github.com/usenorn/norn/internal/pkg/draining"
 	"github.com/usenorn/norn/internal/service"
 )
 
@@ -46,11 +47,14 @@ func (g *Gateway) Run(ctx context.Context) error {
 
 	go g.proxies.Run(ctx)
 
+	requests, release := context.WithCancel(draining.Into(context.WithoutCancel(ctx), ctx))
+	defer release()
+
 	server := &http.Server{
 		Addr:              g.cfg.Listen,
 		Handler:           g.router,
 		ReadHeaderTimeout: g.cfg.ReadHeaderTimeout,
-		BaseContext:       func(net.Listener) context.Context { return ctx },
+		BaseContext:       func(net.Listener) context.Context { return requests },
 	}
 
 	serving := make(chan error, 1)
@@ -81,7 +85,7 @@ func (g *Gateway) Run(ctx context.Context) error {
 	defer cancel()
 
 	if err := server.Shutdown(shutdownCtx); err != nil {
-		return fmt.Errorf("drain preview gateway: %w", err)
+		return errors.Join(fmt.Errorf("drain preview gateway: %w", err), server.Close())
 	}
 
 	return <-serving

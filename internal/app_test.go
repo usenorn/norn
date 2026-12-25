@@ -31,6 +31,22 @@ func freeAddress(t *testing.T) string {
 	return listener.Addr().String()
 }
 
+func awaitServing(t *testing.T, address string) {
+	t.Helper()
+
+	for range 100 {
+		if answer, err := http.Get("http://" + address + "/up"); err == nil {
+			_ = answer.Body.Close()
+
+			return
+		}
+
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	t.Fatal("the server never came up")
+}
+
 func TestShutdownFinishesRequestsAndEndsStreams(t *testing.T) {
 	licensing := licensingsvc.NewMockLicensing(gomock.NewController(t))
 	licensing.EXPECT().Report().Return(service.LicenceReport{Status: entity.LicenceAbsent}).AnyTimes()
@@ -68,15 +84,7 @@ func TestShutdownFinishesRequestsAndEndsStreams(t *testing.T) {
 	stopped := make(chan error, 1)
 	go func() { stopped <- app.Run(ctx) }()
 
-	for range 100 {
-		if answer, err := http.Get("http://" + address + "/up"); err == nil {
-			_ = answer.Body.Close()
-
-			break
-		}
-
-		time.Sleep(10 * time.Millisecond)
-	}
+	awaitServing(t, address)
 
 	statuses, ended := make(chan int, 1), make(chan struct{})
 
