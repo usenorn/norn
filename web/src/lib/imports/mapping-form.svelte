@@ -7,7 +7,7 @@
 	import * as Form from "#lib/components/ui/form/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { api } from "#lib/api/index.js";
-	import UnsavedGuard from "#lib/settings/unsaved-guard.svelte";
+	import LeaveGuard from "#lib/components/norn/leave-guard.svelte";
 	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import MappingRow from "./mapping-row.svelte";
 	import StepFailure from "./step-failure.svelte";
@@ -203,8 +203,8 @@
 
 </script>
 
-<UnsavedGuard
-	dirty={unsaved}
+<LeaveGuard
+	unsaved={unsaved}
 	description="The decisions you made here are not saved. Leaving now throws them away."
 />
 

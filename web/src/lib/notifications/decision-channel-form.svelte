@@ -3,7 +3,7 @@
 	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import { retryLine, unknownLine } from "#lib/api/attempt.js";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import UnsavedGuard from "#lib/settings/unsaved-guard.svelte";
+	import LeaveGuard from "#lib/components/norn/leave-guard.svelte";
 	import { superForm, type SuperValidated } from "sveltekit-superforms";
 	import { zod4Client } from "sveltekit-superforms/adapters";
 	import * as Form from "#lib/components/ui/form/index.js";
@@ -48,7 +48,7 @@
 	const { form: formData, enhance, submitting, message, tainted, isTainted } = form;
 </script>
 
-<UnsavedGuard dirty={guarding && isTainted($tainted)} />
+<LeaveGuard unsaved={guarding && isTainted($tainted)} />
 
 <form
 	method="POST"

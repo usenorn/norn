@@ -24,7 +24,7 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
-	import UnsavedGuard from "#lib/settings/unsaved-guard.svelte";
+	import LeaveGuard from "#lib/components/norn/leave-guard.svelte";
 	import SettingsPage from "#lib/settings/settings-page.svelte";
 	import { createTeamSchema } from "#lib/team/create-team-schema.js";
 	import {
@@ -195,8 +195,8 @@
 				</Notice>
 			{/if}
 
-			<UnsavedGuard
-				dirty={creating && isTainted($tainted)}
+			<LeaveGuard
+				unsaved={creating && isTainted($tainted)}
 				description="The team you were filling in has not been created. Leaving now throws it away."
 			/>
 

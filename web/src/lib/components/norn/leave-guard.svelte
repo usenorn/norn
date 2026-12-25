@@ -5,9 +5,9 @@
 
 	let {
 		unsaved,
-		description,
+		description = "Your changes here are not saved. Leaving now throws them away.",
 		scope = "page",
-	}: { unsaved: boolean; description: string; scope?: "page" | "address" } = $props();
+	}: { unsaved: boolean; description?: string; scope?: "page" | "address" } = $props();
 
 	let destination = $state.raw<BeforeNavigate | null>(null);
 	let resuming = false;
