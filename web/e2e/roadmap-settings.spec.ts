@@ -637,6 +637,48 @@ test.describe("the public roadmap settings", () => {
 		await expect(entryRow(page, copy.walletRetitled)).toBeVisible();
 	});
 
+	test("a refused entry still asks before its words are thrown away", async ({ page }) => {
+		await page.goto(at("/settings/roadmap"));
+		await page.waitForLoadState("networkidle");
+		await refuse(page, /\/roadmap\/entries\/[^/]+$/, 403);
+		await page.getByRole("button", { name: `Edit ${copy.walletRetitled}`, exact: true }).click();
+
+		const editor = page.getByRole("dialog", { name: `Edit ${copy.walletRetitled}` });
+		const title = editor.getByRole("textbox", { name: "Public title" });
+
+		await title.fill("Refused words");
+		await editor.getByRole("button", { name: "Save changes" }).click();
+		await expect(editor.getByText("You need to administer this workspace")).toBeVisible();
+		await page.keyboard.press("Escape");
+
+		const asking = page.getByRole("alertdialog", { name: "Discard what you typed?" });
+
+		await asking.getByRole("button", { name: "Cancel" }).click();
+		await expect(title).toHaveValue("Refused words");
+		await page.keyboard.press("Escape");
+		await asking.getByRole("button", { name: "Discard" }).click();
+		await expect(page.getByRole("dialog")).toHaveCount(0);
+	});
+
+	test("roadmap copy whose save never lands stays editable and says so by the save bar", async ({ page }) => {
+		await page.goto(at("/settings/roadmap"));
+		await page.waitForLoadState("networkidle");
+
+		const description = page.getByRole("textbox", { name: "Public description" });
+		const before = await description.inputValue();
+
+		await description.fill("Written while offline");
+		await page.route(/\/settings\/roadmap/, (route) =>
+			route.request().method() === "POST" ? route.abort("connectionfailed") : route.fallback()
+		);
+		await page.getByRole("button", { name: "Save roadmap page" }).click();
+		await expect(page.getByText("Couldn’t save. Check your connection and try again.")).toBeVisible();
+		await expect(description).toBeEnabled();
+		await expect(description).toHaveValue("Written while offline");
+		await page.getByRole("button", { name: "Discard", exact: true }).click();
+		await expect(description).toHaveValue(before);
+	});
+
 	test("the settings and the draft preview fit a 360px phone", async ({ browser }) => {
 		const context = await browser.newContext({ storageState: statePath, viewport: { width: 360, height: 740 } });
 		const page = await context.newPage();

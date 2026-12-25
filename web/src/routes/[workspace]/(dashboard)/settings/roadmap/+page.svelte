@@ -74,6 +74,7 @@
 		type VisibilityField,
 	} from "#lib/roadmap/admin.js";
 	import { roadmapSettingsSchema, type RoadmapSettingsInput } from "#lib/roadmap/roadmap-settings-schema.js";
+	import DroppedSubmission, { Dropped } from "#lib/auth/dropped-submission.svelte";
 	import { roadmapSettingsPreviewStates } from "./preview";
 	import type { PageProps } from "./$types";
 
@@ -137,6 +138,8 @@
 	const selected = $derived(roadmap ? selectedSources(roadmap) : new Set<string>());
 	const removal = $derived(roadmap?.entries.find((entry) => entry.id === removalId));
 
+	const dropped = new Dropped();
+
 	// svelte-ignore state_referenced_locally
 	const form = superForm(data.form, {
 		id: formId,
@@ -144,6 +147,7 @@
 		resetForm: false,
 		invalidateAll: false,
 		applyAction: "never",
+		...dropped.events,
 		onUpdated: ({ form: updated }) => {
 			const outcome = updated.message;
 
@@ -169,6 +173,14 @@
 				? $message.failure
 				: undefined
 	);
+	const barFailure = $derived.by(() => {
+		if (dropped.current) return "Check your connection and try again.";
+		if (!settingsFailure) return null;
+
+		return settingsFailure.kind === "stale"
+			? "Someone else changed the roadmap. Choose at the top of the page which version to keep."
+			: failureMessage(settingsFailure);
+	});
 	const bar = $derived(saveBarOf(isTainted($tainted) || preview?.saving === true, saving, false));
 
 	$effect(() => {
@@ -401,6 +413,7 @@
 		baseline = settingsInputOf(roadmap);
 		reset({ data: baseline });
 		message.set(undefined);
+		dropped.current = false;
 	}
 </script>
 
@@ -413,7 +426,7 @@
 >
 	{#snippet saveBar()}
 		{#if roadmap}
-			<SaveBar {bar} {formId} ondiscard={discardMine} />
+			<SaveBar {bar} {formId} failure={barFailure} ondiscard={discardMine} />
 		{/if}
 	{/snippet}
 
@@ -519,6 +532,8 @@
 					</Alert.Description>
 				</Alert.Root>
 			{/if}
+
+			<DroppedSubmission {dropped} />
 
 			<Form.Field {form} name="title">
 				<Form.Control>

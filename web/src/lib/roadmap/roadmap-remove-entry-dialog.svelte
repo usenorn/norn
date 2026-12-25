@@ -28,26 +28,31 @@
 	const named = $derived(entry?.publicTitle || entry?.source?.label || "this entry");
 
 	let asking = $state(false);
-	let failure = $state<string | null>(null);
+	let refused = $state.raw<{ entryId: string; line: string } | null>(null);
 
 	const removing = $derived(shown || asking);
+	const failure = $derived(refused && refused.entryId === entry?.id ? refused.line : null);
 
 	async function confirm() {
-		if (asking) return;
+		if (asking || !entry) return;
+
+		const { id: entryId } = entry;
 
 		asking = true;
-		failure = null;
+		refused = null;
 
 		try {
-			failure = await (entry ? onconfirm(entry) : Promise.resolve(null));
-			if (failure === null) oncancel();
+			const line = await onconfirm(entry);
+
+			if (line === null) oncancel();
+			else refused = { entryId, line };
 		} finally {
 			asking = false;
 		}
 	}
 
 	function leave() {
-		failure = null;
+		refused = null;
 		oncancel();
 	}
 </script>

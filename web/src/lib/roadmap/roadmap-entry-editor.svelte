@@ -185,7 +185,10 @@
 		},
 	});
 
-	const { form: formData, enhance, submitting, tainted, isTainted } = form;
+	const { form: formData, enhance, submitting } = form;
+
+	const written = $derived(JSON.stringify(contentOfInput($formData, position)));
+	let opening = $state.raw(JSON.stringify(contentOfInput(initial, position)));
 
 	const busy = $derived($submitting);
 	const visibilityFields = $derived(entryFields(kind));
@@ -215,7 +218,10 @@
 	}
 
 	function useTheirs(current: RoadmapEntry, latest: number) {
-		form.reset({ data: entryInputOf(entryContentOf(current)) });
+		const theirs = entryInputOf(entryContentOf(current));
+
+		form.reset({ data: theirs });
+		opening = JSON.stringify(contentOfInput(theirs, position));
 		version = latest;
 		onstanding({ kind: "editing" });
 	}
@@ -223,7 +229,7 @@
 	function leave() {
 		if (busy) return;
 
-		if (isTainted($tainted)) discarding = true;
+		if (written !== opening) discarding = true;
 		else onclose();
 	}
 </script>
