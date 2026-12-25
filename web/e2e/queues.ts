@@ -4,7 +4,7 @@ import { fixture, ordinaryStatePath, statePath } from "./fixture";
 const origin = `http://localhost:${process.env.NORN_PREVIEW_PORT ?? 4173}`;
 const headers = { origin, referer: `${origin}/` };
 
-export type Filed = { id: string; reference: string; title: string };
+export type Filed = { id: string; reference: string; title: string; version: number };
 
 export async function writeAs<T>(
 	page: Page,
@@ -61,7 +61,7 @@ export async function filedByAnother(
 			...(label ? { labelIds: [label.id] } : {}),
 		});
 
-		issues.push({ id: issue.id, reference: issue.reference, title });
+		issues.push({ id: issue.id, reference: issue.reference, title, version: issue.version });
 	}
 
 	await owner.close();

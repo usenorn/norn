@@ -9,6 +9,7 @@
 	import Notice from "#lib/components/norn/notice.svelte";
 	import PageBar from "#lib/components/norn/page-bar.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
+	import { tick, untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { invalidate } from "#lib/api/invalidate.js";
 	import { keys } from "#lib/api/keys.js";
@@ -36,7 +37,8 @@
 	import { api } from "#lib/api/index.js";
 	import { bindShortcuts, useShortcuts } from "#lib/shortcuts/registry.svelte.js";
 	import { listCursor } from "#lib/shortcuts/list-cursor.svelte.js";
-	import { showSuccess } from "#lib/toast/toasts.js";
+	import { presence } from "#lib/presence.js";
+	import { showFailure, showSuccess } from "#lib/toast/toasts.js";
 	import ShortcutBar from "#lib/shortcuts/shortcut-bar.svelte";
 	import { priorityLabel } from "#lib/issues/issues.js";
 	import { initialsOf } from "#lib/account/accounts.js";
@@ -80,12 +82,15 @@
 		import.meta.env.DEV ? triagePreviewStates[page.url.searchParams.get("state") ?? ""] : undefined
 	);
 
+	type Missed = { issue: DescribedIssue; draft: TriageDraft };
+
+	const present = presence();
 	const counts = useCounts();
 	const realtime = useRealtime();
 	const changes = new Tentative<(issues: DescribedIssue[]) => DescribedIssue[]>();
 
 	let localDraft = $state<TriageDraft | null>(null);
-	let missed = $state.raw<{ reference: string; draft: TriageDraft } | null>(null);
+	let missed = $state.raw<Missed[]>([]);
 	let sending = $state(false);
 	let underway = 0;
 	let settled = false;
@@ -161,7 +166,7 @@
 
 	$effect(() => {
 		tab;
-		cursor.to(preview?.cursor ?? 0);
+		untrack(() => cursor.to(preview?.cursor ?? 0));
 	});
 
 	function closeFlow() {
@@ -227,7 +232,7 @@
 			: counts.begin((held) => ({ ...held, waiting: fewer(held.waiting) }));
 
 		localDraft = null;
-		missed = null;
+		forget(issue.id);
 		underway += 1;
 		void cursor.reveal();
 
@@ -255,6 +260,7 @@
 			const failure: TriageFailure =
 				outcome.kind === "refused" ? readTriageFailure(outcome.problem) : { kind: "uncertain" };
 
+			settled ||= outcome.kind === "refused";
 			giveBack(issue, {
 				...asked,
 				failure,
@@ -268,20 +274,48 @@
 		}
 	}
 
-	function giveBack(issue: DescribedIssue, refused: TriageDraft) {
-		if (localDraft) missed = { reference: issue.reference, draft: refused };
-		else resume(refused);
+	function forget(issueId: string) {
+		missed = missed.filter(({ issue }) => issue.id !== issueId);
 	}
 
-	function resume(refused: TriageDraft) {
+	function giveBack(issue: DescribedIssue, refused: TriageDraft) {
+		const line = triageFailureMessage(refused.failure ?? { kind: "unavailable" });
+		const href = at(`/issues/${issue.reference}`);
+
+		if (refused.failure?.kind === "not_waiting") {
+			showFailure(`${issue.reference} was not changed. ${line}`, { href });
+		} else if (!present.here) {
+			showFailure(`${issue.reference} is still waiting. ${line}`, { href });
+		} else if (localDraft || !resume(refused)) {
+			missed = [...missed, { issue, draft: refused }];
+		}
+	}
+
+	function resume(refused: TriageDraft): boolean {
 		const index = shown.findIndex((issue) => issue.id === refused.issueId);
 
-		missed = null;
+		if (index < 0) return false;
 
-		if (index < 0) return;
-
+		forget(refused.issueId);
 		cursor.to(index);
 		localDraft = refused;
+
+		return true;
+	}
+
+	async function goBackTo({ issue, draft: refused }: Missed) {
+		if (resume(refused)) return;
+
+		if (tab !== "all") {
+			await goto(sourcePath("all"));
+			await tick();
+			if (resume(refused)) return;
+		}
+
+		forget(issue.id);
+		showFailure(`${issue.reference} is not in the queue any more.`, {
+			href: at(`/issues/${issue.reference}`),
+		});
 	}
 
 	function catchUp() {
@@ -453,18 +487,19 @@
 				{triageFailureMessage(preview.failure)}
 			</Notice>
 		</div>
-	{:else if missed}
-		{@const refused = missed}
-		<div class="flex-none px-4 pt-3">
-			<Notice variant="destructive" title="{refused.reference} is still waiting">
-				{triageFailureMessage(refused.draft.failure ?? { kind: "unavailable" })}
-				{#snippet actions()}
-					<Button variant="secondary" size="sm" onclick={() => resume(refused.draft)}>
-						Go back to {refused.reference}
-					</Button>
-				{/snippet}
-			</Notice>
-		</div>
+	{:else}
+		{#each missed as refused (refused.issue.id)}
+			<div class="flex-none px-4 pt-3">
+				<Notice variant="destructive" title="{refused.issue.reference} is still waiting">
+					{triageFailureMessage(refused.draft.failure ?? { kind: "unavailable" })}
+					{#snippet actions()}
+						<Button variant="secondary" size="sm" onclick={() => goBackTo(refused)}>
+							Go back to {refused.issue.reference}
+						</Button>
+					{/snippet}
+				</Notice>
+			</div>
+		{/each}
 	{/if}
 
 	{#if listing.kind === "loading"}
