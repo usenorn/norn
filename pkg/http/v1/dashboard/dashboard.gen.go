@@ -8781,8 +8781,8 @@ type IssueChangeSet struct {
 
 // IssueChildren defines model for IssueChildren.
 type IssueChildren struct {
-	Issues   []Issue       `json:"issues"`
-	Progress IssueProgress `json:"progress"`
+	Issues   []IssueSummary `json:"issues"`
+	Progress IssueProgress  `json:"progress"`
 }
 
 // IssueComment defines model for IssueComment.
@@ -8817,7 +8817,7 @@ type IssueCommentPage struct {
 
 // IssueConflictProblem defines model for IssueConflictProblem.
 type IssueConflictProblem struct {
-	Children  *[]Issue                 `json:"children,omitempty"`
+	Children  *[]IssueSummary          `json:"children,omitempty"`
 	Code      IssueConflictProblemCode `json:"code"`
 	Conflicts *[]string                `json:"conflicts,omitempty"`
 	Detail    *string                  `json:"detail,omitempty"`
@@ -11688,6 +11688,7 @@ type TriageDeclineReason string
 
 // TriageQueue defines model for TriageQueue.
 type TriageQueue struct {
+	// Issues Each carries its description as markdown only, without `descriptionDoc`.
 	Issues     []Issue `json:"issues"`
 	NextCursor *string `json:"nextCursor,omitempty"`
 

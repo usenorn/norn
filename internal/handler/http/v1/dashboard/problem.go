@@ -184,7 +184,7 @@ func problemFor(err error) (problemResponse, bool) {
 	var childrenOpen entity.IssueChildrenOpenError
 	if errors.As(err, &childrenOpen) {
 		base := baseProblem(http.StatusConflict, childrenOpen.Error())
-		children := issueDTOs(childrenOpen.Children)
+		children := issueSummaryDTOs(childrenOpen.Children)
 
 		return problemResponse{
 			status: http.StatusConflict,

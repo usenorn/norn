@@ -176,13 +176,14 @@ type IssuePage struct {
 	CycleID   *uuid.UUID
 	ProjectID *uuid.UUID
 
-	Text        SearchQuery
-	Filter      *IssueFilter
-	Sort        []IssueSort
-	QueryCursor *IssueQueryCursor
-	PerGroup    int
-	Waiting     bool
-	Brief       bool
+	Text         SearchQuery
+	Filter       *IssueFilter
+	Sort         []IssueSort
+	QueryCursor  *IssueQueryCursor
+	PerGroup     int
+	Waiting      bool
+	Brief        bool
+	MarkdownOnly bool
 }
 
 func (p IssuePage) Normalized() IssuePage {

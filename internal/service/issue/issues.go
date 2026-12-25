@@ -1527,7 +1527,12 @@ func (s *issuesService) Children(
 		return nil, entity.IssueProgress{}, err
 	}
 
-	parent, err := s.issues.GetVisible(ctx, workspaceID, issueID, decision.Scope)
+	found, err := s.issues.GetVisibleBrief(ctx, workspaceID, issueID, decision.Scope)
+	if err != nil {
+		return nil, entity.IssueProgress{}, err
+	}
+
+	parent, err := s.issues.WithSurroundings(ctx, found, decision.Scope)
 	if err != nil {
 		return nil, entity.IssueProgress{}, err
 	}

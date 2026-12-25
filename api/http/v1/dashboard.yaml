@@ -10253,7 +10253,7 @@ components:
       properties:
         issues:
           type: array
-          items: { $ref: '#/components/schemas/Issue' }
+          items: { $ref: '#/components/schemas/IssueSummary' }
         progress: { $ref: '#/components/schemas/IssueProgress' }
 
     IssueQuestionList:
@@ -12261,7 +12261,7 @@ components:
               items: { $ref: '#/components/schemas/Label' }
             children:
               type: array
-              items: { $ref: '#/components/schemas/Issue' }
+              items: { $ref: '#/components/schemas/IssueSummary' }
             relation: { $ref: '#/components/schemas/IssueRelation' }
 
     CycleConflictProblem:
@@ -14136,6 +14136,7 @@ components:
       properties:
         issues:
           type: array
+          description: Each carries its description as markdown only, without `descriptionDoc`.
           items: { $ref: '#/components/schemas/Issue' }
         nextCursor: { type: string }
         teams:

@@ -532,6 +532,14 @@ func TestTheGroupBudgetTakesTheDeepestRowsFirst(t *testing.T) {
 	}
 }
 
+func TestAMarkdownPageReadsTheTextButNotTheDocument(t *testing.T) {
+	statement, _ := (&issueRepository{}).pageStatement(scopeOf(uuid.New()), entity.IssuePage{Limit: 50, MarkdownOnly: true})
+
+	if !strings.Contains(statement, "i.description,") || strings.Contains(statement, "i.description_doc") {
+		t.Fatalf("the triage queue shows the text and never the document it was written as:\n%s", statement)
+	}
+}
+
 func TestABriefPageNeverReadsADescription(t *testing.T) {
 	brief := entity.IssuePage{Limit: 50, PerGroup: 25, Brief: true, Sort: manuallyOrdered.Sort}
 	repository := &issueRepository{}

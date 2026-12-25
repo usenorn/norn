@@ -229,3 +229,41 @@ func TestDescribedIssuesReadTogetherAreTheIssuesReadAlone(t *testing.T) {
 		}
 	}
 }
+
+func TestChildrenAreListedWithoutTheirDescriptions(t *testing.T) {
+	client := postgrestest.Scratch(t, "norn_issue_children")
+	issues := &issueRepository{db: client}
+	workspaceID := populatedWorkspace(t, client)
+	parentID, childID, _ := pairOnOneTeam(t, client, workspaceID)
+	scope := entity.TeamScope{WorkspaceID: workspaceID, AllTeams: true}
+	ctx := context.Background()
+	at := time.Now().UTC()
+	description := "The header is lost."
+	doc := entity.DocumentFromMarkdown(description)
+
+	if _, err := issues.Update(ctx, childID, 1, entity.IssueChange{
+		Description: &description, DescriptionDoc: &doc,
+	}, nil, at); err != nil {
+		t.Fatalf("describe the child: %v", err)
+	}
+
+	if _, err := issues.SetParent(ctx, childID, 2, &parentID, 2, at); err != nil {
+		t.Fatalf("file the child: %v", err)
+	}
+
+	children, err := issues.ListChildren(ctx, workspaceID, parentID, scope)
+	if err != nil || len(children) != 1 {
+		t.Fatalf("read %d children, %v, want 1", len(children), err)
+	}
+
+	stored, err := issues.GetVisible(ctx, workspaceID, childID, scope)
+	if err != nil {
+		t.Fatalf("GetVisible: %v", err)
+	}
+
+	stored.Description, stored.DescriptionDoc = "", entity.NewDocument()
+
+	if !reflect.DeepEqual(children[0], stored) {
+		t.Errorf("listed %+v, want everything but the description of %+v", children[0], stored)
+	}
+}

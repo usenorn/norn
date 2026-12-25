@@ -490,11 +490,14 @@ JOIN ranked r ON r.issue_id = i.id
 ORDER BY r.group_position, r.group_key`
 
 func projected(page entity.IssuePage) string {
-	if page.Brief {
+	switch {
+	case page.Brief:
 		return briefIssueColumns
+	case page.MarkdownOnly:
+		return markdownIssueColumns
+	default:
+		return issueColumns
 	}
-
-	return issueColumns
 }
 
 func groupedProjection(page entity.IssuePage) string {

@@ -91,10 +91,11 @@ func (s *triagesService) Queue(
 	}
 
 	page := entity.IssuePage{
-		Limit:    input.Limit,
-		Waiting:  true,
-		Statuses: []entity.IssueStatus{entity.IssueStatusActive},
-		Sort:     oldestFirst(),
+		Limit:        input.Limit,
+		Waiting:      true,
+		MarkdownOnly: true,
+		Statuses:     []entity.IssueStatus{entity.IssueStatusActive},
+		Sort:         oldestFirst(),
 	}.Normalized()
 
 	if input.Cursor != "" {

@@ -891,7 +891,12 @@ func triageQueueDTO(queue service.TriageQueue) api.TriageQueue {
 		teams = append(teams, issueGroupTallyDTO(team))
 	}
 
-	dto := api.TriageQueue{Issues: issueDTOs(queue.Issues), Teams: teams}
+	issues := issueDTOs(queue.Issues)
+	for i := range issues {
+		issues[i].DescriptionDoc = nil
+	}
+
+	dto := api.TriageQueue{Issues: issues, Teams: teams}
 
 	if queue.NextCursor != "" {
 		cursor := queue.NextCursor

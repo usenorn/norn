@@ -17,16 +17,16 @@ import (
 	"github.com/usenorn/norn/internal/repository"
 )
 
-const issueColumns = `
+const issueColumnsBeforeDescription = `
        i.id,
        i.workspace_id,
        i.team_id,
        i.number,
        i.title,
        i.version,
-       i.field_versions,
-       i.description,
-       coalesce(i.description_doc::text, ''),
+       i.field_versions,`
+
+const issueColumnsAfterDescription = `
        i.priority,
        coalesce(i.assignee_account_id::text, ''),
        coalesce(i.estimate, 0),
@@ -60,48 +60,17 @@ const issueColumns = `
        s.position,
        i.rank`
 
-const briefIssueColumns = `
-       i.id,
-       i.workspace_id,
-       i.team_id,
-       i.number,
-       i.title,
-       i.version,
-       i.field_versions,
+const issueColumns = issueColumnsBeforeDescription + `
+       i.description,
+       coalesce(i.description_doc::text, ''),` + issueColumnsAfterDescription
+
+const markdownIssueColumns = issueColumnsBeforeDescription + `
+       i.description,
+       '',` + issueColumnsAfterDescription
+
+const briefIssueColumns = issueColumnsBeforeDescription + `
        '',
-       '',
-       i.priority,
-       coalesce(i.assignee_account_id::text, ''),
-       coalesce(i.estimate, 0),
-       coalesce(to_char(i.due_on, 'YYYY-MM-DD'), ''),
-       i.state_entered_at,
-       i.completed_at,
-       i.status,
-       i.archived_at,
-       coalesce(i.parent_issue_id::text, ''),
-       coalesce(p.reference_key || '-' || p.number::text, ''),
-       i.depth,
-       coalesce(i.cycle_id::text, ''),
-       coalesce(c.number, 0),
-       coalesce(i.project_id::text, ''),
-       coalesce(pr.name, ''),
-       coalesce(pr.slug, ''),
-       coalesce(i.created_by_account_id::text, ''),
-       coalesce(i.triage_state, ''),
-       coalesce(i.triage_source, ''),
-       coalesce(i.triage_decided_by_account_id::text, ''),
-       coalesce(td.display_name, ''),
-       i.triage_decided_at,
-       i.scm_automation_suppressed,
-       i.created_at,
-       i.updated_at,
-       t.key,
-       i.reference_key,
-       s.id,
-       s.name,
-       s.category,
-       s.position,
-       i.rank`
+       '',` + issueColumnsAfterDescription
 
 const issueJoins = `
 FROM workspace_issues i` + besideIssue
@@ -403,7 +372,7 @@ FROM subtree s
 WHERE i.id = s.id AND i.depth <> s.depth`
 
 const childrenQuery = `
-SELECT` + issueColumns + issueJoins + `
+SELECT` + briefIssueColumns + issueJoins + `
 WHERE i.parent_issue_id = $1
   AND i.workspace_id = $2
   AND ($3::boolean IS TRUE OR i.team_id = ANY($4::uuid[]))

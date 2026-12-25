@@ -6516,7 +6516,7 @@ export interface components {
             parentId: string | null;
         };
         IssueChildren: {
-            issues: components["schemas"]["Issue"][];
+            issues: components["schemas"]["IssueSummary"][];
             progress: components["schemas"]["IssueProgress"];
         };
         IssueQuestionList: {
@@ -7860,7 +7860,7 @@ export interface components {
             version?: number;
             conflicts?: string[];
             labels?: components["schemas"]["Label"][];
-            children?: components["schemas"]["Issue"][];
+            children?: components["schemas"]["IssueSummary"][];
             relation?: components["schemas"]["IssueRelation"];
         };
         CycleConflictProblem: components["schemas"]["Problem"] & {
@@ -9152,6 +9152,7 @@ export interface components {
          */
         TriageSource: "user" | "token" | "agent" | "email";
         TriageQueue: {
+            /** @description Each carries its description as markdown only, without `descriptionDoc`. */
             issues: components["schemas"]["Issue"][];
             nextCursor?: string;
             /** @description How many are waiting on each team, within the caller's own visibility */

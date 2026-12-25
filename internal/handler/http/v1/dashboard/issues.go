@@ -399,7 +399,7 @@ func (h *handler) ListWorkspaceIssueChildren(
 	}
 
 	return api.ListWorkspaceIssueChildren200JSONResponse{
-		Issues:   issueDTOs(children),
+		Issues:   issueSummaryDTOs(children),
 		Progress: issueProgressDTO(progress),
 	}, nil
 }

@@ -604,6 +604,10 @@ func TestTheQueueStartsWithWhateverHasWaitedLongest(t *testing.T) {
 		t.Fatalf("the queue is sorted by %+v, want the oldest arrival first", asked.Sort)
 	}
 
+	if !asked.MarkdownOnly || asked.Brief {
+		t.Fatalf("the queue asked for %+v, want descriptions as markdown, which triage shows", asked)
+	}
+
 	cursor, err := entity.DecodeIssueQueryCursor(queue.NextCursor)
 	if err != nil {
 		t.Fatalf("decode the cursor: %v", err)

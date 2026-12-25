@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/usenorn/norn/internal/entity"
+	"github.com/usenorn/norn/internal/service"
 )
 
 func TestTheFullIssueCarriesEverythingItsSummaryDoes(t *testing.T) {
@@ -44,5 +45,15 @@ func TestTheFullIssueCarriesEverythingItsSummaryDoes(t *testing.T) {
 		if !carried.IsValid() || !reflect.DeepEqual(carried.Interface(), summary.Field(at).Interface()) {
 			t.Errorf("%s is in the summary of an issue but not in the issue itself", name)
 		}
+	}
+}
+
+func TestATriageQueueCarriesTheTextAndLeavesTheDocumentOut(t *testing.T) {
+	queue := triageQueueDTO(service.TriageQueue{Issues: []entity.Issue{{
+		Description: "The header is lost.", DescriptionDoc: entity.NewDocument(),
+	}}})
+
+	if queue.Issues[0].Description != "The header is lost." || queue.Issues[0].DescriptionDoc != nil {
+		t.Fatalf("queued issue = %+v, want its text and no document rather than an empty one", queue.Issues[0])
 	}
 }
