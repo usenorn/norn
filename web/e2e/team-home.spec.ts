@@ -110,7 +110,7 @@ async function openedTeams(page: Page): Promise<{ first: string; second: string 
 	const [first, second] = [`Q${stamp}`, `W${stamp}`];
 
 	for (const key of [first, second]) {
-		await writeAs(page, "post", "/teams", { key, name: `Team ${key}`, description: `About ${key}` });
+		await writeAs(page, "post", "/teams", { key, name: `Team ${key}` });
 	}
 
 	return { first, second };
@@ -147,7 +147,7 @@ test("what was typed about one team never reaches the team opened next", async (
 
 	await page.goto(at(`/teams/${first}`));
 	await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Team ${first}`);
-	await expect(page.getByText(`About ${first}`)).toBeVisible();
+	await expect(page.getByText("Said about the second")).toHaveCount(0);
 });
 
 test("a refused save still asks before the typing is thrown away", async ({ page }) => {

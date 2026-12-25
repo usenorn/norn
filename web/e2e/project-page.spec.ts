@@ -240,6 +240,7 @@ test("an update being written is not thrown away without asking", async ({ page 
 	await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click();
 	await expect(said).toHaveValue("Half a thought");
 
+	await expect(page.getByRole("alertdialog")).toHaveCount(0);
 	await page.getByRole("button", { name: "Cancel" }).click();
 	await page.getByRole("alertdialog").getByRole("button", { name: "Discard update" }).click();
 	await expect(said).toHaveCount(0);

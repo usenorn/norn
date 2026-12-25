@@ -13,7 +13,7 @@ async function saveView(page: Page, name: string) {
 }
 
 async function choose(page: Page, view: string, action: string) {
-	await page.getByRole("button", { name: `Actions for ${view}` }).click();
+	await page.getByRole("button", { name: `Actions for ${view}`, exact: true }).click();
 	await page.getByRole("menuitem", { name: action }).click();
 }
 
@@ -24,6 +24,7 @@ test("saved views reorder, rename and leave at once, and come back when refused"
 	await saveView(page, first);
 	await saveView(page, second);
 	await page.goto(at("/views"));
+	await page.waitForLoadState("networkidle");
 
 	const main = page.getByRole("main");
 	const names = () => main.getByRole("listitem").getByRole("link").allInnerTexts();
@@ -80,7 +81,7 @@ test("a view being renamed keeps its words when the list is read again", async (
 	const name = `Renaming ${Date.now()}`;
 
 	await saveView(page, name);
-	await saveView(page, `${name} beside`);
+	await saveView(page, `Beside ${name}`);
 	await page.goto(at("/views"));
 	await page.waitForLoadState("networkidle");
 	await choose(page, name, "Edit");
@@ -92,7 +93,7 @@ test("a view being renamed keeps its words when the list is read again", async (
 
 	const read = page.waitForResponse((answer) => answer.url().includes("__data.json"));
 
-	await choose(page, `${name} beside`, "Move up");
+	await choose(page, `Beside ${name}`, "Move up");
 	await read;
 	await page.waitForLoadState("networkidle");
 	await expect(field).toHaveValue("Half a name");

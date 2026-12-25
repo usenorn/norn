@@ -25,7 +25,6 @@
 		id: "project-status-form",
 		SPA: true,
 		validators: zod4Client(projectStatusSchema),
-		resetForm: false,
 		invalidateAll: false,
 		onUpdate: async ({ form: pending }) => {
 			if (!pending.valid) return;
