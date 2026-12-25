@@ -233,7 +233,8 @@ function slotted(
 		if (!first.has(key)) first.set(key, issue);
 	}
 
-	const missing = [...new Set([...(tallies ?? []).map((tally) => tally.key), ...first.keys()])]
+	const counted = grouping === "none" ? [] : (tallies ?? []).map((tally) => tally.key);
+	const missing = [...new Set([...counted, ...first.keys()])]
 		.filter((key) => !known.has(key))
 		.map((key) => slotFrom(grouping, key, first.get(key)));
 
