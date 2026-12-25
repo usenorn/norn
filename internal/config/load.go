@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -142,6 +143,10 @@ func validate(cfg Config) error {
 	}
 
 	if err := validateWebhooks(cfg.Webhooks); err != nil {
+		return err
+	}
+
+	if err := validateObservability(cfg.Observability); err != nil {
 		return err
 	}
 
@@ -397,6 +402,36 @@ func validateForwarding(cfg HTTP) error {
 			"http.trusted_proxies is required when http.client_ip_header (%q) is set; without an "+
 				"allow-list any caller could forge that header and evade the per-address sign-in throttle",
 			cfg.ClientIPHeader,
+		)
+	}
+
+	return nil
+}
+
+func validateObservability(cfg Observability) error {
+	if cfg.TracesEndpoint == "" {
+		return nil
+	}
+
+	endpoint, err := url.Parse(cfg.TracesEndpoint)
+	if err != nil || endpoint.Host == "" || (endpoint.Scheme != "http" && endpoint.Scheme != "https") {
+		return errors.New(
+			"observability.traces_endpoint must be an http:// or https:// address of an OTLP gRPC " +
+				"collector, such as http://127.0.0.1:4317",
+		)
+	}
+
+	if cfg.TracesRatio < 0 || cfg.TracesRatio > 1 {
+		return fmt.Errorf(
+			"observability.traces_ratio (%v) must be between 0 and 1", cfg.TracesRatio,
+		)
+	}
+
+	if cfg.TracesFlushTimeout <= 0 {
+		return fmt.Errorf(
+			"observability.traces_flush_timeout (%s) must be longer than zero, or a clean stop "+
+				"loses the last traces",
+			cfg.TracesFlushTimeout,
 		)
 	}
 
@@ -909,6 +944,9 @@ func setDefaults(v *viper.Viper) {
 
 	v.SetDefault("observability.addr", "")
 	v.SetDefault("observability.pprof", false)
+	v.SetDefault("observability.traces_endpoint", "")
+	v.SetDefault("observability.traces_ratio", 1.0)
+	v.SetDefault("observability.traces_flush_timeout", 5*time.Second)
 	v.SetDefault("http.client_ip_header", "")
 	v.SetDefault("http.trusted_proxies", []string{})
 

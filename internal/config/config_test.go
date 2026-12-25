@@ -137,3 +137,32 @@ func TestTheDefaultHostingLimitsAreAWorkingConfiguration(t *testing.T) {
 		t.Fatalf("config.New() = %v, want the default hosting limits accepted", err)
 	}
 }
+
+func TestATraceExportThatCouldNotWorkIsRefusedAtStartup(t *testing.T) {
+	t.Setenv("NORN_SECURITY_ENCRYPTION_KEY", "0123456789abcdef0123456789abcdef")
+	t.Setenv("NORN_SMTP_HOST", "smtp.test")
+	t.Setenv("NORN_SMTP_FROM_ADDRESS", "no-reply@norn.test")
+
+	for name, tc := range map[string]struct {
+		endpoint string
+		ratio    string
+		refused  bool
+	}{
+		"off":               {endpoint: "", ratio: "1"},
+		"plain":             {endpoint: "http://127.0.0.1:4317", ratio: "0.1"},
+		"encrypted":         {endpoint: "https://collector.example:4317", ratio: "0"},
+		"no scheme":         {endpoint: "127.0.0.1:4317", ratio: "1", refused: true},
+		"another scheme":    {endpoint: "grpc://127.0.0.1:4317", ratio: "1", refused: true},
+		"more than all":     {endpoint: "http://127.0.0.1:4317", ratio: "1.5", refused: true},
+		"fewer than nought": {endpoint: "http://127.0.0.1:4317", ratio: "-0.1", refused: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("NORN_OBSERVABILITY_TRACES_ENDPOINT", tc.endpoint)
+			t.Setenv("NORN_OBSERVABILITY_TRACES_RATIO", tc.ratio)
+
+			if _, err := config.New(""); (err != nil) != tc.refused {
+				t.Fatalf("config.New() = %v, want refused = %t", err, tc.refused)
+			}
+		})
+	}
+}

@@ -207,8 +207,11 @@ type Instance struct {
 }
 
 type Observability struct {
-	Addr  string `mapstructure:"addr"`
-	Pprof bool   `mapstructure:"pprof"`
+	Addr               string        `mapstructure:"addr"`
+	Pprof              bool          `mapstructure:"pprof"`
+	TracesEndpoint     string        `mapstructure:"traces_endpoint"`
+	TracesRatio        float64       `mapstructure:"traces_ratio"`
+	TracesFlushTimeout time.Duration `mapstructure:"traces_flush_timeout"`
 }
 
 type HTTP struct {
