@@ -16,7 +16,10 @@ import type { DescribedIssue, Issue } from "./issues.js";
 
 export type Member = components["schemas"]["Membership"];
 
+export type IssuePart = "watching" | "changes" | "runs" | "questions";
+
 export type IssueSurroundings = {
+	unread?: IssuePart[];
 	activity: ActivityFeed;
 	children: Issue[];
 	relations: components["schemas"]["IssueRelationGroup"][];

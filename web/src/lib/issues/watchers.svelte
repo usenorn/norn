@@ -2,12 +2,13 @@
 	import PersonAvatar from "#lib/components/norn/person-avatar.svelte";
 	import PersonDetails from "#lib/components/norn/person-details.svelte";
 	import PersonTooltip from "#lib/components/norn/person-tooltip.svelte";
+	import Retry from "#lib/components/norn/retry.svelte";
 	import * as Popover from "#lib/components/ui/popover/index.js";
 	import type { PersonDetail } from "#lib/workspace/members.js";
 
 	const avatarLimit = 5;
 
-	let { watchers }: { watchers: PersonDetail[] } = $props();
+	let { watchers, unread = false }: { watchers: PersonDetail[]; unread?: boolean } = $props();
 
 	const shown = $derived(watchers.slice(0, avatarLimit));
 	const remaining = $derived(watchers.slice(avatarLimit));
@@ -46,6 +47,9 @@
 			</Popover.Root>
 		{/if}
 	</span>
+{:else if unread}
+	<span class="flex-1 text-sm text-muted-foreground">Couldn’t load who is watching</span>
+	<Retry label="Retry" />
 {:else}
 	<span class="flex-1 truncate text-md text-muted-foreground">Nobody yet</span>
 {/if}

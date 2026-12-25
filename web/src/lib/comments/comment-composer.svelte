@@ -1,13 +1,14 @@
 <script lang="ts">
 	import ActionGroup from "#lib/components/norn/action-group.svelte";
-	import { untrack } from "svelte";
 	import AttachmentPicker from "#lib/attachments/attachment-picker.svelte";
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import Kbd from "#lib/components/norn/kbd.svelte";
 	import UploadList from "#lib/attachments/upload-list.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Label } from "#lib/components/ui/label/index.js";
 	import { attachmentNode } from "#lib/attachments/attachments.js";
 	import { settled, type UploadTask } from "#lib/attachments/upload.js";
+	import type { CommentDrafts } from "#lib/comments/comment-drafts.svelte.js";
 	import Editor from "#lib/editor/deferred-editor.svelte";
 	import {
 		documentEmpty,
@@ -19,6 +20,9 @@
 	let {
 		workspaceId,
 		workspace,
+		drafts,
+		slot,
+		failure = null,
 		working = false,
 		body = emptyDocument,
 		placeholder = "Leave a comment",
@@ -34,12 +38,15 @@
 	}: {
 		workspaceId: string;
 		workspace: string;
+		drafts: CommentDrafts;
+		slot: string;
+		failure?: string | null;
 		working?: boolean;
 		body?: Document;
 		placeholder?: string;
 		label?: string;
 		submitLabel?: string;
-		onsubmit: (body: Document, attachmentIds: string[]) => Promise<boolean> | boolean;
+		onsubmit: (body: Document, attachmentIds: string[]) => Promise<string | null>;
 		oncancel?: () => void;
 		uploads?: UploadTask[];
 		onfiles?: (files: File[]) => string[] | void;
@@ -50,14 +57,14 @@
 
 	const id = $props.id();
 
-	let draft = $state.raw<Document>(untrack(() => body));
 	let dropping = $state(false);
-	let sending = $state(false);
 	let editor = $state.raw<{
 		settle: (taskId: string, content: DocumentNode) => boolean;
 		abandon: (taskId: string) => void;
 	} | null>(null);
 
+	const draft = $derived(drafts.of(slot, body));
+	const sending = $derived(drafts.sending.busy(slot));
 	const empty = $derived(documentEmpty(draft));
 	const inFlight = $derived((uploads ?? []).some((task) => !settled(task)));
 	const attached = $derived(
@@ -90,23 +97,20 @@
 		onfiles(files);
 	}
 
-	async function send(): Promise<boolean> {
-		if (empty || working || sending || inFlight) return false;
+	async function send() {
+		if (empty || working || sending || inFlight) return;
 
-		sending = true;
+		const held = { drafts, slot, written: draft };
+		const attachmentIds = attached.map((task) => task.attachment?.id ?? "").filter(Boolean);
 
-		try {
-			const attachmentIds = attached.map((task) => task.attachment?.id ?? "").filter(Boolean);
-			const filed = await onsubmit(draft, attachmentIds);
+		await held.drafts.sending.once(held.slot, async () => {
+			held.drafts.refuse(held.slot, null);
 
-			if (!filed) return false;
+			const refusal = await onsubmit(held.written, attachmentIds);
 
-			if (!oncancel) draft = emptyDocument;
-
-			return true;
-		} finally {
-			sending = false;
-		}
+			if (refusal) held.drafts.refuse(held.slot, refusal);
+			else held.drafts.drop(held.slot);
+		});
 	}
 </script>
 
@@ -130,7 +134,7 @@
 	<div class="rounded-md border border-line-default px-2.5 pb-1 motion-control focus-within:border-ring">
 		<Editor
 			bind:this={editor}
-			bind:document={draft}
+			bind:document={() => draft, (written) => drafts.write(slot, written, body)}
 			id="comment-{id}"
 			{workspaceId}
 			{workspace}
@@ -146,6 +150,8 @@
 			}}
 		/>
 	</div>
+
+	<ControlFailure line={drafts.refusal(slot) ?? failure} />
 
 	{#if uploads && uploads.length > 0}
 		<UploadList

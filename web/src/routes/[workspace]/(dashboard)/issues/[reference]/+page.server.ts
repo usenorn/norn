@@ -9,7 +9,7 @@ import type { CommentThread } from "#lib/comments/comments.js";
 import { readIssueDocs } from "#lib/docs/docs.server.js";
 import { readDecisionRight } from "#lib/executions/decision.server.js";
 import type { CriteriaPanel } from "#lib/issues/criteria.js";
-import type { IssueAround, IssueOpened } from "#lib/issues/detail.js";
+import type { IssueAround, IssueOpened, IssuePart } from "#lib/issues/detail.js";
 import type { DescribedIssue } from "#lib/issues/issues.js";
 import type { PageServerLoad } from "./$types";
 
@@ -125,6 +125,12 @@ async function surroundingsOf(
 		kind: "ready",
 		issueId: issue.id,
 		around: {
+			unread: unreadParts({
+				watching: [follow, watchers],
+				changes: [codeLinks, mirrorConflicts, shipping],
+				runs: [runs, changeset],
+				questions: [questions],
+			}),
 			activity: readActivity(activity.data),
 			children: children.data.issues,
 			childProgress: children.data.progress,
@@ -147,6 +153,16 @@ async function surroundingsOf(
 			criteria: readCriteria(criteria.data),
 		},
 	};
+}
+
+function unreadParts(answers: Record<IssuePart, { response: Response }[]>): IssuePart[] {
+	const parts = Object.entries(answers) as [IssuePart, { response: Response }[]][];
+
+	return parts
+		.filter(([, asked]) =>
+			asked.some(({ response }) => response.status === 429 || response.status >= 500)
+		)
+		.map(([part]) => part);
 }
 
 function readCriteria(page: components["schemas"]["AcceptanceCriterionList"] | undefined): CriteriaPanel {
