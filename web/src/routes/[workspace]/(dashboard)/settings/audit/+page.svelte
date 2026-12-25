@@ -264,7 +264,11 @@
 			{/if}
 		</section>
 
-		{#if record.kind === "unavailable"}
+		{#if filtering && record.kind !== "ready"}
+			<LoadingStack label="Loading audit events">
+				<Skeleton class="h-64 w-full" />
+			</LoadingStack>
+		{:else if record.kind === "unavailable"}
 			<LoadFailure resource="the audit log" retry />
 		{:else if record.kind === "empty"}
 			<Empty.Root>
