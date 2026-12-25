@@ -35,6 +35,8 @@ export type WorkspaceScopeReader = {
 	cycles: () => Promise<TeamCycle[]>;
 };
 
+const sharedMemberLimit = 200;
+
 function once<T>(read: () => Promise<T>): () => Promise<T> {
 	let held: Promise<T> | undefined;
 
@@ -130,11 +132,21 @@ export function workspaceScope(event: RequestEvent): WorkspaceScopeReader {
 		narrowed: async () => requiresProvider((await teams()).error),
 		states,
 		members: once(async () => {
-			const { data } = await api().GET("/workspaces/{workspaceId}/members", {
-				params: { path: await path() },
+			const [{ member }, { data }] = await Promise.all([
+				reach(),
+				api().GET("/workspaces/{workspaceId}/members", {
+					params: { path: await path(), query: { limit: sharedMemberLimit } },
+				}),
+			]);
+			const listed = data?.members ?? [];
+
+			if (!data || listed.some((joined) => joined.accountId === member.id)) return listed;
+
+			const own = await api().GET("/workspaces/{workspaceId}/members/{accountId}", {
+				params: { path: { ...(await path()), accountId: member.id } },
 			});
 
-			return data?.members ?? [];
+			return own.data ? [...listed, own.data] : listed;
 		}),
 		projects: once(async () => {
 			const { data } = await api().GET("/workspaces/{workspaceId}/projects", {
