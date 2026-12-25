@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { documentAttachments, documentExcerpt, type Document } from "./document";
+import {
+	documentAttachments,
+	documentExcerpt,
+	emptyDocument,
+	plainDocument,
+	plainText,
+	type Document,
+} from "./document";
 
 const nested: Document = {
 	type: "doc",
@@ -124,5 +131,31 @@ describe("the opening words of a document", () => {
 	it("gives nothing for an empty or missing document", () => {
 		expect(documentExcerpt({ type: "doc", content: [] }, 100)).toBe("");
 		expect(documentExcerpt(undefined, 100)).toBe("");
+	});
+});
+
+describe("text written before the editor arrives", () => {
+	it.each(["one line", "two\nlines", "a gap\n\nbetween", "trailing space ", "ends in a new line\n"])(
+		"survives becoming a document: %j",
+		(text) => {
+			expect(plainText(plainDocument(text))).toBe(text);
+		}
+	);
+
+	it("is an empty document when nothing was written", () => {
+		expect(plainDocument("")).toEqual(emptyDocument);
+		expect(plainText(emptyDocument)).toBe("");
+	});
+
+	it("is refused for a document that carries formatting", () => {
+		expect(plainText(nested)).toBeNull();
+		expect(
+			plainText({
+				type: "doc",
+				content: [
+					{ type: "paragraph", content: [{ type: "text", text: "bold", marks: [{ type: "bold" }] }] },
+				],
+			})
+		).toBeNull();
 	});
 });

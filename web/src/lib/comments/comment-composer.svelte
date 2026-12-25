@@ -8,7 +8,7 @@
 	import { Label } from "#lib/components/ui/label/index.js";
 	import { attachmentNode } from "#lib/attachments/attachments.js";
 	import { settled, type UploadTask } from "#lib/attachments/upload.js";
-	import Editor from "#lib/editor/editor.svelte";
+	import Editor from "#lib/editor/deferred-editor.svelte";
 	import {
 		documentEmpty,
 		emptyDocument,

@@ -8,7 +8,7 @@
 	import * as Form from "#lib/components/ui/form/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { asDocument, emptyDocument, type Document } from "#lib/editor/document.js";
-	import Editor from "#lib/editor/editor.svelte";
+	import Editor from "#lib/editor/deferred-editor.svelte";
 	import { templateSchema, type TemplateInput } from "./template-schema";
 	import { templateFields, type IssueTemplate, type TemplateField } from "./templates";
 

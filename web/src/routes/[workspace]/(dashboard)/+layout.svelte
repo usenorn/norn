@@ -19,6 +19,7 @@
 	import ProviderRequired from "#lib/workspace/provider-required.svelte";
 	import Kbd from "#lib/components/norn/kbd.svelte";
 	import { canCreateLabels } from "#lib/labels/create-label.js";
+	import NewIssueDialog from "#lib/issues/deferred-new-issue-dialog.svelte";
 	import { provideNewIssue } from "#lib/issues/new-issue.svelte.js";
 	import { provideCommandTargets } from "#lib/command/scope.svelte.js";
 	import { applyDensity, readDensity } from "#lib/layout/density.js";
@@ -156,28 +157,6 @@
 
 	const raising = provideNewIssue();
 	const states = $derived(statesByTeam(data.states));
-
-	let newIssueDialog = $state<Promise<typeof import("#lib/issues/new-issue-dialog.svelte")>>();
-
-	function loadNewIssueDialog() {
-		newIssueDialog ??= import("#lib/issues/new-issue-dialog.svelte");
-	}
-
-	$effect(() => {
-		if (raising.open) loadNewIssueDialog();
-	});
-
-	$effect(() => {
-		if (typeof requestIdleCallback !== "function") {
-			const timer = setTimeout(loadNewIssueDialog, 1500);
-
-			return () => clearTimeout(timer);
-		}
-
-		const idle = requestIdleCallback(loadNewIssueDialog, { timeout: 4000 });
-
-		return () => cancelIdleCallback(idle);
-	});
 
 	provideCommandTargets();
 
@@ -540,27 +519,25 @@
 
 <ShortcutHelp bind:open={helping} />
 
-{#if teams.length > 0 && newIssueDialog}
-	{#await newIssueDialog then { default: NewIssueDialog }}
-		<NewIssueDialog
-			bind:open={raising.open}
-			workspaceId={data.workspace.id}
-			workspace={data.workspace.slug}
-			{teams}
-			{states}
-			members={data.members}
-			labels={data.labels}
-			projects={data.projects}
-			{today}
-			now={data.now}
-			prefill={raising.prefill}
-			canCreateLabel={canCreateLabels(
-				data.members.find((member) => member.accountId === data.member.id)?.role
-			)}
-			onraising={raising.onraising}
-			onsettled={settlement}
-		/>
-	{/await}
+{#if teams.length > 0}
+	<NewIssueDialog
+		bind:open={raising.open}
+		workspaceId={data.workspace.id}
+		workspace={data.workspace.slug}
+		{teams}
+		{states}
+		members={data.members}
+		labels={data.labels}
+		projects={data.projects}
+		{today}
+		now={data.now}
+		prefill={raising.prefill}
+		canCreateLabel={canCreateLabels(
+			data.members.find((member) => member.accountId === data.member.id)?.role
+		)}
+		onraising={raising.onraising}
+		onsettled={settlement}
+	/>
 {/if}
 
 <SearchPalette

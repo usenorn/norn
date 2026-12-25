@@ -9,7 +9,7 @@
 	import { api } from "#lib/api/index.js";
 	import { attempt } from "#lib/api/attempt.js";
 	import { Pending } from "#lib/api/pending.svelte.js";
-	import Editor from "#lib/editor/editor.svelte";
+	import Editor from "#lib/editor/deferred-editor.svelte";
 	import { asDocument } from "#lib/editor/document.js";
 	import type { components } from "#lib/api/dashboard.gen.js";
 	import { issueFailureMessage, readIssueFailure, type DescribedIssue } from "./issues";

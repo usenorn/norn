@@ -4,6 +4,8 @@ import { writeAs, type Filed } from "./queues";
 
 const origin = `http://localhost:${process.env.NORN_PREVIEW_PORT ?? 4173}`;
 
+const unreadCountsOnly = "00100";
+
 test("somebody else's edit and comment reach an open issue without reloading it", async ({
 	page,
 	browser,
@@ -23,7 +25,11 @@ test("somebody else's edit and comment reach an open issue without reloading it"
 	const reloads: string[] = [];
 
 	page.on("request", (request) => {
-		if (request.url().includes("__data.json")) reloads.push(request.url());
+		const asked = new URL(request.url());
+		const layers = asked.searchParams.get("x-sveltekit-invalidated");
+
+		if (!asked.pathname.endsWith("__data.json")) return;
+		if (layers !== unreadCountsOnly) reloads.push(request.url());
 	});
 
 	const answer = await other.request.patch(

@@ -144,3 +144,62 @@ test("a mark the toolbar used to carry is applied from the slash menu", async ({
 
 	expect(written).toContain("<strong>heavy</strong>");
 });
+
+test("a comment begun before the editor arrives is carried into it", async ({ page }) => {
+	const editorCode = /\/_app\/immutable\/chunks\/.*\.js$/;
+	const issue = fixture().issues[0];
+	const written = `Written early ${Date.now()}`;
+	let release = () => {};
+	const held = new Promise<void>((settle) => (release = settle));
+
+	await page.goto(at(`/issues/${issue.reference}`), { waitUntil: "commit" });
+	await page.route(editorCode, async (route) => {
+		const answer = await route.fetch();
+
+		if ((await answer.text()).includes("ProseMirror")) await held;
+
+		await route.fulfill({ response: answer });
+	});
+
+	const field = page.getByRole("textbox", { name: "Write a comment" });
+
+	await field.fill(written);
+	await expect(field).toHaveJSProperty("tagName", "TEXTAREA");
+	await expect(page.getByRole("button", { name: "Comment", exact: true })).toBeEnabled();
+	await field.focus();
+	release();
+	await expect(field).toHaveClass(/ProseMirror/);
+	await expect(field).toContainText(written);
+	await expect(field).toBeFocused();
+	await page.keyboard.type(" and finished");
+	await page.getByRole("button", { name: "Comment", exact: true }).click();
+	await expect(
+		page.locator("li[id^='comment-']").filter({ hasText: `${written} and finished` })
+	).toBeVisible();
+});
+
+test("without the editor a comment can still be written", async ({ page }) => {
+	const issue = fixture().issues[0];
+	const written = `Plain ${Date.now()}`;
+
+	await page.route(/\/_app\/immutable\/chunks\/.*\.js$/, async (route) => {
+		const answer = await route.fetch();
+
+		if ((await answer.text()).includes("ProseMirror")) await route.abort();
+		else await route.fulfill({ response: answer });
+	});
+	await page.goto(at(`/issues/${issue.reference}`));
+
+	const field = page.getByRole("textbox", { name: "Write a comment" });
+
+	await field.fill(`${written}\nsecond line`);
+	await expect(page.getByRole("button", { name: "Comment", exact: true })).toBeEnabled();
+	await page.keyboard.press("ControlOrMeta+Enter");
+	await expect(page.locator("li[id^='comment-']").filter({ hasText: written })).toBeVisible();
+	await expect(field).toHaveValue("");
+
+	await page.keyboard.press("Escape");
+	await page.getByRole("button", { name: "New issue" }).first().click();
+	await expect(page.getByText("The new issue form could not be loaded.")).toBeVisible();
+	await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+});

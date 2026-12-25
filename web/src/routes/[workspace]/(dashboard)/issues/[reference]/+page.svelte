@@ -103,7 +103,7 @@
 	import PriorityIcon from "#lib/components/norn/priority-icon.svelte";
 	import PriorityPicker from "#lib/issues/priority-picker.svelte";
 	import IssueChildren from "#lib/issues/issue-children.svelte";
-	import Editor from "#lib/editor/editor.svelte";
+	import Editor from "#lib/editor/deferred-editor.svelte";
 	import EditConflict from "#lib/editor/edit-conflict.svelte";
 	import SaveStatus from "#lib/editor/save-status.svelte";
 	import CriteriaPanel from "#lib/issues/criteria-panel.svelte";
@@ -125,7 +125,7 @@
 		type Document,
 		type DocumentNode,
 	} from "#lib/editor/document.js";
-	import NewIssueDialog from "#lib/issues/new-issue-dialog.svelte";
+	import NewIssueDialog from "#lib/issues/deferred-new-issue-dialog.svelte";
 	import type { CreationOutcome } from "#lib/issues/creating.js";
 	import type { NewIssuePrefill } from "#lib/issues/new-issue-schema.js";
 	import IssuePicker from "#lib/issues/issue-picker.svelte";

@@ -42,6 +42,36 @@ export function withParagraph(document: Document): Document {
 		: { type: "doc", content: [{ type: "paragraph" }] };
 }
 
+export function plainText(document: Document): string | null {
+	const lines: string[] = [];
+
+	for (const node of document.content ?? []) {
+		const written = node.content ?? [];
+		const plain =
+			node.type === "paragraph" &&
+			written.length <= 1 &&
+			written.every((part) => part.type === "text" && (part.marks ?? []).length === 0);
+
+		if (!plain) return null;
+
+		lines.push(written[0]?.text ?? "");
+	}
+
+	return lines.join("\n");
+}
+
+export function plainDocument(text: string): Document {
+	if (text === "") return emptyDocument;
+
+	return {
+		type: "doc",
+		content: text.split("\n").map((line) => ({
+			type: "paragraph",
+			...(line === "" ? {} : { content: [{ type: "text", text: line }] }),
+		})),
+	};
+}
+
 export function asDocument(value: unknown): Document {
 	if (!value || typeof value !== "object") return emptyDocument;
 
