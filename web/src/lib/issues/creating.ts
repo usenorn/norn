@@ -16,6 +16,7 @@ export type DraftContext = {
 	team: Team;
 	state: WorkflowState;
 	labels: Label[];
+	assigneeName?: string;
 	projects: Pick<ProjectSummary, "id" | "name" | "slug">[];
 	now: string;
 };
@@ -37,6 +38,7 @@ export function draftIssue(
 		title: input.title.trim(),
 		priority: input.priority,
 		assigneeAccountId: input.assigneeId || undefined,
+		assigneeName: context.assigneeName || undefined,
 		dueOn: input.dueOn || undefined,
 		projectId: input.projectId || undefined,
 		projectName: context.projects.find((project) => project.id === input.projectId)?.name,

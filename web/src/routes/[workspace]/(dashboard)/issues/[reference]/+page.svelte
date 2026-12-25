@@ -3371,7 +3371,6 @@
 								states={canEdit ? ready.states : []}
 								now={data.now}
 								timezone={data.workspace.timezone}
-								nameOf={nameOf}
 								onstate={moveChild}
 							/>
 						</section>

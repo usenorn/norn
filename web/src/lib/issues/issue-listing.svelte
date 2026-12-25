@@ -320,8 +320,9 @@
 		)
 	);
 	const columns = $derived(board.kind === "ready" ? board.columns : []);
-	const names = $derived(
-		new Map(members.map((member) => [member.accountId, member.displayName ?? ""]))
+	const nameOfPerson = $derived(
+		(accountId: string | undefined) =>
+			members.find((member) => member.accountId === accountId)?.displayName
 	);
 	const flat = $derived(columns.flatMap((column) => column.issues));
 	const referenceWidth = $derived(referenceColumns(flat));
@@ -531,11 +532,10 @@
 		);
 	}
 
-	async function setAssignee(issue: Issue, accountId: string) {
+	async function setAssignee(issue: Issue, accountId: string, name: string) {
 		if ((issue.assigneeAccountId ?? "") === accountId) return;
 
 		const held = issue.assigneeAccountId;
-		const name = names.get(accountId) ?? "";
 
 		await change(
 			issue,
@@ -544,7 +544,7 @@
 			accountId === ""
 				? `Unassigned ${issue.reference}`
 				: `Assigned ${issue.reference} to ${name}`,
-			{ assigneeAccountId: accountId || undefined }
+			{ assigneeAccountId: accountId || undefined, assigneeName: name || undefined }
 		);
 	}
 
@@ -738,11 +738,12 @@
 			return;
 		}
 
-		const held = columns.find((candidate) => candidate.key === target.key)?.issues ?? [];
+		const into = columns.find((candidate) => candidate.key === target.key);
+		const held = into?.issues ?? [];
 
 		if (stayedPut(issue, held, target, display.grouping)) return;
 
-		const placed = landing(issue, held, target, display.grouping, display.ordering);
+		const placed = landing(issue, held, target, display.grouping, display.ordering, into?.name ?? "");
 
 		if (!movedInto(placed.move)) return;
 
@@ -912,7 +913,12 @@
 	let selected = $state.raw<ReadonlySet<string>>(new Set());
 	let anchor = $state<string | null>(null);
 	let applying = $state(false);
-	let asked = $state.raw<{ change: BulkChange; issueIds: string[]; shown: Map<string, number> } | null>(
+	let asked = $state.raw<{
+		change: BulkChange;
+		assigneeName?: string;
+		issueIds: string[];
+		shown: Map<string, number>;
+	} | null>(
 		null
 	);
 	let removing = $state.raw<{ status: "archived" | "pending_deletion"; count: number } | null>(null);
@@ -1061,12 +1067,12 @@
 		}
 	}
 
-	function applyBulk(change: BulkChange) {
-		return send(change, [...selected]);
+	function applyBulk(change: BulkChange, assigneeName?: string) {
+		return send(change, [...selected], assigneeName);
 	}
 
-	async function applyPicked(change: BulkChange) {
-		const failure = await applyBulk(change);
+	async function applyPicked(change: BulkChange, assigneeName?: string) {
+		const failure = await applyBulk(change, assigneeName);
 
 		if (failure) showFailure(failure);
 	}
@@ -1078,12 +1084,16 @@
 
 		const again = failures(result).map((outcome) => outcome.issueId);
 
-		const failure = await send(asked.change, again);
+		const failure = await send(asked.change, again, asked.assigneeName);
 
 		if (failure) showFailure(failure);
 	}
 
-	async function send(change: BulkChange, issueIds: string[]): Promise<string | null> {
+	async function send(
+		change: BulkChange,
+		issueIds: string[],
+		assigneeName?: string
+	): Promise<string | null> {
 		if (issueIds.length === 0) return null;
 		if (bulkBusy) return stillWorkingLine;
 
@@ -1091,7 +1101,7 @@
 		dismissBulk();
 		withdrawUndo(issueIds);
 
-		const fields = bulkFields(change, states);
+		const fields = bulkFields(change, states, assigneeName);
 		const shown = new Map(
 			fields ? issueIds.map((issueId) => [issueId, edits.begin({ issueId, fields })]) : []
 		);
@@ -1114,7 +1124,7 @@
 			return refusedLine(outcome);
 		}
 
-		asked = { change, issueIds, shown };
+		asked = { change, assigneeName, issueIds, shown };
 
 		bulkWatch.start(outcome.value.id, outcome.value);
 
@@ -1187,7 +1197,7 @@
 				teamId: issue.teamId,
 			})),
 		show: (change, issueIds) => {
-			const fields = bulkFields(change, states);
+			const fields = bulkFields(change, states, nameOfPerson(change.assigneeId));
 
 			withdrawUndo(issueIds);
 
@@ -1663,7 +1673,6 @@
 									<IssueRow
 										{issue}
 										href={issueHref(issue.reference)}
-										assignee={names.get(issue.assigneeAccountId ?? "") ?? ""}
 										now={data.now}
 										timezone={data.workspace.timezone}
 										shown={display.shown}
@@ -1738,7 +1747,6 @@
 										cursor={current ? current === issue.reference : cursor.holds(issue)}
 										onarrive={() => cursor.to(flat.indexOf(issue))}
 										href={issueHref(issue.reference)}
-										assignee={names.get(issue.assigneeAccountId ?? "") ?? ""}
 										now={data.now}
 										timezone={data.workspace.timezone}
 										shown={display.shown}
@@ -1804,6 +1812,7 @@
 	{#if selected.size > 0}
 		<BulkBar
 			bind:this={bulkBar}
+			workspaceId={data.workspace.id}
 			count={selected.size}
 			states={sharedStates}
 			members={people}
@@ -1813,8 +1822,8 @@
 			onstate={(stateId) => applyPicked({ stateId })}
 			onreloadcycles={() => selectedTeam && loadCycles(selectedTeam)}
 			oncycle={(cycleId) => applyPicked(cycleId === "" ? { clearCycle: true } : { cycleId })}
-			onassignee={(accountId) =>
-				applyPicked(accountId === "" ? { clearAssignee: true } : { assigneeId: accountId })}
+			onassignee={(accountId, name) =>
+				applyPicked(accountId === "" ? { clearAssignee: true } : { assigneeId: accountId }, name)}
 			onstatus={(status) => {
 				removing = { status, count: selected.size };
 				confirmingRemoval = true;
@@ -1865,7 +1874,7 @@
 			bind:open={pickerOpen}
 			onpriority={(priority) => setPriority(picked, priority)}
 			onstate={(stateId) => setState(picked, stateId)}
-			onassignee={(accountId) => setAssignee(picked, accountId)}
+			onassignee={(accountId, name) => setAssignee(picked, accountId, name)}
 			onlabels={(labelIds, label) => changeLabels(picked, labelIds, label)}
 		/>
 	{/key}
@@ -1874,7 +1883,7 @@
 {#if !current && cursor.row && !draftIDs.has(cursor.row.id)}
 	<IssuePreview
 		issue={cursor.row}
-		assignee={names.get(cursor.row.assigneeAccountId ?? "")}
+		assignee={cursor.row.assigneeName}
 		href={issueHref(cursor.row.reference)}
 		selecting={selected.size > 0}
 		index={cursor.at}

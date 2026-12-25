@@ -932,7 +932,6 @@
 													showCycle={false}
 													nested
 													issue={issueAsRecorded(results, issue)}
-													assignee={names.get(issue.assigneeAccountId ?? "") ?? ""}
 													href={workspacePath(slug, `/issues/${issue.reference}`)}
 													now={now}
 													timezone={zone}
@@ -1021,10 +1020,10 @@
 											name={stateNameOf(results, risk.issue)}
 											decorative
 										/>
-										{#if names.get(risk.issue.assigneeAccountId ?? "")}
+										{#if risk.issue.assigneeName}
 											<PersonAvatar
 												accountId={risk.issue.assigneeAccountId ?? ""}
-												name={names.get(risk.issue.assigneeAccountId ?? "") ?? ""}
+												name={risk.issue.assigneeName}
 												size="xs"
 												class="ml-auto"
 											/>

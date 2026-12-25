@@ -9077,6 +9077,7 @@ export interface components {
             priority: components["schemas"]["IssuePriority"];
             /** Format: uuid */
             assigneeAccountId?: string;
+            assigneeName?: string;
             /** Format: int32 */
             estimate?: number;
             /** Format: date */

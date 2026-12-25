@@ -8713,6 +8713,7 @@ type InvitationWorkspace struct {
 type Issue struct {
 	ArchivedAt        *time.Time          `json:"archivedAt,omitempty"`
 	AssigneeAccountId *openapi_types.UUID `json:"assigneeAccountId,omitempty"`
+	AssigneeName      *string             `json:"assigneeName,omitempty"`
 
 	// AutomationPaused True when source control no longer moves this issue
 	AutomationPaused *bool `json:"automationPaused,omitempty"`
@@ -9181,6 +9182,7 @@ type IssueStatus string
 type IssueSummary struct {
 	ArchivedAt        *time.Time          `json:"archivedAt,omitempty"`
 	AssigneeAccountId *openapi_types.UUID `json:"assigneeAccountId,omitempty"`
+	AssigneeName      *string             `json:"assigneeName,omitempty"`
 
 	// AutomationPaused True when source control no longer moves this issue
 	AutomationPaused *bool `json:"automationPaused,omitempty"`

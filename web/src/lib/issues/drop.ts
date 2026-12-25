@@ -86,7 +86,8 @@ function groupFields(
 	grouping: Grouping,
 	key: string,
 	held: Issue[],
-	dragged: Issue
+	dragged: Issue,
+	name: string
 ): Partial<Issue> {
 	if (keyOf(grouping, dragged) === key) return {};
 
@@ -96,7 +97,7 @@ function groupFields(
 		case "priority":
 			return { priority: key as IssuePriority };
 		case "assignee":
-			return { assigneeAccountId: key || undefined };
+			return { assigneeAccountId: key || undefined, assigneeName: key ? name : undefined };
 		case "project":
 			return { projectId: key || undefined, projectName: sibling?.projectName };
 		case "none":
@@ -122,7 +123,8 @@ export function landing(
 	held: Issue[],
 	target: DropTarget,
 	grouping: Grouping,
-	ordering: Ordering
+	ordering: Ordering,
+	name: string
 ): Landing {
 	const without = held.filter((issue) => issue.id !== dragged.id);
 	const at = held.findIndex((issue) => issue.id === dragged.id);
@@ -152,7 +154,7 @@ export function landing(
 			issueId: dragged.id,
 			key: target.key,
 			index,
-			fields: { ...groupFields(grouping, target.key, held, dragged), ...carried },
+			fields: { ...groupFields(grouping, target.key, held, dragged, name), ...carried },
 		},
 	};
 }

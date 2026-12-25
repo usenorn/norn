@@ -29,6 +29,7 @@ const issueColumnsBeforeDescription = `
 const issueColumnsAfterDescription = `
        i.priority,
        coalesce(i.assignee_account_id::text, ''),
+       coalesce(asg.display_name, ''),
        coalesce(i.estimate, 0),
        coalesce(to_char(i.due_on, 'YYYY-MM-DD'), ''),
        i.state_entered_at,
@@ -81,6 +82,7 @@ JOIN workspace_workflow_states s ON s.id = i.state_id AND s.team_id = i.team_id
 LEFT JOIN workspace_issues p ON p.id = i.parent_issue_id
 LEFT JOIN workspace_cycles c ON c.id = i.cycle_id
 LEFT JOIN workspace_projects pr ON pr.id = i.project_id
+LEFT JOIN accounts asg ON asg.id = i.assignee_account_id
 LEFT JOIN accounts td ON td.id = i.triage_decided_by_account_id`
 
 const visibleIssueQuery = `
@@ -149,13 +151,7 @@ WITH allocated AS (
               created_at, updated_at, rank
 )
 SELECT` + issueColumns + `
-FROM inserted i
-JOIN workspace_teams t ON t.id = i.team_id
-JOIN workspace_workflow_states s ON s.id = i.state_id AND s.team_id = i.team_id
-LEFT JOIN workspace_issues p ON p.id = i.parent_issue_id
-LEFT JOIN workspace_cycles c ON c.id = i.cycle_id
-LEFT JOIN workspace_projects pr ON pr.id = i.project_id
-LEFT JOIN accounts td ON td.id = i.triage_decided_by_account_id`
+FROM inserted i` + besideIssue
 
 const visibleIssuesByIDsQuery = `
 SELECT` + briefIssueColumns + issueJoins + visibleByIDs
@@ -522,6 +518,7 @@ func scanIssue(row scanner) (entity.Issue, error) {
 		&documented,
 		&priority,
 		&assignee,
+		&issue.AssigneeName,
 		&issue.Estimate,
 		&issue.DueOn,
 		&issue.StateEnteredAt,

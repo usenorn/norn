@@ -14,7 +14,6 @@
 		states = [],
 		now,
 		timezone,
-		nameOf,
 		onstate,
 	}: {
 		children: Issue[];
@@ -22,7 +21,6 @@
 		states?: WorkflowState[];
 		now: string;
 		timezone: string;
-		nameOf: (accountId: string | undefined) => string;
 		onstate?: (child: Issue, stateId: string) => void;
 	} = $props();
 
@@ -87,10 +85,10 @@
 							{onDayMonth(child.dueOn, now, timezone)}
 						</span>
 					{/if}
-					{#if nameOf(child.assigneeAccountId)}
+					{#if child.assigneeName}
 						<PersonAvatar
 							accountId={child.assigneeAccountId ?? ""}
-							name={nameOf(child.assigneeAccountId)}
+							name={child.assigneeName}
 							size="xs"
 							class="relative z-1"
 						/>

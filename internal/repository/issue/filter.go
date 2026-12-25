@@ -447,8 +447,8 @@ func (r *issueRepository) pageStatement(
 
 	if sort[0].Field == entity.IssueSortFieldState {
 		statement = "WITH chosen AS (\nSELECT i.id" + groupSource + limited + "\n)" +
-			"\nSELECT" + projected(page) + issueJoins +
-			"\nJOIN chosen ON chosen.id = i.id" +
+			"\nSELECT" + projected(page) +
+			"\nFROM chosen\nJOIN workspace_issues i ON i.id = chosen.id" + besideIssue +
 			"\n" + orderBy(sort)
 	}
 
@@ -485,8 +485,9 @@ var seekColumns = map[entity.IssueGroupBy]seekColumn{
 }
 
 const groupedTail = `,
-       r.group_key` + issueJoins + `
-JOIN ranked r ON r.issue_id = i.id
+       r.group_key
+FROM ranked r
+JOIN workspace_issues i ON i.id = r.issue_id` + besideIssue + `
 ORDER BY r.group_position, r.group_key`
 
 func projected(page entity.IssuePage) string {

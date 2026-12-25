@@ -30,7 +30,10 @@ describe("changes waiting on the server", () => {
 
 	it("show a bulk change only where its result is already known", () => {
 		expect(bulkFields({ priority: "low" }, [])).toEqual({ priority: "low" });
-		expect(bulkFields({ clearAssignee: true }, [])).toEqual({ assigneeAccountId: undefined });
+		expect(bulkFields({ clearAssignee: true }, [])).toEqual({
+			assigneeAccountId: undefined,
+			assigneeName: undefined,
+		});
 		expect(bulkFields({ status: "archived" }, [])).toBeNull();
 	});
 });

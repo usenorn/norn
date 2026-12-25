@@ -197,6 +197,7 @@ export const teamIssuesPreviewStates: Record<string, IssuesPreview> = import.met
 						version: 1,
 						priority: "urgent",
 						assigneeAccountId: "00000000-0000-4000-8000-000000000801",
+						assigneeName: "Rae Okafor",
 						dueOn: "2026-08-04",
 						stateEnteredAt: "2026-07-30T09:00:00Z",
 						state: {
@@ -227,6 +228,7 @@ export const teamIssuesPreviewStates: Record<string, IssuesPreview> = import.met
 						version: 1,
 						priority: "medium",
 						assigneeAccountId: "00000000-0000-4000-8000-000000000802",
+						assigneeName: "Jun Park",
 						stateEnteredAt: "2026-07-30T09:00:00Z",
 						state: {
 							id: "00000000-0000-4000-8000-000000000402",

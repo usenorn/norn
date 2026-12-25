@@ -19,7 +19,6 @@
 	let {
 		issue,
 		href,
-		assignee = "",
 		now = "",
 		timezone = "UTC",
 		selected = false,
@@ -39,7 +38,6 @@
 	}: {
 		issue: Issue;
 		href: string;
-		assignee?: string;
 		now?: string;
 		timezone?: string;
 		selected?: boolean;
@@ -59,6 +57,7 @@
 	} = $props();
 
 	const labels = $derived(shown.includes("labels") ? issue.labels : []);
+	const assignee = $derived(issue.assigneeName ?? "");
 	const due = $derived(shown.includes("due") ? issue.dueOn : undefined);
 	const done = $derived(finished(issue.state.category));
 	const late = $derived(!done && overdue(due, now, timezone));

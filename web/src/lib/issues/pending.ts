@@ -33,15 +33,22 @@ export function edited(issue: Issue, edits: PendingEdit[]): Issue {
 
 export function bulkFields(
 	change: components["schemas"]["BulkChange"],
-	states: WorkflowState[]
+	states: WorkflowState[],
+	assigneeName?: string
 ): Partial<Issue> | null {
 	const fields: Partial<Issue> = {};
 	const state = states.find((candidate) => candidate.id === change.stateId);
 
 	if (state) fields.state = state;
 	if (change.priority) fields.priority = change.priority;
-	if (change.assigneeId) fields.assigneeAccountId = change.assigneeId;
-	if (change.clearAssignee) fields.assigneeAccountId = undefined;
+	if (change.assigneeId) {
+		fields.assigneeAccountId = change.assigneeId;
+		fields.assigneeName = assigneeName;
+	}
+	if (change.clearAssignee) {
+		fields.assigneeAccountId = undefined;
+		fields.assigneeName = undefined;
+	}
 
 	return Object.keys(fields).length > 0 ? fields : null;
 }

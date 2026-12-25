@@ -2,6 +2,7 @@
 	export type PickerOption = {
 		value: string;
 		label: string;
+		keywords?: string[];
 		href?: string;
 		checked?: boolean;
 		hint?: string;
@@ -132,7 +133,7 @@
 							<Command.LinkItem
 								href={option.href}
 								value={identity(option)}
-								keywords={[option.label]}
+								keywords={[option.label, ...(option.keywords ?? [])]}
 								disabled={option.disabled}
 								onSelect={() => (open = false)}
 							>
@@ -141,7 +142,7 @@
 						{:else}
 							<Command.Item
 								value={identity(option)}
-								keywords={[option.label]}
+								keywords={[option.label, ...(option.keywords ?? [])]}
 								disabled={option.disabled}
 								onSelect={() => {
 									if (closeOnPick) open = false;

@@ -142,3 +142,21 @@ test.describe("on a narrow touch screen", () => {
 		).toBeLessThanOrEqual(0);
 	});
 });
+
+test("the assignee picker finds people by email and names them on the row", async ({ page }) => {
+	const held = fixture();
+	const issue = held.issues[3];
+
+	await page.goto(flat());
+	await page.waitForLoadState("networkidle");
+
+	const assignee = page.getByRole("button", { name: `Change assignee on ${issue.reference}`, exact: true });
+
+	await assignee.click();
+	await page.getByPlaceholder("Assign to…").fill(held.ordinary.email);
+	await page.getByRole("option", { name: held.ordinary.displayName }).click();
+
+	await expect(page.getByText(`Assigned ${issue.reference} to ${held.ordinary.displayName}`)).toBeVisible();
+	await page.reload();
+	await expect(page.locator(`[data-issue="${issue.id}"]`).getByTitle(held.ordinary.displayName)).toBeVisible();
+});

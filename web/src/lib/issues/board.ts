@@ -211,6 +211,12 @@ function slotFrom(grouping: Grouping, key: string, issue: Issue | undefined): Co
 				name: issue.projectName || unknownNames[grouping],
 				mark: { kind: "project" },
 			};
+		case "assignee":
+			return {
+				key,
+				name: issue.assigneeName || unknownNames[grouping],
+				mark: { kind: "assignee", accountId: key, name: issue.assigneeName ?? "" },
+			};
 		case "state":
 			return { key, name: issue.state.name, mark: { kind: "state", state: statedBy(issue) } };
 		default:

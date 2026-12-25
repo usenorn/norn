@@ -355,6 +355,7 @@ func issueDTO(issue entity.Issue) api.Issue {
 	return api.Issue{
 		ArchivedAt:               summary.ArchivedAt,
 		AssigneeAccountId:        summary.AssigneeAccountId,
+		AssigneeName:             summary.AssigneeName,
 		AutomationPaused:         summary.AutomationPaused,
 		Blocked:                  summary.Blocked,
 		ChildProgress:            summary.ChildProgress,
@@ -459,6 +460,7 @@ func issueSummaryDTO(issue entity.Issue) api.IssueSummary {
 	if issue.AssigneeAccountID != uuid.Nil {
 		assignee := issue.AssigneeAccountID
 		dto.AssigneeAccountId = &assignee
+		dto.AssigneeName = nilIfEmpty(issue.AssigneeName)
 	}
 
 	if issue.Estimate > 0 {

@@ -7,13 +7,12 @@
 	import ConsoleBar from "#lib/components/norn/console-bar.svelte";
 	import Archive from "@lucide/svelte/icons/archive";
 	import X from "@lucide/svelte/icons/x";
-	import UnassignedAvatar from "#lib/components/norn/unassigned-avatar.svelte";
-	import PersonAvatar from "#lib/components/norn/person-avatar.svelte";
 	import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
 	import PriorityIcon from "#lib/components/norn/priority-icon.svelte";
 	import StatusIcon from "#lib/components/norn/status-icon.svelte";
 	import Kbd from "#lib/components/norn/kbd.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
+	import AssigneePicker from "./assignee-picker.svelte";
 	import PropertyPicker, { type PickerOption } from "./property-picker.svelte";
 	import { priorities, type IssuePriority } from "./issues";
 	import type { TeamCyclesRead } from "#lib/cycles/cycles.js";
@@ -21,6 +20,7 @@
 	import type { Member } from "./members";
 
 	let {
+		workspaceId,
 		count,
 		states,
 		members,
@@ -34,6 +34,7 @@
 		onstatus,
 		onclear,
 	}: {
+		workspaceId: string;
 		count: number;
 		states: WorkflowState[];
 		members: Member[];
@@ -41,7 +42,7 @@
 		working?: boolean;
 		onpriority: (priority: IssuePriority) => void;
 		onstate: (stateId: string) => void;
-		onassignee: (accountId: string) => void;
+		onassignee: (accountId: string, name: string) => void;
 		oncycle: (cycleId: string) => void;
 		onreloadcycles: () => void;
 		onstatus: (status: "archived" | "pending_deletion") => void;
@@ -69,14 +70,6 @@
 	const stateOptions = $derived<PickerOption[]>(
 		states.map((state) => ({ value: state.id, label: state.name }))
 	);
-
-	const assigneeOptions = $derived<PickerOption[]>([
-		...members.map((member) => ({
-			value: member.accountId,
-			label: member.displayName || member.email || "Someone",
-		})),
-		{ value: "", label: "Unassigned" },
-	]);
 
 	const cycleOptions = $derived<PickerOption[]>(
 		cycles?.kind === "ready"
@@ -127,25 +120,13 @@
 		{/snippet}
 	</PropertyPicker>
 
-	<PropertyPicker
-		bind:open={pickingAssignee}
-		options={assigneeOptions}
-		placeholder="Assign to…"
-		onpick={onassignee}
-	>
+	<AssigneePicker {workspaceId} people={members} bind:open={pickingAssignee} onpick={onassignee}>
 		{#snippet trigger(props)}
 			<Button {...props} variant="inverse" size="sm" disabled={working}>
 				Assign
 			</Button>
 		{/snippet}
-		{#snippet mark(option)}
-			{#if option.value}
-				<PersonAvatar accountId={option.value} name={option.label} size="xs" />
-			{:else}
-				<UnassignedAvatar />
-			{/if}
-		{/snippet}
-	</PropertyPicker>
+	</AssigneePicker>
 
 	{#if cycles}
 		<PropertyPicker

@@ -14059,6 +14059,7 @@ components:
         version: { type: integer, format: int32 }
         priority: { $ref: '#/components/schemas/IssuePriority' }
         assigneeAccountId: { type: string, format: uuid }
+        assigneeName: { type: string }
         estimate: { type: integer, format: int32 }
         dueOn: { type: string, format: date }
         stateEnteredAt: { type: string, format: date-time }

@@ -86,6 +86,7 @@ type Issue struct {
 	DescriptionDoc          Document
 	Priority                IssuePriority
 	AssigneeAccountID       uuid.UUID
+	AssigneeName            string
 	Estimate                int
 	DueOn                   string
 	StateEnteredAt          time.Time

@@ -319,6 +319,7 @@
 								team,
 								state: filing,
 								labels: known,
+								assigneeName: assignee,
 								projects,
 								now,
 							})

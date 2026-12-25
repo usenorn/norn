@@ -25,3 +25,22 @@ describe("columns of a list that is not grouped", () => {
 		expect(columns[0]).toMatchObject({ key: "all", total: 2, load: { kind: "complete" } });
 	});
 });
+
+describe("a person missing from the shared member list", () => {
+	it("still heads their column by name", () => {
+		const columns = columnsFor(
+			{
+				issues: [{ ...issue("a", "todo"), assigneeAccountId: "far", assigneeName: "Ines Duarte" }],
+				tallies: [{ key: "far", issues: 1 }],
+				nextCursor: undefined,
+			},
+			"assignee",
+			{ states: [], members: [], projects: [], tab: "all", backlogStateIds: [] },
+			{}
+		);
+
+		expect(columns).toMatchObject([
+			{ key: "far", name: "Ines Duarte", mark: { kind: "assignee", name: "Ines Duarte" } },
+		]);
+	});
+});

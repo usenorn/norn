@@ -72,6 +72,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000425",
 								"cycleNumber": 25,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000901",
+								"assigneeName": "Rae Okafor",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007041",
@@ -97,6 +98,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000425",
 								"cycleNumber": 25,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000902",
+								"assigneeName": "Jun Park",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007042",
@@ -122,6 +124,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000425",
 								"cycleNumber": 25,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000903",
+								"assigneeName": "Ada Silva",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007043",
@@ -147,6 +150,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000425",
 								"cycleNumber": 25,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000904",
+								"assigneeName": "Nils Berg",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007044",
@@ -172,6 +176,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000425",
 								"cycleNumber": 25,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000901",
+								"assigneeName": "Rae Okafor",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007045",
@@ -197,6 +202,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000425",
 								"cycleNumber": 25,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000902",
+								"assigneeName": "Jun Park",
 							},
 						],
 						"results": [],
@@ -383,6 +389,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000902",
+								"assigneeName": "Jun Park",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007002",
@@ -408,6 +415,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000903",
+								"assigneeName": "Ada Silva",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007003",
@@ -433,6 +441,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000904",
+								"assigneeName": "Nils Berg",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007004",
@@ -458,6 +467,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000901",
+								"assigneeName": "Rae Okafor",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007005",
@@ -483,6 +493,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000902",
+								"assigneeName": "Jun Park",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007006",
@@ -508,6 +519,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000903",
+								"assigneeName": "Ada Silva",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007007",
@@ -533,6 +545,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000904",
+								"assigneeName": "Nils Berg",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007008",
@@ -558,6 +571,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000901",
+								"assigneeName": "Rae Okafor",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007009",
@@ -583,6 +597,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000902",
+								"assigneeName": "Jun Park",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007010",
@@ -608,6 +623,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000903",
+								"assigneeName": "Ada Silva",
 								"blocked": true,
 							},
 							{
@@ -658,6 +674,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000904",
+								"assigneeName": "Nils Berg",
 							},
 						],
 						"results": [],
@@ -875,6 +892,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000902",
+								"assigneeName": "Jun Park",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007002",
@@ -900,6 +918,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000903",
+								"assigneeName": "Ada Silva",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007003",
@@ -925,6 +944,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000904",
+								"assigneeName": "Nils Berg",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007004",
@@ -950,6 +970,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000901",
+								"assigneeName": "Rae Okafor",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007005",
@@ -975,6 +996,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000902",
+								"assigneeName": "Jun Park",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007006",
@@ -1000,6 +1022,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000903",
+								"assigneeName": "Ada Silva",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007007",
@@ -1025,6 +1048,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000904",
+								"assigneeName": "Nils Berg",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007008",
@@ -1050,6 +1074,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000901",
+								"assigneeName": "Rae Okafor",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007009",
@@ -1075,6 +1100,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000902",
+								"assigneeName": "Jun Park",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007010",
@@ -1100,6 +1126,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000903",
+								"assigneeName": "Ada Silva",
 								"blocked": true,
 							},
 							{
@@ -1150,6 +1177,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000904",
+								"assigneeName": "Nils Berg",
 							},
 						],
 						"results": [],
@@ -1427,6 +1455,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000902",
+								"assigneeName": "Jun Park",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007002",
@@ -1452,6 +1481,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000903",
+								"assigneeName": "Ada Silva",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007003",
@@ -1477,6 +1507,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000904",
+								"assigneeName": "Nils Berg",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007004",
@@ -1502,6 +1533,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000901",
+								"assigneeName": "Rae Okafor",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007005",
@@ -1527,6 +1559,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000902",
+								"assigneeName": "Jun Park",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007006",
@@ -1552,6 +1585,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000903",
+								"assigneeName": "Ada Silva",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007007",
@@ -1577,6 +1611,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000904",
+								"assigneeName": "Nils Berg",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007008",
@@ -1602,6 +1637,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000901",
+								"assigneeName": "Rae Okafor",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007009",
@@ -1627,6 +1663,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000902",
+								"assigneeName": "Jun Park",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007010",
@@ -1652,6 +1689,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000903",
+								"assigneeName": "Ada Silva",
 								"blocked": true,
 							},
 							{
@@ -1702,6 +1740,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000904",
+								"assigneeName": "Nils Berg",
 							},
 						],
 						"results": [],
@@ -2168,6 +2207,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000423",
 								"cycleNumber": 23,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000901",
+								"assigneeName": "Rae Okafor",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007021",
@@ -2193,6 +2233,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000423",
 								"cycleNumber": 23,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000902",
+								"assigneeName": "Jun Park",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007022",
@@ -2218,6 +2259,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000423",
 								"cycleNumber": 23,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000903",
+								"assigneeName": "Ada Silva",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007023",
@@ -2243,6 +2285,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000423",
 								"cycleNumber": 23,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000904",
+								"assigneeName": "Nils Berg",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007024",
@@ -2268,6 +2311,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000423",
 								"cycleNumber": 23,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000901",
+								"assigneeName": "Rae Okafor",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007025",
@@ -2293,6 +2337,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000423",
 								"cycleNumber": 23,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000902",
+								"assigneeName": "Jun Park",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007026",
@@ -2318,6 +2363,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000423",
 								"cycleNumber": 23,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000903",
+								"assigneeName": "Ada Silva",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007027",
@@ -2343,6 +2389,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000423",
 								"cycleNumber": 23,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000904",
+								"assigneeName": "Nils Berg",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007028",
@@ -2368,6 +2415,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000423",
 								"cycleNumber": 23,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000901",
+								"assigneeName": "Rae Okafor",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007029",
@@ -2393,6 +2441,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000423",
 								"cycleNumber": 23,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000902",
+								"assigneeName": "Jun Park",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007030",
@@ -2418,6 +2467,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000423",
 								"cycleNumber": 23,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000901",
+								"assigneeName": "Rae Okafor",
 							},
 						],
 						"results": [
@@ -2772,6 +2822,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000902",
+								"assigneeName": "Jun Park",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007002",
@@ -2797,6 +2848,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000903",
+								"assigneeName": "Ada Silva",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007003",
@@ -2822,6 +2874,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000904",
+								"assigneeName": "Nils Berg",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007004",
@@ -2847,6 +2900,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000901",
+								"assigneeName": "Rae Okafor",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007005",
@@ -2872,6 +2926,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000902",
+								"assigneeName": "Jun Park",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007006",
@@ -2897,6 +2952,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000903",
+								"assigneeName": "Ada Silva",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007007",
@@ -2922,6 +2978,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000904",
+								"assigneeName": "Nils Berg",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007008",
@@ -2947,6 +3004,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000901",
+								"assigneeName": "Rae Okafor",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007009",
@@ -2972,6 +3030,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000902",
+								"assigneeName": "Jun Park",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007010",
@@ -2997,6 +3056,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000903",
+								"assigneeName": "Ada Silva",
 								"blocked": true,
 							},
 							{
@@ -3047,6 +3107,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000424",
 								"cycleNumber": 24,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000904",
+								"assigneeName": "Nils Berg",
 							},
 						],
 						"results": [],
@@ -3262,6 +3323,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000425",
 								"cycleNumber": 25,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000901",
+								"assigneeName": "Rae Okafor",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007041",
@@ -3287,6 +3349,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000425",
 								"cycleNumber": 25,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000902",
+								"assigneeName": "Jun Park",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007042",
@@ -3312,6 +3375,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000425",
 								"cycleNumber": 25,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000903",
+								"assigneeName": "Ada Silva",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007043",
@@ -3337,6 +3401,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000425",
 								"cycleNumber": 25,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000904",
+								"assigneeName": "Nils Berg",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007044",
@@ -3362,6 +3427,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000425",
 								"cycleNumber": 25,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000901",
+								"assigneeName": "Rae Okafor",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007045",
@@ -3387,6 +3453,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000425",
 								"cycleNumber": 25,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000902",
+								"assigneeName": "Jun Park",
 							},
 						],
 						"results": [],
@@ -3530,6 +3597,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000426",
 								"cycleNumber": 26,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000901",
+								"assigneeName": "Rae Okafor",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007061",
@@ -3555,6 +3623,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000426",
 								"cycleNumber": 26,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000901",
+								"assigneeName": "Rae Okafor",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007062",
@@ -3580,6 +3649,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000426",
 								"cycleNumber": 26,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000902",
+								"assigneeName": "Jun Park",
 							},
 						],
 						"results": [],
@@ -3760,6 +3830,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000422",
 								"cycleNumber": 22,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000903",
+								"assigneeName": "Ada Silva",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007051",
@@ -3785,6 +3856,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000422",
 								"cycleNumber": 22,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000904",
+								"assigneeName": "Nils Berg",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007052",
@@ -3810,6 +3882,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000422",
 								"cycleNumber": 22,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000901",
+								"assigneeName": "Rae Okafor",
 							},
 							{
 								"id": "00000000-0000-4000-8000-000000007053",
@@ -3835,6 +3908,7 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 								"cycleId": "00000000-0000-4000-8000-000000000422",
 								"cycleNumber": 22,
 								"assigneeAccountId": "00000000-0000-4000-8000-000000000902",
+								"assigneeName": "Jun Park",
 							},
 						],
 						"results": [],
