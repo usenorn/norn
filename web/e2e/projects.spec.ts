@@ -41,7 +41,7 @@ test("the sidebar points a team at its own address, and marks only that entry", 
 
 	const sidebar = page.getByRole("complementary");
 
-	await sidebar.getByRole("link", { name: "Projects" }).nth(1).click();
+	await sidebar.locator(`a[href$="/teams/${fixture().teamKey}/projects"]`).click();
 
 	await expect(page).toHaveURL(new RegExp(`/teams/${fixture().teamKey}/projects$`));
 	await expect(sidebar.getByRole("link", { name: "Projects" }).first()).not.toHaveAttribute(

@@ -59,7 +59,11 @@ test("a refused property goes back, and the reason is brought into view", async 
 
 	const priority = page.locator('button[data-property="Priority"]').first();
 
-	await expect(priority).toHaveAccessibleName("Priority: Low");
+	await expect(priority).toHaveAccessibleName(/^Priority: /);
+
+	const before = (await priority.getAttribute("aria-label")) ?? "";
+	const other = before === "Priority: Urgent" ? "Low" : "Urgent";
+
 	await page.route("**/v1/workspaces/*/issues/*", async (route) => {
 		if (route.request().method() !== "PATCH") return route.continue();
 
@@ -70,8 +74,8 @@ test("a refused property goes back, and the reason is brought into view", async 
 		});
 	});
 
-	await choose(page, "Priority", "Urgent");
+	await choose(page, "Priority", other);
 
 	await expect(page.getByText("You do not have permission to change this issue.")).toBeInViewport();
-	await expect(priority).toHaveAccessibleName("Priority: Low");
+	await expect(priority).toHaveAccessibleName(before);
 });
