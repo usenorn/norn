@@ -16,7 +16,9 @@
 	import { withSlot } from "#lib/account/accounts.js";
 	import { Tentative } from "#lib/api/tentative.svelte.js";
 	import { Turns } from "#lib/api/turns.js";
-	import { showSuccess } from "#lib/toast/toasts.js";
+	import { keepsFocus } from "#lib/keep-focus.js";
+	import { presence } from "#lib/presence.js";
+	import { showFailure, showSuccess } from "#lib/toast/toasts.js";
 	import {
 		memberFailure,
 		memberFailureMessage,
@@ -48,20 +50,27 @@
 
 	const changes = new Tentative<Change>();
 	const turns = new Turns();
+	const present = presence();
 
-	let refused = $state.raw<MemberFailure | null>(null);
+	type Refused = { accountId: string; failure: MemberFailure };
+
+	let refused = $state.raw<Refused | null>(null);
 	let choosing = $state(false);
 
 	const members = $derived(
 		changes.over(roster).reduce((held, change) => change(held), membersOf(roster))
 	);
-	const shown = $derived(refused ?? failure);
+	const homeless = $derived(
+		refused !== null && !members.some((member) => member.accountId === refused?.accountId)
+	);
+	const shown = $derived(homeless ? (refused?.failure ?? null) : failure);
 	const locked = $derived(archived || readOnly);
 
 	async function act(
 		change: Change,
 		accountId: string,
-		run: () => Promise<ApiResult<unknown>>
+		run: () => Promise<ApiResult<unknown>>,
+		missed: string
 	): Promise<boolean> {
 		const id = changes.begin(change);
 
@@ -78,52 +87,66 @@
 		}
 
 		changes.drop(id);
-		refused = memberFailure(outcome);
+
+		const failed = memberFailure(outcome);
+
+		if (present.here) refused = { accountId, failure: failed };
+		else showFailure(`${missed} ${memberFailureMessage(failed)}`);
 
 		return false;
 	}
 
-	function join(member: TeamMember): Promise<boolean> {
+	function join(member: TeamMember, target: { id: string; name: string }): Promise<boolean> {
+		const { id: workspaceId } = workspace;
+
 		return act(
 			(held) => [...held.filter((other) => other.accountId !== member.accountId), member],
 			member.accountId,
 			() =>
 				api.POST("/workspaces/{workspaceId}/teams/{teamId}/members", {
-					params: { path: { workspaceId: workspace.id, teamId: team.id } },
+					params: { path: { workspaceId, teamId: target.id } },
 					body: { accountId: member.accountId },
-				})
+				}),
+			`${member.displayName} is not on ${target.name}.`
 		);
 	}
 
 	async function add(candidate: Membership) {
 		const displayName = memberName(candidate);
-		const joined = await join({
-			teamId: team.id,
-			accountId: candidate.accountId,
-			displayName,
-			email: candidate.email ?? "",
-		});
+		const target = { id: team.id, name: team.name };
+		const joined = await join(
+			{
+				teamId: target.id,
+				accountId: candidate.accountId,
+				displayName,
+				email: candidate.email ?? "",
+			},
+			target
+		);
 
-		if (joined) showSuccess(`Added ${displayName} to ${team.name}`);
+		if (joined) showSuccess(`Added ${displayName} to ${target.name}`);
 	}
 
 	async function remove(member: TeamMember) {
+		const target = { id: team.id, name: team.name };
+		const { id: workspaceId } = workspace;
 		const left = await act(
 			(held) => held.filter((other) => other.accountId !== member.accountId),
 			member.accountId,
 			() =>
 				api.DELETE("/workspaces/{workspaceId}/teams/{teamId}/members/{accountId}", {
 					params: {
-						path: { workspaceId: workspace.id, teamId: team.id, accountId: member.accountId },
+						path: { workspaceId, teamId: target.id, accountId: member.accountId },
 					},
-				})
+				}),
+			`${member.displayName} is still on ${target.name}.`
 		);
 
 		if (!left) return;
 
-		showSuccess(`Removed ${member.displayName} from ${team.name}`, {
+		showSuccess(`Removed ${member.displayName} from ${target.name}`, {
 			action: "Undo",
-			onaction: () => void join(member),
+			onaction: () => void join(member, target),
 		});
 	}
 
@@ -133,13 +156,7 @@
 	}
 </script>
 
-<div class="flex flex-col gap-4">
-	{#if shown && !choosing}
-		<Notice variant="destructive" title="Couldn’t update team membership">
-			{memberFailureMessage(shown)}
-		</Notice>
-	{/if}
-
+<div class="flex flex-col gap-4" {@attach keepsFocus}>
 	{#if roster.kind === "loading"}
 		<Skeleton class="h-20" aria-busy="true" />
 	{:else if roster.kind === "unavailable"}
@@ -149,7 +166,14 @@
 	{:else}
 		<ul class="flex flex-col rounded-lg border border-line-default" aria-live="polite">
 			{#each members as member (member.accountId)}
-				<MemberRow accountId={member.accountId} name={member.displayName} email={member.email}>
+				<MemberRow
+					accountId={member.accountId}
+					name={member.displayName}
+					email={member.email}
+					failure={refused?.accountId === member.accountId
+						? memberFailureMessage(refused.failure)
+						: null}
+				>
 					{#if !locked}
 						<Button
 							variant="ghost"
@@ -163,6 +187,12 @@
 				</MemberRow>
 			{/each}
 		</ul>
+	{/if}
+
+	{#if shown && !choosing}
+		<Notice variant="destructive" title="Couldn’t update team membership">
+			{memberFailureMessage(shown)}
+		</Notice>
 	{/if}
 
 	{#if !locked && roster.kind !== "unavailable"}
@@ -186,7 +216,7 @@
 
 		{#if refused}
 			<Notice variant="destructive" title="Couldn’t update team membership">
-				{memberFailureMessage(refused)}
+				{memberFailureMessage(refused.failure)}
 			</Notice>
 		{/if}
 
