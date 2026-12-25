@@ -903,7 +903,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("http.write_timeout", 30*time.Second)
 	v.SetDefault("http.idle_timeout", 120*time.Second)
 	v.SetDefault("http.request_timeout", 25*time.Second)
-	v.SetDefault("http.shutdown_timeout", 20*time.Second)
+	v.SetDefault("http.shutdown_timeout", 28*time.Second)
 	v.SetDefault("http.max_request_bytes", int64(4<<20))
 	v.SetDefault("http.server_timing", false)
 

@@ -91,7 +91,7 @@ func (a *App) Run(ctx context.Context) error {
 	}
 
 	if err := server.Shutdown(shutdownCtx); err != nil {
-		return fmt.Errorf("drain http server: %w", err)
+		return errors.Join(fmt.Errorf("drain http server: %w", err), server.Close())
 	}
 
 	return <-serving
