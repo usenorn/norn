@@ -58,7 +58,9 @@ test("saved views reorder, rename and leave at once, and come back when refused"
 	);
 	await choose(page, second, "Remove");
 	await page.getByRole("button", { name: "Remove view" }).click();
-	await expect(page.getByText("Couldn’t update the saved view")).toBeVisible();
+	await expect(
+		main.getByRole("listitem").filter({ hasText: second }).getByText("Couldn’t update the saved view")
+	).toBeVisible();
 	await expect(main.getByRole("link", { name: second })).toBeVisible();
 
 	await page.unrouteAll({ behavior: "wait" });
@@ -72,6 +74,28 @@ test("saved views reorder, rename and leave at once, and come back when refused"
 	await page.reload();
 	await expect(main.getByRole("link", { name: `${first} renamed` })).toBeVisible();
 	await expect(main.getByRole("link", { name: second })).toHaveCount(0);
+});
+
+test("a view being renamed keeps its words when the list is read again", async ({ page }) => {
+	const name = `Renaming ${Date.now()}`;
+
+	await saveView(page, name);
+	await saveView(page, `${name} beside`);
+	await page.goto(at("/views"));
+	await page.waitForLoadState("networkidle");
+	await choose(page, name, "Edit");
+
+	const field = page.getByRole("textbox", { name: "Name", exact: true });
+
+	await expect(field).toHaveValue(name);
+	await field.fill("Half a name");
+
+	const read = page.waitForResponse((answer) => answer.url().includes("__data.json"));
+
+	await choose(page, `${name} beside`, "Move up");
+	await read;
+	await page.waitForLoadState("networkidle");
+	await expect(field).toHaveValue("Half a name");
 });
 
 test("the list beside an opened issue is there before the server sends it again", async ({ page }) => {

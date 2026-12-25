@@ -8,6 +8,7 @@
 	import Retry from "#lib/components/norn/retry.svelte";
 	import PageBar from "#lib/components/norn/page-bar.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
+	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { invalidate } from "#lib/api/invalidate.js";
 	import { keys } from "#lib/api/keys.js";
@@ -39,7 +40,7 @@
 		viewFailureMessage,
 		viewPath,
 		viewsOf,
-		readViewFailure,
+		viewFailureOf,
 		type SavedView,
 		type ViewFailure,
 		type ViewListing,
@@ -47,6 +48,7 @@
 	import { workspacePath } from "#lib/workspace/navigation.js";
 	import { viewsPreviewStates } from "./preview";
 	import type { PageProps } from "./$types";
+	import { keepsFocus } from "#lib/keep-focus.js";
 	import { showSuccess } from "#lib/toast/toasts.js";
 
 	const formId = "saved-view-form";
@@ -60,7 +62,7 @@
 		import.meta.env.DEV ? viewsPreviewStates[page.url.searchParams.get("state") ?? ""] : undefined
 	);
 
-	let localFailure = $state<ViewFailure | null>(null);
+	let refused = $state.raw<{ viewId: string; failure: ViewFailure } | null>(null);
 
 	const slug = $derived(data.workspace.slug);
 
@@ -86,8 +88,9 @@
 		SPA: true,
 		validators: zod4Client(viewSchema),
 		resetForm: false,
+		invalidateAll: false,
 		onSubmit: () => {
-			localFailure = null;
+			refused = null;
 		},
 		onUpdate: async ({ form: pending }) => {
 			const view = editing;
@@ -107,13 +110,12 @@
 			});
 
 			if (outcome.kind !== "done") {
-				const refused: ViewFailure =
-					outcome.kind === "refused" ? readViewFailure(outcome.problem) : { kind: "unavailable" };
+				const failed = viewFailureOf(outcome);
 
-				if (refused.kind === "team_required") {
-					setError(pending, "teamId", viewFailureMessage(refused));
+				if (failed.kind === "team_required") {
+					setError(pending, "teamId", viewFailureMessage(failed));
 				} else {
-					setMessage(pending, refused);
+					setMessage(pending, failed);
 				}
 
 				return;
@@ -129,11 +131,16 @@
 
 	const { form: formData, enhance, submitting, message } = form;
 
-	const failure = $derived<ViewFailure | null>(preview?.failure ?? localFailure);
+	const homeless = $derived(
+		refused !== null && !views.some((view) => view.id === refused?.viewId)
+	);
+	const failure = $derived<ViewFailure | null>(
+		preview?.failure ?? (homeless ? (refused?.failure ?? null) : null)
+	);
 	const busy = $derived(working !== "" || $submitting);
 
 	function clearFailure() {
-		localFailure = null;
+		refused = null;
 		message.set(undefined);
 	}
 
@@ -160,15 +167,24 @@
 		return `${next.pathname}${next.search}`;
 	}
 
-	$effect(() => {
-		const view = editing;
-		if (!view) return;
+	const openedId = $derived(editing?.id ?? "");
+	let filledId = "";
 
-		formData.set(
-			{ name: view.name, sharing: view.sharing, teamId: view.teamId ?? "" },
-			{ taint: false }
-		);
+	$effect(() => {
+		if (editingId === "") filledId = "";
+		if (openedId === "" || openedId === filledId) return;
+
+		filledId = openedId;
+		untrack(fill);
 	});
+
+	function fill() {
+		if (!editing) return;
+
+		const { name, sharing, teamId } = editing;
+
+		formData.set({ name, sharing, teamId: teamId ?? "" }, { taint: false });
+	}
 
 	function keep(change: (views: SavedView[]) => SavedView[]) {
 		changes.settle(changes.begin(change), data.views);
@@ -176,6 +192,7 @@
 	}
 
 	async function perform(
+		viewId: string,
 		change: (views: SavedView[]) => SavedView[],
 		run: () => Promise<ApiResult<unknown>>
 	): Promise<boolean> {
@@ -184,8 +201,7 @@
 
 		if (outcome.kind !== "done") {
 			changes.drop(id);
-			localFailure =
-				outcome.kind === "refused" ? readViewFailure(outcome.problem) : { kind: "unavailable" };
+			refused = { viewId, failure: viewFailureOf(outcome) };
 
 			return false;
 		}
@@ -204,6 +220,7 @@
 		clearFailure();
 
 		const removed = perform(
+			view.id,
 			(held) => held.filter((each) => each.id !== view.id),
 			() =>
 				api.DELETE("/workspaces/{workspaceId}/saved-views/{savedViewId}", {
@@ -227,6 +244,7 @@
 		clearFailure();
 
 		await perform(
+			view.id,
 			(held) => arranged(held, savedViewIds),
 			() =>
 				api.PUT("/workspaces/{workspaceId}/saved-views/order", {
@@ -272,6 +290,7 @@
 	<div class="flex-1 overflow-auto">
 		<div
 			class={indexBody({ layout: "collection" })}
+			{@attach keepsFocus}
 		>
 
 			{#if failure}
@@ -287,7 +306,7 @@
 					<SupportingText>
 						We could not load your saved views. Nothing changed &mdash; wait a moment and try again.
 					</SupportingText>
-					<Retry />
+					<Retry source={keys.views(data.workspace.id)} />
 				</div>
 			{:else if listing.kind === "empty"}
 				<div class="flex flex-col items-center gap-3 py-10 text-center">
@@ -345,6 +364,14 @@
 									/>
 								</div>
 							</div>
+
+							{#if refused?.viewId === view.id}
+								<div class="px-4 pb-3">
+									<Notice variant="destructive" title="Couldn’t update the saved view">
+										{viewFailureMessage(refused.failure)}
+									</Notice>
+								</div>
+							{/if}
 
 							{#if editing?.id === view.id}
 								<div class="flex flex-col gap-4 border-t border-line-subtle bg-paper-2 px-3 py-4">
@@ -421,7 +448,7 @@
 										{/if}
 									</form>
 									<div class="flex flex-wrap gap-2">
-										<Button type="submit" form={formId} size="sm" disabled={busy}>
+										<Button type="submit" form={formId} size="sm" loading={$submitting} disabled={busy}>
 											{$submitting ? "Saving" : "Save changes"}
 										</Button>
 										<Button variant="secondary" size="sm" disabled={busy} onclick={closePanels}>
