@@ -2,35 +2,48 @@ const locale = "en-GB";
 
 const dayMs = 86_400_000;
 
+const monthDay = { month: "short", day: "numeric" } as const;
+const yearMonthDay = { year: "numeric", ...monthDay } as const;
+const clock = { hour: "2-digit", minute: "2-digit" } as const;
+const isoDate = { year: "numeric", month: "2-digit", day: "2-digit" } as const;
+
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+function formatterOf(
+	language: string,
+	timezone: string,
+	options: Intl.DateTimeFormatOptions
+): Intl.DateTimeFormat {
+	const key = `${language} ${timezone} ${JSON.stringify(options)}`;
+	const held = formatters.get(key);
+
+	if (held) return held;
+
+	const made = new Intl.DateTimeFormat(language, { ...options, timeZone: timezone });
+
+	formatters.set(key, made);
+
+	return made;
+}
+
 function parts(instant: string, timezone: string, options: Intl.DateTimeFormatOptions): string {
-	return new Date(instant).toLocaleString(locale, { ...options, timeZone: timezone });
+	return formatterOf(locale, timezone, options).format(new Date(instant));
 }
 
 export function onDate(instant: string, timezone: string): string {
-	return parts(instant, timezone, { year: "numeric", month: "short", day: "numeric" });
+	return parts(instant, timezone, yearMonthDay);
 }
 
 export function onDateAndTime(instant: string, timezone: string): string {
-	return parts(instant, timezone, {
-		month: "short",
-		day: "numeric",
-		hour: "2-digit",
-		minute: "2-digit",
-	});
+	return parts(instant, timezone, { ...monthDay, ...clock });
 }
 
 export function onFullDateAndTime(instant: string, timezone: string): string {
-	return parts(instant, timezone, {
-		year: "numeric",
-		month: "short",
-		day: "numeric",
-		hour: "2-digit",
-		minute: "2-digit",
-	});
+	return parts(instant, timezone, { ...yearMonthDay, ...clock });
 }
 
 export function atClock(instant: string, timezone: string): string {
-	return parts(instant, timezone, { hour: "2-digit", minute: "2-digit", hour12: false });
+	return parts(instant, timezone, { ...clock, hour12: false });
 }
 
 export function onMonth(instant: string, timezone: string): string {
@@ -79,11 +92,7 @@ export function onDayMonth(instant: string, now: string, timezone: string): stri
 	const year = { year: "numeric" } as const;
 	const sameYear = parts(instant, timezone, year) === parts(now, timezone, year);
 
-	return parts(
-		instant,
-		timezone,
-		sameYear ? { month: "short", day: "numeric" } : { year: "numeric", month: "short", day: "numeric" }
-	);
+	return parts(instant, timezone, sameYear ? monthDay : yearMonthDay);
 }
 
 export function dueLabel(
@@ -129,23 +138,11 @@ export function overdue(due: string | undefined, now: string, timezone: string):
 function onDueDate(due: string, today: string): string {
 	const sameYear = due.slice(0, 4) === today.slice(0, 4);
 
-	return new Date(`${due}T00:00:00Z`).toLocaleString(locale, {
-		...(sameYear ? {} : { year: "numeric" }),
-		month: "short",
-		day: "numeric",
-		timeZone: "UTC",
-	});
+	return parts(`${due}T00:00:00Z`, "UTC", sameYear ? monthDay : yearMonthDay);
 }
 
 export function calendarDate(instant: string, timezone: string): string {
-	const parts = new Intl.DateTimeFormat("en-CA", {
-		year: "numeric",
-		month: "2-digit",
-		day: "2-digit",
-		timeZone: timezone,
-	}).format(new Date(instant));
-
-	return parts;
+	return formatterOf("en-CA", timezone, isoDate).format(new Date(instant));
 }
 
 export function clockHour(instant: string, timezone: string): number {
@@ -162,15 +159,11 @@ export function instantAt(date: string, hour: number, timezone: string): string 
 const hourMs = 3_600_000;
 
 function wallClock(instant: number, timezone: string): number {
-	const parts = new Intl.DateTimeFormat("en-CA", {
-		year: "numeric",
-		month: "2-digit",
-		day: "2-digit",
-		hour: "2-digit",
-		minute: "2-digit",
+	const parts = formatterOf("en-CA", timezone, {
+		...isoDate,
+		...clock,
 		second: "2-digit",
 		hourCycle: "h23",
-		timeZone: timezone,
 	}).formatToParts(new Date(instant));
 	const read = (type: Intl.DateTimeFormatPartTypes) =>
 		parts.find((part) => part.type === type)?.value ?? "00";
@@ -187,20 +180,11 @@ export function shiftDays(date: string, days: number): string {
 }
 
 export function onCalendarDate(date: string): string {
-	return new Date(`${date}T00:00:00Z`).toLocaleString(locale, {
-		month: "short",
-		day: "numeric",
-		timeZone: "UTC",
-	});
+	return parts(`${date}T00:00:00Z`, "UTC", monthDay);
 }
 
 export function onCalendarDay(date: string): string {
-	return new Date(`${date}T00:00:00Z`).toLocaleString(locale, {
-		year: "numeric",
-		month: "short",
-		day: "numeric",
-		timeZone: "UTC",
-	});
+	return parts(`${date}T00:00:00Z`, "UTC", yearMonthDay);
 }
 
 export function cycleWindow(startsOn: string, endsOn: string): string {
