@@ -194,6 +194,7 @@
 	import LabelPicker from "#lib/labels/label-picker.svelte";
 	import { attempt, outcomeLine, retryLine, unknownLine, type ApiResult, type Outcome } from "#lib/api/attempt.js";
 	import { Overlay } from "#lib/api/overlay.svelte.js";
+	import { Turns } from "#lib/api/turns.js";
 	import { Pending } from "#lib/api/pending.svelte.js";
 	import { coalesced } from "#lib/api/coalesced.js";
 	import { issueActivity } from "#lib/activity/issue-activity.remote.js";
@@ -1429,6 +1430,9 @@
 		});
 	}
 
+	const reactions = new Turns();
+	const lastReaction = new Map<string, number>();
+
 	async function react(
 		commentId: string,
 		reaction: CommentReaction,
@@ -1440,9 +1444,15 @@
 
 		const path = { workspaceId, issueId: issue.id, commentId, reaction };
 
-		const refusal = await pending.once(`react:${commentId}:${reaction}`, async () => {
+		const key = `${commentId}:${reaction}`;
+		const turn = (lastReaction.get(key) ?? 0) + 1;
+		const latest = () => lastReaction.get(key) === turn;
+
+		lastReaction.set(key, turn);
+		hear(withReaction(held, reaction, accountId, on));
+
+		return reactions.take(key, async () => {
 			const outcome = await attempt({
-				optimistic: () => hear(withReaction(held, reaction, accountId, on)),
 				run: () =>
 					on
 						? api.PUT(
@@ -1454,6 +1464,8 @@
 								{ params: { path } }
 							),
 			});
+
+			if (!latest()) return null;
 
 			if (outcome.kind === "done") {
 				hear(outcome.value);
@@ -1467,8 +1479,6 @@
 
 			return outcomeLine(outcome, commentFailureMessage(readCommentFailure(problemOf(outcome))));
 		});
-
-		return refusal ?? null;
 	}
 
 	async function moreComments(): Promise<void> {

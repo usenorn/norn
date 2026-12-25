@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { at, fixture } from "./fixture";
-import { undo } from "./queues";
+import { hold, raised, undo, writeAs } from "./queues";
 
 const origin = `http://localhost:${process.env.NORN_PREVIEW_PORT ?? 4173}`;
 const headers = { origin, referer: `${origin}/` };
@@ -62,6 +62,8 @@ test("a comment, a reaction to it and its removal each settle without reloading 
 	);
 	expect(reads).toEqual([]);
 
+	const id = await comment.getAttribute("id");
+
 	await refuse(page, "**/reactions/*", "DELETE");
 	await comment.getByRole("button", { name: "Agree (1)" }).click();
 	await expect(comment.getByRole("alert")).toBeVisible();
@@ -70,15 +72,47 @@ test("a comment, a reaction to it and its removal each settle without reloading 
 	await comment.getByRole("button", { name: "Delete" }).click();
 	await expect(comment).toHaveCount(1);
 	await page.getByRole("button", { name: "Delete comment" }).click();
-	await expect(page.getByText("This comment was deleted.")).toBeVisible();
+	await expect(page.locator(`#${id}`)).toContainText("This comment was deleted.");
 	await expect(comment).toHaveCount(0);
 });
 
-test("an unlinked issue leaves at once and undo brings it back", async ({ page }) => {
-	const other = fixture().issues[1];
+test("a reaction taken back while it is still saving ends up off", async ({ page }) => {
+	const said = `Quick ${Date.now()}`;
 
-	await write(page, "post", issuePath(0, "/relations"), { kind: "relates_to", issueId: other.id });
-	await page.goto(at(`/issues/${fixture().issues[0].reference}`));
+	await write(page, "post", issuePath(2, "/comments"), { body: said });
+
+	await page.goto(at(`/issues/${fixture().issues[2].reference}`));
+
+	const comment = page.locator("li[id^='comment-']").filter({ hasText: said });
+	const release = await hold(page, /\/reactions\/up$/);
+	const agreed = comment.getByRole("button", { name: "Agree (1)" });
+
+	await comment.getByRole("button", { name: "React" }).click();
+	await page.getByRole("menuitem", { name: /Agree/ }).click();
+	await expect(agreed).toBeVisible();
+	await agreed.click();
+	await expect(agreed).toHaveCount(0);
+
+	const removed = page.waitForResponse((answer) => answer.request().method() === "DELETE");
+
+	release();
+	expect((await removed).ok()).toBe(true);
+	await expect(agreed).toHaveCount(0);
+	await page.reload();
+	await expect(comment).toBeVisible();
+	await expect(agreed).toHaveCount(0);
+});
+
+test("an unlinked issue leaves at once and undo brings it back", async ({ page }) => {
+	const stamp = Date.now();
+	const subject = await raised(page, `Linked ${stamp}`);
+	const other = await raised(page, `Counterpart ${stamp}`);
+
+	await writeAs(page, "post", `/issues/${subject.id}/relations`, {
+		kind: "relates_to",
+		issueId: other.id,
+	});
+	await page.goto(at(`/issues/${subject.reference}`));
 
 	const unlink = page.getByRole("button", { name: `Unlink ${other.reference}` });
 
@@ -93,12 +127,14 @@ test("an unlinked issue leaves at once and undo brings it back", async ({ page }
 });
 
 test("an answer that could not be saved keeps what was written", async ({ page }) => {
-	await write(page, "post", issuePath(3, "/questions"), {
+	const subject = await raised(page, `Questioned ${Date.now()}`);
+
+	await writeAs(page, "post", `/issues/${subject.id}/questions`, {
 		question: "Which ledger is authoritative?",
 		default: "The billing one",
 	});
 	await refuse(page, "**/questions/*/answer", "POST");
-	await page.goto(at(`/issues/${fixture().issues[3].reference}`));
+	await page.goto(at(`/issues/${subject.reference}`));
 
 	await page.getByRole("button", { name: "Answer this" }).click();
 
@@ -146,7 +182,8 @@ test("a file waiting on the main comment survives a reply being posted", async (
 	await comment.getByRole("textbox").click();
 	await page.keyboard.type("Answering first");
 	await comment.getByRole("button", { name: "Reply", exact: true }).last().click();
-	await expect(page.getByText("Answering first")).toBeVisible();
+	await expect(comment.getByRole("textbox")).toHaveCount(0);
+	await expect(comment.getByText("Answering first")).toBeVisible();
 	await expect(waiting).toBeVisible();
 });
 
