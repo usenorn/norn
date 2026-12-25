@@ -111,7 +111,6 @@
 			report: { ...base.report, issues: moves.over(base.report.issues) },
 		};
 	});
-	const progress = $derived(preview?.progress ?? data.progress);
 	const states = $derived(preview?.states ?? data.states);
 	const teamRoster = $derived(rosterFor(preview?.teamMembers ?? data.teamMembers));
 	const roster = $derived(membersOf(teamRoster));
@@ -132,6 +131,12 @@
 
 	const results = $derived(ready ? cycleResults(ready.report) : undefined);
 	const counts = $derived(results ? cycleCounts(results) : undefined);
+	const progress = $derived({
+		complete: counts?.done ?? 0,
+		active: counts?.inFlight ?? 0,
+		notStarted: counts?.notStarted ?? 0,
+		abandoned: counts?.dropped ?? 0,
+	});
 	const groups = $derived(results ? cycleGroups(results) : []);
 	const risks = $derived(results ? cycleRisks(results) : []);
 	const unfinished = $derived(results ? unfinishedIssues(results) : []);
@@ -176,7 +181,7 @@
 		if (readOnly) return;
 
 		const issue = cursor.row;
-		const state = issue && nthState(states ?? [], issue.teamId, nth);
+		const state = issue && nthState(states, issue.teamId, nth);
 
 		if (issue && state) void moves.move(issue, state);
 	}
@@ -591,7 +596,7 @@
 				</Metadata>
 
 				<div class="ml-auto flex items-center gap-2">
-					{#if progress && results?.kind === "live"}
+					{#if results?.kind === "live"}
 						<ProgressBar {progress} class="hidden lg:inline-flex" />
 					{/if}
 					{#if ready}
@@ -880,7 +885,7 @@
 							<Metadata>Scope</Metadata>
 							<ScopeBar
 								class="flex-1"
-								progress={{ complete: counts.done, active: counts.inFlight, notStarted: counts.notStarted, abandoned: counts.dropped }}
+								{progress}
 								label="{counts.done}/{counts.scope} done{results.kind === 'unrecorded' ? ' today' : ''}"
 							/>
 						</div>

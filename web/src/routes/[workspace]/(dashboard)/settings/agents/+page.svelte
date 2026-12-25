@@ -79,7 +79,7 @@
 	const teams = $derived(preview?.teams ?? data.teams);
 	const grantable = $derived(preview?.grantable ?? data.grantable);
 	const projects = $derived(preview?.projects ?? data.projects);
-	const mayOpenToWorkspace = $derived(preview?.mayOpenToWorkspace ?? data.mayOpenToWorkspace);
+	const mayOpenToWorkspace = $derived(preview?.mayOpenToWorkspace ?? data.members.some((joined) => joined.accountId === data.member.id && joined.role === "admin"));
 	const docHolds = $derived(preview?.docHolds !== undefined ? preview.docHolds : data.docHolds);
 	const projectNames = $derived(new Map(projects.map((project) => [project.id, project.name])));
 	const allAgents = $derived(

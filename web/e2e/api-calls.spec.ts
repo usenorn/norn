@@ -11,8 +11,6 @@ const settledAfterMs = 700;
 const ordinaryCalls = 6;
 const issueCalls = 19;
 const projectCalls = 11;
-const cycleCalls = 7;
-const agentsCalls = 7;
 
 type Handled = { correlation_id: string; method: string; path: string };
 
@@ -29,7 +27,7 @@ const screens: Record<string, { path: () => string; calls?: number }> = {
 	projects: { path: () => "/projects" },
 	"a project": { path: () => "/projects/billing", calls: projectCalls },
 	cycles: { path: () => made.cycles },
-	"a cycle": { path: () => made.cycle, calls: cycleCalls },
+	"a cycle": { path: () => made.cycle },
 	docs: { path: () => "/docs" },
 	"a doc": { path: () => made.doc },
 	memories: { path: () => "/memories" },
@@ -39,7 +37,7 @@ const screens: Record<string, { path: () => string; calls?: number }> = {
 	members: { path: () => "/settings/members" },
 	teams: { path: () => "/settings/teams" },
 	labels: { path: () => "/settings/labels" },
-	agents: { path: () => "/settings/agents", calls: agentsCalls },
+	agents: { path: () => "/settings/agents" },
 	runners: { path: () => "/settings/runners" },
 	"source control": { path: () => "/settings/source-control" },
 	roadmap: { path: () => "/settings/roadmap" },

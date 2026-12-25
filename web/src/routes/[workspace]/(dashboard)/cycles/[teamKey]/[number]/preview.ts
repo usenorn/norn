@@ -1,11 +1,9 @@
 import type { CycleDetail } from "#lib/cycles/cycles.js";
-import type { IssueProgress } from "#lib/issues/board.js";
 import type { TeamMember } from "#lib/team/members.js";
 import type { WorkflowState } from "#lib/team/states.js";
 
 export type CyclePreview = {
 	detail: CycleDetail;
-	progress?: IssueProgress;
 	states?: WorkflowState[];
 	teamMembers?: TeamMember[];
 	now?: string;
@@ -241,7 +239,6 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 					"previous": { "frozen": true, "complete": 10, "carriedOn": 1 },
 					"nextNumber": null,
 				},
-				"progress": { "notStarted": 6, "active": 0, "complete": 0, "abandoned": 0 },
 				"states": [
 					{
 						"id": "00000000-0000-4000-8000-000000000301",
@@ -752,7 +749,6 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 					"previous": { "frozen": true, "complete": 10, "carriedOn": 1 },
 					"nextNumber": 25,
 				},
-				"progress": { "notStarted": 3, "active": 4, "complete": 5, "abandoned": 0 },
 				"states": [
 					{
 						"id": "00000000-0000-4000-8000-000000000301",
@@ -1307,7 +1303,6 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 					"previous": { "frozen": true, "complete": 10, "carriedOn": 1 },
 					"nextNumber": 25,
 				},
-				"progress": { "notStarted": 3, "active": 4, "complete": 5, "abandoned": 0 },
 				"states": [
 					{
 						"id": "00000000-0000-4000-8000-000000000301",
@@ -1881,7 +1876,6 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 					"previous": { "frozen": true, "complete": 10, "carriedOn": 1 },
 					"nextNumber": 25,
 				},
-				"progress": { "notStarted": 3, "active": 4, "complete": 5, "abandoned": 0 },
 				"states": [
 					{
 						"id": "00000000-0000-4000-8000-000000000301",
@@ -2063,7 +2057,6 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 					"previous": { "frozen": true, "complete": 10, "carriedOn": 1 },
 					"nextNumber": 25,
 				},
-				"progress": { "notStarted": 0, "active": 0, "complete": 0, "abandoned": 0 },
 				"states": [
 					{
 						"id": "00000000-0000-4000-8000-000000000301",
@@ -2674,7 +2667,6 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 					"previous": undefined,
 					"nextNumber": 24,
 				},
-				"progress": { "notStarted": 0, "active": 1, "complete": 10, "abandoned": 0 },
 				"states": [
 					{
 						"id": "00000000-0000-4000-8000-000000000301",
@@ -3192,7 +3184,6 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 					"previous": { "frozen": true, "complete": 10, "carriedOn": 1 },
 					"nextNumber": 25,
 				},
-				"progress": { "notStarted": 3, "active": 4, "complete": 5, "abandoned": 0 },
 				"states": [
 					{
 						"id": "00000000-0000-4000-8000-000000000301",
@@ -3492,7 +3483,6 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 					"previous": { "frozen": true, "complete": 10, "carriedOn": 1 },
 					"nextNumber": null,
 				},
-				"progress": { "notStarted": 6, "active": 0, "complete": 0, "abandoned": 0 },
 				"states": [
 					{
 						"id": "00000000-0000-4000-8000-000000000301",
@@ -3699,7 +3689,6 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 					"previous": { "frozen": true, "complete": 10, "carriedOn": 1 },
 					"nextNumber": null,
 				},
-				"progress": { "notStarted": 1, "active": 0, "complete": 2, "abandoned": 0 },
 				"states": [
 					{
 						"id": "00000000-0000-4000-8000-000000000301",
@@ -3947,7 +3936,6 @@ export const cyclePreviewStates: Record<string, CyclePreview> = import.meta.env.
 					"previous": undefined,
 					"nextNumber": 23,
 				},
-				"progress": { "notStarted": 0, "active": 0, "complete": 4, "abandoned": 0 },
 				"states": [
 					{
 						"id": "00000000-0000-4000-8000-000000000301",

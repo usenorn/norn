@@ -23,13 +23,11 @@ export const load: PageServerLoad = async ({ depends, route, locals, params, url
 
 	depends(keys.page(route.id));
 
-	const [{ workspace, member }, teams, projects, members] = await Promise.all([
+	const [{ workspace }, teams, projects] = await Promise.all([
 		scope.reach(),
 		scope.teams(),
 		scope.projects(),
-		scope.members(),
 	]);
-	depends(keys.members(workspace.id));
 	depends(keys.projects(workspace.id));
 	depends(keys.teams(workspace.id));
 	depends(keys.agents(workspace.id));
@@ -47,8 +45,6 @@ export const load: PageServerLoad = async ({ depends, route, locals, params, url
 	const docHolds = holds.data ?? null;
 	const reachable = (teams ?? []).filter((team) => team.status === "active");
 	const grantable = grants.data?.scopes ?? null;
-	const mayOpenToWorkspace =
-		members.find((joined) => joined.accountId === member.id)?.role === "admin";
 	const scopable = projects.filter((project) => !project.archived);
 
 	if (agents.error) {
@@ -56,7 +52,6 @@ export const load: PageServerLoad = async ({ depends, route, locals, params, url
 			form,
 			teams: reachable,
 			projects: scopable,
-			mayOpenToWorkspace,
 			grantable,
 			docHolds,
 			listing: {
@@ -70,7 +65,6 @@ export const load: PageServerLoad = async ({ depends, route, locals, params, url
 			form,
 			teams: reachable,
 			projects: scopable,
-			mayOpenToWorkspace,
 			grantable,
 			docHolds,
 			listing: { kind: "empty" } as AgentListing,
@@ -81,7 +75,6 @@ export const load: PageServerLoad = async ({ depends, route, locals, params, url
 		form,
 		teams: reachable,
 		projects: scopable,
-		mayOpenToWorkspace,
 		grantable,
 		docHolds,
 		listing: { kind: "ready", agents: agents.data } as AgentListing,

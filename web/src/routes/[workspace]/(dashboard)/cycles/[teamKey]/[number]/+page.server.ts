@@ -1,22 +1,16 @@
 import type { CycleDetail } from "#lib/cycles/cycles.js";
 import type { TeamMember } from "#lib/team/members.js";
 import { keys } from "#lib/api/keys.js";
-import type { IssueProgress } from "#lib/issues/board.js";
-import type { WorkflowState } from "#lib/team/states.js";
 import { cyclePreviewStates } from "./preview";
 import type { PageServerLoad } from "./$types";
 
 export type CyclePageData = {
 	detail: CycleDetail;
-	progress: IssueProgress | undefined;
-	states: WorkflowState[] | undefined;
 	teamMembers: TeamMember[] | undefined;
 };
 
 const unavailable: CyclePageData = {
 	detail: { kind: "unavailable" },
-	progress: undefined,
-	states: undefined,
 	teamMembers: undefined,
 };
 
@@ -43,8 +37,6 @@ export const load: PageServerLoad = async ({
 	if (import.meta.env.DEV && cyclePreviewStates[url.searchParams.get("state") ?? ""]) {
 		return {
 			detail: { kind: "loading" },
-			progress: undefined,
-			states: undefined,
 			teamMembers: undefined,
 		};
 	}
@@ -75,15 +67,9 @@ export const load: PageServerLoad = async ({
 
 	const previous = earlier.length > 0 ? earlier[0] : undefined;
 
-	const [report, progress, states, members, before] = await Promise.all([
+	const [report, members, before] = await Promise.all([
 		locals.api.GET("/workspaces/{workspaceId}/cycles/{cycleId}/report", {
 			params: { path: { workspaceId: workspace.id, cycleId: cycle.id } },
-		}),
-		locals.api.GET("/workspaces/{workspaceId}/issues/progress", {
-			params: { path: { workspaceId: workspace.id }, query: { cycleId: cycle.id } },
-		}),
-		locals.api.GET("/workspaces/{workspaceId}/teams/{teamId}/states", {
-			params: { path: { workspaceId: workspace.id, teamId: team.id } },
 		}),
 		locals.api.GET("/workspaces/{workspaceId}/teams/{teamId}/members", {
 			params: { path: { workspaceId: workspace.id, teamId: team.id } },
@@ -106,8 +92,6 @@ export const load: PageServerLoad = async ({
 			previous: before?.data,
 			nextNumber: later.length > 0 ? later[0].number : null,
 		},
-		progress: progress.data,
-		states: states.data,
 		teamMembers: members.data,
 	};
 };
