@@ -157,7 +157,7 @@ test("description history can be asked for again, and an old version is put back
 });
 
 test("a hidden properties panel comes back when one of its fields is asked for", async ({ page }) => {
-	const issue = await raise(page, `Hidden panel ${Date.now()}`);
+	const issue = fixture().issues[1];
 
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.goto(at(`/issues/${issue.reference}`));
@@ -177,7 +177,7 @@ test("a hidden properties panel comes back when one of its fields is asked for",
 });
 
 test("labels that were refused say so beside the field", async ({ page }) => {
-	const issue = await raise(page, `Labelled ${Date.now()}`);
+	const issue = fixture().issues[1];
 
 	await page.goto(at(`/issues/${issue.reference}`));
 	await page.getByRole("button", { name: "More on this issue" }).click();
