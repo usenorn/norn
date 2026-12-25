@@ -32,6 +32,7 @@
 
 	let query = $state("");
 	let found = $state.raw<Listed<Membership>>({ kind: "empty" });
+	let looking = $state(false);
 	let asked = 0;
 	let pause: ReturnType<typeof setTimeout> | undefined;
 
@@ -50,10 +51,12 @@
 
 		if (text === "") {
 			found = { kind: "empty" };
+			looking = false;
 
 			return;
 		}
 
+		looking = true;
 		if (found.kind !== "ready") found = { kind: "loading" };
 
 		pause = setTimeout(() => void look(text, turn), searchDebounceMs);
@@ -69,6 +72,7 @@
 
 		if (turn !== asked) return;
 
+		looking = false;
 		found =
 			outcome.kind === "done" ? taken(outcome.value.members, true) : { kind: "unavailable" };
 	}
@@ -88,16 +92,17 @@
 	/>
 
 	<div aria-live="polite">
-		{#if found.kind === "loading"}
+		{#if looking}
 			<SupportingText>Looking…</SupportingText>
-		{:else if found.kind === "unavailable"}
+		{/if}
+		{#if found.kind === "unavailable"}
 			<div class="flex flex-wrap items-center gap-2">
 				<SupportingText>We could not search just now.</SupportingText>
 				<Button variant="outline" size="sm" onclick={() => search(query)}>Try again</Button>
 			</div>
 		{:else if found.kind === "no_matches"}
 			<SupportingText>{@render nobody(query)}</SupportingText>
-		{:else if found.kind === "ready" && offered.length === 0}
+		{:else if found.kind === "ready" && offered.length === 0 && !looking}
 			<SupportingText>Everyone who matches is already here.</SupportingText>
 		{:else if found.kind === "ready"}
 			<RowGroup as="ul">

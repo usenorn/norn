@@ -272,6 +272,13 @@
 			: null;
 	}
 
+	function keepBeyondFirstPage(accountId: string, apply: (rows: Membership[]) => Membership[]) {
+		if (!membersOf(source).some((member) => member.accountId === accountId)) further.change(apply);
+	}
+
+	const changed = (accountId: string, change: Partial<Membership>) => (rows: Membership[]) =>
+		rows.map((held) => (held.accountId === accountId ? { ...held, ...change } : held));
+
 	async function changeRole(member: Membership, role: MembershipRole) {
 		if (role === member.role) return;
 
@@ -293,6 +300,7 @@
 
 		if (line !== null) return;
 
+		keepBeyondFirstPage(accountId, changed(accountId, { role }));
 		showSuccess(`${memberName(member)} is now ${roleLabels[role]}`, {
 			detail: "They see the change the next time they load a page.",
 		});
@@ -316,6 +324,7 @@
 
 		if (line !== null) return;
 
+		keepBeyondFirstPage(accountId, changed(accountId, { readsAudit }));
 		showSuccess(
 			readsAudit
 				? `${memberName(member)} can read the audit log.`
@@ -376,6 +385,9 @@
 
 		if (line !== null) return line;
 
+		keepBeyondFirstPage(member.accountId, (rows) =>
+			rows.filter((held) => held.accountId !== member.accountId)
+		);
 		removedId = member.accountId;
 		showSuccess(`${memberName(member)} was removed from ${workspace.name}`);
 		await closeRemoval();
