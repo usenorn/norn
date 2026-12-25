@@ -3,7 +3,7 @@
 	import Chisel from "#lib/components/norn/chisel.svelte";
 	import ActionGroup from "#lib/components/norn/action-group.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
-	import { tick, untrack } from "svelte";
+	import { onDestroy, tick, untrack } from "svelte";
 	import ChevronDown from "@lucide/svelte/icons/chevron-down";
 	import FileText from "@lucide/svelte/icons/file-text";
 	import ChevronRight from "@lucide/svelte/icons/chevron-right";
@@ -12,7 +12,7 @@
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
 	import { api } from "#lib/api/index.js";
 	import { attempt, type Outcome } from "#lib/api/attempt.js";
-	import { showFailure, showPending, showToast } from "#lib/toast/toasts.js";
+	import { showFailure, showPending, showSuccess, showToast } from "#lib/toast/toasts.js";
 	import UnassignedAvatar from "#lib/components/norn/unassigned-avatar.svelte";
 	import PersonAvatar from "#lib/components/norn/person-avatar.svelte";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
@@ -54,10 +54,12 @@
 		type NewIssueRefusal,
 	} from "./new-issue-schema";
 	import { useNewIssue } from "./new-issue.svelte";
-	import { DraftShelf, Writing } from "./draft-shelf.svelte";
+	import { outlivesPage } from "#lib/editor/keepalive.js";
+	import { draftFiles, DraftShelf, Writing } from "./draft-shelf.svelte";
 	import { TemplateShelf } from "./template-shelf.svelte";
 	import { templatesOf, type IssueTemplate } from "./templates";
 	import {
+		draftFields,
 		draftLabel,
 		worthKeeping,
 		type DraftFields,
@@ -129,7 +131,10 @@
 	let resumable = $state(false);
 	let opening = $state(0);
 	let filed = $state(false);
-	let closedWhileFiling = $state(false);
+	let draftParent = $state("");
+	let filing = $state.raw<Submission[]>([]);
+	let keeping = 0;
+	let gone = false;
 
 	const shelf = new DraftShelf(() => workspaceId);
 	const templateShelf = new TemplateShelf(() => workspaceId);
@@ -222,7 +227,6 @@
 	}
 	let coined = $state.raw<Label[]>([]);
 	let resuming = $state(false);
-	let intake = 0;
 	let describer = $state.raw<{
 		settle: (taskId: string, content: DocumentNode) => boolean;
 		abandon: (taskId: string) => void;
@@ -232,7 +236,7 @@
 	function takeFiles(files: File[]): string[] {
 		if (files.length === 0 || busy) return [];
 
-		const waiting = pendingFrom(files, () => `${(intake += 1)}`);
+		const waiting = pendingFrom(files, () => crypto.randomUUID());
 
 		setPending([...attaching, ...waiting]);
 
@@ -282,6 +286,7 @@
 		SPA: true,
 		validators: zod4Client(newIssueSchema),
 		resetForm: false,
+		invalidateAll: false,
 		onUpdate: async ({ form: pending, cancel }) => {
 			if (!pending.valid) return;
 
@@ -290,7 +295,7 @@
 				opening,
 				writing,
 				workspaceId,
-				parentId,
+				parentId: parentId ?? (draftParent || undefined),
 				consumer: onsettled,
 				files: attaching,
 				description: describing,
@@ -302,7 +307,7 @@
 			};
 
 			const mine = () => live === own;
-			const showing = () => own.opening === opening;
+			const showing = () => !gone && own.opening === opening;
 
 			own.running = true;
 			live = own;
@@ -311,13 +316,13 @@
 			filed = false;
 
 			if (!own.issue) {
-				const filing = openState ?? available.find((state) => state.isDefault);
+				const state = openState ?? available.find((candidate) => candidate.isDefault);
 				const draft =
-					team && filing
+					team && state
 						? draftIssue(own.key, pending.data, {
 								workspaceId,
 								team,
-								state: filing,
+								state,
 								labels: known,
 								assigneeName: assignee,
 								projects,
@@ -334,45 +339,31 @@
 
 				if (detached) {
 					live = null;
+					holding = { issue: null, running: false };
+					filed = true;
 					open = false;
+					cancel();
+					void fileApart(own, { ...pending.data }, chosenTemplateId).finally(settlePending);
+
+					return;
 				}
 
 				const outcome = await create(own, pending.data, chosenTemplateId);
 
-				settlePending?.();
 				own.running = false;
 
 				if (outcome.kind !== "done") {
-					const read = outcome.kind === "refused" ? readIssueFailure(outcome.problem) : undefined;
-					const refusal: NewIssueRefusal = {
-						message: read ? issueFailureMessage(read) : unknownCreate,
-						fields: read?.kind === "invalid" ? read.fields : [],
-						...(read ? {} : { retryKey: own.key }),
-					};
-					const input: NewIssuePrefill = {
-						...pending.data,
-						description: own.description,
-						templateId: chosenTemplateId,
-						draftId: own.writing.id,
-						refusal,
-					};
-					const kept =
-						detached && !showing() && (await shelf.keep(own.writing, draftFrom(input)));
+					const refusal = refusalOf(own, outcome);
 
-					own.settled = true;
-					announce(own, {
-						key: own.key,
-						kind: "refused",
-						failure: refusal.message,
-						kept,
-						...(detached && !kept ? { input } : {}),
-					});
-
-					if (!mine()) {
+					if (!showing()) {
+						await handBack(own, inputOf(own, pending.data, chosenTemplateId, refusal));
 						cancel();
 
 						return;
 					}
+
+					own.settled = true;
+					announce(own, { key: own.key, kind: "refused", failure: refusal.message });
 
 					live = null;
 					holding = { issue: null, running: false };
@@ -473,7 +464,12 @@
 			if (mine()) holding = { issue: own.issue, running: false };
 
 			if (own.files.length > 0) {
-				if (!mine()) {
+				if (!mine() || gone) {
+					settle(own);
+					showFailure(`${own.issue.reference} is missing files.`, {
+						detail: attachFailureMessage(own.files),
+						href: `/${workspace}/issues/${own.issue.reference}`,
+					});
 					cancel();
 
 					return;
@@ -485,7 +481,7 @@
 			}
 
 			if (showing()) {
-				filed = true;
+				filed = !pending.data.createMore;
 				if (writing === own.writing) writing = new Writing();
 			}
 
@@ -521,6 +517,99 @@
 		title: "Give the issue a title.",
 		dueOn: "Use a date like 2026-09-01.",
 	};
+
+	function refusalOf(
+		own: Submission,
+		outcome: Exclude<Outcome<DescribedIssue>, { kind: "done" }>
+	): NewIssueRefusal {
+		const read = outcome.kind === "refused" ? readIssueFailure(outcome.problem) : undefined;
+
+		return {
+			message: read ? issueFailureMessage(read) : unknownCreate,
+			fields: read?.kind === "invalid" ? read.fields : [],
+			...(read ? {} : { retryKey: own.key }),
+		};
+	}
+
+	function inputOf(
+		own: Submission,
+		data: NewIssueInput,
+		usedTemplateId: string,
+		refusal: NewIssueRefusal
+	): NewIssuePrefill {
+		return {
+			...data,
+			description: own.description,
+			templateId: usedTemplateId,
+			draftId: own.writing.id,
+			parentIssueId: own.parentId,
+			files: own.files,
+			refusal,
+		};
+	}
+
+	async function fileApart(own: Submission, data: NewIssueInput, usedTemplateId: string) {
+		filing = [...filing, own];
+
+		try {
+			const outcome = await create(own, data, usedTemplateId);
+
+			own.running = false;
+
+			if (outcome.kind !== "done") {
+				const refusal = refusalOf(own, outcome);
+				const input = inputOf(own, data, usedTemplateId, refusal);
+
+				if (gone || own.opening !== opening) {
+					await handBack(own, input);
+				} else {
+					own.settled = true;
+					announce(own, { key: own.key, kind: "refused", failure: refusal.message, input });
+				}
+
+				return;
+			}
+
+			own.issue = outcome.value;
+
+			const retired = retire(own.writing);
+
+			settle(own);
+			await retired;
+		} finally {
+			filing = filing.filter((other) => other !== own);
+		}
+	}
+
+	async function handBack(own: Submission, input: NewIssuePrefill) {
+		const failure = input.refusal?.message ?? unknownCreate;
+		const kept = await shelf.keep(own.writing, draftFrom(input), {
+			files: own.files,
+			workspaceId: own.workspaceId,
+		});
+
+		own.settled = true;
+		announce(own, { key: own.key, kind: "refused", failure, kept });
+
+		if (!kept) offerBack(failure, { ...input, draftId: own.writing.id });
+	}
+
+	function offerBack(message: string, input: NewIssuePrefill) {
+		showToast(message, {
+			tone: "failure",
+			detail: "It could not be kept in your drafts.",
+			duration: Number.POSITIVE_INFINITY,
+			action: "Reopen it",
+			onaction: async () => {
+				if (reopening.open) {
+					reopening.open = false;
+					await tick();
+				}
+
+				reopening.raise(input);
+			},
+		});
+	}
 
 	async function create(
 		own: Submission,
@@ -673,26 +762,9 @@
 	$effect(() => {
 		const justClosed = !open && wasOpen;
 
-		if (!justClosed) return;
+		if (!justClosed || filed) return;
 
-		if ($submitting) {
-			closedWhileFiling = true;
-
-			return;
-		}
-
-		void setAside();
-	});
-
-	$effect(() => {
-		if ($submitting || !closedWhileFiling) return;
-
-		const keep = !filed && !open;
-
-		closedWhileFiling = false;
-		filed = false;
-
-		if (keep) void setAside();
+		untrack(() => void setAside(standing));
 	});
 
 	function draftFrom(input: NewIssuePrefill): Omit<DraftFields, "draftId"> {
@@ -704,39 +776,120 @@
 			projectId: input.projectId,
 			cycleId: input.cycleId,
 			assigneeId: input.assigneeId,
+			parentIssueId: input.parentIssueId,
 			labelIds: input.labelIds,
 			priority: input.priority,
 			dueOn: input.dueOn,
 		};
 	}
 
-	const written = $derived(draftFrom({ ...$formData, description: describing }));
+	const entered = $derived<NewIssuePrefill>({
+		...$formData,
+		description: describing,
+		templateId,
+		parentIssueId: parentId ?? (draftParent || undefined),
+		files: attaching,
+	});
+	const written = $derived(draftFrom(entered));
 
-	async function setAside() {
-		if (live?.issue) return;
+	type Standing = {
+		open: boolean;
+		raised: boolean;
+		writing: Writing;
+		input: NewIssuePrefill;
+		fields: Omit<DraftFields, "draftId">;
+		files: PendingFile[];
+		workspaceId: string;
+	};
 
-		const fields = written;
-		const own = writing;
+	let standing: Standing = untrack(() => stand());
 
-		if (!worthKeeping(fields)) {
+	function stand(): Standing {
+		return {
+			open,
+			raised: holding.running || holding.issue !== null,
+			writing,
+			input: entered,
+			fields: written,
+			files: attaching,
+			workspaceId,
+		};
+	}
+
+	$effect.pre(() => {
+		const latest = stand();
+
+		if (latest.open) standing = latest;
+		else standing = { ...standing, open: false };
+	});
+
+	function unkept(own: Standing): boolean {
+		return (
+			(worthKeeping(own.fields) || own.files.length > 0) && JSON.stringify(own.fields) !== lastKept
+		);
+	}
+
+	function keepWhileHiding() {
+		if (!standing.open || standing.raised || !unkept(standing)) return;
+
+		void keepWritten(standing.writing, standing.fields, standing.files, true);
+	}
+
+	function warnOfLoss(event: BeforeUnloadEvent) {
+		const lost =
+			filing.length > 0 ||
+			(standing.open &&
+				(standing.raised ||
+					standing.files.length > 0 ||
+					(unkept(standing) && (keeping > 0 || unsaved || !outlivesPage(standing.fields)))));
+
+		if (lost) event.preventDefault();
+
+		keepWhileHiding();
+	}
+
+	onDestroy(() => {
+		gone = true;
+
+		if (standing.open && !standing.raised && !filed) void setAside(standing);
+	});
+
+	async function keepWritten(
+		own: Writing,
+		fields: Omit<DraftFields, "draftId">,
+		files: PendingFile[],
+		hiding = false
+	) {
+		keeping += 1;
+
+		const kept = await shelf.keep(own, fields, { files, hiding }).finally(() => (keeping -= 1));
+
+		if (own !== writing) return;
+
+		unsaved = !kept;
+		if (kept) lastKept = JSON.stringify(fields);
+	}
+
+	async function setAside({ writing: own, input, fields, files, ...held }: Standing) {
+		if (held.raised || (!worthKeeping(fields) && files.length === 0)) {
 			void retire(own);
 
 			return;
 		}
 
-		const input: NewIssuePrefill = { ...$formData, description: describing, templateId };
-		const alreadyKept = own.id !== "" && JSON.stringify(fields) === lastKept;
+		const alreadyKept =
+			files.length === 0 && own.id !== "" && JSON.stringify(fields) === lastKept;
 
-		if (alreadyKept || (await shelf.keep(own, fields))) {
-			showToast("Kept in your drafts");
+		if (alreadyKept || (await shelf.keep(own, fields, { files, workspaceId: held.workspaceId }))) {
+			showToast("Kept in your drafts", {
+				detail:
+					files.length > 0 ? "Attached files stay only until you close or reload this tab." : undefined,
+			});
 
 			return;
 		}
 
-		showFailure("We could not keep your unfinished issue.", {
-			action: "Reopen it",
-			onaction: () => reopening.raise({ ...input, draftId: own.id }),
-		});
+		offerBack("We could not keep your unfinished issue.", { ...input, draftId: own.id });
 	}
 
 	$effect(() => {
@@ -747,14 +900,10 @@
 		if (!worthKeeping(fields)) return;
 
 		const own = writing;
-		const pause = setTimeout(async () => {
-			const kept = await shelf.keep(own, fields);
-
-			if (own !== writing) return;
-
-			unsaved = !kept;
-			if (kept) lastKept = serialized;
-		}, typingPauseMs);
+		const pause = setTimeout(
+			() => void keepWritten(own, fields, untrack(() => attaching)),
+			typingPauseMs
+		);
 
 		return () => clearTimeout(pause);
 	});
@@ -819,8 +968,15 @@
 		showFailure("We could not remove a draft you no longer need.");
 	}
 
-	const untouched = $derived($formData.title.trim() === "" && documentEmpty(describing));
-	const drafts = $derived(shelf.drafts.filter((draft) => draft.id !== writing.id));
+	const untouched = $derived(
+		$formData.title.trim() === "" && documentEmpty(describing) && attaching.length === 0
+	);
+	const drafts = $derived(
+		shelf.drafts.filter(
+			(draft) =>
+				draft.id !== writing.id && !filing.some((creation) => creation.writing.id === draft.id)
+		)
+	);
 
 	async function offerDrafts() {
 		const current = opening;
@@ -834,6 +990,8 @@
 	function resume(draft: IssueDraft) {
 		writing = new Writing(draft.id);
 		describing = asDocument(draft.descriptionDoc ?? emptyDocument);
+		draftParent = draft.parentIssueId ?? "";
+		attaching = draftFiles(draft.id);
 		resumable = false;
 
 		formData.update(
@@ -854,10 +1012,35 @@
 	}
 
 	async function forget(draft: IssueDraft) {
-		if (await shelf.drop(draft.id)) return;
+		const label = draftLabel(draft);
+		const files = draftFiles(draft.id);
 
-		showFailure(`We could not throw away “${draftLabel(draft)}”.`, {
-			detail: "It is still in your drafts.",
+		if (!(await shelf.drop(draft.id))) {
+			showFailure(`We could not throw away “${label}”.`, {
+				detail: "It is still in your drafts.",
+			});
+
+			return;
+		}
+
+		showSuccess(`Threw away “${label}”.`, {
+			action: "Undo",
+			onaction: () => void bringBack(draft, files),
+		});
+	}
+
+	async function bringBack(draft: IssueDraft, files: PendingFile[]) {
+		const label = draftLabel(draft);
+
+		if (await shelf.restore(draft, files)) {
+			showSuccess(`“${label}” is back in your drafts.`);
+
+			return;
+		}
+
+		offerBack(`We could not bring back “${label}”.`, {
+			...draftFields(draft),
+			files,
 		});
 	}
 
@@ -874,13 +1057,13 @@
 		lastKept = "";
 		opening += 1;
 		filed = false;
-		closedWhileFiling = false;
+		draftParent = prefill?.parentIssueId ?? "";
 		templateId = prefill?.templateId ?? "";
 		replacing = null;
 		abandon();
 		failure = prefill?.refusal?.message ?? null;
 		retryKey = prefill?.refusal?.retryKey ?? "";
-		attaching = [];
+		attaching = prefill?.files ?? [];
 		uploads = [];
 		dragging = false;
 		aborts.clear();
@@ -985,6 +1168,11 @@
 		}))
 	);
 </script>
+
+<svelte:window onbeforeunload={warnOfLoss} />
+<svelte:document
+	onvisibilitychange={() => document.visibilityState === "hidden" && keepWhileHiding()}
+/>
 
 <Dialog.Root bind:open={() => open, (next) => (open = next || !busy ? next : open)}>
 	<Dialog.Content

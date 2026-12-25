@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { Document } from "#lib/editor/document.js";
+import type { PendingFile } from "./new-issue-attachments";
 
 export const newIssueSchema = z.object({
 	teamId: z.string().trim().min(1, "Choose a team for this issue."),
@@ -31,5 +32,7 @@ export type NewIssuePrefill = Partial<NewIssueInput> & {
 	description?: Document;
 	templateId?: string;
 	draftId?: string;
+	parentIssueId?: string;
+	files?: PendingFile[];
 	refusal?: NewIssueRefusal;
 };
