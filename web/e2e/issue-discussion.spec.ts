@@ -143,6 +143,7 @@ test("a file waiting on the main comment survives a reply being posted", async (
 	const comment = page.locator("li[id^='comment-']").filter({ hasText: `Start of it ${stamp}` }).first();
 
 	await comment.getByRole("button", { name: "Reply" }).first().click();
+	await comment.getByRole("textbox").click();
 	await page.keyboard.type("Answering first");
 	await comment.getByRole("button", { name: "Reply", exact: true }).last().click();
 	await expect(page.getByText("Answering first")).toBeVisible();

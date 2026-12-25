@@ -1,14 +1,34 @@
 import { expect, test, type Page } from "@playwright/test";
 import { editDescription } from "./description";
-import { at, fixture } from "./fixture";
+import { at, fixture, statePath } from "./fixture";
 import { refuse, undo, writeAs, type Filed } from "./queues";
 
 const oneIssue = /\/v1\/workspaces\/[^/]+\/issues\/[^/]+$/;
 
 type Written = { path: string; body: Record<string, unknown> | null };
 
+const teamKey = "MOV";
+
+let teamId = "";
+
+test.beforeAll(async ({ browser }) => {
+	const context = await browser.newContext({
+		storageState: statePath,
+		baseURL: `http://localhost:${process.env.NORN_PREVIEW_PORT ?? 4173}`,
+	});
+	const page = await context.newPage();
+	const listed = await page.request.get(`/v1/workspaces/${fixture().workspaceId}/teams`);
+	const teams = (await listed.json()) as { id: string; key: string }[];
+
+	teamId =
+		teams.find((team) => team.key === teamKey)?.id ??
+		(await writeAs<{ id: string }>(page, "post", "/teams", { key: teamKey, name: "Moving" })).id;
+
+	await context.close();
+});
+
 function raise(page: Page, title: string, more: object = {}): Promise<Filed> {
-	return writeAs<Filed>(page, "post", "/issues", { teamId: fixture().teamId, title, ...more });
+	return writeAs<Filed>(page, "post", "/issues", { teamId, title, ...more });
 }
 
 async function pair(page: Page): Promise<{ first: Filed; second: Filed }> {
@@ -54,7 +74,7 @@ async function shows(page: Page, reference: string) {
 }
 
 async function fromTheList(page: Page, issue: Filed) {
-	await page.goto(at("/issues"));
+	await page.goto(at(`/teams/${teamKey}/issues`));
 	await page.getByRole("link", { name: issue.title, exact: true }).first().click();
 	await shows(page, issue.reference);
 	await expect(page.getByRole("button", { name: "More on this issue" })).toBeVisible();
@@ -77,6 +97,7 @@ test("a description left before it saved is saved to the issue it was written on
 
 	await page.goto(at(`/issues/${second.reference}`));
 	await shows(page, second.reference);
+	await page.locator("#svelte-announcer").waitFor({ state: "attached" });
 	await page.evaluate((href) => {
 		const link = Object.assign(document.createElement("a"), { href, textContent: "Over there" });
 
@@ -87,8 +108,11 @@ test("a description left before it saved is saved to the issue it was written on
 
 	const sent = writes(page);
 
-	await editDescription(page);
+	const description = await editDescription(page);
+
+	await description.click();
 	await page.keyboard.type("Only about the first");
+	await expect(description).toHaveText("Only about the first");
 	await page.goBack();
 	await shows(page, second.reference);
 	await expect(page.getByRole("textbox", { name: "Description" })).toHaveCount(0);
@@ -100,15 +124,15 @@ test("a description left before it saved is saved to the issue it was written on
 });
 
 test("a title being renamed stays with its issue", async ({ page }) => {
-	const { first } = await pair(page);
+	const { first, second } = await pair(page);
 
 	await fromTheList(page, first);
 	await page.locator('button[title="Click to rename"]').first().click();
 	await page.locator("#issue-edit-form input").first().fill("Half a new name");
 
 	await page.goBack();
-	await page.getByRole("link", { name: fixture().issues[1].title }).first().click();
-	await shows(page, fixture().issues[1].reference);
+	await page.getByRole("link", { name: second.title }).first().click();
+	await shows(page, second.reference);
 	await expect(page.locator("#issue-edit-form input")).toHaveCount(0);
 
 	await page.goBack();
@@ -220,7 +244,9 @@ test("a saved description shows at once, and a refused one is kept with a way to
 
 	await page.goto(at(`/issues/${first.reference}`));
 	await refuse(page, oneIssue, 500);
-	await editDescription(page);
+	const description = await editDescription(page);
+
+	await description.click();
 	await page.keyboard.type("Words worth keeping");
 	await page.keyboard.press("Escape");
 

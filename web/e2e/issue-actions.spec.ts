@@ -166,12 +166,8 @@ test("a hidden properties panel comes back when one of its fields is asked for",
 
 	const panel = page.getByRole("complementary", { name: "Issue properties" });
 	const handle = page.getByRole("separator", { name: "Issue properties width" });
-	const grip = (await handle.boundingBox())!;
 
-	await page.mouse.move(grip.x + grip.width / 2, grip.y + 200);
-	await page.mouse.down();
-	await page.mouse.move(1438, grip.y + 200, { steps: 8 });
-	await page.mouse.up();
+	await handle.press("Enter");
 	await expect(panel).toBeHidden();
 
 	await page.getByRole("button", { name: "More on this issue" }).click();

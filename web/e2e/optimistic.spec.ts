@@ -125,7 +125,9 @@ test("deleting a selection asks first, and a refusal stays in the dialog", async
 		});
 	});
 
-	const row = page.locator("[data-issue]").filter({ hasText: target });
+	const row = page
+		.locator("[data-issue]")
+		.filter({ has: page.getByText(target, { exact: true }) });
 
 	await row.hover();
 	await row.getByRole("checkbox", { name: `Select ${target}` }).click();
