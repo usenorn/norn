@@ -431,7 +431,7 @@
 
 <svelte:head><title>Triage · {data.workspace.name} · Norn</title></svelte:head>
 
-<div class="flex min-h-0 flex-1 flex-col">
+<div class="flex min-h-0 flex-1 flex-col" data-early-keys={readOnly || !item ? undefined : "a d m t"}>
 	<div class="flex-none border-b border-line-default">
 		<PageBar>
 			<Zap class="size-icon-toolbar shrink-0 text-muted-foreground" aria-hidden="true" />

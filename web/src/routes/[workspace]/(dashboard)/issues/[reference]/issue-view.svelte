@@ -2113,6 +2113,10 @@
 		return shortcuts.register("bulk-cycle", () => openPicker("Cycle", () => pickCycle(true)));
 	});
 
+	const earlyKeys = $derived(
+		[canEdit && "e", canEdit && ready && "s p a l", neighbours && "j k"].filter(Boolean).join(" ")
+	);
+
 	let leaving = $state(false);
 
 	onNavigate(() => {
@@ -2254,7 +2258,11 @@
 	<title>{issue ? `${issue.reference} · ${issue.title}` : "Issue"} · Norn</title>
 </svelte:head>
 
-<div class="issue-detail @container/issue" bind:clientWidth={detailWidth}>
+<div
+	class="issue-detail @container/issue"
+	data-early-keys={earlyKeys || undefined}
+	bind:clientWidth={detailWidth}
+>
 	<PageBar divided class="issue-toolbar">
 		<Button variant="ghost" size="icon-touch" href={backToList} aria-label="Back to the list">
 			<ChevronLeft aria-hidden="true" />
