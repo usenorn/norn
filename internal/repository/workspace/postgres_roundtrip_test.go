@@ -59,7 +59,9 @@ func committedWorkspace(t *testing.T, db *postgres.Client, workspaces repository
 	}
 
 	t.Cleanup(func() {
-		if err := workspaces.Purge(context.Background(), created.ID); err != nil {
+		if err := db.WithTx(context.Background(), func(ctx context.Context) error {
+			return workspaces.Purge(ctx, created.ID)
+		}); err != nil {
 			t.Errorf("purge workspace %s: %v", created.ID, err)
 		}
 	})

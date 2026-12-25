@@ -470,23 +470,18 @@ func (s *workspacesService) Purge(ctx context.Context, workspaceID uuid.UUID) er
 		return nil
 	}
 
+	for _, prefix := range []string{
+		entity.AttachmentPrefix(workspaceID),
+		entity.ImportBlobPrefix(workspaceID),
+		entity.ExecutionBlobPrefix(workspaceID),
+		entity.WorkspaceLogoPrefix(workspaceID),
+	} {
+		if err := s.blobs.RemoveAll(ctx, prefix); err != nil {
+			return err
+		}
+	}
+
 	if err := s.transactor.WithTx(ctx, func(ctx context.Context) error {
-		if err := s.blobs.RemoveAll(ctx, entity.AttachmentPrefix(workspaceID)); err != nil {
-			return err
-		}
-
-		if err := s.blobs.RemoveAll(ctx, entity.ImportBlobPrefix(workspaceID)); err != nil {
-			return err
-		}
-
-		if err := s.blobs.RemoveAll(ctx, entity.ExecutionBlobPrefix(workspaceID)); err != nil {
-			return err
-		}
-
-		if err := s.blobs.RemoveAll(ctx, entity.WorkspaceLogoPrefix(workspaceID)); err != nil {
-			return err
-		}
-
 		return s.workspaces.Purge(ctx, workspaceID)
 	}); err != nil {
 		return err

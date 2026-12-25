@@ -393,6 +393,10 @@ func (r *workspaceRepository) Restore(ctx context.Context, id uuid.UUID) (entity
 }
 
 func (r *workspaceRepository) Purge(ctx context.Context, id uuid.UUID) error {
+	if err := r.db.LiftStatementTimeout(ctx); err != nil {
+		return fmt.Errorf("purge workspace: %w", err)
+	}
+
 	if _, err := dbpostgres.Workspaces(
 		dbpostgres.WorkspaceWhere.ID.EQ(id.String()),
 	).DeleteAll(ctx, r.db.Querier(ctx)); err != nil {

@@ -11,6 +11,8 @@ import (
 	"github.com/google/uuid"
 )
 
+var ErrNoTransaction = errors.New("the statement timeout can only be lifted inside a transaction")
+
 type txKey struct{}
 
 func (c *Client) Querier(ctx context.Context) boil.ContextExecutor {
@@ -88,4 +90,16 @@ func (c *Client) WithSavepoint(ctx context.Context, fn func(context.Context) err
 // caller asked.
 func savepointName() string {
 	return "norn_sp_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+}
+
+func (c *Client) LiftStatementTimeout(ctx context.Context) error {
+	if _, ok := ctx.Value(txKey{}).(*sql.Tx); !ok {
+		return ErrNoTransaction
+	}
+
+	if _, err := c.Querier(ctx).ExecContext(ctx, "SET LOCAL "+statementTimeoutParam+" = 0"); err != nil {
+		return fmt.Errorf("lift statement timeout: %w", err)
+	}
+
+	return nil
 }
