@@ -29,6 +29,7 @@ type RunnerChannel interface {
 	) error
 	Detach(ctx context.Context, runnerID uuid.UUID, epoch string) error
 	Presence(ctx context.Context, runnerID uuid.UUID) (entity.RunnerPresence, error)
+	Presences(ctx context.Context, runnerIDs []uuid.UUID) (map[uuid.UUID]entity.RunnerPresence, error)
 
 	Spent(ctx context.Context, runnerID uuid.UUID, messageID string) (bool, error)
 	Spend(ctx context.Context, runnerID uuid.UUID, messageID string) error
