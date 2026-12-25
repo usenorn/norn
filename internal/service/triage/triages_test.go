@@ -208,10 +208,10 @@ func TestDecliningClosesTheIssueWithoutDeletingIt(t *testing.T) {
 		DoAndReturn(func(
 			_ context.Context, _ uuid.UUID, _ int, change entity.IssueChange,
 			_ *entity.StateTimestamps, _ time.Time,
-		) error {
+		) (entity.Issue, error) {
 			moved = change.StateID
 
-			return nil
+			return entity.Issue{}, nil
 		})
 
 	recorded := h.captureDecision()
@@ -253,7 +253,7 @@ func TestADeclineNoteReachesTheReporterInTheThread(t *testing.T) {
 	h.teamStates = []entity.WorkflowState{h.abandonedState()}
 	h.issues.EXPECT().
 		Update(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
-		Return(nil)
+		Return(entity.Issue{}, nil)
 	h.expectDecided(entity.TriageStateDeclined)
 	h.captureDecision()
 

@@ -50,14 +50,14 @@ func unwinding(h *harness) *standing {
 			parentID *uuid.UUID,
 			_ int,
 			_ time.Time,
-		) error {
+		) (entity.Issue, error) {
 			h.followed("unlink " + held.issues[issueID].Reference())
 
 			issue := held.issues[issueID]
 			issue.ParentIssueID = uuid.Nil
 			held.issues[issueID] = issue
 
-			return nil
+			return entity.Issue{}, nil
 		}).
 		AnyTimes()
 

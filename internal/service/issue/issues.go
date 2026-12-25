@@ -570,13 +570,18 @@ func (s *issuesService) Update(
 	)
 
 	err = s.transactor.WithTx(ctx, func(ctx context.Context) error {
+		var chosen []entity.WorkflowState
+
 		if change.StateID != nil {
-			if _, err := s.states.ShareByIDs(ctx, []uuid.UUID{*change.StateID}); err != nil {
+			shared, err := s.states.ShareByIDs(ctx, []uuid.UUID{*change.StateID})
+			if err != nil {
 				return err
 			}
+
+			chosen = shared
 		}
 
-		gatedFrom, gated, err := s.gateCycles(ctx, workspaceID, issueID, input, decision)
+		gate, gated, err := s.gateCycles(ctx, workspaceID, issueID, input, decision)
 		if err != nil {
 			return err
 		}
@@ -586,7 +591,7 @@ func (s *issuesService) Update(
 			return err
 		}
 
-		if gated && issue.CycleID != gatedFrom {
+		if gated && issue.CycleID != gate.from {
 			return entity.ErrIssueStale
 		}
 
@@ -598,45 +603,40 @@ func (s *issuesService) Update(
 		var target entity.WorkflowState
 
 		if change.StateID != nil {
-			states, err := s.states.ListByTeamID(ctx, issue.TeamID)
-			if err != nil {
-				return err
-			}
-
-			for _, state := range states {
-				if state.ID == *change.StateID {
-					target = state
-
-					break
-				}
-			}
-
-			if target.ID == uuid.Nil {
+			if len(chosen) == 0 || chosen[0].TeamID != issue.TeamID {
 				return entity.NewValidationError(entity.FieldError{
 					Field: "stateId",
 					Code:  entity.ValidationCodeUnsupportedValue,
 				})
 			}
+
+			target = chosen[0]
 		}
 
-		if change.Assignee != nil {
-			if err := s.assignable(ctx, issue.WorkspaceID, issue.TeamID, *change.Assignee, decision); err != nil {
-				return err
-			}
+		assignee, err := s.reassigning(ctx, issue, change, decision)
+		if err != nil {
+			return err
 		}
 
 		var joining entity.Cycle
 
 		if change.CycleID != nil {
-			joining, err = s.joinable(ctx, issue, *change.CycleID, decision)
+			joining, err = joinable(issue, gate.held[*change.CycleID], decision)
 			if err != nil {
 				return err
 			}
 		}
 
+		project := namePair{from: issue.ProjectName}
+
 		if change.ProjectID != nil {
-			if err := s.projectOpen(ctx, issue, *change.ProjectID); err != nil {
+			opened, err := s.projectOpen(ctx, issue, *change.ProjectID)
+			if err != nil {
 				return err
+			}
+
+			if !change.ClearProject {
+				project.to = opened.Name
 			}
 		}
 
@@ -665,26 +665,22 @@ func (s *issuesService) Update(
 			timestamps = &applied
 		}
 
-		if err := s.issues.Update(ctx, issueID, issue.Version, change, timestamps, now); err != nil {
+		written, err := s.issues.Update(ctx, issueID, issue.Version, change, timestamps, now)
+		if err != nil {
 			return err
 		}
 
 		if change.DescriptionDoc != nil && *change.Description != issue.Description {
-			written := issue
-			written.Version = issue.Version + 1
-			written.Description = *change.Description
-			written.DescriptionDoc = *change.DescriptionDoc
-
 			if err := s.remember(ctx, written, decision, restoring(decision, input)); err != nil {
 				return err
 			}
 		}
 
-		if err := s.recordChanges(ctx, issue, decision, change, joining); err != nil {
+		if err := s.recordChanges(ctx, issue, decision, change, joining, assignee, project); err != nil {
 			return err
 		}
 
-		if err := s.recordScope(ctx, issue, decision, joining, change, now); err != nil {
+		if err := s.recordScope(ctx, issue, decision, gate.held[issue.CycleID], joining, change, now); err != nil {
 			return err
 		}
 
@@ -716,7 +712,7 @@ func (s *issuesService) Update(
 			}
 		}
 
-		refreshed, err := s.issues.GetVisible(ctx, workspaceID, issueID, decision.Scope)
+		refreshed, err := s.issues.WithSurroundings(ctx, written, decision.Scope)
 		if err != nil {
 			return err
 		}
@@ -794,7 +790,7 @@ func (s *issuesService) SetLabels(
 			return entity.IssueStaleError{Version: locked.Version, Conflicts: conflicts}
 		}
 
-		issue, err := s.issues.GetVisible(ctx, workspaceID, issueID, decision.Scope)
+		issue, err := s.issues.WithSurroundings(ctx, locked, decision.Scope)
 		if err != nil {
 			return err
 		}
@@ -819,7 +815,8 @@ func (s *issuesService) SetLabels(
 
 		now := time.Now().UTC()
 
-		if err := s.issues.StampLabels(ctx, issueID, locked.Version, now); err != nil {
+		stamped, err := s.issues.StampLabels(ctx, issueID, locked.Version, now)
+		if err != nil {
 			return err
 		}
 
@@ -829,7 +826,7 @@ func (s *issuesService) SetLabels(
 			return err
 		}
 
-		changed, err := s.issues.GetVisible(ctx, workspaceID, issueID, decision.Scope)
+		changed, err := s.issues.WithSurroundings(ctx, stamped, decision.Scope)
 		if err != nil {
 			return err
 		}
@@ -983,12 +980,25 @@ func (s *issuesService) rankBetween(
 		return nil, nil
 	}
 
-	after, err := s.neighbourRank(ctx, workspaceID, decision, input.AfterIssueID)
+	neighbours := make([]uuid.UUID, 0, 2)
+
+	for _, neighbour := range []*uuid.UUID{input.AfterIssueID, input.BeforeIssueID} {
+		if neighbour != nil {
+			neighbours = append(neighbours, *neighbour)
+		}
+	}
+
+	ranks, err := s.issues.RanksOf(ctx, workspaceID, neighbours, decision.Scope)
 	if err != nil {
 		return nil, err
 	}
 
-	before, err := s.neighbourRank(ctx, workspaceID, decision, input.BeforeIssueID)
+	after, err := neighbourRank(ranks, input.AfterIssueID)
+	if err != nil {
+		return nil, err
+	}
+
+	before, err := neighbourRank(ranks, input.BeforeIssueID)
 	if err != nil {
 		return nil, err
 	}
@@ -1004,22 +1014,17 @@ func (s *issuesService) rankBetween(
 	return &rank, nil
 }
 
-func (s *issuesService) neighbourRank(
-	ctx context.Context,
-	workspaceID uuid.UUID,
-	decision entity.Decision,
-	neighbour *uuid.UUID,
-) (string, error) {
+func neighbourRank(ranks map[uuid.UUID]string, neighbour *uuid.UUID) (string, error) {
 	if neighbour == nil {
 		return "", nil
 	}
 
-	issue, err := s.issues.GetVisible(ctx, workspaceID, *neighbour, decision.Scope)
-	if err != nil {
-		return "", err
+	rank, found := ranks[*neighbour]
+	if !found {
+		return "", entity.ErrIssueNotFound
 	}
 
-	return issue.Rank, nil
+	return rank, nil
 }
 
 func validateUpdate(input service.UpdateIssueInput) error {
@@ -1075,14 +1080,7 @@ func (s *issuesService) assignable(
 	workspaceID, teamID, accountID uuid.UUID,
 	decision entity.Decision,
 ) error {
-	if _, err := s.memberships.Get(ctx, workspaceID, accountID); err != nil {
-		if errors.Is(err, entity.ErrMembershipNotFound) {
-			return entity.NewValidationError(entity.FieldError{
-				Field: "assigneeId",
-				Code:  entity.ValidationCodeUnsupportedValue,
-			})
-		}
-
+	if err := s.belongs(ctx, workspaceID, accountID); err != nil {
 		return err
 	}
 
@@ -1091,11 +1089,21 @@ func (s *issuesService) assignable(
 		return err
 	}
 
+	return takesWork(account, teamID, decision)
+}
+
+func (s *issuesService) belongs(ctx context.Context, workspaceID, accountID uuid.UUID) error {
+	_, err := s.memberships.Get(ctx, workspaceID, accountID)
+	if errors.Is(err, entity.ErrMembershipNotFound) {
+		return unassignable()
+	}
+
+	return err
+}
+
+func takesWork(account entity.Account, teamID uuid.UUID, decision entity.Decision) error {
 	if account.Kind.Machine() {
-		return entity.NewValidationError(entity.FieldError{
-			Field: "assigneeId",
-			Code:  entity.ValidationCodeUnsupportedValue,
-		})
+		return unassignable()
 	}
 
 	if !decision.Scope.Covers(teamID) {
@@ -1105,15 +1113,16 @@ func (s *issuesService) assignable(
 	return nil
 }
 
-func (s *issuesService) joinable(
-	ctx context.Context,
-	issue entity.Issue,
-	cycleID uuid.UUID,
-	decision entity.Decision,
-) (entity.Cycle, error) {
-	cycle, err := s.cycles.GetVisible(ctx, issue.WorkspaceID, cycleID, decision.Scope)
-	if err != nil {
-		return entity.Cycle{}, err
+func unassignable() error {
+	return entity.NewValidationError(entity.FieldError{
+		Field: "assigneeId",
+		Code:  entity.ValidationCodeUnsupportedValue,
+	})
+}
+
+func joinable(issue entity.Issue, cycle entity.Cycle, decision entity.Decision) (entity.Cycle, error) {
+	if cycle.WorkspaceID != issue.WorkspaceID || !decision.Scope.Covers(cycle.TeamID) {
+		return entity.Cycle{}, entity.ErrCycleNotFound
 	}
 
 	if cycle.TeamID != issue.TeamID {
@@ -1156,17 +1165,22 @@ func (s *issuesService) projectOpen(
 	ctx context.Context,
 	issue entity.Issue,
 	projectID uuid.UUID,
-) error {
+) (entity.Project, error) {
 	project, err := s.projects.GetByID(ctx, issue.WorkspaceID, projectID)
 	if err != nil {
-		return err
+		return entity.Project{}, err
 	}
 
 	if project.Archived() {
-		return entity.ErrProjectArchived
+		return entity.Project{}, entity.ErrProjectArchived
 	}
 
-	return nil
+	return project, nil
+}
+
+type cycleGate struct {
+	from uuid.UUID
+	held map[uuid.UUID]entity.Cycle
 }
 
 func (s *issuesService) gateCycles(
@@ -1174,31 +1188,28 @@ func (s *issuesService) gateCycles(
 	workspaceID, issueID uuid.UUID,
 	input service.UpdateIssueInput,
 	decision entity.Decision,
-) (uuid.UUID, bool, error) {
+) (cycleGate, bool, error) {
 	if input.CycleID == nil && !slices.Contains(input.Clear, entity.IssueFieldCycle) {
-		return uuid.Nil, false, nil
+		return cycleGate{}, false, nil
 	}
 
 	from, err := s.issues.CycleOf(ctx, workspaceID, issueID, decision.Scope)
 	if err != nil {
-		return uuid.Nil, false, err
+		return cycleGate{}, false, err
 	}
 
-	wanted := make([]uuid.UUID, 0, 2)
+	wanted := []uuid.UUID{from}
 
-	if from != uuid.Nil {
-		wanted = append(wanted, from)
-	}
-
-	if input.CycleID != nil && *input.CycleID != uuid.Nil && *input.CycleID != from {
+	if input.CycleID != nil {
 		wanted = append(wanted, *input.CycleID)
 	}
 
-	if err := s.lockCycles(ctx, wanted); err != nil {
-		return uuid.Nil, false, err
+	held, err := s.lockCycles(ctx, wanted)
+	if err != nil {
+		return cycleGate{}, false, err
 	}
 
-	return from, true, nil
+	return cycleGate{from: from, held: held}, true, nil
 }
 
 func (s *issuesService) shareStates(
@@ -1219,21 +1230,23 @@ func (s *issuesService) shareStates(
 	return shared, nil
 }
 
-func (s *issuesService) lockCycles(ctx context.Context, cycleIDs []uuid.UUID) error {
-	for _, cycleID := range entity.LockOrder(cycleIDs) {
-		if _, err := s.cycles.LockByID(ctx, cycleID); err != nil {
-			return err
-		}
+func (s *issuesService) lockCycles(
+	ctx context.Context,
+	cycleIDs []uuid.UUID,
+) (map[uuid.UUID]entity.Cycle, error) {
+	ordered := entity.LockOrder(cycleIDs)
+	if len(ordered) == 0 {
+		return nil, nil
 	}
 
-	return nil
+	return s.cycles.LockByIDs(ctx, ordered)
 }
 
 func (s *issuesService) recordScope(
 	ctx context.Context,
 	issue entity.Issue,
 	decision entity.Decision,
-	joining entity.Cycle,
+	leaving, joining entity.Cycle,
 	change entity.IssueChange,
 	now time.Time,
 ) error {
@@ -1244,12 +1257,7 @@ func (s *issuesService) recordScope(
 	today := entity.Today(now, decision.Workspace.Timezone)
 
 	if issue.CycleID != uuid.Nil && issue.CycleID != joining.ID {
-		left, err := s.cycles.GetVisible(ctx, issue.WorkspaceID, issue.CycleID, decision.Scope)
-		if err != nil {
-			return err
-		}
-
-		if err := s.markScope(ctx, left, issue, decision, entity.CycleScopeChangeRemoved, today, now); err != nil {
+		if err := s.markScope(ctx, leaving, issue, decision, entity.CycleScopeChangeRemoved, today, now); err != nil {
 			return err
 		}
 	}
@@ -1369,9 +1377,8 @@ func (s *issuesService) SetParent(
 
 		now := time.Now().UTC()
 
-		if err := s.issues.SetParent(
-			ctx, issueID, issue.Version, input.ParentID, depth, now,
-		); err != nil {
+		filed, err := s.issues.SetParent(ctx, issueID, issue.Version, input.ParentID, depth, now)
+		if err != nil {
 			return err
 		}
 
@@ -1393,7 +1400,7 @@ func (s *issuesService) SetParent(
 			return err
 		}
 
-		refreshed, err := s.issues.GetVisible(ctx, workspaceID, issueID, decision.Scope)
+		refreshed, err := s.issues.WithSurroundings(ctx, filed, decision.Scope)
 		if err != nil {
 			return err
 		}
@@ -1416,7 +1423,7 @@ func (s *issuesService) parentTaking(
 	workspaceID, parentID uuid.UUID,
 	decision entity.Decision,
 ) (entity.Issue, error) {
-	parent, err := s.issues.GetVisible(ctx, workspaceID, parentID, decision.Scope)
+	parent, err := s.issues.GetVisibleBrief(ctx, workspaceID, parentID, decision.Scope)
 	if err != nil {
 		return entity.Issue{}, err
 	}
@@ -1443,9 +1450,10 @@ func (s *issuesService) raiseUnder(
 		return entity.Issue{}, entity.IssueTooDeepError{Depth: parent.Depth + 1, Max: entity.IssueMaxDepth}
 	}
 
-	if err := s.issues.SetParent(
+	filed, err := s.issues.SetParent(
 		ctx, child.ID, child.Version, &parentID, parent.Depth+1, time.Now().UTC(),
-	); err != nil {
+	)
+	if err != nil {
 		return entity.Issue{}, err
 	}
 
@@ -1455,7 +1463,7 @@ func (s *issuesService) raiseUnder(
 		return entity.Issue{}, err
 	}
 
-	return s.issues.GetVisible(ctx, child.WorkspaceID, child.ID, decision.Scope)
+	return s.issues.WithSurroundings(ctx, filed, decision.Scope)
 }
 
 func (s *issuesService) recordHierarchy(
@@ -1563,7 +1571,8 @@ func (s *issuesService) SetStatus(
 		now := time.Now().UTC()
 		lifecycle := entity.ApplyIssueStatus(target, issue.ArchivedAt, now)
 
-		if err := s.issues.SetStatus(ctx, issueID, issue.Version, lifecycle, now); err != nil {
+		restated, err := s.issues.SetStatus(ctx, issueID, issue.Version, lifecycle, now)
+		if err != nil {
 			return err
 		}
 
@@ -1590,7 +1599,7 @@ func (s *issuesService) SetStatus(
 			}
 		}
 
-		refreshed, err := s.issues.GetVisible(ctx, workspaceID, issueID, decision.Scope)
+		refreshed, err := s.issues.WithSurroundings(ctx, restated, decision.Scope)
 		if err != nil {
 			return err
 		}
@@ -1684,7 +1693,7 @@ func (s *issuesService) MoveToTeam(
 	var moved entity.Issue
 
 	err = s.transactor.WithTx(ctx, func(ctx context.Context) error {
-		observed, err := s.issues.GetVisible(ctx, workspaceID, issueID, decision.Scope)
+		observed, err := s.issues.GetVisibleBrief(ctx, workspaceID, issueID, decision.Scope)
 		if err != nil {
 			return err
 		}
@@ -1694,7 +1703,8 @@ func (s *issuesService) MoveToTeam(
 			return err
 		}
 
-		if err := s.lockCycles(ctx, []uuid.UUID{observed.CycleID}); err != nil {
+		held, err := s.lockCycles(ctx, []uuid.UUID{observed.CycleID})
+		if err != nil {
 			return err
 		}
 
@@ -1718,7 +1728,7 @@ func (s *issuesService) MoveToTeam(
 			return entity.IssueStaleError{Version: issue.Version, Conflicts: conflicts}
 		}
 
-		labelled, err := s.issues.GetVisible(ctx, workspaceID, issueID, decision.Scope)
+		labelled, err := s.issues.WithSurroundings(ctx, issue, decision.Scope)
 		if err != nil {
 			return err
 		}
@@ -1738,19 +1748,20 @@ func (s *issuesService) MoveToTeam(
 			issue.State.Category, target.Category, issue.StateEnteredAt, now,
 		)
 
-		if err := s.issues.MoveToTeam(
+		relocated, err := s.issues.MoveToTeam(
 			ctx, issueID, issue.Version, input.TeamID, target.ID, timestamps, now,
-		); err != nil {
+		)
+		if err != nil {
 			return err
 		}
 
 		if err := s.recordScope(
-			ctx, issue, decision, entity.Cycle{}, entity.IssueChange{ClearCycle: true}, now,
+			ctx, issue, decision, held[issue.CycleID], entity.Cycle{}, entity.IssueChange{ClearCycle: true}, now,
 		); err != nil {
 			return err
 		}
 
-		refreshed, err := s.issues.GetVisible(ctx, workspaceID, issueID, decision.Scope)
+		refreshed, err := s.issues.WithSurroundings(ctx, relocated, decision.Scope)
 		if err != nil {
 			return err
 		}
@@ -1806,17 +1817,8 @@ func (s *issuesService) recordChanges(
 	decision entity.Decision,
 	change entity.IssueChange,
 	joining entity.Cycle,
+	assignee, project namePair,
 ) error {
-	assignee, err := s.assigneeNames(ctx, issue, change)
-	if err != nil {
-		return err
-	}
-
-	project, err := s.projectNames(ctx, issue, change)
-	if err != nil {
-		return err
-	}
-
 	changes := []struct {
 		field string
 		from  string
@@ -1851,74 +1853,62 @@ type namePair struct {
 	to   string
 }
 
-func (s *issuesService) assigneeNames(
+func (s *issuesService) reassigning(
 	ctx context.Context,
 	issue entity.Issue,
 	change entity.IssueChange,
+	decision entity.Decision,
 ) (namePair, error) {
 	if change.Assignee == nil && !change.ClearAssignee {
 		return namePair{}, nil
 	}
 
-	from, err := s.memberName(ctx, issue.WorkspaceID, issue.AssigneeAccountID)
-	if err != nil {
-		return namePair{}, err
+	wanted := make([]uuid.UUID, 0, 2)
+
+	if issue.AssigneeAccountID != uuid.Nil {
+		wanted = append(wanted, issue.AssigneeAccountID)
 	}
 
-	if change.ClearAssignee {
-		return namePair{from: from}, nil
-	}
-
-	to, err := s.memberName(ctx, issue.WorkspaceID, *change.Assignee)
-	if err != nil {
-		return namePair{}, err
-	}
-
-	return namePair{from: from, to: to}, nil
-}
-
-func (s *issuesService) memberName(
-	ctx context.Context,
-	_ uuid.UUID,
-	accountID uuid.UUID,
-) (string, error) {
-	if accountID == uuid.Nil {
-		return "", nil
-	}
-
-	account, err := s.accounts.GetByID(ctx, accountID)
-	if err != nil {
-		if errors.Is(err, entity.ErrAccountNotFound) {
-			return "", nil
+	if change.Assignee != nil {
+		if err := s.belongs(ctx, issue.WorkspaceID, *change.Assignee); err != nil {
+			return namePair{}, err
 		}
 
-		return "", err
+		wanted = append(wanted, *change.Assignee)
 	}
 
-	return account.DisplayName, nil
-}
-
-func (s *issuesService) projectNames(
-	ctx context.Context,
-	issue entity.Issue,
-	change entity.IssueChange,
-) (namePair, error) {
-	if change.ProjectID == nil && !change.ClearProject {
+	if len(wanted) == 0 {
 		return namePair{}, nil
 	}
 
-	pair := namePair{from: issue.ProjectName}
-
-	if change.ClearProject {
-		return pair, nil
-	}
-
-	project, err := s.projects.GetByID(ctx, issue.WorkspaceID, *change.ProjectID)
+	accounts, err := s.accounts.ListByIDs(ctx, wanted)
 	if err != nil {
 		return namePair{}, err
 	}
 
-	pair.to = project.Name
+	named := make(map[uuid.UUID]entity.Account, len(accounts))
+	for _, account := range accounts {
+		named[account.ID] = account
+	}
+
+	pair := namePair{from: named[issue.AssigneeAccountID].DisplayName}
+
+	if change.Assignee == nil {
+		return pair, nil
+	}
+
+	assignee, found := named[*change.Assignee]
+	if !found {
+		return namePair{}, entity.ErrAccountNotFound
+	}
+
+	if err := takesWork(assignee, issue.TeamID, decision); err != nil {
+		return namePair{}, err
+	}
+
+	if !change.ClearAssignee {
+		pair.to = assignee.DisplayName
+	}
 
 	return pair, nil
 }

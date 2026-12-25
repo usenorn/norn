@@ -225,7 +225,7 @@ func (s *relationsService) close(
 		duplicate.State.Category, target.Category, duplicate.StateEnteredAt, now,
 	)
 
-	if err := s.issues.Update(
+	if _, err := s.issues.Update(
 		ctx,
 		duplicate.ID,
 		duplicate.Version,

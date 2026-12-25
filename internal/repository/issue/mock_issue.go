@@ -330,11 +330,12 @@ func (mr *MockIssueMockRecorder) MoveIssuesToCycle(ctx, issueIDs, from, cycleID,
 }
 
 // MoveToTeam mocks base method.
-func (m *MockIssue) MoveToTeam(ctx context.Context, issueID uuid.UUID, expectedVersion int, teamID, stateID uuid.UUID, timestamps entity.StateTimestamps, changedAt time.Time) error {
+func (m *MockIssue) MoveToTeam(ctx context.Context, issueID uuid.UUID, expectedVersion int, teamID, stateID uuid.UUID, timestamps entity.StateTimestamps, changedAt time.Time) (entity.Issue, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "MoveToTeam", ctx, issueID, expectedVersion, teamID, stateID, timestamps, changedAt)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].(entity.Issue)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // MoveToTeam indicates an expected call of MoveToTeam.
@@ -417,6 +418,21 @@ func (mr *MockIssueMockRecorder) PurgeImported(ctx, workspaceID, ids any) *gomoc
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PurgeImported", reflect.TypeOf((*MockIssue)(nil).PurgeImported), ctx, workspaceID, ids)
 }
 
+// RanksOf mocks base method.
+func (m *MockIssue) RanksOf(ctx context.Context, workspaceID uuid.UUID, issueIDs []uuid.UUID, scope entity.TeamScope) (map[uuid.UUID]string, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "RanksOf", ctx, workspaceID, issueIDs, scope)
+	ret0, _ := ret[0].(map[uuid.UUID]string)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// RanksOf indicates an expected call of RanksOf.
+func (mr *MockIssueMockRecorder) RanksOf(ctx, workspaceID, issueIDs, scope any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RanksOf", reflect.TypeOf((*MockIssue)(nil).RanksOf), ctx, workspaceID, issueIDs, scope)
+}
+
 // ReassignState mocks base method.
 func (m *MockIssue) ReassignState(ctx context.Context, fromStateID, toStateID uuid.UUID) error {
 	m.ctrl.T.Helper()
@@ -432,11 +448,12 @@ func (mr *MockIssueMockRecorder) ReassignState(ctx, fromStateID, toStateID any) 
 }
 
 // SetParent mocks base method.
-func (m *MockIssue) SetParent(ctx context.Context, issueID uuid.UUID, expectedVersion int, parentID *uuid.UUID, depth int, changedAt time.Time) error {
+func (m *MockIssue) SetParent(ctx context.Context, issueID uuid.UUID, expectedVersion int, parentID *uuid.UUID, depth int, changedAt time.Time) (entity.Issue, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "SetParent", ctx, issueID, expectedVersion, parentID, depth, changedAt)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].(entity.Issue)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // SetParent indicates an expected call of SetParent.
@@ -460,11 +477,12 @@ func (mr *MockIssueMockRecorder) SetSCMAutomationSuppressed(ctx, workspaceID, is
 }
 
 // SetStatus mocks base method.
-func (m *MockIssue) SetStatus(ctx context.Context, issueID uuid.UUID, expectedVersion int, lifecycle entity.IssueLifecycle, changedAt time.Time) error {
+func (m *MockIssue) SetStatus(ctx context.Context, issueID uuid.UUID, expectedVersion int, lifecycle entity.IssueLifecycle, changedAt time.Time) (entity.Issue, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "SetStatus", ctx, issueID, expectedVersion, lifecycle, changedAt)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].(entity.Issue)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // SetStatus indicates an expected call of SetStatus.
@@ -489,11 +507,12 @@ func (mr *MockIssueMockRecorder) SetStatusAll(ctx, updates, changedAt any) *gomo
 }
 
 // StampLabels mocks base method.
-func (m *MockIssue) StampLabels(ctx context.Context, issueID uuid.UUID, expectedVersion int, changedAt time.Time) error {
+func (m *MockIssue) StampLabels(ctx context.Context, issueID uuid.UUID, expectedVersion int, changedAt time.Time) (entity.Issue, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "StampLabels", ctx, issueID, expectedVersion, changedAt)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].(entity.Issue)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // StampLabels indicates an expected call of StampLabels.
@@ -548,11 +567,12 @@ func (mr *MockIssueMockRecorder) TallyByGroup(ctx, scope, page, groupBy any) *go
 }
 
 // Update mocks base method.
-func (m *MockIssue) Update(ctx context.Context, issueID uuid.UUID, expectedVersion int, change entity.IssueChange, timestamps *entity.StateTimestamps, changedAt time.Time) error {
+func (m *MockIssue) Update(ctx context.Context, issueID uuid.UUID, expectedVersion int, change entity.IssueChange, timestamps *entity.StateTimestamps, changedAt time.Time) (entity.Issue, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Update", ctx, issueID, expectedVersion, change, timestamps, changedAt)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].(entity.Issue)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // Update indicates an expected call of Update.
@@ -588,4 +608,19 @@ func (m *MockIssue) VisibleExists(ctx context.Context, workspaceID, issueID uuid
 func (mr *MockIssueMockRecorder) VisibleExists(ctx, workspaceID, issueID, scope any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "VisibleExists", reflect.TypeOf((*MockIssue)(nil).VisibleExists), ctx, workspaceID, issueID, scope)
+}
+
+// WithSurroundings mocks base method.
+func (m *MockIssue) WithSurroundings(ctx context.Context, issue entity.Issue, scope entity.TeamScope) (entity.Issue, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "WithSurroundings", ctx, issue, scope)
+	ret0, _ := ret[0].(entity.Issue)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// WithSurroundings indicates an expected call of WithSurroundings.
+func (mr *MockIssueMockRecorder) WithSurroundings(ctx, issue, scope any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "WithSurroundings", reflect.TypeOf((*MockIssue)(nil).WithSurroundings), ctx, issue, scope)
 }

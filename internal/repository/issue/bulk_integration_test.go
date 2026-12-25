@@ -59,11 +59,11 @@ func TestABatchLeavesAnIssueExactlyAsTheSingleChangeWould(t *testing.T) {
 	version := 1
 
 	for name, change := range map[string]struct {
-		single func(version int) error
+		single func(version int) (entity.Issue, error)
 		batch  func(at repository.IssueVersion) ([]uuid.UUID, error)
 	}{
 		"state": {
-			func(version int) error {
+			func(version int) (entity.Issue, error) {
 				return issues.Update(ctx, alone, version, entity.IssueChange{StateID: &stateID},
 					&entity.StateTimestamps{StateEnteredAt: at, CompletedAt: &at}, at)
 			},
@@ -74,7 +74,7 @@ func TestABatchLeavesAnIssueExactlyAsTheSingleChangeWould(t *testing.T) {
 			},
 		},
 		"priority, assignee and cycle": {
-			func(version int) error {
+			func(version int) (entity.Issue, error) {
 				return issues.Update(ctx, alone, version, entity.IssueChange{
 					Priority: &urgent, ClearAssignee: true, ClearCycle: true,
 				}, nil, at)
@@ -85,19 +85,19 @@ func TestABatchLeavesAnIssueExactlyAsTheSingleChangeWould(t *testing.T) {
 			},
 		},
 		"labels": {
-			func(version int) error { return issues.StampLabels(ctx, alone, version, at) },
+			func(version int) (entity.Issue, error) { return issues.StampLabels(ctx, alone, version, at) },
 			func(current repository.IssueVersion) ([]uuid.UUID, error) {
 				return issues.StampLabelsAll(ctx, []repository.IssueVersion{current}, at)
 			},
 		},
 		"status": {
-			func(version int) error { return issues.SetStatus(ctx, alone, version, archived, at) },
+			func(version int) (entity.Issue, error) { return issues.SetStatus(ctx, alone, version, archived, at) },
 			func(current repository.IssueVersion) ([]uuid.UUID, error) {
 				return issues.SetStatusAll(ctx, []repository.IssueStatusUpdate{{IssueVersion: current, Lifecycle: archived}}, at)
 			},
 		},
 	} {
-		if err := change.single(version); err != nil {
+		if _, err := change.single(version); err != nil {
 			t.Fatalf("%s alone: %v", name, err)
 		}
 

@@ -376,7 +376,7 @@ func (s *triagesService) close(
 		issue.State.Category, target.Category, issue.StateEnteredAt, now,
 	)
 
-	if err := s.issues.Update(ctx, issue.ID, issue.Version, entity.IssueChange{
+	if _, err := s.issues.Update(ctx, issue.ID, issue.Version, entity.IssueChange{
 		StateID: &target.ID,
 	}, &timestamps, now); err != nil {
 		return err

@@ -30,7 +30,7 @@ func TestFilingAnIssueUnderItsOwnDescendantIsRefusedAtAnyDepth(t *testing.T) {
 			LockByID(gomock.Any(), workspaceID, issueID, gomock.Any()).
 			Return(entity.Issue{ID: issueID, Version: 1, Depth: 1}, nil)
 		h.issues.EXPECT().
-			GetVisible(gomock.Any(), workspaceID, parentID, gomock.Any()).
+			GetVisibleBrief(gomock.Any(), workspaceID, parentID, gomock.Any()).
 			Return(entity.Issue{ID: parentID, Status: entity.IssueStatusActive, Depth: 2}, nil)
 		h.issues.EXPECT().Ancestors(gomock.Any(), parentID).Return(ancestry, nil)
 
@@ -76,7 +76,7 @@ func TestMovingASubTreeIsRefusedWhenItsDeepestChildWouldBreachTheCap(t *testing.
 		LockByID(gomock.Any(), workspaceID, issueID, gomock.Any()).
 		Return(entity.Issue{ID: issueID, Version: 1, Depth: 1}, nil)
 	h.issues.EXPECT().
-		GetVisible(gomock.Any(), workspaceID, parentID, gomock.Any()).
+		GetVisibleBrief(gomock.Any(), workspaceID, parentID, gomock.Any()).
 		Return(entity.Issue{ID: parentID, Status: entity.IssueStatusActive, Depth: entity.IssueMaxDepth - 2}, nil)
 	h.issues.EXPECT().Ancestors(gomock.Any(), parentID).Return(nil, nil)
 	h.issues.EXPECT().SubtreeHeight(gomock.Any(), issueID).Return(2, nil)
@@ -111,7 +111,7 @@ func TestAnIssueCannotBeFiledUnderAnArchivedOrDeletedParent(t *testing.T) {
 			LockByID(gomock.Any(), workspaceID, issueID, gomock.Any()).
 			Return(entity.Issue{ID: issueID, Version: 1, Depth: 1}, nil)
 		h.issues.EXPECT().
-			GetVisible(gomock.Any(), workspaceID, parentID, gomock.Any()).
+			GetVisibleBrief(gomock.Any(), workspaceID, parentID, gomock.Any()).
 			Return(entity.Issue{ID: parentID, Status: status, Depth: 1}, nil)
 
 		_, err := h.service.SetParent(context.Background(), workspaceID, issueID, service.SetIssueParentInput{
@@ -145,7 +145,7 @@ func TestReparentingWritesHistoryOnTheChildTheOldParentAndTheNewParent(t *testin
 	h.expectScope(workspaceID, entity.TeamScope{WorkspaceID: workspaceID, AllTeams: true})
 	h.issues.EXPECT().LockByID(gomock.Any(), workspaceID, issueID, gomock.Any()).Return(child, nil)
 	h.issues.EXPECT().
-		GetVisible(gomock.Any(), workspaceID, newParentID, gomock.Any()).
+		GetVisibleBrief(gomock.Any(), workspaceID, newParentID, gomock.Any()).
 		Return(entity.Issue{
 			ID: newParentID, Status: entity.IssueStatusActive, Depth: 2, ReferenceKey: "PLT", Number: 4,
 		}, nil)
@@ -158,10 +158,10 @@ func TestReparentingWritesHistoryOnTheChildTheOldParentAndTheNewParent(t *testin
 		SetParent(gomock.Any(), issueID, 3, gomock.Any(), gomock.Any(), gomock.Any()).
 		DoAndReturn(func(
 			_ context.Context, _ uuid.UUID, _ int, parent *uuid.UUID, depth int, _ any,
-		) error {
+		) (entity.Issue, error) {
 			wroteDepth = depth
 
-			return nil
+			return entity.Issue{}, nil
 		})
 
 	recorded := map[uuid.UUID]entity.ActivityKind{}
@@ -174,8 +174,6 @@ func TestReparentingWritesHistoryOnTheChildTheOldParentAndTheNewParent(t *testin
 			return nil
 		}).
 		Times(3)
-
-	h.issues.EXPECT().GetVisible(gomock.Any(), workspaceID, issueID, gomock.Any()).Return(child, nil)
 
 	if _, err := h.service.SetParent(context.Background(), workspaceID, issueID, service.SetIssueParentInput{
 		ExpectedVersion: 3,
@@ -224,7 +222,7 @@ func TestCompletingAParentIsRefusedWhileChildrenAreOpenAndAcceptedOnAcknowledgem
 	refused := newHarness(t)
 	refused.expectScope(workspaceID, entity.TeamScope{WorkspaceID: workspaceID, AllTeams: true})
 	refused.issues.EXPECT().LockByID(gomock.Any(), workspaceID, issueID, gomock.Any()).Return(issue, nil)
-	refused.states.EXPECT().ListByTeamID(gomock.Any(), teamID).Return([]entity.WorkflowState{done}, nil)
+	refused.teamStates[teamID] = []entity.WorkflowState{done}
 	refused.issues.EXPECT().
 		ListChildren(gomock.Any(), workspaceID, issueID, gomock.Any()).
 		Return([]entity.Issue{openChild}, nil)
@@ -246,14 +244,11 @@ func TestCompletingAParentIsRefusedWhileChildrenAreOpenAndAcceptedOnAcknowledgem
 	accepted := newHarness(t)
 	accepted.expectScope(workspaceID, entity.TeamScope{WorkspaceID: workspaceID, AllTeams: true})
 	accepted.issues.EXPECT().LockByID(gomock.Any(), workspaceID, issueID, gomock.Any()).Return(issue, nil)
-	accepted.states.EXPECT().ListByTeamID(gomock.Any(), teamID).Return([]entity.WorkflowState{done}, nil)
+	accepted.teamStates[teamID] = []entity.WorkflowState{done}
 	accepted.issues.EXPECT().
 		Update(gomock.Any(), issueID, 1, gomock.Any(), gomock.Any(), gomock.Any()).
-		Return(nil)
-	accepted.activity.EXPECT().Record(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
-	accepted.issues.EXPECT().
-		GetVisible(gomock.Any(), workspaceID, issueID, gomock.Any()).
 		Return(entity.Issue{}, nil)
+	accepted.activity.EXPECT().Record(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 
 	if _, err := accepted.service.Update(context.Background(), workspaceID, issueID, service.UpdateIssueInput{
 		ExpectedVersion:         1,
@@ -279,14 +274,11 @@ func TestAnAlreadyCompleteParentIsNotReCheckedForOpenChildren(t *testing.T) {
 			Version: 1,
 			State:   entity.IssueState{ID: uuid.New(), Category: entity.StateCategoryComplete},
 		}, nil)
-	h.states.EXPECT().
-		ListByTeamID(gomock.Any(), teamID).
-		Return([]entity.WorkflowState{
-			{ID: doneID, TeamID: teamID, Name: "Shipped", Category: entity.StateCategoryComplete},
-		}, nil)
-	h.issues.EXPECT().Update(gomock.Any(), issueID, 1, gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
+	h.teamStates[teamID] = []entity.WorkflowState{
+		{ID: doneID, TeamID: teamID, Name: "Shipped", Category: entity.StateCategoryComplete},
+	}
+	h.issues.EXPECT().Update(gomock.Any(), issueID, 1, gomock.Any(), gomock.Any(), gomock.Any()).Return(entity.Issue{}, nil)
 	h.activity.EXPECT().Record(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
-	h.issues.EXPECT().GetVisible(gomock.Any(), workspaceID, issueID, gomock.Any()).Return(entity.Issue{}, nil)
 
 	if _, err := h.service.Update(context.Background(), workspaceID, issueID, service.UpdateIssueInput{
 		ExpectedVersion: 1,
@@ -309,23 +301,16 @@ func TestAnIssueRaisedUnderAParentIsFiledThereInTheSameCreation(t *testing.T) {
 	}
 
 	h.expectRaising(workspaceID, teamID)
-	h.issues.EXPECT().GetVisible(gomock.Any(), workspaceID, parentID, gomock.Any()).Return(parent, nil)
+	h.issues.EXPECT().GetVisibleBrief(gomock.Any(), workspaceID, parentID, gomock.Any()).Return(parent, nil)
 
 	var childID uuid.UUID
 
 	h.issues.EXPECT().
 		SetParent(gomock.Any(), gomock.Any(), gomock.Any(), &parentID, entity.IssueMaxDepth, gomock.Any()).
-		DoAndReturn(func(_ context.Context, child uuid.UUID, _ int, _ *uuid.UUID, _ int, _ any) error {
+		DoAndReturn(func(_ context.Context, child uuid.UUID, _ int, _ *uuid.UUID, _ int, _ any) (entity.Issue, error) {
 			childID = child
 
-			return nil
-		})
-	h.issues.EXPECT().
-		GetVisible(gomock.Any(), workspaceID, gomock.Not(parentID), gomock.Any()).
-		DoAndReturn(func(
-			_ context.Context, _, asked uuid.UUID, _ entity.TeamScope,
-		) (entity.Issue, error) {
-			return entity.Issue{ID: asked, WorkspaceID: workspaceID, ParentIssueID: parentID}, nil
+			return entity.Issue{ID: child, WorkspaceID: workspaceID, ParentIssueID: parentID}, nil
 		})
 
 	raised, err := h.service.Create(context.Background(), service.CreateIssueInput{
@@ -369,7 +354,7 @@ func TestAnIssueIsNotRaisedUnderAParentThatCannotTakeIt(t *testing.T) {
 
 			h.expectRaising(workspaceID, teamID)
 			h.issues.EXPECT().
-				GetVisible(gomock.Any(), workspaceID, parentID, gomock.Any()).
+				GetVisibleBrief(gomock.Any(), workspaceID, parentID, gomock.Any()).
 				Return(refused.parent, nil)
 
 			_, err := h.service.Create(context.Background(), service.CreateIssueInput{
