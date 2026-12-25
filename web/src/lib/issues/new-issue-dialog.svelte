@@ -1,6 +1,7 @@
 <script lang="ts">
 	import SectionDisclosure from "#lib/components/norn/section-disclosure.svelte";
 	import Chisel from "#lib/components/norn/chisel.svelte";
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import ActionGroup from "#lib/components/norn/action-group.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { onDestroy, tick, untrack } from "svelte";
@@ -12,7 +13,7 @@
 	import { zod4, zod4Client } from "sveltekit-superforms/adapters";
 	import { api } from "#lib/api/index.js";
 	import { attempt, type Outcome } from "#lib/api/attempt.js";
-	import { showFailure, showPending, showSuccess, showToast } from "#lib/toast/toasts.js";
+	import { showFailure, showPending, showToast } from "#lib/toast/toasts.js";
 	import UnassignedAvatar from "#lib/components/norn/unassigned-avatar.svelte";
 	import PersonAvatar from "#lib/components/norn/person-avatar.svelte";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
@@ -59,7 +60,6 @@
 	import { TemplateShelf } from "./template-shelf.svelte";
 	import { templatesOf, type IssueTemplate } from "./templates";
 	import {
-		draftFields,
 		draftLabel,
 		worthKeeping,
 		type DraftFields,
@@ -132,6 +132,9 @@
 	let opening = $state(0);
 	let filed = $state(false);
 	let draftParent = $state("");
+	let thrown = $state.raw<{ draft: IssueDraft; files: PendingFile[] } | null>(null);
+	let thrownFailure = $state<string | null>(null);
+	let restoring = $state(false);
 	let filing = $state.raw<Submission[]>([]);
 	let keeping = 0;
 	let gone = false;
@@ -1023,25 +1026,26 @@
 			return;
 		}
 
-		showSuccess(`Threw away “${label}”.`, {
-			action: "Undo",
-			onaction: () => void bringBack(draft, files),
-		});
+		thrownFailure = null;
+		thrown = { draft, files };
 	}
 
-	async function bringBack(draft: IssueDraft, files: PendingFile[]) {
-		const label = draftLabel(draft);
+	async function bringBack() {
+		const held = thrown;
 
-		if (await shelf.restore(draft, files)) {
-			showSuccess(`“${label}” is back in your drafts.`);
+		if (!held || restoring) return;
 
-			return;
-		}
+		restoring = true;
+		thrownFailure = null;
 
-		offerBack(`We could not bring back “${label}”.`, {
-			...draftFields(draft),
-			files,
-		});
+		const back = await shelf.restore(held.draft, held.files);
+
+		restoring = false;
+
+		if (thrown !== held) return;
+
+		if (back) thrown = null;
+		else thrownFailure = "It could not be brought back. Try again in a moment.";
 	}
 
 	$effect(() => {
@@ -1058,6 +1062,8 @@
 		opening += 1;
 		filed = false;
 		draftParent = prefill?.parentIssueId ?? "";
+		thrown = null;
+		thrownFailure = null;
 		templateId = prefill?.templateId ?? "";
 		replacing = null;
 		abandon();
@@ -1316,6 +1322,26 @@
 							{chosenTemplate.name} needs {chosenTemplate.requiredFields.join(", ")} before this
 							issue can be raised.
 						</SupportingText>
+					{/if}
+
+					{#if resumable && thrown}
+						<div class="flex flex-col gap-1">
+							<div class="flex items-center gap-2" role="status">
+								<span class="min-w-0 flex-1 truncate text-sm text-ink-600">
+									Threw away “{draftLabel(thrown.draft)}”.
+								</span>
+								<Button
+									type="button"
+									variant="ghost"
+									size="sm"
+									loading={restoring}
+									onclick={bringBack}
+								>
+									Undo
+								</Button>
+							</div>
+							<ControlFailure line={thrownFailure} />
+						</div>
 					{/if}
 
 					{#if resumable && drafts.length > 0}
