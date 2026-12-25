@@ -4,10 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/aarondl/sqlboiler/v4/boil"
 	"github.com/google/uuid"
 
-	dbpostgres "github.com/usenorn/norn/internal/db/postgres"
 	"github.com/usenorn/norn/internal/entity"
 	"github.com/usenorn/norn/internal/pkg/postgres"
 	"github.com/usenorn/norn/internal/repository"
@@ -23,6 +21,33 @@ WHERE d.workspace_id = $1
 ORDER BY d.id
 LIMIT $2`
 
+const replacePassagesQuery = `
+WITH cut AS (
+    SELECT * FROM unnest($4::integer[], $5::text[], $6::text[]) AS passage (position, heading, body)
+), dropped AS (
+    DELETE FROM workspace_doc_passages p
+    WHERE p.doc_id = $1 AND p.workspace_id = $2
+      AND p.position <> ALL($4::integer[])
+), kept AS (
+    UPDATE workspace_doc_passages p
+    SET doc_version = $3
+    FROM cut
+    WHERE p.doc_id = $1 AND p.workspace_id = $2 AND p.position = cut.position
+      AND p.heading = cut.heading AND p.body = cut.body
+), rewritten AS (
+    UPDATE workspace_doc_passages p
+    SET doc_version = $3, heading = cut.heading, body = cut.body, created_at = now()
+    FROM cut
+    WHERE p.doc_id = $1 AND p.workspace_id = $2 AND p.position = cut.position
+      AND (p.heading <> cut.heading OR p.body <> cut.body)
+)
+INSERT INTO workspace_doc_passages (workspace_id, doc_id, doc_version, position, heading, body)
+SELECT $2, $1, $3, cut.position, cut.heading, cut.body
+FROM cut
+WHERE NOT EXISTS (
+    SELECT 1 FROM workspace_doc_passages p
+    WHERE p.doc_id = $1 AND p.workspace_id = $2 AND p.position = cut.position)`
+
 type docPassageRepository struct {
 	db *postgres.Client
 }
@@ -31,31 +56,26 @@ func New(db *postgres.Client) repository.DocPassage {
 	return &docPassageRepository{db: db}
 }
 
-func toModel(doc entity.Doc, passage entity.DocPassage) *dbpostgres.WorkspaceDocPassage {
-	return &dbpostgres.WorkspaceDocPassage{
-		WorkspaceID: doc.WorkspaceID.String(),
-		DocID:       doc.ID.String(),
-		DocVersion:  doc.Version,
-		Position:    passage.Position,
-		Heading:     passage.Heading,
-		Body:        passage.Body,
-	}
-}
-
 func (r *docPassageRepository) Replace(ctx context.Context, doc entity.Doc) error {
-	executor := r.db.Querier(ctx)
+	cut := doc.Passages()
 
-	if _, err := dbpostgres.WorkspaceDocPassages(
-		dbpostgres.WorkspaceDocPassageWhere.WorkspaceID.EQ(doc.WorkspaceID.String()),
-		dbpostgres.WorkspaceDocPassageWhere.DocID.EQ(doc.ID.String()),
-	).DeleteAll(ctx, executor); err != nil {
-		return fmt.Errorf("clear doc passages: %w", err)
+	var (
+		positions = make([]int, 0, len(cut))
+		headings  = make([]string, 0, len(cut))
+		bodies    = make([]string, 0, len(cut))
+	)
+
+	for _, passage := range cut {
+		positions = append(positions, passage.Position)
+		headings = append(headings, passage.Heading)
+		bodies = append(bodies, passage.Body)
 	}
 
-	for _, passage := range doc.Passages() {
-		if err := toModel(doc, passage).Insert(ctx, executor, boil.Infer()); err != nil {
-			return fmt.Errorf("insert doc passage: %w", err)
-		}
+	if _, err := r.db.Querier(ctx).ExecContext(
+		ctx, replacePassagesQuery,
+		doc.ID.String(), doc.WorkspaceID.String(), doc.Version, positions, headings, bodies,
+	); err != nil {
+		return fmt.Errorf("replace doc passages: %w", err)
 	}
 
 	return nil
