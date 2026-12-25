@@ -58,6 +58,11 @@ export function mustStay(options: Raised): boolean {
 	);
 }
 
+export function dismissToast(id: number | string) {
+	toast.dismiss(id);
+	release(id);
+}
+
 function release(id: number | string) {
 	if (passing === id) passing = undefined;
 }
@@ -65,10 +70,7 @@ function release(id: number | string) {
 export function showPending(message: string): () => void {
 	const id = showToast(message, { tone: "pending", duration: Number.POSITIVE_INFINITY });
 
-	return () => {
-		toast.dismiss(id);
-		release(id);
-	};
+	return () => dismissToast(id);
 }
 
 export function showSuccess(message: string, options: Omit<Raised, "tone"> = {}) {

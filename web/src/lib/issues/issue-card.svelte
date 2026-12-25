@@ -80,7 +80,7 @@
 <div
 	role="listitem"
 	{@attach rovingControls(cursor)}
-	{@attach touchDrag(draggable && !pending ? touchdrag : undefined)}
+	{@attach touchDrag(() => (draggable && !pending ? touchdrag : undefined))}
 	onfocusin={onarrive}
 	data-issue={issue.id}
 	data-selected={selected || undefined}

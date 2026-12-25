@@ -36,6 +36,7 @@
 	import ShortcutBar from "#lib/shortcuts/shortcut-bar.svelte";
 	import { bindShortcuts, useShortcuts } from "#lib/shortcuts/registry.svelte.js";
 	import { listCursor } from "#lib/shortcuts/list-cursor.svelte.js";
+	import { offerUndo, withdrawUndo } from "#lib/issues/undo.js";
 	import { showFailure, showSuccess } from "#lib/toast/toasts.js";
 	import { announceCreated, answerRefusal } from "./created-toast";
 	import { attempt, outcomeLine, unknownLine, type Outcome } from "#lib/api/attempt.js";
@@ -422,8 +423,8 @@
 		due: dueEntries(),
 	});
 
-	function announce(message: string, undo?: () => Promise<void>, href?: string) {
-		showSuccess(message, { href, onaction: undo && (() => void undo()) });
+	function announce(message: string, undo: () => Promise<void>, href: string) {
+		return showSuccess(message, { href, onaction: () => void undo() });
 	}
 
 	function refusedLine(outcome: Outcome<unknown>): string {
@@ -467,6 +468,8 @@
 	}
 
 	async function edit(issue: Issue, body: IssueChange, fields: Partial<Issue>): Promise<boolean> {
+		withdrawUndo([issue.id], Object.keys(fields));
+
 		const id = edits.begin({ issueId: issue.id, fields });
 		const outcome = await turns.take(issue.id, () => patch(asLoaded(issue), body));
 
@@ -489,12 +492,16 @@
 
 		if (!(await edit(issue, body, optimistic))) return;
 
-		announce(
-			message,
-			async () => {
-				if (await edit(issue, previous, before)) showSuccess(`Put ${issue.reference} back`);
-			},
-			at(`/issues/${issue.reference}`)
+		offerUndo(
+			issue.id,
+			Object.keys(optimistic),
+			announce(
+				message,
+				async () => {
+					if (await edit(issue, previous, before)) showSuccess(`Put ${issue.reference} back`);
+				},
+				at(`/issues/${issue.reference}`)
+			)
 		);
 	}
 
@@ -542,7 +549,6 @@
 	}
 
 	async function changeLabels(issue: Issue, labelIds: string[], picked: Label) {
-		const held = issue.labels;
 		const adding = labelIds.includes(picked.id);
 		const known = [picked, ...labels];
 
@@ -558,7 +564,9 @@
 				? `Added ${picked.name} to ${issue.reference}`
 				: `Removed ${picked.name} from ${issue.reference}`,
 			async () => {
-				if (await setLabels(issue, held)) showSuccess(`Put ${issue.reference} back`);
+				const others = asLoaded(issue).labels.filter((label) => label.id !== picked.id);
+
+				if (await setLabels(issue, adding ? others : [...others, picked])) showSuccess(`Put ${issue.reference} back`);
 			},
 			at(`/issues/${issue.reference}`)
 		);
@@ -628,10 +636,7 @@
 		const zone = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-drop-key]");
 		const key = zone?.dataset.dropKey;
 
-		dropTarget =
-			zone && key && dragging && landsIn(dragging, key)
-				? { key, index: insertionIndex(zone, y) }
-				: null;
+		dropTarget = zone && key && dragging ? { key, index: insertionIndex(zone, y) } : null;
 
 		cancelAnimationFrame(gliding);
 
@@ -686,7 +691,7 @@
 	function onDragOver(event: DragEvent, key: string) {
 		event.preventDefault();
 
-		if (!dragging || !landsIn(dragging, key)) {
+		if (!dragging) {
 			if (event.dataTransfer) event.dataTransfer.dropEffect = "none";
 
 			return;
@@ -722,7 +727,16 @@
 
 	async function settleDrop(id: string | null, target: DropTarget) {
 		const issue = flat.find((candidate) => candidate.id === id);
-		if (!issue || !landsIn(id, target.key)) return;
+		if (!issue) return;
+
+		if (!landsIn(id, target.key)) {
+			showFailure(
+				`${issue.reference} belongs to ${nameOfTeam(issue.teamId) ?? "another team"}, which does not have this status. Nothing moved.`,
+				{ href: at(`/issues/${issue.reference}`) }
+			);
+
+			return;
+		}
 
 		const held = columns.find((candidate) => candidate.key === target.key)?.issues ?? [];
 
@@ -731,6 +745,10 @@
 		const placed = landing(issue, held, target, display.grouping, display.ordering);
 
 		if (!movedInto(placed.move)) return;
+
+		const home = display.ordering === "manual" ? neighboursOf(issue) : {};
+
+		withdrawUndo([issue.id], Object.keys(placed.pending.fields));
 
 		const dropped = moves.begin(placed.pending);
 		const outcome = await turns.take(issue.id, () =>
@@ -747,16 +765,17 @@
 
 		if (!changedProperty(placed.move)) return;
 
-		announce(
+		const toast = announce(
 			[movedMessage(issue, target.key), ...carriedLines(issue, placed.move)]
 				.filter(Boolean)
 				.join(" · "),
 			async () => {
+				withdrawUndo([issue.id], Object.keys(placed.pending.fields));
 				moves.drop(dropped);
 
 				const undoing = edits.begin({ issueId: issue.id, fields: issue });
 				const undone = await turns.take(issue.id, () =>
-					patch(asLoaded(issue), returning(issue, placed) as IssueChange)
+					patch(asLoaded(issue), { ...returning(issue, placed), ...home } as IssueChange)
 				);
 
 				if (undone.kind === "done") {
@@ -771,6 +790,16 @@
 			},
 			at(`/issues/${issue.reference}`)
 		);
+
+		offerUndo(issue.id, Object.keys(placed.pending.fields), toast);
+	}
+
+	function neighboursOf(issue: Issue): Pick<IssueMove, "afterIssueId" | "beforeIssueId"> {
+		const column = columns.find(({ issues }) => issues.some((each) => each.id === issue.id));
+		const around = (column?.issues ?? []).filter((each) => !draftIDs.has(each.id));
+		const place = around.findIndex((each) => each.id === issue.id);
+
+		return { afterIssueId: around[place - 1]?.id, beforeIssueId: around[place + 1]?.id };
 	}
 
 	function carriedLines(issue: Issue, move: IssueMove): string[] {
@@ -889,6 +918,11 @@
 	let removing = $state.raw<{ status: "archived" | "pending_deletion"; count: number } | null>(null);
 	let confirmingRemoval = $state(false);
 
+	const stillWorkingLine =
+		"The last change is still being applied. Try again when it finishes.";
+	const mixedTeamsLine =
+		"The selected issues are from different teams, which have different statuses. Select issues from one team.";
+
 	type BulkChange = components["schemas"]["BulkChange"];
 
 	const bulkWatch = new Watch<BulkActionResult>({
@@ -983,7 +1017,10 @@
 	function clearSelection() {
 		selected = new Set();
 		anchor = null;
-		if (asked && !applying) settleBulk(asked.shown);
+	}
+
+	function dismissBulk() {
+		if (asked) settleBulk(asked.shown);
 		asked = null;
 		bulkWatch.stop();
 	}
@@ -1005,10 +1042,11 @@
 	});
 
 	async function conclude() {
-		selected = new Set();
-		anchor = null;
-
 		const result = bulkWatch.value;
+		const finished = new Set(asked?.issueIds ?? []);
+
+		selected = new Set([...selected].filter((id) => !finished.has(id)));
+		if (selected.size === 0) anchor = null;
 
 		if (asked) settleBulk(asked.shown, result ? failures(result).map((failed) => failed.issueId) : []);
 		catchUp();
@@ -1046,9 +1084,12 @@
 	}
 
 	async function send(change: BulkChange, issueIds: string[]): Promise<string | null> {
-		if (issueIds.length === 0 || bulkBusy) return null;
+		if (issueIds.length === 0) return null;
+		if (bulkBusy) return stillWorkingLine;
 
 		applying = true;
+		dismissBulk();
+		withdrawUndo(issueIds);
 
 		const fields = bulkFields(change, states);
 		const shown = new Map(
@@ -1056,7 +1097,6 @@
 		);
 
 		concluded = "";
-		bulkWatch.stop();
 
 		const outcome = await attempt({
 			run: () =>
@@ -1149,6 +1189,8 @@
 		show: (change, issueIds) => {
 			const fields = bulkFields(change, states);
 
+			withdrawUndo(issueIds);
+
 			if (!fields) return null;
 
 			const shown = new Map(
@@ -1189,9 +1231,15 @@
 
 	async function pickStatus(nth: number) {
 		if (selected.size > 0) {
+			if (selectedTeams.size > 1) {
+				showFailure(mixedTeamsLine);
+
+				return;
+			}
+
 			const shared = sharedStates[nth];
 
-			if (shared) await applyBulk({ stateId: shared.id });
+			if (shared) await applyPicked({ stateId: shared.id });
 
 			return;
 		}
@@ -1278,7 +1326,7 @@
 
 
 {#snippet dropGap(key: string, index: number)}
-	{#if dropTarget?.key === key && dropTarget.index === index}
+	{#if dropTarget?.key === key && dropTarget.index === index && landsIn(dragging, key)}
 		<div
 			aria-hidden="true"
 			class="pointer-events-none relative z-1 h-1 rounded-full bg-primary animate-mark {layout ===
@@ -1568,7 +1616,7 @@
 						ondragleave={(event) => onDragLeave(event, column.key)}
 						ondrop={(event) => void onDrop(event, column.key)}
 						data-drop-key={column.key}
-						data-dropping={dropTarget?.key === column.key}
+						data-dropping={dropTarget?.key === column.key && landsIn(dragging, column.key)}
 						class="data-[dropping=true]:bg-accent"
 					>
 						<div
@@ -1655,7 +1703,7 @@
 							ondragleave={(event) => onDragLeave(event, column.key)}
 							ondrop={(event) => void onDrop(event, column.key)}
 							data-drop-key={column.key}
-							data-dropping={dropTarget?.key === column.key}
+							data-dropping={dropTarget?.key === column.key && landsIn(dragging, column.key)}
 							data-empty={column.issues.length === 0}
 							class="group/column flex w-64 flex-none flex-col max-sm:only:w-full sm:w-70 gap-2 rounded-lg border border-transparent bg-paper-3 p-1.5 data-[empty=true]:bg-paper-3/45 motion-control data-[dropping=true]:border-dashed data-[dropping=true]:border-ink-400 data-[dropping=true]:bg-accent"
 						>
@@ -1748,7 +1796,7 @@
 				working={bulkBusy}
 				onretry={() => bulkWatch.retry()}
 				onretryfailed={retryFailed}
-				ondismiss={clearSelection}
+				ondismiss={dismissBulk}
 			/>
 		</div>
 	{/if}
@@ -1760,7 +1808,7 @@
 			states={sharedStates}
 			members={people}
 			cycles={sharedCycles}
-			working={applying}
+			working={bulkBusy}
 			onpriority={(priority) => applyPicked({ priority })}
 			onstate={(stateId) => applyPicked({ stateId })}
 			onreloadcycles={() => selectedTeam && loadCycles(selectedTeam)}

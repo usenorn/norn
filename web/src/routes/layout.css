@@ -620,7 +620,7 @@
 	}
 
 	:where(.work-select) {
-		@apply relative z-1 -mr-0.5 hidden sm:flex opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 data-checked:opacity-100;
+		@apply relative z-1 -mr-0.5 hidden max-sm:order-first sm:flex pointer-coarse:flex opacity-0 pointer-coarse:opacity-100 group-hover/row:opacity-100 focus-visible:opacity-100 data-checked:opacity-100;
 	}
 
 	:where(.work-title) {

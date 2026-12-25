@@ -12,10 +12,8 @@ export type TouchDragHandlers = {
 	cancel: () => void;
 };
 
-export function touchDrag(handlers: TouchDragHandlers | undefined): Attachment<HTMLElement> {
+export function touchDrag(read: () => TouchDragHandlers | undefined): Attachment<HTMLElement> {
 	return (node) => {
-		if (!handlers) return;
-
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		let pointer: number | undefined;
 		let originX = 0;
@@ -34,7 +32,7 @@ export function touchDrag(handlers: TouchDragHandlers | undefined): Attachment<H
 			const { x, y } = latest;
 
 			latest = null;
-			handlers.move(x, y);
+			read()?.move(x, y);
 		};
 
 		const wait = () => {
@@ -54,7 +52,7 @@ export function touchDrag(handlers: TouchDragHandlers | undefined): Attachment<H
 
 			if (dropped) {
 				settle();
-				handlers.drop();
+				read()?.drop();
 
 				return;
 			}
@@ -62,11 +60,11 @@ export function touchDrag(handlers: TouchDragHandlers | undefined): Attachment<H
 			cancelAnimationFrame(frame);
 			frame = 0;
 			latest = null;
-			handlers.cancel();
+			read()?.cancel();
 		};
 
 		const down = (event: PointerEvent) => {
-			if (event.pointerType !== "touch" || !event.isPrimary) return;
+			if (event.pointerType !== "touch" || !event.isPrimary || !read()) return;
 
 			pointer = event.pointerId;
 			originX = event.clientX;
@@ -76,7 +74,7 @@ export function touchDrag(handlers: TouchDragHandlers | undefined): Attachment<H
 			timer = setTimeout(() => {
 				timer = undefined;
 
-				if (!handlers.start()) return;
+				if (!read()?.start()) return;
 
 				active = true;
 				node.dataset.touchDragging = "true";
@@ -136,8 +134,7 @@ export function touchDrag(handlers: TouchDragHandlers | undefined): Attachment<H
 		node.addEventListener("click", holdClick, true);
 
 		return () => {
-			wait();
-			cancelAnimationFrame(frame);
+			finish(false);
 			node.removeEventListener("pointerdown", down);
 			node.removeEventListener("pointermove", move);
 			node.removeEventListener("pointerup", up);

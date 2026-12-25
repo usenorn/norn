@@ -24,6 +24,7 @@
 	import { attempt } from "#lib/api/attempt.js";
 	import { Tentative } from "#lib/api/tentative.svelte.js";
 	import { Turns } from "#lib/api/turns.js";
+	import { offerUndo, withdrawUndo } from "#lib/issues/undo.js";
 	import { edited, perIssue, type PendingEdit } from "#lib/issues/pending.js";
 	import { useRealtime } from "#lib/realtime/connection.svelte.js";
 	import { cursorOf, gather, joined, moreFailedLine, rowsOf, type Listed, type Page } from "#lib/api/listed.js";
@@ -328,16 +329,22 @@
 
 		if (!(await move(issue, state))) return;
 
-		showSuccess(statusMessage({ kind: "changed", state }, issue.reference), {
-			href: workspacePath(data.workspace.slug, `/issues/${issue.reference}`),
-			onaction: () =>
-				void move(issue, before).then((undone) => {
-					if (undone) showSuccess(`Put ${issue.reference} back`);
-				}),
-		});
+		offerUndo(
+			issue.id,
+			["state"],
+			showSuccess(statusMessage({ kind: "changed", state }, issue.reference), {
+				href: workspacePath(data.workspace.slug, `/issues/${issue.reference}`),
+				onaction: () =>
+					void move(issue, before).then((undone) => {
+						if (undone) showSuccess(`Put ${issue.reference} back`);
+					}),
+			})
+		);
 	}
 
 	async function move(issue: Issue, state: Issue["state"]): Promise<boolean> {
+		withdrawUndo([issue.id], ["state"]);
+
 		const id = edits.begin({ issueId: issue.id, fields: { state } });
 		const outcome = await turns.take(issue.id, () =>
 			sendStatus(data.workspace.id, rowsOf(rows).find((each) => each.id === issue.id) ?? issue, state)
