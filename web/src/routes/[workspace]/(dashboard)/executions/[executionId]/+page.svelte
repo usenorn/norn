@@ -7,7 +7,12 @@
 	import PageBar from "#lib/components/norn/page-bar.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { page } from "$app/state";
-	import { goto } from "$app/navigation";
+	import { untrack } from "svelte";
+	import { afterNavigate, goto } from "$app/navigation";
+	import { pollWhileVisible } from "#lib/api/polling.js";
+	import { Drafts } from "#lib/drafts.svelte.js";
+	import { keepsFocus } from "#lib/keep-focus.js";
+	import { timelineView, type FurtherTimeline } from "#lib/executions/timeline.js";
 	import { invalidate } from "#lib/api/invalidate.js";
 	import ArrowLeft from "@lucide/svelte/icons/arrow-left";
 	import { api } from "#lib/api/index.js";
@@ -31,13 +36,12 @@
 		changeStatLine,
 		changeTotals,
 		isSettled,
-		mergeTimeline,
+		liveRecheckMs,
 		publicationIncomplete,
 		readRunFailure,
 		retainLongerSeconds,
 		runFailureMessage,
 		timelinePageSize,
-		timelinePreviewSize,
 		type Execution,
 		type ExecutionChangeSet,
 		type ExecutionEvent,
@@ -63,18 +67,12 @@
 	const ready = $derived(run.kind === "ready" ? run : undefined);
 
 	let pushedRun = $state.raw<{ source: unknown; execution: Execution } | null>(null);
-	let pushedTimeline = $state.raw<{ source: unknown; events: ExecutionEvent[] }>({
-		source: null,
-		events: [],
-	});
-	let readMore = $state.raw<{ source: unknown; events: ExecutionEvent[]; full: boolean }>({
-		source: null,
-		events: [],
-		full: false,
-	});
+	let pushedTimeline = $state.raw<{ run: string; events: ExecutionEvent[] }>({ run: "", events: [] });
+	let further = $state.raw<(FurtherTimeline & { run: string }) | null>(null);
 	let pushedChangeset = $state.raw<{ source: unknown; changeset: ExecutionChangeSet } | null>(null);
 	let minted = $state.raw<{ run: string; held: Record<string, PreviewShareLinkMinted> }>({ run: "", held: {} });
 
+	const answers = new Drafts();
 	const publishing = new Pending();
 	const reading = new Pending();
 
@@ -87,14 +85,15 @@
 		ready && pushedRun?.source === ready ? pushedRun.execution : ready?.execution
 	);
 
-	const timeline = $derived.by(() => {
-		if (!ready) return [];
-
-		const pushed = pushedTimeline.source === ready ? pushedTimeline.events : [];
-		const read = readMore.source === ready ? readMore.events : [];
-
-		return mergeTimeline(ready.timeline, [...read, ...pushed]);
-	});
+	const openRun = $derived(ready?.execution.id ?? "");
+	const reached = $derived(further?.run === openRun ? further : null);
+	const timeline = $derived(
+		timelineView(
+			ready?.timeline ?? [],
+			reached,
+			pushedTimeline.run === openRun ? pushedTimeline.events : []
+		)
+	);
 
 	const changeset = $derived(
 		ready && pushedChangeset?.source === ready ? pushedChangeset.changeset : ready?.changeset
@@ -128,19 +127,11 @@
 	const stalled = $derived(execution ? publicationIncomplete(execution, changeset) : false);
 	const now = $derived(ticked ?? data.now);
 	const live = $derived(Boolean(execution) && !isSettled(execution!.state));
-	const moreTimeline = $derived.by(() => {
-		if (!ready) return false;
-		if (readMore.source === ready) return readMore.full;
-
-		return ready.timeline.length >= timelinePreviewSize;
-	});
-
 	const realtime = useRealtime();
 
 	$effect(() => {
 		if (!realtime || !ready) return;
 
-		const openRun = ready.execution.id;
 		const source = ready;
 
 		return realtime.on((event) => {
@@ -150,6 +141,7 @@
 				if (moved.id !== openRun) return;
 
 				pushedRun = { source, execution: moved };
+				realtime.refetch(keys.execution(openRun));
 
 				return;
 			}
@@ -169,9 +161,13 @@
 
 				if (entry.executionId !== openRun) return;
 
-				const held = pushedTimeline.source === source ? pushedTimeline.events : [];
+				const held = pushedTimeline.run === openRun ? pushedTimeline.events : [];
 
-				pushedTimeline = { source, events: [...held, entry] };
+				pushedTimeline = { run: openRun, events: [...held, entry] };
+
+				if (entry.kind === "service" || entry.kind === "preview") {
+					realtime.refetch(keys.execution(openRun));
+				}
 
 				return;
 			}
@@ -194,6 +190,23 @@
 				realtime.refetch(keys.execution(openRun));
 			}
 		});
+	});
+
+	const followed = $derived(live && !preview ? openRun : "");
+
+	$effect(() => {
+		const id = followed;
+
+		if (id) return pollWhileVisible(() => invalidate(keys.execution(id)), liveRecheckMs);
+	});
+
+	$effect(() => {
+		if (ready) untrack(catchUpTimeline);
+	});
+
+	afterNavigate(() => {
+		publicationFailure = null;
+		readingFailed = false;
 	});
 
 	$effect(() => {
@@ -412,37 +425,44 @@
 		);
 	}
 
+	async function readTimeline(): Promise<boolean> {
+		const id = openRun;
+		const held = reached?.events ?? [];
+		const outcome = await attempt({
+			run: () =>
+				api.GET("/workspaces/{workspaceId}/executions/{executionId}/timeline", {
+					params: {
+						path: pathOf(id),
+						query: { after: timeline.cursor, limit: timelinePageSize },
+					},
+				}),
+		});
+
+		if (outcome.kind !== "done") return false;
+
+		if (id === openRun) {
+			further = {
+				run: id,
+				events: [...held, ...outcome.value],
+				more: outcome.value.length >= timelinePageSize,
+			};
+		}
+
+		return true;
+	}
+
 	async function readOnTimeline() {
-		const source = ready;
-
-		if (!source) return;
-
 		await reading.once("timeline", async () => {
 			readingFailed = false;
+			readingFailed = !(await readTimeline());
+		});
+	}
 
-			const outcome = await attempt({
-				run: () =>
-					api.GET("/workspaces/{workspaceId}/executions/{executionId}/timeline", {
-						params: {
-							path: pathOf(source.execution.id),
-							query: { after: timeline.at(-1)?.sequence, limit: timelinePageSize },
-						},
-					}),
-			});
+	async function catchUpTimeline() {
+		if (!reached || reached.more) return;
 
-			if (outcome.kind !== "done") {
-				readingFailed = true;
-
-				return;
-			}
-
-			const held = readMore.source === source ? readMore.events : [];
-
-			readMore = {
-				source,
-				events: [...held, ...outcome.value],
-				full: outcome.value.length >= timelinePageSize,
-			};
+		await reading.once("timeline", async () => {
+			if (!(await readTimeline()) && further) further = { ...further, more: true };
 		});
 	}
 </script>
@@ -478,6 +498,7 @@
 
 	<div class="flex-1 overflow-auto">
 		<div
+			{@attach keepsFocus}
 			class={indexBody({ layout: "activity" })}
 		>
 			{#if run.kind === "loading"}
@@ -513,6 +534,7 @@
 							refusal={waitingOnLine(right)}
 							onanswer={answer}
 							ondismiss={dismiss}
+							drafts={answers}
 						/>
 					</AttentionPanel>
 				{:else if execution.state === "awaiting_plan_approval"}
@@ -567,6 +589,14 @@
 					</AttentionPanel>
 				{/if}
 
+				{#if questionsReach === "unavailable"}
+					<LoadFailure
+						resource="this run’s questions"
+						retry
+						source={keys.execution(execution.id)}
+					/>
+				{/if}
+
 				{#if execution.stage === "planning" || plans.length > 0 || plansReach === "unavailable"}
 					<PlanPanel
 						{execution}
@@ -601,9 +631,10 @@
 				/>
 
 				<RunTimeline
-					{timeline}
+					timeline={timeline.read}
+					newest={timeline.newest}
 					timezone={workspace.timezone}
-					more={moreTimeline}
+					more={timeline.more}
 					loading={reading.busy("timeline")}
 					failed={readingFailed}
 					onmore={readOnTimeline}
@@ -635,6 +666,7 @@
 							refusal={waitingOnLine(right)}
 							onanswer={answer}
 							ondismiss={dismiss}
+							drafts={answers}
 						/>
 					</section>
 				{/if}
