@@ -39,6 +39,7 @@
 		counted,
 		isEmailAddress,
 		parseAddresses,
+		withDeliveries,
 		type Invite,
 		type InviteStatus,
 	} from "#lib/workspace/invites.js";
@@ -103,17 +104,12 @@
 	});
 
 	$effect(() => {
-		const settled = new Map(deliveries?.current?.map(({ id, delivery }) => [id, delivery]));
+		const outstanding = deliveries?.current;
+
+		if (!outstanding) return;
 
 		untrack(() => {
-			const known = results;
-
-			held =
-				known?.map((row) => {
-					const delivery = row.invitationId ? settled.get(row.invitationId) : undefined;
-
-					return delivery && row.status === "pending" ? { ...row, status: delivery } : row;
-				}) ?? null;
+			if (results) held = withDeliveries(results, outstanding);
 		});
 	});
 
@@ -237,6 +233,7 @@
 		).length,
 		sent: rows.filter((row) => row.status === "sent").length,
 		failed: rows.filter((row) => row.status === "failed").length,
+		closed: rows.filter((row) => row.status === "closed").length,
 	});
 
 	const choices = $derived(
@@ -251,17 +248,17 @@
 	const busy = $derived(sending);
 
 	const allSent = $derived(
-		counts.sent > 0 && counts.sendable === 0 && counts.failed === 0
+		counts.sent + counts.closed > 0 && counts.sendable === 0 && counts.failed === 0
 	);
-	const composing = $derived(!progressing && counts.sent === 0 && counts.failed === 0);
+	const composing = $derived(!progressing && counts.sent + counts.failed + counts.closed === 0);
 
 	authStep(() => allSent ? "invited" : composing ? "compose" : "delivery");
 
 	const title = $derived(
-		allSent ? `Invited ${counted(counts.sent, "person", "people")} to ${workspace}` : "Invite your team"
+		allSent && counts.sent > 0 ? `Invited ${counted(counts.sent, "person", "people")} to ${workspace}` : "Invite your team"
 	);
 	const lede = $derived(
-		allSent
+		allSent && counts.sent > 0
 			? "Each one gets a link that's good for seven days."
 			: counts.total === 0
 				? "Paste a list of addresses. Roles are easy to change later."
@@ -347,6 +344,7 @@
 		existing_member: CircleCheck,
 		sent: Check,
 		failed: TriangleAlert,
+		closed: X,
 	};
 	const rowGlyphTone = {
 		pending: "text-muted-foreground",
@@ -354,6 +352,7 @@
 		existing_member: "text-muted-foreground",
 		sent: "text-success",
 		failed: "text-warning",
+		closed: "text-muted-foreground",
 	};
 	const rowTone = {
 		pending: "text-ink-900",
@@ -361,6 +360,7 @@
 		existing_member: "text-muted-foreground",
 		sent: "text-ink-600",
 		failed: "text-ink-900",
+		closed: "text-muted-foreground",
 	};
 	const rowNote: Record<InviteStatus, string | null> = {
 		pending: null,
@@ -368,6 +368,7 @@
 		existing_member: "already a member",
 		sent: "sent",
 		failed: "mailbox not found",
+		closed: "no longer waiting",
 	};
 	const rowNoteTone = {
 		pending: "text-muted-foreground",
@@ -375,6 +376,7 @@
 		existing_member: "text-muted-foreground",
 		sent: "text-muted-foreground",
 		failed: "text-warning",
+		closed: "text-muted-foreground",
 	};
 
 	const pendable = (status: InviteStatus) => status === "pending";
