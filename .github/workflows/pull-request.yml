@@ -98,6 +98,10 @@ jobs:
         run: pnpm build
         working-directory: web
 
+      - name: Script budgets
+        run: pnpm bundle:check
+        working-directory: web
+
   end-to-end:
     runs-on: ubuntu-latest
     timeout-minutes: 30
