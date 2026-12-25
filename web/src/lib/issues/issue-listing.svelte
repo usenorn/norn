@@ -46,6 +46,8 @@
 	import { registerCommandTargets } from "#lib/command/scope.svelte.js";
 	import RepeatedIconSource from "#lib/components/norn/repeated-icon-source.svelte";
 	import { blankLabels } from "#lib/labels/row-labels.svelte";
+	import { admitted } from "#lib/layout/first-rows.js";
+	import { RowBudget } from "#lib/layout/row-budget.svelte.js";
 	import RowPicker from "#lib/issues/row-picker.svelte";
 	import type { RowEditable } from "#lib/issues/row-editing.js";
 	import DisplayMenu from "#lib/issues/display-menu.svelte";
@@ -855,6 +857,23 @@
 		pickerOpen = true;
 	}
 
+	const firstRows = 80;
+	const firstCards = 12;
+
+	const budget = new RowBudget(untrack(() => (current ? Infinity : firstRows)), 50, () => flat.length);
+
+	const shownColumns = $derived.by(() => {
+		if (budget.whole) return columns.map((column) => ({ column, issues: column.issues }));
+
+		const admits = admitted(
+			columns.map((column) => column.issues.length),
+			budget.rows,
+			layout === "board" && budget.rows === firstRows ? firstCards : Infinity
+		);
+
+		return columns.map((column, at) => ({ column, issues: column.issues.slice(0, admits[at]) }));
+	});
+
 	let saving = $state(false);
 	let selected = $state.raw<ReadonlySet<string>>(new Set());
 	let anchor = $state<string | null>(null);
@@ -1536,7 +1555,7 @@
 			</Empty.Root>
 		{:else if layout === "list"}
 			<div bind:this={dragScroller} class="flex-1 overflow-auto motion-reveal px-1.5">
-				{#each columns as column (column.key)}
+				{#each shownColumns as { column, issues } (column.key)}
 					{@const shut = collapsed.has(column.key)}
 					<section
 						aria-label={columnName(column)}
@@ -1586,7 +1605,7 @@
 						</div>
 						{#if !shut}
 							<div role="list">
-								{#each column.issues as issue, index (issue.id)}
+								{#each issues as issue, index (issue.id)}
 									{@render dropGap(column.key, index)}
 									<IssueRow
 										{issue}
@@ -1623,7 +1642,7 @@
 		{:else}
 			<div bind:this={dragScroller} class="flex-1 overflow-auto motion-reveal bg-card p-2">
 				<div class="flex min-h-full items-stretch gap-2">
-					{#each columns as column (column.key)}
+					{#each shownColumns as { column, issues } (column.key)}
 						<div
 							role="group"
 							aria-label={columnName(column)}
@@ -1658,7 +1677,7 @@
 							</div>
 
 							<div role="list" class="flex flex-col gap-2 has-[[data-issue]]:py-1">
-								{#each column.issues as issue, index (issue.id)}
+								{#each issues as issue, index (issue.id)}
 									{@render dropGap(column.key, index)}
 									<IssueCard
 										{issue}
