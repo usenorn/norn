@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import LoadFailure from "#lib/components/norn/load-failure.svelte";
 	import SectionPanel from "#lib/components/norn/section-panel.svelte";
 	import ActionGroup from "#lib/components/norn/action-group.svelte";
@@ -63,6 +64,8 @@
 	let deciding = $state.raw<{ runId: string; plan: ImportMappingPlan } | null>(null);
 	let previewChanged = $state(false);
 	let replacingKey = $state(false);
+	let askingAgain = $state(false);
+	let askFailure = $state<string | null>(null);
 
 	const workspace = $derived(page.data.workspace);
 	const loaded = $derived<ImportRunView>(preview?.view ?? data.view);
@@ -89,7 +92,7 @@
 		asked?.current ?? (held?.sourceKind === "csv" && !asked?.error ? answered : null)
 	);
 	const unanswered = $derived(
-		asked !== null && !asked.loading && (Boolean(asked.error) || answer?.kind === "unavailable")
+		asked !== null && (askingAgain || !asked.loading) && (Boolean(asked.error) || answer?.kind === "unavailable")
 	);
 	const view = $derived.by<ImportRunView>(() => {
 		if (underway && latest) return { kind: underway, run: { ...latest, status: underway } };
@@ -144,10 +147,17 @@
 	}
 
 	async function askAgain() {
+		if (askingAgain) return;
+
+		askingAgain = true;
+		askFailure = null;
+
 		try {
 			await asked?.refresh();
 		} catch {
-			return;
+			askFailure = "The source could not be asked. Check your connection and try again.";
+		} finally {
+			askingAgain = false;
 		}
 	}
 
@@ -257,7 +267,9 @@
 					<Notice variant="destructive" title="Couldn’t ask the source">
 						Check your connection and try again. What you gave this run is saved.
 						{#snippet actions()}
-							<Button variant="secondary" size="sm" onclick={askAgain}>Try again</Button>
+							<Button variant="secondary" size="sm" loading={askingAgain} onclick={askAgain}>
+								Try again
+							</Button>
 						{/snippet}
 					</Notice>
 				{:else}
@@ -335,6 +347,7 @@
 				<RateLimited
 					resumesAt={view.resumesAt}
 					timezone={workspace.timezone}
+					failure={askFailure}
 					onretry={askAgain}
 				/>
 			{:else if view.kind === "source_refused"}
@@ -350,8 +363,8 @@
 					</div>
 
 					<div class="flex flex-wrap gap-2">
-						<Button variant="secondary" size="sm" loading={asked?.loading} onclick={askAgain}>
-							{asked?.loading ? "Asking again…" : "Ask the source again"}
+						<Button variant="secondary" size="sm" loading={askingAgain} onclick={askAgain}>
+							{askingAgain ? "Asking again…" : "Ask the source again"}
 						</Button>
 						{#if run.sourceKind !== "csv"}
 							<Button variant="ghost" size="sm" onclick={() => (replacingKey = true)}>
@@ -359,6 +372,7 @@
 							</Button>
 						{/if}
 					</div>
+					<ControlFailure line={askFailure} />
 				</SectionPanel>
 			{:else if view.kind === "encryption_unavailable"}
 				<SectionPanel tone="inset">

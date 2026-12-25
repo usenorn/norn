@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ControlFailure from "#lib/components/norn/control-failure.svelte";
 	import Heading from "#lib/components/norn/heading.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -8,8 +9,14 @@
 	let {
 		resumesAt,
 		timezone,
+		failure = null,
 		onretry,
-	}: { resumesAt?: string; timezone: string; onretry: () => Promise<void> } = $props();
+	}: {
+		resumesAt?: string;
+		timezone: string;
+		failure?: string | null;
+		onretry: () => Promise<void>;
+	} = $props();
 
 	let retrying = $state(false);
 	let left = $state<number | null>(null);
@@ -70,4 +77,5 @@
 			<SupportingText size="caption">Norn asks again by itself in {waitLine(left)}.</SupportingText>
 		{/if}
 	</div>
+	<ControlFailure line={failure} />
 </section>
