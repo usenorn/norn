@@ -101,7 +101,7 @@
 
 	async function show(webhook: Webhook) {
 		added = { over: loaded, webhook };
-		await goto(settingsDetailHref(page.url), { reset: true, replace: true });
+		await goto(settingsDetailHref(page.url), { reset: false, replace: true });
 		await invalidate(keys.page(page.route.id));
 	}
 </script>

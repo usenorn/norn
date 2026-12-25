@@ -1,7 +1,6 @@
 <script lang="ts">
 	import LoadingStack from "#lib/components/norn/loading-stack.svelte";
 	import LoadFailure from "#lib/components/norn/load-failure.svelte";
-	import Retry from "#lib/components/norn/retry.svelte";
 	import Notice from "#lib/components/norn/notice.svelte";
 	import SupportingText from "#lib/components/norn/supporting-text.svelte";
 	import { invalidate } from "#lib/api/invalidate.js";
@@ -10,7 +9,10 @@
 	import * as Empty from "#lib/components/ui/empty/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import { LastGood } from "#lib/settings/last-good.js";
+	import StaleNotice from "#lib/settings/stale-notice.svelte";
 	import SettingsPage from "#lib/settings/settings-page.svelte";
+	import { attempt } from "#lib/api/attempt.js";
 	import { pollWhileVisible } from "#lib/api/polling.js";
 	import { SettingEdits } from "#lib/api/setting-edits.svelte.js";
 	import { api } from "#lib/api/index.js";
@@ -41,33 +43,41 @@
 	);
 
 	let connecting = $state(false);
-	const lastRead: { workspaceId: string; view: RunnersView | null } = { workspaceId: "", view: null };
+	let tokens = $state.raw<Record<string, string>>({});
+
+	const lastGood = new LastGood<RunnersView>();
 
 	const workspace = $derived(page.data.workspace);
 	const refresh = () => invalidate(keys.page(page.route.id));
 	const edits = new SettingEdits<RunnersView>(refresh);
-	const missed = $derived(data.view.kind === "unavailable");
-	const loaded = $derived.by<RunnersView>(() => {
-		if (preview?.view) return preview.view;
-
-		if (missed && lastRead.view && lastRead.workspaceId === workspace.id) return lastRead.view;
-
-		if (!missed) {
-			lastRead.workspaceId = workspace.id;
-			lastRead.view = data.view;
-		}
-
-		return data.view;
-	});
+	const reading = $derived(lastGood.read(workspace.id, preview?.view ?? data.view));
+	const loaded = $derived(reading.view);
 	const view = $derived(edits.over(loaded));
 	const groups = $derived(view.kind === "ready" || view.kind === "empty" ? view.groups : []);
 	const agents = $derived(preview?.agents ?? data.agents);
+	const machines = $derived(groups.flatMap((group) => group.machines));
+	const tokenShown = $derived(connecting && Object.keys(tokens).length > 0);
 
 	$effect(() => {
 		if (preview || view.kind === "forbidden" || view.kind === "no_agents") return;
 
-		return pollWhileVisible(refresh, connecting ? awaitedRefreshMs : liveRefreshMs);
+		return pollWhileVisible(
+			tokenShown ? lookForArrival : refresh,
+			connecting ? awaitedRefreshMs : liveRefreshMs
+		);
 	});
+
+	async function lookForArrival() {
+		const seen = await attempt({
+			run: () =>
+				api.GET("/workspaces/{workspaceId}/runners", {
+					params: { path: { workspaceId: workspace.id } },
+				}),
+		});
+
+		if (seen.kind !== "done") return;
+		if (seen.value.some((runner) => !machines.some((held) => held.id === runner.id))) await refresh();
+	}
 
 	const refused = (problem: unknown) =>
 		failureMessage(machineFailure(problem as { status?: number }));
@@ -166,11 +176,8 @@
 				<Notice variant="destructive" title="Couldn’t update the runner">
 					{failureMessage(preview.failure)}
 				</Notice>
-			{:else if missed && view.kind !== "unavailable"}
-				<Notice variant="muted" title="This list may be out of date">
-					<span class="block">Norn could not be reached just now. It keeps trying.</span>
-					<Retry />
-				</Notice>
+			{:else if reading.missed}
+				<StaleNotice />
 			{/if}
 
 			{#if view.kind === "loading"}
@@ -224,5 +231,6 @@
 	bind:open={connecting}
 	workspaceId={workspace.id}
 	{agents}
-	machines={groups.flatMap((group) => group.machines)}
+	{machines}
+	bind:tokens
 />

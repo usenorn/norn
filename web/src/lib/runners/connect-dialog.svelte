@@ -22,16 +22,17 @@
 		workspaceId,
 		agents,
 		machines,
+		tokens = $bindable({}),
 	}: {
 		open?: boolean;
 		workspaceId: string;
 		agents: WorkspaceAgent[];
 		machines: Runner[];
+		tokens?: Record<string, string>;
 	} = $props();
 
 	let chosenId = $state("");
 	let confirming = $state(false);
-	let tokens = $state.raw<Record<string, string>>({});
 	let known = $state.raw<string[]>([]);
 
 	const chosen = $derived(agents.find((entry) => entry.agent.id === chosenId));

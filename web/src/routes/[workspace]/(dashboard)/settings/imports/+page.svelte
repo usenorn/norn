@@ -17,6 +17,8 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import { LastGood } from "#lib/settings/last-good.js";
+	import StaleNotice from "#lib/settings/stale-notice.svelte";
 	import SettingsPage from "#lib/settings/settings-page.svelte";
 	import Tag from "#lib/components/norn/tag.svelte";
 	import { api } from "#lib/api/index.js";
@@ -58,7 +60,13 @@
 	let localFailure = $state.raw<ImportFailure | null>(null);
 
 	const workspace = $derived(page.data.workspace);
-	const view = $derived<ImportsView>(preview?.view ?? data.view);
+	const lastGood = new LastGood<ImportsView>((read, last) =>
+		read.kind === "sources" && last.kind === "sources" && read.runs === null
+			? { ...read, runs: last.runs, nextCursor: last.nextCursor }
+			: read
+	);
+	const reading = $derived(lastGood.read(workspace.id, preview?.view ?? data.view));
+	const view = $derived(reading.view);
 	const failure = $derived(preview?.failure ?? localFailure);
 	const sources = $derived(view.kind === "sources" ? view.sources : []);
 	const recent = $derived(view.kind === "sources" ? view.runs : []);
@@ -93,6 +101,10 @@
 		validators: zod4Client(startImportSchema),
 		resetForm: false,
 		invalidateAll: false,
+		applyAction: "never",
+		onSubmit: () => {
+			localFailure = null;
+		},
 		onUpdated: ({ form: posted }) => settle(posted.message),
 		onError: () => {
 			localFailure = { kind: "unavailable" };
@@ -124,6 +136,10 @@
 	Icon={Import}
 	meta={view.kind === "loading" ? "loading" : recent ? `${runs.length} recent runs` : undefined}
 >
+			{#if reading.missed}
+				<StaleNotice />
+			{/if}
+
 			{#if view.kind === "forbidden"}
 				<Notice variant="muted" title="You may not run imports here">
 					Ask an administrator of {workspace.name}.

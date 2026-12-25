@@ -13,6 +13,7 @@
 		ondone,
 		children,
 		actions,
+		panel = $bindable(null),
 	}: {
 		title: string;
 		value: string;
@@ -20,13 +21,31 @@
 		ondone: () => void;
 		children: Snippet;
 		actions?: Snippet;
+		panel?: HTMLElement | null;
 	} = $props();
+
+	const id = $props.id();
+
+	$effect(() => {
+		const arriving = requestAnimationFrame(() => {
+			panel?.scrollIntoView({ block: "center" });
+			panel?.focus({ preventScroll: true });
+		});
+
+		return () => cancelAnimationFrame(arriving);
+	});
 </script>
 
-<SectionPanel tone="success">
-	<div class="flex flex-col gap-1" role="status">
-		<Heading>{title}</Heading>
-		<SupportingText>{@render children()}</SupportingText>
+<SectionPanel
+	tone="success"
+	tabindex={-1}
+	aria-labelledby="{id}-title"
+	aria-describedby="{id}-note"
+	bind:ref={panel}
+>
+	<div class="flex flex-col gap-1">
+		<Heading id="{id}-title">{title}</Heading>
+		<SupportingText id="{id}-note">{@render children()}</SupportingText>
 	</div>
 	<CommandSnippet command={value} {label} />
 	<div class="flex flex-wrap gap-2">

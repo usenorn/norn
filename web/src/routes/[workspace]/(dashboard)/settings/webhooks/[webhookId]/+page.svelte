@@ -64,7 +64,9 @@
 	} from "#lib/webhooks/webhooks.js";
 	import { webhookDetailPreviewStates } from "./preview";
 	import type { PageProps } from "./$types";
+	import { LastGood } from "#lib/settings/last-good.js";
 	import SettingsBody from "#lib/settings/settings-body.svelte";
+	import StaleNotice from "#lib/settings/stale-notice.svelte";
 	import SettingsBackBar from "#lib/settings/settings-back-bar.svelte";
 
 	const logColumns = 7;
@@ -78,6 +80,7 @@
 	);
 
 	let issued = $state<string | null>(null);
+	let secretPanel = $state<HTMLElement | null>(null);
 	let saveFailure = $state.raw<WebhookFailure | null>(null);
 	let opened = $state.raw<string | null>(null);
 	let testedId = $state.raw<string | null>(null);
@@ -88,12 +91,18 @@
 	const edits = new SettingEdits<WebhookDetailView>(refresh);
 
 	const workspace = $derived(page.data.workspace);
-	const loaded = $derived<WebhookDetailView>(preview?.view ?? data.view);
+	const path = $derived({ workspaceId: workspace.id, webhookId: page.params.webhookId ?? "" });
+	const lastGood = new LastGood<WebhookDetailView>((read, last) =>
+		read.kind === "detail" && last.kind === "detail" && read.deliveries === null
+			? { ...read, deliveries: last.deliveries, nextCursor: last.nextCursor }
+			: read
+	);
+	const reading = $derived(lastGood.read(path.webhookId, preview?.view ?? data.view));
+	const loaded = $derived(reading.view);
 	const view = $derived(edits.over(loaded));
 	const live = $derived(view.kind === "detail" ? view : null);
 	const secret = $derived(issued ?? live?.secret ?? null);
 	const expanded = $derived(preview?.expanded ?? opened);
-	const path = $derived({ workspaceId: workspace.id, webhookId: page.params.webhookId ?? "" });
 
 	const log = new Further<WebhookDelivery>(() => ({
 		source: loaded,
@@ -151,7 +160,7 @@
 	});
 
 	$effect(() => {
-		if (settling !== null) return pollWhileVisible(refresh, settling);
+		if (settling !== null && !secret) return pollWhileVisible(refresh, settling);
 	});
 
 	function settle(outcome: SaveWebhookOutcome | undefined) {
@@ -298,6 +307,10 @@
 				<Skeleton class="h-64 w-full" />
 			</LoadingStack>
 		{:else if live}
+			{#if reading.missed}
+				<StaleNotice />
+			{/if}
+
 			<section class="flex flex-col gap-2">
 				<ActionGroup>
 					<Heading as="h1">{live.webhook.name}</Heading>
@@ -443,6 +456,7 @@
 					value={secret}
 					label="Copy secret"
 					ondone={() => (issued = null)}
+					bind:panel={secretPanel}
 				>
 					This is the only time it is shown. Norn signs with the old secret as well for a while,
 					so update your endpoint before that ends.
@@ -611,4 +625,5 @@
 		: "Delivery stops at once and the delivery log goes with it. This cannot be undone."}
 	action={confirmation === "rotate" ? "Replace the secret" : "Remove subscription"}
 	onconfirm={() => (confirmation === "rotate" ? rotate() : remove())}
+	landing={() => secretPanel}
 />

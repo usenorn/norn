@@ -32,5 +32,7 @@
 		/>
 	{/snippet}
 
-	{@render children()}
+	{#key data.account.id}
+		{@render children()}
+	{/key}
 </SettingsShell>

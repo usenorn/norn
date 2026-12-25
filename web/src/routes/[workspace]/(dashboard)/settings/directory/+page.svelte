@@ -18,6 +18,8 @@
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Label } from "#lib/components/ui/label/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import { LastGood } from "#lib/settings/last-good.js";
+	import StaleNotice from "#lib/settings/stale-notice.svelte";
 	import SettingsPage from "#lib/settings/settings-page.svelte";
 	import AdminGroupForm from "#lib/directory/admin-group-form.svelte";
 	import RunChanges from "#lib/directory/run-changes.svelte";
@@ -55,6 +57,7 @@
 	const awaitedSyncMs = 15_000;
 
 	let issued = $state<string | null>(null);
+	let secretPanel = $state<HTMLElement | null>(null);
 	let connecting = $state(false);
 	let connectFailure = $state<string | null>(null);
 	let confirmation = $state<"rotate" | "disconnect">("rotate");
@@ -64,7 +67,13 @@
 	const refresh = () => invalidate(keys.page(page.route.id));
 	const edits = new SettingEdits<DirectoryView>(refresh);
 	const workspace = $derived(page.data.workspace);
-	const loaded = $derived<DirectoryView>(preview?.view ?? data.view);
+	const lastGood = new LastGood<DirectoryView>((read, last) =>
+		read.kind === "connected" && last.kind === "connected" && read.runs === null
+			? { ...read, runs: last.runs }
+			: read
+	);
+	const reading = $derived(lastGood.read(workspace.id, preview?.view ?? data.view));
+	const loaded = $derived(reading.view);
 	const view = $derived(edits.over(loaded));
 	const token = $derived(issued ?? (view.kind === "issued" ? view.token : null));
 	const awaiting = $derived(view.kind === "connected" && !view.connection.lastSyncAt);
@@ -72,7 +81,7 @@
 	const origin = $derived(page.url.origin);
 
 	$effect(() => {
-		if (awaiting && !preview) return pollWhileVisible(refresh, awaitedSyncMs);
+		if (awaiting && !token && !preview) return pollWhileVisible(refresh, awaitedSyncMs);
 	});
 
 	const refusedLine = (problem: unknown) =>
@@ -183,6 +192,10 @@
 				</Notice>
 			{/if}
 
+			{#if reading.missed}
+				<StaleNotice />
+			{/if}
+
 			{#if view.kind === "loading"}
 				<LoadingStack label="Loading directory settings">
 					<Skeleton class="h-28 w-full" />
@@ -235,6 +248,7 @@
 						value={token}
 						label="Copy credential"
 						ondone={() => (issued = null)}
+						bind:panel={secretPanel}
 					>
 						This is the only time it is shown. If you lose it, replace it below.
 					</OneTimeSecret>
@@ -379,4 +393,5 @@
 		: "Your provider stops creating, updating and removing people here. Everybody who is here now stays as they are."}
 	action={confirmation === "rotate" ? "Replace credential" : "Disconnect"}
 	onconfirm={() => (confirmation === "rotate" ? rotate() : disconnect())}
+	landing={() => secretPanel}
 />

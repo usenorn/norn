@@ -10,6 +10,7 @@
 		action,
 		destructive = true,
 		onconfirm,
+		landing,
 	}: {
 		open?: boolean;
 		title: string;
@@ -17,6 +18,7 @@
 		action: string;
 		destructive?: boolean;
 		onconfirm: () => Promise<string | null>;
+		landing?: () => HTMLElement | null;
 	} = $props();
 
 	let confirming = $state(false);
@@ -35,6 +37,16 @@
 			confirming = false;
 		}
 	}
+
+	function land(event: Event) {
+		const target = landing?.();
+
+		if (!target) return;
+
+		event.preventDefault();
+		target.scrollIntoView({ block: "center" });
+		target.focus({ preventScroll: true });
+	}
 </script>
 
 <AlertDialog.Root
@@ -46,7 +58,7 @@
 		if (!next) failure = null;
 	}}
 >
-	<AlertDialog.Content size="sm">
+	<AlertDialog.Content size="sm" onCloseAutoFocus={land}>
 		<AlertDialog.Header>
 			<AlertDialog.Title>{title}</AlertDialog.Title>
 			<AlertDialog.Description>{description}</AlertDialog.Description>
