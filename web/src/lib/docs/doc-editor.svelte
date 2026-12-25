@@ -157,10 +157,12 @@
 		autosave.rest();
 	}
 
-	$effect(() => {
-		if (!changed || conflicted || !titled.success) return;
+	const due = $derived(
+		changed && !conflicted && titled.success ? { title: titled.data, content } : null
+	);
 
-		autosave.schedule();
+	$effect(() => {
+		if (due) autosave.schedule();
 	});
 
 	beforeNavigate((navigation) => {

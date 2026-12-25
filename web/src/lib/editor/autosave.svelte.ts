@@ -86,7 +86,7 @@ export class Autosave {
 				outcome = "unknown";
 			}
 
-			this.#state = { kind: outcome };
+			this.#state = { kind: outcome === "saved" && this.#timer !== null ? "waiting" : outcome };
 		} while (outcome === "saved" && this.#again);
 
 		return outcome;

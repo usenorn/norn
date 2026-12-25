@@ -13,7 +13,9 @@
 	import PropertyPicker, { type PickerOption } from "#lib/issues/property-picker.svelte";
 	import IssuePicker from "#lib/issues/issue-picker.svelte";
 	import type { ProjectSummary } from "#lib/projects/projects.js";
-	import { showSuccess } from "#lib/toast/toasts.js";
+	import { keepsFocus } from "#lib/keep-focus.js";
+	import { presence } from "#lib/presence.js";
+	import { showFailure, showSuccess } from "#lib/toast/toasts.js";
 	import { workspacePath } from "#lib/workspace/navigation.js";
 	import LinkRow from "./link-row.svelte";
 	import { docFailureMessage, readDocFailure, unlinkedProjects, type DocLink, type DocLinks } from "./docs";
@@ -40,6 +42,7 @@
 	type Unsettled = Exclude<Outcome<unknown>, { kind: "done" }>;
 
 	const changes = new Tentative<Change>();
+	const present = presence();
 
 	let projectOpen = $state(false);
 	let failure = $state<string | null>(null);
@@ -65,7 +68,16 @@
 		return outcome.kind === "unknown" ? unknownLine : docFailureMessage(readDocFailure(outcome.problem));
 	}
 
-	async function link(target: Target) {
+	function nameOf(target: Target): string {
+		return target.issue?.reference ?? target.project?.name ?? "It";
+	}
+
+	function refuse(missed: string, line: string) {
+		if (present.here) failure = line;
+		else showFailure(`${missed} ${line}`);
+	}
+
+	async function link(target: Target, at = { workspaceId, docId }) {
 		const added: DocLink = { id: crypto.randomUUID(), createdAt: new Date().toISOString(), target: target.issue ? "issue" : "project", ...target };
 		const change = changes.begin({ kind: "added", link: added, arriving: true });
 
@@ -74,7 +86,7 @@
 		const outcome = await attempt({
 			run: () =>
 				api.POST("/workspaces/{workspaceId}/docs/{docId}/links", {
-					params: { path: { workspaceId, docId } },
+					params: { path: at },
 					body: target.issue ? { issueId: target.issue.id } : { projectId: target.project?.id },
 				}),
 		});
@@ -86,10 +98,11 @@
 		}
 
 		changes.drop(change);
-		failure = failureLine(outcome);
+		refuse(`${nameOf(target)} is not linked.`, failureLine(outcome));
 	}
 
 	async function unlink(removed: DocLink) {
+		const at = { workspaceId, docId };
 		const change = changes.begin({ kind: "removed", linkId: removed.id });
 
 		failure = null;
@@ -97,22 +110,22 @@
 		const outcome = await attempt({
 			run: () =>
 				api.DELETE("/workspaces/{workspaceId}/docs/{docId}/links/{linkId}", {
-					params: { path: { workspaceId, docId, linkId: removed.id } },
+					params: { path: { ...at, linkId: removed.id } },
 				}),
 		});
 
 		if (outcome.kind === "done") {
 			changes.settle(change, links);
-			showSuccess(`${removed.issue?.reference ?? removed.project?.name ?? "It"} is unlinked`, {
+			showSuccess(`${nameOf(removed)} is unlinked`, {
 				action: "Undo",
-				onaction: () => void link({ issue: removed.issue, project: removed.project }),
+				onaction: () => void link({ issue: removed.issue, project: removed.project }, at),
 			});
 
 			return;
 		}
 
 		changes.drop(change);
-		failure = failureLine(outcome);
+		refuse(`${nameOf(removed)} is still linked.`, failureLine(outcome));
 	}
 
 	const linkedIssues = $derived(held.flatMap((link) => (link.issue ? [link.issue.id] : [])));
@@ -128,7 +141,7 @@
 	);
 </script>
 
-<div class="flex flex-col gap-1.5">
+<div class="flex flex-col gap-1.5" {@attach keepsFocus}>
 	{#if links.kind === "unavailable"}
 		<LoadFailure resource="what this doc links to" retry />
 	{:else if held.length > 0}

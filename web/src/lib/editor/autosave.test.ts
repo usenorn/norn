@@ -88,6 +88,26 @@ describe("Autosave", () => {
 		expect(autosave.state.kind).toBe("unknown");
 	});
 
+	it("keeps saying a save is coming when more was typed while one ran", async () => {
+		vi.useFakeTimers();
+
+		const first = deferred<"saved">();
+		const saves = [first.promise, Promise.resolve("saved" as const)];
+		const autosave = new Autosave(() => saves.shift()!);
+
+		void autosave.flush();
+		autosave.schedule();
+		first.settle("saved");
+		await vi.advanceTimersByTimeAsync(0);
+		expect(autosave.state.kind).toBe("waiting");
+
+		await vi.runAllTimersAsync();
+		expect(autosave.state.kind).toBe("saved");
+		expect(saves).toHaveLength(0);
+
+		vi.useRealTimers();
+	});
+
 	it("waits before saving and saves once when typing stops", async () => {
 		vi.useFakeTimers();
 

@@ -23,6 +23,7 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import Eyebrow from "#lib/components/norn/eyebrow.svelte";
 	import Pill from "#lib/components/norn/pill.svelte";
+	import DroppedSubmission, { Dropped } from "#lib/auth/dropped-submission.svelte";
 	import DocLinks from "#lib/docs/doc-links.svelte";
 	import DocsHeader from "#lib/docs/docs-header.svelte";
 	import RevisionByline from "#lib/docs/revision-byline.svelte";
@@ -71,7 +72,10 @@
 		sharing = false;
 		archiving = false;
 		moveOpen = false;
+		dropped.current = false;
 	});
+
+	const dropped = new Dropped();
 
 	// svelte-ignore state_referenced_locally
 	const archive = superForm(data.archiveForm, {
@@ -79,6 +83,7 @@
 		validators: zod4Client(archiveDocSchema),
 		resetForm: false,
 		invalidateAll: false,
+		...dropped.events,
 	});
 
 	const {
@@ -111,11 +116,13 @@
 
 		moving = true;
 
+		const { id: docId, version } = doc;
+		const { id: workspaceId } = data.workspace;
 		const outcome = await attempt({
 			run: () =>
 				api.POST("/workspaces/{workspaceId}/docs/{docId}/move", {
-					params: { path: { workspaceId: data.workspace.id, docId: doc.id } },
-					body: { expectedVersion: doc.version, ...(parentId ? { parentId } : {}) },
+					params: { path: { workspaceId, docId } },
+					body: { expectedVersion: version, ...(parentId ? { parentId } : {}) },
 				}),
 		});
 
@@ -125,9 +132,9 @@
 			const parent = known.find((candidate) => candidate.id === parentId);
 
 			showSuccess(parent ? `Moved under “${parent.title}”` : "Moved to the top level", {
-				href: docPath(slug, doc.id),
+				href: docPath(slug, docId),
 			});
-			await Promise.all([invalidate(keys.doc(doc.id)), invalidate(keys.docs(data.workspace.id))]);
+			await Promise.all([invalidate(keys.doc(docId)), invalidate(keys.docs(workspaceId))]);
 
 			return;
 		}
@@ -285,14 +292,16 @@
 				<h2>
 					<Eyebrow rule class="text-ink-600">Linked</Eyebrow>
 				</h2>
-				<DocLinks
-					links={ready.links}
-					workspaceId={data.workspace.id}
-					projects={data.reachable}
-					workspace={slug}
-					{editable}
-					docId={doc.id}
-				/>
+				{#key doc.id}
+					<DocLinks
+						links={ready.links}
+						workspaceId={data.workspace.id}
+						projects={data.reachable}
+						workspace={slug}
+						{editable}
+						docId={doc.id}
+					/>
+				{/key}
 			</section>
 		{/if}
 	</article>
@@ -322,12 +331,13 @@
 					{docFailureMessage($archiveMessage)}
 				</Notice>
 			{/if}
+			<DroppedSubmission {dropped} />
 			<form method="POST" action="?/archive" use:archiveEnhance>
 				<input type="hidden" name="workspaceId" value={data.workspace.id} />
 				<input type="hidden" name="expectedVersion" value={$archiveData.expectedVersion} />
 				<AlertDialog.Footer>
 					<AlertDialog.Cancel type="button" disabled={$archiveSubmitting}>Cancel</AlertDialog.Cancel>
-					<Button type="submit" variant="destructive" disabled={$archiveSubmitting}>
+					<Button type="submit" variant="destructive" loading={$archiveSubmitting}>
 						{$archiveSubmitting ? "Archiving" : "Archive"}
 					</Button>
 				</AlertDialog.Footer>
