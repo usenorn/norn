@@ -301,7 +301,7 @@
 					/>
 				{/if}
 
-				<SectionDisclosure title="Provider configuration" expanded={!anyConnection || outcome.kind === "failed" || replacing}>
+				<SectionDisclosure title="Provider configuration" expanded={!anyConnection || outcome.kind === "failed" || chosen !== null}>
 					<section class="flex flex-col gap-2">
 						<div class="flex flex-col gap-1">
 							<Heading>Protocol</Heading>
