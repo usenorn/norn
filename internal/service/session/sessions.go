@@ -463,13 +463,36 @@ func (s *sessionsService) keepAlive(ctx context.Context, session entity.Session)
 		return session, nil
 	}
 
+	claimed, err := s.sessions.ClaimRefresh(ctx, session.TokenHash, s.cfg.RefreshInterval)
+	if err != nil {
+		logging.From(ctx).WarnContext(
+			ctx,
+			"claiming a session refresh failed",
+			"account_id", session.AccountID.String(),
+			"error", err.Error(),
+		)
+
+		return session, nil
+	}
+
+	if !claimed {
+		return session, nil
+	}
+
 	refreshed := session.Refreshed(now, s.cfg.IdleTimeout)
 
 	if err := s.sessions.Touch(ctx, refreshed); err != nil {
 		return entity.Session{}, err
 	}
 
-	s.recordMembershipActivity(ctx, refreshed)
+	go func() {
+		recording, cancel := context.WithTimeout(
+			context.WithoutCancel(ctx), entity.SessionActivityTimeout,
+		)
+		defer cancel()
+
+		s.recordMembershipActivity(recording, refreshed)
+	}()
 
 	return refreshed, nil
 }

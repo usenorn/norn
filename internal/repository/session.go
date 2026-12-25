@@ -14,6 +14,7 @@ import (
 type Session interface {
 	Create(ctx context.Context, session entity.Session) error
 	Get(ctx context.Context, tokenHash string) (entity.Session, error)
+	ClaimRefresh(ctx context.Context, tokenHash string, within time.Duration) (bool, error)
 	Touch(ctx context.Context, session entity.Session) error
 	ListByAccountID(ctx context.Context, accountID uuid.UUID) ([]entity.Session, error)
 	Delete(ctx context.Context, tokenHash string) error

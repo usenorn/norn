@@ -22,6 +22,7 @@ import (
 const (
 	indexKeyPrefix   = "account-sessions:"
 	revokedKeyPrefix = "account-revoked-at:"
+	refreshKeyPrefix = "session-refresh:"
 )
 
 type storedSession struct {
@@ -182,6 +183,19 @@ func (r *sessionRepository) Get(ctx context.Context, tokenHash string) (entity.S
 	}
 
 	return toEntity(tokenHash, stored), nil
+}
+
+func (r *sessionRepository) ClaimRefresh(
+	ctx context.Context,
+	tokenHash string,
+	within time.Duration,
+) (bool, error) {
+	claimed, err := r.client.SetNX(ctx, refreshKeyPrefix+tokenHash, 1, within).Result()
+	if err != nil {
+		return false, fmt.Errorf("claim session refresh: %w", err)
+	}
+
+	return claimed, nil
 }
 
 func (r *sessionRepository) Touch(ctx context.Context, session entity.Session) error {

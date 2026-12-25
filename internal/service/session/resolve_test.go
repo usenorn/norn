@@ -165,6 +165,7 @@ func TestOnlyTheActingSessionIsStamped(t *testing.T) {
 	idle := held(uuid.New(), "two", now.Add(-2*refreshInterval))
 
 	h.presents(acting, idle)
+	h.claimsRefresh(true, nil)
 	h.sessions.EXPECT().
 		Touch(gomock.Any(), gomock.Any()).
 		DoAndReturn(func(_ context.Context, session entity.Session) error {
