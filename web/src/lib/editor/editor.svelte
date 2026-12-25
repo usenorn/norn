@@ -467,7 +467,10 @@
 		held = document;
 		editor = created;
 
-		if (autofocus) created.commands.focus("end");
+		if (autofocus) {
+			created.commands.setTextSelection(created.state.doc.content.size);
+			created.view.focus();
+		}
 
 		return {
 			destroy() {
