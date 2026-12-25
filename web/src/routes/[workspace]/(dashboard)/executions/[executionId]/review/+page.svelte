@@ -28,13 +28,11 @@
 	import RunState from "#lib/executions/run-state.svelte";
 	import ReviewFile from "#lib/executions/review-file.svelte";
 	import ReviewFiles from "#lib/executions/review-files.svelte";
-	import { waitingOnLine } from "#lib/executions/reviews.js";
 	import ReviewSubmit from "#lib/executions/review-submit.svelte";
 	import ReviewCommits from "#lib/executions/review-commits.svelte";
 	import ReviewPreviews from "#lib/executions/review-previews.svelte";
 	import ReviewRevisions from "#lib/executions/review-revisions.svelte";
 	import {
-		blockingQuestion,
 		changeStatLine,
 		readRunFailure,
 		runFailureMessage,
@@ -42,10 +40,10 @@
 	} from "#lib/executions/executions.js";
 	import type { DiffAnchor } from "#lib/executions/diff.js";
 	import {
+		decisionHold,
 		draftCount,
 		fileId,
 		olderRevisionLine,
-		questionsOpenLine,
 		readingLatest,
 		repositoryNote,
 		reviewClosedLine,
@@ -120,15 +118,7 @@
 	const open = $derived(Boolean(execution) && reviewOpen(execution!) && latest);
 	const threads = $derived(threadsOf(ready?.review.comments ?? []));
 	const drafts = $derived(draftCount(ready?.review.comments ?? []));
-	const locked = $derived(
-		!ready
-			? undefined
-			: !ready.right.canDecide
-				? waitingOnLine(ready.right)
-				: blockingQuestion(ready.questions)
-					? questionsOpenLine
-					: undefined
-	);
+	const locked = $derived(ready && decisionHold(ready));
 	const runHref = $derived(
 		execution ? workspacePath(workspace.slug, `/executions/${execution.id}`) : ""
 	);
@@ -530,6 +520,15 @@
 							Nothing here has been pushed. Comment on any line; your comments stay drafts until you finish
 							your review. Approving pushes the branch and opens the pull request.
 						</p>
+					{/if}
+
+					{#if open && ready.questionsReach === "unavailable"}
+						<LoadFailure
+							resource="this run’s questions"
+							detail="You can comment, but approving and sending back wait until they are read."
+							retry
+							source={keys.executionReview(execution.id)}
+						/>
 					{/if}
 
 					{#if ready.review.revisions.length > 1}

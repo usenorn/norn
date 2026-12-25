@@ -95,7 +95,7 @@
 {#snippet revision(plan: ExecutionPlan)}
 	{@const standing = planStanding(plan, latest)}
 	{@const answering = feedbackOn(plan)}
-	{@const decision = planDecision(execution, plan, latest, questions, right)}
+	{@const decision = planDecision(execution, plan, latest, questions, questionsReach, right)}
 
 	<div class="flex min-w-0 flex-col gap-3">
 		<div class="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">

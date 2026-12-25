@@ -159,6 +159,7 @@ export const reviewPreviewStates: Record<string, ReviewPreview> = import.meta.en
 							{ repository: "northwind-web", branch: "norn/DSG-14/northwind-web", baseSha: "2d4e7a1f6b03", headSha: "b81f0c3a", commits: [{ sha: "b81f0c3a77e4", subject: "show the median under the totals" }], additions: 4, deletions: 4, artifactId: "f8b0a1c2-0000-4000-8000-000000000002", diff: { kind: "ready", truncated: false, files: parseDiff("diff --git a/src/routes/ledger/ledger-table.svelte b/src/routes/ledger/ledger-table.svelte\nindex 2d4e7a1..b81f0c3 100644\n--- a/src/routes/ledger/ledger-table.svelte\n+++ b/src/routes/ledger/ledger-table.svelte\n@@ -40,7 +40,10 @@\n \t<tfoot>\n \t\t<tr>\n-\t\t\t<td class=\"text-left\">{total}</td>\n+\t\t\t<td class=\"text-right tabular-nums\">{total}</td>\n+\t\t</tr>\n+\t\t<tr>\n+\t\t\t<td class=\"text-right tabular-nums\">{median(rows.map((row) => row.amount))}</td>\n \t\t</tr>\n \t</tfoot>\n </table>\ndiff --git a/src/lib/legacy/totals.ts b/src/lib/legacy/totals.ts\ndeleted file mode 100644\nindex 7a1c0de..0000000\n--- a/src/lib/legacy/totals.ts\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-export async function totals() {\n-\treturn fetch(\"/ledger/totals\").then((answer) => answer.json());\n-}\ndiff --git a/src/lib/format.ts b/src/lib/money/format.ts\nsimilarity index 100%\nrename from src/lib/format.ts\nrename to src/lib/money/format.ts\n") } },
 						],
 					questions: [],
+					questionsReach: "loaded",
 				},
 			},
 			previews_failed: {
@@ -311,6 +312,7 @@ export const reviewPreviewStates: Record<string, ReviewPreview> = import.meta.en
 							{ repository: "northwind-web", branch: "norn/DSG-14/northwind-web", baseSha: "2d4e7a1f6b03", headSha: "b81f0c3a", commits: [{ sha: "b81f0c3a77e4", subject: "show the median under the totals" }], additions: 4, deletions: 4, artifactId: "f8b0a1c2-0000-4000-8000-000000000002", diff: { kind: "ready", truncated: false, files: parseDiff("diff --git a/src/routes/ledger/ledger-table.svelte b/src/routes/ledger/ledger-table.svelte\nindex 2d4e7a1..b81f0c3 100644\n--- a/src/routes/ledger/ledger-table.svelte\n+++ b/src/routes/ledger/ledger-table.svelte\n@@ -40,7 +40,10 @@\n \t<tfoot>\n \t\t<tr>\n-\t\t\t<td class=\"text-left\">{total}</td>\n+\t\t\t<td class=\"text-right tabular-nums\">{total}</td>\n+\t\t</tr>\n+\t\t<tr>\n+\t\t\t<td class=\"text-right tabular-nums\">{median(rows.map((row) => row.amount))}</td>\n \t\t</tr>\n \t</tfoot>\n </table>\ndiff --git a/src/lib/legacy/totals.ts b/src/lib/legacy/totals.ts\ndeleted file mode 100644\nindex 7a1c0de..0000000\n--- a/src/lib/legacy/totals.ts\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-export async function totals() {\n-\treturn fetch(\"/ledger/totals\").then((answer) => answer.json());\n-}\ndiff --git a/src/lib/format.ts b/src/lib/money/format.ts\nsimilarity index 100%\nrename from src/lib/format.ts\nrename to src/lib/money/format.ts\n") } },
 						],
 					questions: [],
+					questionsReach: "loaded",
 				},
 			},
 			unchanged_revision: {
@@ -463,6 +465,7 @@ export const reviewPreviewStates: Record<string, ReviewPreview> = import.meta.en
 							{ repository: "northwind-web", branch: "norn/DSG-14/northwind-web", baseSha: "2d4e7a1f6b03", headSha: "b81f0c3a", commits: [{ sha: "b81f0c3a77e4", subject: "show the median under the totals" }], additions: 4, deletions: 4, artifactId: "f8b0a1c2-0000-4000-8000-000000000002", diff: { kind: "ready", truncated: false, files: parseDiff("diff --git a/src/routes/ledger/ledger-table.svelte b/src/routes/ledger/ledger-table.svelte\nindex 2d4e7a1..b81f0c3 100644\n--- a/src/routes/ledger/ledger-table.svelte\n+++ b/src/routes/ledger/ledger-table.svelte\n@@ -40,7 +40,10 @@\n \t<tfoot>\n \t\t<tr>\n-\t\t\t<td class=\"text-left\">{total}</td>\n+\t\t\t<td class=\"text-right tabular-nums\">{total}</td>\n+\t\t</tr>\n+\t\t<tr>\n+\t\t\t<td class=\"text-right tabular-nums\">{median(rows.map((row) => row.amount))}</td>\n \t\t</tr>\n \t</tfoot>\n </table>\ndiff --git a/src/lib/legacy/totals.ts b/src/lib/legacy/totals.ts\ndeleted file mode 100644\nindex 7a1c0de..0000000\n--- a/src/lib/legacy/totals.ts\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-export async function totals() {\n-\treturn fetch(\"/ledger/totals\").then((answer) => answer.json());\n-}\ndiff --git a/src/lib/format.ts b/src/lib/money/format.ts\nsimilarity index 100%\nrename from src/lib/format.ts\nrename to src/lib/money/format.ts\n") } },
 						],
 					questions: [],
+					questionsReach: "loaded",
 				},
 			},
 			previews_none: {
@@ -615,6 +618,7 @@ export const reviewPreviewStates: Record<string, ReviewPreview> = import.meta.en
 							{ repository: "northwind-web", branch: "norn/DSG-14/northwind-web", baseSha: "2d4e7a1f6b03", headSha: "b81f0c3a", commits: [{ sha: "b81f0c3a77e4", subject: "show the median under the totals" }], additions: 4, deletions: 4, artifactId: "f8b0a1c2-0000-4000-8000-000000000002", diff: { kind: "ready", truncated: false, files: parseDiff("diff --git a/src/routes/ledger/ledger-table.svelte b/src/routes/ledger/ledger-table.svelte\nindex 2d4e7a1..b81f0c3 100644\n--- a/src/routes/ledger/ledger-table.svelte\n+++ b/src/routes/ledger/ledger-table.svelte\n@@ -40,7 +40,10 @@\n \t<tfoot>\n \t\t<tr>\n-\t\t\t<td class=\"text-left\">{total}</td>\n+\t\t\t<td class=\"text-right tabular-nums\">{total}</td>\n+\t\t</tr>\n+\t\t<tr>\n+\t\t\t<td class=\"text-right tabular-nums\">{median(rows.map((row) => row.amount))}</td>\n \t\t</tr>\n \t</tfoot>\n </table>\ndiff --git a/src/lib/legacy/totals.ts b/src/lib/legacy/totals.ts\ndeleted file mode 100644\nindex 7a1c0de..0000000\n--- a/src/lib/legacy/totals.ts\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-export async function totals() {\n-\treturn fetch(\"/ledger/totals\").then((answer) => answer.json());\n-}\ndiff --git a/src/lib/format.ts b/src/lib/money/format.ts\nsimilarity index 100%\nrename from src/lib/format.ts\nrename to src/lib/money/format.ts\n") } },
 						],
 					questions: [],
+					questionsReach: "loaded",
 				},
 			},
 			agent_replied: {
@@ -787,6 +791,7 @@ export const reviewPreviewStates: Record<string, ReviewPreview> = import.meta.en
 							{ repository: "northwind-web", branch: "norn/DSG-14/northwind-web", baseSha: "2d4e7a1f6b03", headSha: "b81f0c3a", commits: [{ sha: "b81f0c3a77e4", subject: "show the median under the totals" }], additions: 4, deletions: 4, artifactId: "f8b0a1c2-0000-4000-8000-000000000002", diff: { kind: "ready", truncated: false, files: parseDiff("diff --git a/src/routes/ledger/ledger-table.svelte b/src/routes/ledger/ledger-table.svelte\nindex 2d4e7a1..b81f0c3 100644\n--- a/src/routes/ledger/ledger-table.svelte\n+++ b/src/routes/ledger/ledger-table.svelte\n@@ -40,7 +40,10 @@\n \t<tfoot>\n \t\t<tr>\n-\t\t\t<td class=\"text-left\">{total}</td>\n+\t\t\t<td class=\"text-right tabular-nums\">{total}</td>\n+\t\t</tr>\n+\t\t<tr>\n+\t\t\t<td class=\"text-right tabular-nums\">{median(rows.map((row) => row.amount))}</td>\n \t\t</tr>\n \t</tfoot>\n </table>\ndiff --git a/src/lib/legacy/totals.ts b/src/lib/legacy/totals.ts\ndeleted file mode 100644\nindex 7a1c0de..0000000\n--- a/src/lib/legacy/totals.ts\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-export async function totals() {\n-\treturn fetch(\"/ledger/totals\").then((answer) => answer.json());\n-}\ndiff --git a/src/lib/format.ts b/src/lib/money/format.ts\nsimilarity index 100%\nrename from src/lib/format.ts\nrename to src/lib/money/format.ts\n") } },
 						],
 					questions: [],
+					questionsReach: "loaded",
 				},
 			},
 			older_revision: {
@@ -959,6 +964,7 @@ export const reviewPreviewStates: Record<string, ReviewPreview> = import.meta.en
 							{ repository: "northwind-web", branch: "norn/DSG-14/northwind-web", baseSha: "2d4e7a1f6b03", headSha: "b81f0c3a", commits: [{ sha: "b81f0c3a77e4", subject: "show the median under the totals" }], additions: 4, deletions: 4, artifactId: "f8b0a1c2-0000-4000-8000-000000000002", diff: { kind: "ready", truncated: false, files: parseDiff("diff --git a/src/routes/ledger/ledger-table.svelte b/src/routes/ledger/ledger-table.svelte\nindex 2d4e7a1..b81f0c3 100644\n--- a/src/routes/ledger/ledger-table.svelte\n+++ b/src/routes/ledger/ledger-table.svelte\n@@ -40,7 +40,10 @@\n \t<tfoot>\n \t\t<tr>\n-\t\t\t<td class=\"text-left\">{total}</td>\n+\t\t\t<td class=\"text-right tabular-nums\">{total}</td>\n+\t\t</tr>\n+\t\t<tr>\n+\t\t\t<td class=\"text-right tabular-nums\">{median(rows.map((row) => row.amount))}</td>\n \t\t</tr>\n \t</tfoot>\n </table>\ndiff --git a/src/lib/legacy/totals.ts b/src/lib/legacy/totals.ts\ndeleted file mode 100644\nindex 7a1c0de..0000000\n--- a/src/lib/legacy/totals.ts\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-export async function totals() {\n-\treturn fetch(\"/ledger/totals\").then((answer) => answer.json());\n-}\ndiff --git a/src/lib/format.ts b/src/lib/money/format.ts\nsimilarity index 100%\nrename from src/lib/format.ts\nrename to src/lib/money/format.ts\n") } },
 						],
 					questions: [],
+					questionsReach: "loaded",
 				},
 			},
 			not_yours: {
@@ -1111,6 +1117,7 @@ export const reviewPreviewStates: Record<string, ReviewPreview> = import.meta.en
 							{ repository: "northwind-web", branch: "norn/DSG-14/northwind-web", baseSha: "2d4e7a1f6b03", headSha: "b81f0c3a", commits: [{ sha: "b81f0c3a77e4", subject: "show the median under the totals" }], additions: 4, deletions: 4, artifactId: "f8b0a1c2-0000-4000-8000-000000000002", diff: { kind: "ready", truncated: false, files: parseDiff("diff --git a/src/routes/ledger/ledger-table.svelte b/src/routes/ledger/ledger-table.svelte\nindex 2d4e7a1..b81f0c3 100644\n--- a/src/routes/ledger/ledger-table.svelte\n+++ b/src/routes/ledger/ledger-table.svelte\n@@ -40,7 +40,10 @@\n \t<tfoot>\n \t\t<tr>\n-\t\t\t<td class=\"text-left\">{total}</td>\n+\t\t\t<td class=\"text-right tabular-nums\">{total}</td>\n+\t\t</tr>\n+\t\t<tr>\n+\t\t\t<td class=\"text-right tabular-nums\">{median(rows.map((row) => row.amount))}</td>\n \t\t</tr>\n \t</tfoot>\n </table>\ndiff --git a/src/lib/legacy/totals.ts b/src/lib/legacy/totals.ts\ndeleted file mode 100644\nindex 7a1c0de..0000000\n--- a/src/lib/legacy/totals.ts\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-export async function totals() {\n-\treturn fetch(\"/ledger/totals\").then((answer) => answer.json());\n-}\ndiff --git a/src/lib/format.ts b/src/lib/money/format.ts\nsimilarity index 100%\nrename from src/lib/format.ts\nrename to src/lib/money/format.ts\n") } },
 						],
 					questions: [],
+					questionsReach: "loaded",
 				},
 			},
 			first_look: {
@@ -1155,6 +1162,7 @@ export const reviewPreviewStates: Record<string, ReviewPreview> = import.meta.en
 							{ repository: "northwind-web", branch: "norn/DSG-14/northwind-web", baseSha: "2d4e7a1f6b03", headSha: "b81f0c3a", commits: [{ sha: "b81f0c3a77e4", subject: "show the median under the totals" }], additions: 4, deletions: 4, artifactId: "f8b0a1c2-0000-4000-8000-000000000002", diff: { kind: "ready", truncated: false, files: parseDiff("diff --git a/src/routes/ledger/ledger-table.svelte b/src/routes/ledger/ledger-table.svelte\nindex 2d4e7a1..b81f0c3 100644\n--- a/src/routes/ledger/ledger-table.svelte\n+++ b/src/routes/ledger/ledger-table.svelte\n@@ -40,7 +40,10 @@\n \t<tfoot>\n \t\t<tr>\n-\t\t\t<td class=\"text-left\">{total}</td>\n+\t\t\t<td class=\"text-right tabular-nums\">{total}</td>\n+\t\t</tr>\n+\t\t<tr>\n+\t\t\t<td class=\"text-right tabular-nums\">{median(rows.map((row) => row.amount))}</td>\n \t\t</tr>\n \t</tfoot>\n </table>\ndiff --git a/src/lib/legacy/totals.ts b/src/lib/legacy/totals.ts\ndeleted file mode 100644\nindex 7a1c0de..0000000\n--- a/src/lib/legacy/totals.ts\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-export async function totals() {\n-\treturn fetch(\"/ledger/totals\").then((answer) => answer.json());\n-}\ndiff --git a/src/lib/format.ts b/src/lib/money/format.ts\nsimilarity index 100%\nrename from src/lib/format.ts\nrename to src/lib/money/format.ts\n") } },
 						],
 					questions: [],
+					questionsReach: "loaded",
 				},
 			},
 			blocked_by_question: {
@@ -1306,6 +1314,7 @@ export const reviewPreviewStates: Record<string, ReviewPreview> = import.meta.en
 							{ repository: "northwind", branch: "norn/DSG-14/northwind", baseSha: "3b18e51c0a9d", headSha: "9f2c4d7e", commits: [{ sha: "9f2c4d7e5a1b", subject: "rename the totals endpoint" }, { sha: "5d1e8a90c3f2", subject: "add a median helper beside mean" }], additions: 20, deletions: 1, artifactId: "f8b0a1c2-0000-4000-8000-000000000001", diff: { kind: "ready", truncated: false, files: parseDiff("diff --git a/src/lib/ledger/stats.ts b/src/lib/ledger/stats.ts\nindex 3b18e51..9f2c4d7 100644\n--- a/src/lib/ledger/stats.ts\n+++ b/src/lib/ledger/stats.ts\n@@ -1,9 +1,20 @@\n export function mean(values: number[]): number {\n \tif (values.length === 0) return 0;\n \n \treturn values.reduce((sum, value) => sum + value, 0) / values.length;\n }\n+\n+export function median(values: number[]): number {\n+\tif (values.length === 0) return 0;\n+\n+\tconst sorted = [...values].sort((left, right) => left - right);\n+\tconst middle = Math.floor(sorted.length / 2);\n+\n+\treturn sorted.length % 2 === 0 ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle];\n+}\n \n-export const totalsEndpoint = \"/ledger/totals\";\n+export const totalsEndpoint = \"/ledger/summary\";\n export const precision = 2;\ndiff --git a/src/lib/ledger/stats.test.ts b/src/lib/ledger/stats.test.ts\nnew file mode 100644\nindex 0000000..4c1a9e2\n--- /dev/null\n+++ b/src/lib/ledger/stats.test.ts\n@@ -0,0 +1,12 @@\n+import { describe, expect, it } from \"vitest\";\n+import { median } from \"./stats\";\n+\n+describe(\"median\", () => {\n+\tit(\"is zero for an empty ledger\", () => expect(median([])).toBe(0));\n+\tit(\"takes the middle of an odd count\", () => expect(median([3, 1, 2])).toBe(2));\n+\tit(\"averages the middle pair of an even count\", () => {\n+\t\texpect(median([4, 1, 3, 2])).toBe(2.5);\n+\t});\n+});\n") } },
 							{ repository: "northwind-web", branch: "norn/DSG-14/northwind-web", baseSha: "2d4e7a1f6b03", headSha: "b81f0c3a", commits: [{ sha: "b81f0c3a77e4", subject: "show the median under the totals" }], additions: 4, deletions: 4, artifactId: "f8b0a1c2-0000-4000-8000-000000000002", diff: { kind: "ready", truncated: false, files: parseDiff("diff --git a/src/routes/ledger/ledger-table.svelte b/src/routes/ledger/ledger-table.svelte\nindex 2d4e7a1..b81f0c3 100644\n--- a/src/routes/ledger/ledger-table.svelte\n+++ b/src/routes/ledger/ledger-table.svelte\n@@ -40,7 +40,10 @@\n \t<tfoot>\n \t\t<tr>\n-\t\t\t<td class=\"text-left\">{total}</td>\n+\t\t\t<td class=\"text-right tabular-nums\">{total}</td>\n+\t\t</tr>\n+\t\t<tr>\n+\t\t\t<td class=\"text-right tabular-nums\">{median(rows.map((row) => row.amount))}</td>\n \t\t</tr>\n \t</tfoot>\n </table>\ndiff --git a/src/lib/legacy/totals.ts b/src/lib/legacy/totals.ts\ndeleted file mode 100644\nindex 7a1c0de..0000000\n--- a/src/lib/legacy/totals.ts\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-export async function totals() {\n-\treturn fetch(\"/ledger/totals\").then((answer) => answer.json());\n-}\ndiff --git a/src/lib/format.ts b/src/lib/money/format.ts\nsimilarity index 100%\nrename from src/lib/format.ts\nrename to src/lib/money/format.ts\n") } },
 						],
+					questionsReach: "loaded",
 					questions: [{
 							id: "00000000-0000-4000-8000-000000001201",
 							issueId: "00000000-0000-4000-8000-000000000501",
@@ -1477,6 +1486,7 @@ export const reviewPreviewStates: Record<string, ReviewPreview> = import.meta.en
 							{ repository: "northwind-web", branch: "norn/DSG-14/northwind-web", baseSha: "2d4e7a1f6b03", headSha: "b81f0c3a", commits: [{ sha: "b81f0c3a77e4", subject: "show the median under the totals" }], additions: 4, deletions: 4, artifactId: "f8b0a1c2-0000-4000-8000-000000000002", diff: { kind: "failed" } },
 						],
 					questions: [],
+					questionsReach: "loaded",
 				},
 			},
 			diff_truncated: {
@@ -1629,6 +1639,7 @@ export const reviewPreviewStates: Record<string, ReviewPreview> = import.meta.en
 							{ repository: "northwind-web", branch: "norn/DSG-14/northwind-web", baseSha: "2d4e7a1f6b03", headSha: "b81f0c3a", commits: [{ sha: "b81f0c3a77e4", subject: "show the median under the totals" }], additions: 4, deletions: 4, artifactId: "f8b0a1c2-0000-4000-8000-000000000002", diff: { kind: "ready", truncated: false, files: parseDiff("diff --git a/src/routes/ledger/ledger-table.svelte b/src/routes/ledger/ledger-table.svelte\nindex 2d4e7a1..b81f0c3 100644\n--- a/src/routes/ledger/ledger-table.svelte\n+++ b/src/routes/ledger/ledger-table.svelte\n@@ -40,7 +40,10 @@\n \t<tfoot>\n \t\t<tr>\n-\t\t\t<td class=\"text-left\">{total}</td>\n+\t\t\t<td class=\"text-right tabular-nums\">{total}</td>\n+\t\t</tr>\n+\t\t<tr>\n+\t\t\t<td class=\"text-right tabular-nums\">{median(rows.map((row) => row.amount))}</td>\n \t\t</tr>\n \t</tfoot>\n </table>\ndiff --git a/src/lib/legacy/totals.ts b/src/lib/legacy/totals.ts\ndeleted file mode 100644\nindex 7a1c0de..0000000\n--- a/src/lib/legacy/totals.ts\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-export async function totals() {\n-\treturn fetch(\"/ledger/totals\").then((answer) => answer.json());\n-}\ndiff --git a/src/lib/format.ts b/src/lib/money/format.ts\nsimilarity index 100%\nrename from src/lib/format.ts\nrename to src/lib/money/format.ts\n") } },
 						],
 					questions: [],
+					questionsReach: "loaded",
 				},
 			},
 			diff_deferred: {
@@ -1781,6 +1792,7 @@ export const reviewPreviewStates: Record<string, ReviewPreview> = import.meta.en
 							{ repository: "northwind-web", branch: "norn/DSG-14/northwind-web", baseSha: "2d4e7a1f6b03", headSha: "b81f0c3a", commits: [{ sha: "b81f0c3a77e4", subject: "show the median under the totals" }], additions: 4, deletions: 4, artifactId: "f8b0a1c2-0000-4000-8000-000000000002", diff: { kind: "ready", truncated: false, files: parseDiff("diff --git a/src/routes/ledger/ledger-table.svelte b/src/routes/ledger/ledger-table.svelte\nindex 2d4e7a1..b81f0c3 100644\n--- a/src/routes/ledger/ledger-table.svelte\n+++ b/src/routes/ledger/ledger-table.svelte\n@@ -40,7 +40,10 @@\n \t<tfoot>\n \t\t<tr>\n-\t\t\t<td class=\"text-left\">{total}</td>\n+\t\t\t<td class=\"text-right tabular-nums\">{total}</td>\n+\t\t</tr>\n+\t\t<tr>\n+\t\t\t<td class=\"text-right tabular-nums\">{median(rows.map((row) => row.amount))}</td>\n \t\t</tr>\n \t</tfoot>\n </table>\ndiff --git a/src/lib/legacy/totals.ts b/src/lib/legacy/totals.ts\ndeleted file mode 100644\nindex 7a1c0de..0000000\n--- a/src/lib/legacy/totals.ts\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-export async function totals() {\n-\treturn fetch(\"/ledger/totals\").then((answer) => answer.json());\n-}\ndiff --git a/src/lib/format.ts b/src/lib/money/format.ts\nsimilarity index 100%\nrename from src/lib/format.ts\nrename to src/lib/money/format.ts\n") } },
 						],
 					questions: [],
+					questionsReach: "loaded",
 				},
 			},
 			nothing_changed: {
@@ -1822,6 +1834,49 @@ export const reviewPreviewStates: Record<string, ReviewPreview> = import.meta.en
 					},
 					repositories: [],
 					questions: [],
+					questionsReach: "loaded",
+				},
+			},
+			questions_unread: {
+				review: {
+					kind: "ready",
+					right: { canDecide: true, decider: "Rae Okafor" },
+					execution: {
+							id: "exec-01M0RCN1M3CGMBD9ZC12S4S5GF",
+							reference: "DSG-14",
+							workspaceId: "00000000-0000-4000-8000-000000000000",
+							issueId: "00000000-0000-4000-8000-000000000501",
+							issueReference: "DSG-14",
+							issueTitle: "Median helper for the ledger",
+							agentName: "Rae's agent",
+							runnerName: "rae-mbp",
+							codebaseName: "northwind",
+							attempt: 1,
+							state: "awaiting_review",
+							stage: "review",
+							params: { tool: "claude-code", model: "opus-5" },
+							queuedAt: "2026-08-23T09:00:00Z",
+							startedAt: "2026-08-23T09:01:30Z",
+						},
+					review: {
+						revision: 1,
+						latestRevision: 1,
+						unchanged: false,
+						revisions: [{ revision: 1, additions: 0, deletions: 0, reportedAt: "2026-08-23T09:58:00Z" }],
+						summary: "Nothing needed changing: the totals already align.",
+						repositories: [],
+						previews: [],
+						heads: [{ repository: "northwind", headSha: "9f2c4d7e" }, { repository: "northwind-web", headSha: "b81f0c3a" }],
+						comments: [
+							
+						],
+						reviews: [
+							
+						],
+					},
+					repositories: [],
+					questions: [],
+					questionsReach: "unavailable",
 				},
 			},
 			changes_requested: {
@@ -1974,6 +2029,7 @@ export const reviewPreviewStates: Record<string, ReviewPreview> = import.meta.en
 							{ repository: "northwind-web", branch: "norn/DSG-14/northwind-web", baseSha: "2d4e7a1f6b03", headSha: "b81f0c3a", commits: [{ sha: "b81f0c3a77e4", subject: "show the median under the totals" }], additions: 4, deletions: 4, artifactId: "f8b0a1c2-0000-4000-8000-000000000002", diff: { kind: "ready", truncated: false, files: parseDiff("diff --git a/src/routes/ledger/ledger-table.svelte b/src/routes/ledger/ledger-table.svelte\nindex 2d4e7a1..b81f0c3 100644\n--- a/src/routes/ledger/ledger-table.svelte\n+++ b/src/routes/ledger/ledger-table.svelte\n@@ -40,7 +40,10 @@\n \t<tfoot>\n \t\t<tr>\n-\t\t\t<td class=\"text-left\">{total}</td>\n+\t\t\t<td class=\"text-right tabular-nums\">{total}</td>\n+\t\t</tr>\n+\t\t<tr>\n+\t\t\t<td class=\"text-right tabular-nums\">{median(rows.map((row) => row.amount))}</td>\n \t\t</tr>\n \t</tfoot>\n </table>\ndiff --git a/src/lib/legacy/totals.ts b/src/lib/legacy/totals.ts\ndeleted file mode 100644\nindex 7a1c0de..0000000\n--- a/src/lib/legacy/totals.ts\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-export async function totals() {\n-\treturn fetch(\"/ledger/totals\").then((answer) => answer.json());\n-}\ndiff --git a/src/lib/format.ts b/src/lib/money/format.ts\nsimilarity index 100%\nrename from src/lib/format.ts\nrename to src/lib/money/format.ts\n") } },
 						],
 					questions: [],
+					questionsReach: "loaded",
 				},
 			},
 			approved: {
@@ -2135,6 +2191,7 @@ export const reviewPreviewStates: Record<string, ReviewPreview> = import.meta.en
 							{ repository: "northwind-web", branch: "norn/DSG-14/northwind-web", baseSha: "2d4e7a1f6b03", headSha: "b81f0c3a", commits: [{ sha: "b81f0c3a77e4", subject: "show the median under the totals" }], additions: 4, deletions: 4, artifactId: "f8b0a1c2-0000-4000-8000-000000000002", diff: { kind: "ready", truncated: false, files: parseDiff("diff --git a/src/routes/ledger/ledger-table.svelte b/src/routes/ledger/ledger-table.svelte\nindex 2d4e7a1..b81f0c3 100644\n--- a/src/routes/ledger/ledger-table.svelte\n+++ b/src/routes/ledger/ledger-table.svelte\n@@ -40,7 +40,10 @@\n \t<tfoot>\n \t\t<tr>\n-\t\t\t<td class=\"text-left\">{total}</td>\n+\t\t\t<td class=\"text-right tabular-nums\">{total}</td>\n+\t\t</tr>\n+\t\t<tr>\n+\t\t\t<td class=\"text-right tabular-nums\">{median(rows.map((row) => row.amount))}</td>\n \t\t</tr>\n \t</tfoot>\n </table>\ndiff --git a/src/lib/legacy/totals.ts b/src/lib/legacy/totals.ts\ndeleted file mode 100644\nindex 7a1c0de..0000000\n--- a/src/lib/legacy/totals.ts\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-export async function totals() {\n-\treturn fetch(\"/ledger/totals\").then((answer) => answer.json());\n-}\ndiff --git a/src/lib/format.ts b/src/lib/money/format.ts\nsimilarity index 100%\nrename from src/lib/format.ts\nrename to src/lib/money/format.ts\n") } },
 						],
 					questions: [],
+					questionsReach: "loaded",
 				},
 			},
 		}

@@ -46,6 +46,11 @@ export type RunView =
 			right: DecisionRight;
 	  };
 
+export const questionsUnreadLine =
+	"This run's questions could not be read, so nothing can be decided until they are.";
+
+export const liveRecheckMs = 30_000;
+
 export const timelinePageSize = 100;
 
 export const timelinePreviewSize = 50;

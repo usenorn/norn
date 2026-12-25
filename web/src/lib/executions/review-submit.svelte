@@ -36,6 +36,7 @@
 
 	const verdicts: ReviewVerdict[] = ["comment", "approve", "request_changes"];
 
+	const held = $derived(verdict !== "comment" && locked !== undefined);
 	const empty = $derived(verdict !== "approve" && summary.trim() === "" && drafts === 0);
 
 	async function send() {
@@ -101,7 +102,7 @@
 			<Metadata size="micro">
 				{draftsLine(drafts)}
 			</Metadata>
-			<Button size="sm" loading={pending.any} disabled={empty} onclick={send}>
+			<Button size="sm" loading={pending.any} disabled={empty || held} onclick={send}>
 				{submitLabel(verdict, drafts)}
 			</Button>
 		</div>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	decisionHold,
 	failedPreviews,
 	fileBodyOf,
 	previewFixRequest,
@@ -147,5 +148,17 @@ describe("what a file in a large review shows", () => {
 
 	it("says how large a file it will not show is", () => {
 		expect(tooLargeLine(12000)).toContain("12,000 lines");
+	});
+});
+
+describe("what holds a decision on a review", () => {
+	const right = { canDecide: true, decider: "Rae Okafor" };
+
+	it("holds it while the questions could not be read", () => {
+		expect(decisionHold({ right, questions: [], questionsReach: "unavailable" })).toMatch(/could not be read/);
+	});
+
+	it("lets it go once they are read and none is open", () => {
+		expect(decisionHold({ right, questions: [], questionsReach: "loaded" })).toBeUndefined();
 	});
 });

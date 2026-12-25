@@ -1,6 +1,6 @@
 import type { components } from "#lib/api/dashboard.gen.js";
 import type { Step } from "#lib/components/norn/step-list.svelte";
-import { isSettled, type Execution, type IssueQuestion } from "./executions";
+import { isSettled, questionsUnreadLine, type Execution, type IssueQuestion, type Reach } from "./executions";
 import { waitingOnLine, type DecisionRight } from "./reviews";
 
 export type ExecutionPlan = components["schemas"]["ExecutionPlan"];
@@ -49,12 +49,15 @@ export function planDecision(
 	plan: ExecutionPlan,
 	latest: ExecutionPlan | undefined,
 	questions: IssueQuestion[],
+	questionsReach: Reach,
 	right: DecisionRight
 ): PlanDecision {
 	if (execution.state !== "awaiting_plan_approval") return { kind: "closed" };
 	if (!latest || plan.revision !== latest.revision) return { kind: "closed" };
 	if (planStanding(plan, latest).kind !== "waiting") return { kind: "closed" };
 	if (!right.canDecide) return { kind: "not_yours", reason: waitingOnLine(right) };
+
+	if (questionsReach === "unavailable") return { kind: "blocked", reason: questionsUnreadLine };
 
 	const open = questions.filter(
 		(question) => question.blocking && question.state === "asked" && !question.expired

@@ -54,6 +54,7 @@ export const load: PageServerLoad = async ({
 			execution: detail.data.execution,
 			review: review.data,
 			questions: questions.data?.questions ?? [],
+			questionsReach: questions.data ? "loaded" : "unavailable",
 			right,
 			repositories: repositories.map((held) => ({
 				repository: held.repository,
