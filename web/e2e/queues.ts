@@ -112,3 +112,17 @@ export async function undo(page: Page) {
 	await button.click();
 	await saved;
 }
+
+export async function followLink(page: Page, path: string) {
+	await page.evaluate((to) => {
+		document.getElementById("followed")?.remove();
+
+		const link = document.createElement("a");
+
+		link.id = "followed";
+		link.href = to;
+		link.textContent = "Elsewhere";
+		document.body.append(link);
+		link.click();
+	}, path);
+}

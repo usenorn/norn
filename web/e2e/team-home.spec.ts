@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { at, fixture, ordinaryStatePath } from "./fixture";
-import { hold, refuse, writeAs } from "./queues";
+import { followLink, hold, refuse, writeAs } from "./queues";
 
 test("a team's home carries an overview whose description can be written on the spot", async ({
 	page,
@@ -125,14 +125,7 @@ test("what was typed about one team never reaches the team opened next", async (
 	await page.getByRole("button", { name: "Edit" }).click();
 	await page.getByLabel("Team name").fill("Only for the first");
 
-	await page.evaluate((to) => {
-		const link = document.createElement("a");
-
-		link.href = to;
-		link.textContent = "Open the other team";
-		document.body.append(link);
-	}, at(`/teams/${second}`));
-	await page.getByRole("link", { name: "Open the other team" }).click();
+	await followLink(page, at(`/teams/${second}`));
 
 	const leaving = page.getByRole("alertdialog");
 
@@ -140,7 +133,7 @@ test("what was typed about one team never reaches the team opened next", async (
 	await leaving.getByRole("button", { name: "Cancel" }).click();
 	await expect(page.getByLabel("Team name")).toHaveValue("Only for the first");
 
-	await page.getByRole("link", { name: "Open the other team" }).click();
+	await followLink(page, at(`/teams/${second}`));
 	await leaving.getByRole("button", { name: "Leave without saving" }).click();
 	await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Team ${second}`);
 	await expect(page.getByLabel("Team name")).toHaveCount(0);

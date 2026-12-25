@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { at } from "./fixture";
-import { filedByAnother, hold, refuse, undo, writeAs } from "./queues";
+import { at, fixture } from "./fixture";
+import { filedByAnother, followLink, hold, refuse, undo, writeAs } from "./queues";
 
 type Raised = { id: string };
 
@@ -154,4 +154,79 @@ test("picking an earlier version reads only that version", async ({ page }) => {
 	await page.getByRole("list", { name: "Versions" }).getByRole("link").first().click();
 	await expect(page.getByText("Version 2", { exact: true })).toBeVisible();
 	await expect(page.getByText(/Second words\./)).toBeVisible();
+});
+
+test("words typed while a save is running are saved without touching anything else", async ({ page }) => {
+	const doc = await raise(page, `Mid-save ${Date.now()}`);
+	const release = await hold(page, saves);
+	const bodies: string[] = [];
+
+	page.on("request", (request) => {
+		if (request.method() === "PATCH") bodies.push(request.postData() ?? "");
+	});
+
+	await page.goto(at(`/docs/${doc.id}/edit`));
+	await ready(page);
+	await write(page, "Before the save. ");
+	await expect.poll(() => bodies.length).toBe(1);
+	await page.keyboard.type("During the save. ");
+	release();
+
+	await expect.poll(() => bodies.length).toBeGreaterThan(1);
+	expect(bodies.at(-1)).toContain("During the save.");
+	await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+	await expect
+		.poll(async () => {
+			const kept = await page.request.get(`/v1/workspaces/${fixture().workspaceId}/docs/${doc.id}`);
+
+			return ((await kept.json()) as { markdown: string }).markdown;
+		})
+		.toContain("During the save.");
+});
+
+test("undoing an unlink after opening another doc links the first one again", async ({ page }) => {
+	const first = await raise(page, `Linked ${Date.now()}`);
+	const second = await raise(page, `Unrelated ${Date.now()}`);
+	const { id, reference } = fixture().issues[0];
+
+	await writeAs(page, "post", `/docs/${first.id}/links`, { issueId: id });
+	await page.goto(at(`/docs/${first.id}`));
+	await ready(page);
+	await page.getByRole("button", { name: `Unlink ${reference}` }).focus();
+	await page.keyboard.press("Enter");
+	await expect(page.getByRole("button", { name: "Link an issue" })).toBeFocused();
+
+	const again = page.getByRole("region", { name: /Notifications/ }).getByRole("button", { name: "Undo" });
+
+	await expect(again).toBeVisible();
+	await followLink(page, at(`/docs/${second.id}`));
+	await expect(page.getByRole("heading", { name: /^Unrelated/ }).first()).toBeVisible();
+
+	const sent = page.waitForRequest(
+		(request) => request.method() === "POST" && links.test(new URL(request.url()).pathname + "/")
+	);
+
+	await again.click();
+	expect((await sent).url()).toContain(first.id);
+	await expect(page.getByRole("button", { name: /^Unlink / })).toHaveCount(0);
+});
+
+test("a new doc whose submission never lands gives its title back", async ({ page }) => {
+	await page.goto(at("/docs/new"));
+	await ready(page);
+
+	const title = page.getByRole("textbox", { name: "Title" });
+
+	await title.fill("Kept through a dropped connection");
+	await page.route(/\/docs\/new/, (route) =>
+		route.request().method() === "POST" ? route.abort("connectionfailed") : route.fallback()
+	);
+	await page.getByRole("button", { name: "Create doc" }).click();
+	await expect(page.getByText("Couldn’t reach the server")).toBeVisible();
+	await expect(title).toBeEnabled();
+	await expect(title).toHaveValue("Kept through a dropped connection");
+
+	await page.unroute(/\/docs\/new/);
+	await page.getByRole("button", { name: "Create doc" }).click();
+	await expect(page).toHaveURL(/\/edit$/);
 });

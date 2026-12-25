@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { at, fixture } from "./fixture";
-import { hold, refuse, undo, writeAs } from "./queues";
+import { followLink, hold, refuse, undo, writeAs } from "./queues";
 
 type Held = { id: string; slug: string; name: string };
 
@@ -179,23 +179,6 @@ test("deleting asks first and never flashes an unavailable page", async ({ page 
 	expect(seen).toEqual([]);
 });
 
-async function openByLink(page: Page, project: Held) {
-	await page.evaluate(
-		([to, name]) => {
-			document.getElementById("handover")?.remove();
-
-			const link = document.createElement("a");
-
-			link.id = "handover";
-			link.href = to;
-			link.textContent = `Over to ${name}`;
-			document.body.append(link);
-		},
-		[at(`/projects/${project.slug}`), project.name] as const
-	);
-	await page.getByRole("link", { name: `Over to ${project.name}` }).click();
-}
-
 test("what was typed about one project never reaches the project opened next", async ({ page }) => {
 	const second = await start(page, "Second project");
 	const first = await start(page, "First project");
@@ -204,12 +187,12 @@ test("what was typed about one project never reaches the project opened next", a
 
 	await page.getByRole("button", { name: "Edit", exact: true }).click();
 	await name.fill("Only for the first");
-	await openByLink(page, second);
+	await followLink(page, at(`/projects/${second.slug}`));
 	await expect(leaving).toContainText("Leave without saving?");
 	await leaving.getByRole("button", { name: "Cancel" }).click();
 	await expect(name).toHaveValue("Only for the first");
 
-	await openByLink(page, second);
+	await followLink(page, at(`/projects/${second.slug}`));
 	await leaving.getByRole("button", { name: "Leave without saving" }).click();
 	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Second project");
 	await expect(name).toHaveCount(0);
@@ -231,7 +214,7 @@ test("Undo after opening another project changes the project it was about", asyn
 	await state.click();
 	await page.getByRole("option", { name: "Paused" }).click();
 	await expect(notices(page).getByRole("button", { name: "Undo" })).toBeVisible();
-	await openByLink(page, second);
+	await followLink(page, at(`/projects/${second.slug}`));
 	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Bystander");
 
 	const sent = page.waitForRequest((request) => request.method() === "PATCH");
