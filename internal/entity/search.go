@@ -23,6 +23,7 @@ const (
 	SearchPaletteSize    = 5
 	SearchCandidateCap   = 500
 	SearchPinnedMax      = 5
+	SearchKindsAtOnce    = 3
 
 	SearchSimilarityThreshold = "0.4"
 )
