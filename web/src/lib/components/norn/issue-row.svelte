@@ -95,12 +95,12 @@
 	{@attach touchDrag(draggable && !pending ? touchdrag : undefined)}
 	onfocusin={onarrive}
 	data-issue={issue.id}
-	data-cursor={cursor}
+	data-cursor={cursor || undefined}
 	aria-current={cursor ? "true" : undefined}
-	data-selected={selected}
-	data-dragging={dragging}
-	data-pending={pending}
-	aria-busy={pending}
+	data-selected={selected || undefined}
+	data-dragging={dragging || undefined}
+	data-pending={pending || undefined}
+	aria-busy={pending || undefined}
 	draggable={draggable && !pending}
 	{ondragstart}
 	{ondragend}
@@ -115,7 +115,7 @@
 				event.preventDefault();
 				onselect(event.shiftKey);
 			}}
-			class="relative z-1 -mr-0.5 hidden sm:flex opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 data-checked:opacity-100"
+			class="work-select"
 		/>
 	{/if}
 
@@ -129,7 +129,7 @@
 		<PriorityIcon priority={issue.priority} class="size-icon-row order-last sm:order-none" />
 	{/if}
 
-	<span class={styles.reference()} data-strong={cursor || selected}>
+	<span class={styles.reference()} data-strong={cursor || selected || undefined}>
 		{issue.reference}
 	</span>
 

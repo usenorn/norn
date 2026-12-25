@@ -83,17 +83,17 @@
 	{@attach touchDrag(draggable && !pending ? touchdrag : undefined)}
 	onfocusin={onarrive}
 	data-issue={issue.id}
-	data-selected={selected}
-	data-cursor={cursor}
+	data-selected={selected || undefined}
+	data-cursor={cursor || undefined}
 	aria-current={cursor ? "true" : undefined}
-	data-dragging={dragging}
-	data-pending={pending}
-	aria-busy={pending}
+	data-dragging={dragging || undefined}
+	data-pending={pending || undefined}
+	aria-busy={pending || undefined}
 	draggable={draggable && !pending}
 	{ondragstart}
 	{ondragend}
 	class={cn(
-		"group/card relative flex flex-col pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none] has-[[data-row-anchor]:focus-visible]:outline-2 has-[[data-row-anchor]:focus-visible]:outline-offset-2 has-[[data-row-anchor]:focus-visible]:outline-ring gap-1.5 rounded-lg border border-line-subtle bg-card px-3 py-2 motion-control hover:border-ink-400 cursor-row active:bg-paper-2 data-[dragging=true]:opacity-40 data-[pending=true]:opacity-60",
+		"group/card work-touch work-card cursor-row",
 		draggable && !pending && "cursor-grab active:cursor-grabbing",
 		className
 	)}

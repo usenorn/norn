@@ -23,9 +23,13 @@
 	const tone = $derived(avatarToneOf(accountId));
 </script>
 
-<Avatar.Root {size} {tone} {title} data-tone={tone} class={className}>
-	{#if avatarUrl}
+{#if avatarUrl}
+	<Avatar.Root {size} {tone} {title} data-tone={tone} class={className}>
 		<Avatar.Image src={avatarUrl} alt="" />
-	{/if}
-	<Avatar.Fallback>{initialsOf(name)}</Avatar.Fallback>
-</Avatar.Root>
+		<Avatar.Fallback>{initialsOf(name)}</Avatar.Fallback>
+	</Avatar.Root>
+{:else}
+	<Avatar.Initials {size} {tone} {title} data-tone={tone} class={className}>
+		{initialsOf(name)}
+	</Avatar.Initials>
+{/if}

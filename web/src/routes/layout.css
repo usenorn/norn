@@ -577,3 +577,69 @@
 	pointer-events: none;
 	color: var(--muted-foreground);
 }
+
+@layer components {
+	:where(.button-base) {
+		@apply relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md border border-transparent font-medium whitespace-nowrap motion-control touch-manipulation select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-icon-row pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:top-1/2 pointer-coarse:after:min-h-11 pointer-coarse:after:-translate-y-1/2;
+	}
+
+	:where(.button-row) {
+		@apply hover:bg-surface-hover aria-expanded:bg-surface-active aria-pressed:bg-surface-selected aria-selected:bg-accent aria-[current=true]:bg-accent;
+	}
+
+	:where(.avatar-base) {
+		@apply relative flex shrink-0 items-center justify-center overflow-hidden tabular-nums font-medium select-none;
+	}
+
+	:where(.checkbox-base) {
+		@apply relative flex size-4 shrink-0 items-center justify-center rounded-check border border-input bg-card text-primary-foreground transition-[border-color,box-shadow,opacity] duration-(--duration-hover) ease-out after:absolute after:-inset-x-3 after:-inset-y-2 pointer-coarse:after:-inset-3.5 hover:border-ink-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-invalid:border-destructive data-checked:border-primary-active data-checked:bg-primary data-[state=indeterminate]:border-primary-active data-[state=indeterminate]:bg-primary disabled:pointer-events-none;
+	}
+
+	:where(.sidebar-item) {
+		@apply flex items-center gap-2 rounded-row px-2 text-md font-medium text-sidebar-foreground motion-control hover:text-ink-900 data-[active=true]:text-ink-900 data-[active=true]:font-semibold data-[opening=true]:text-ink-900;
+	}
+
+	:where(.sidebar-item-row) {
+		@apply w-full hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring data-[active=true]:bg-surface-selected data-[opening=true]:bg-sidebar-accent;
+	}
+
+	:where(.sidebar-item-stretched) {
+		@apply after:absolute after:inset-0 after:rounded-row after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-[-2px] focus-visible:after:outline-ring;
+	}
+
+	:where(.tag) {
+		@apply inline-flex h-5 max-w-36 min-w-0 shrink items-center rounded-sm bg-surface-hover px-1.5 gap-1.5 text-xs font-medium text-ink-700;
+	}
+
+	:where(.work-touch) {
+		@apply pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none];
+	}
+
+	:where(.work-row) {
+		@apply flex min-h-14 items-center gap-3 rounded-row bg-card px-4 py-1.5 motion-row hover:bg-accent has-[[data-row-anchor]:focus-visible]:outline-2 has-[[data-row-anchor]:focus-visible]:-outline-offset-2 has-[[data-row-anchor]:focus-visible]:outline-ring data-[dragging=true]:opacity-40 data-[pending=true]:opacity-60 sm:h-row sm:min-h-0 sm:gap-2 sm:px-row-x sm:py-0;
+	}
+
+	:where(.work-select) {
+		@apply relative z-1 -mr-0.5 hidden sm:flex opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 data-checked:opacity-100;
+	}
+
+	:where(.work-title) {
+		@apply block truncate text-issue font-normal text-foreground;
+	}
+
+	:where(.work-title-link) {
+		@apply outline-none after:absolute after:inset-0;
+	}
+
+	:where(.work-reference) {
+		@apply hidden w-[var(--reference-width,9ch)] flex-none whitespace-nowrap text-sm tabular-nums text-muted-foreground data-[strong=true]:text-foreground sm:block;
+	}
+
+	:where(.work-properties) {
+		@apply hidden min-w-0 max-w-[55%] items-center justify-end gap-2 text-xs text-muted-foreground sm:flex;
+	}
+
+	:where(.work-card) {
+		@apply relative flex flex-col gap-1.5 rounded-lg border border-line-subtle bg-card px-3 py-2 motion-control hover:border-ink-400 active:bg-paper-2 has-[[data-row-anchor]:focus-visible]:outline-2 has-[[data-row-anchor]:focus-visible]:outline-offset-2 has-[[data-row-anchor]:focus-visible]:outline-ring data-[dragging=true]:opacity-40 data-[pending=true]:opacity-60;
+	}
+}

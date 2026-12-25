@@ -1,5 +1,8 @@
 <script lang="ts" module>
+	import Tags from "@lucide/svelte/icons/tags";
 	import { tv, type VariantProps } from "#lib/utils.js";
+
+	export const blankLabels = { id: "blank-labels", icon: Tags };
 
 	const blank = tv({
 		base: "size-3.5 text-muted-foreground opacity-0",
@@ -13,7 +16,7 @@
 </script>
 
 <script lang="ts">
-	import Tags from "@lucide/svelte/icons/tags";
+	import RepeatedIcon from "#lib/components/norn/repeated-icon.svelte";
 	import LabelChips from "./label-chips.svelte";
 	import type { IssueLabel } from "./labels.js";
 
@@ -26,5 +29,5 @@
 {#if labels.length > 0}
 	<LabelChips {labels} {place} />
 {:else}
-	<Tags class={blank({ place })} aria-hidden="true" />
+	<RepeatedIcon id={blankLabels.id} class={blank({ place })} />
 {/if}

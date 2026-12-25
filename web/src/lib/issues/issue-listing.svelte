@@ -44,6 +44,8 @@
 	import IssueCard from "#lib/issues/issue-card.svelte";
 	import { registerNewIssue, useNewIssue } from "#lib/issues/new-issue.svelte.js";
 	import { registerCommandTargets } from "#lib/command/scope.svelte.js";
+	import RepeatedIconSource from "#lib/components/norn/repeated-icon-source.svelte";
+	import { blankLabels } from "#lib/labels/row-labels.svelte";
 	import RowPicker from "#lib/issues/row-picker.svelte";
 	import type { RowEditable } from "#lib/issues/row-editing.js";
 	import DisplayMenu from "#lib/issues/display-menu.svelte";
@@ -854,7 +856,7 @@
 	}
 
 	let saving = $state(false);
-	let selected = $state(new SvelteSet<string>());
+	let selected = $state.raw<ReadonlySet<string>>(new Set());
 	let anchor = $state<string | null>(null);
 	let applying = $state(false);
 	let asked = $state.raw<{ change: BulkChange; issueIds: string[]; shown: Map<string, number> } | null>(
@@ -943,18 +945,19 @@
 
 	function toggle(id: string, extend = false) {
 		if (extend && anchor) {
-			for (const between of rangeBetween(orderedIDs, anchor, id)) selected.add(between);
-		} else if (selected.has(id)) {
-			selected.delete(id);
-			anchor = id;
-		} else {
-			selected.add(id);
-			anchor = id;
+			selected = new Set([...selected, ...rangeBetween(orderedIDs, anchor, id)]);
+
+			return;
 		}
+
+		selected = selected.has(id)
+			? new Set([...selected].filter((held) => held !== id))
+			: new Set([...selected, id]);
+		anchor = id;
 	}
 
 	function clearSelection() {
-		selected.clear();
+		selected = new Set();
 		anchor = null;
 		if (asked && !applying) settleBulk(asked.shown);
 		asked = null;
@@ -971,11 +974,14 @@
 	$effect(() => {
 		const visible = new Set(orderedIDs);
 
-		for (const id of untrack(() => [...selected])) if (!visible.has(id)) selected.delete(id);
+		const held = untrack(() => selected);
+		const kept = [...held].filter((id) => visible.has(id));
+
+		if (kept.length < held.size) selected = new Set(kept);
 	});
 
 	async function conclude() {
-		selected.clear();
+		selected = new Set();
 		anchor = null;
 
 		const result = bulkWatch.value;
@@ -1248,11 +1254,15 @@
 
 
 {#snippet dropGap(key: string, index: number)}
-	<div
-		aria-hidden="true"
-		data-open={dropTarget?.key === key && dropTarget.index === index}
-		class="pointer-events-none -my-0.5 h-1 rounded-full bg-primary opacity-0 motion-control data-[open=true]:opacity-100"
-	></div>
+	{#if dropTarget?.key === key && dropTarget.index === index}
+		<div
+			aria-hidden="true"
+			class="pointer-events-none relative z-1 h-1 rounded-full bg-primary animate-mark {layout ===
+			'board'
+				? '-my-1.5'
+				: '-my-0.5'}"
+		></div>
+	{/if}
 {/snippet}
 
 {#snippet columnMark(column: (typeof columns)[number])}
@@ -1279,6 +1289,8 @@
 		<Layers class="size-icon-row text-muted-foreground" aria-hidden="true" />
 	{/if}
 {/snippet}
+
+<RepeatedIconSource {...blankLabels} />
 
 <div
 	class="issue-register @container/register relative flex min-h-0 min-w-0 flex-1 flex-col"
@@ -1645,7 +1657,7 @@
 								</Button>
 							</div>
 
-							<div role="list" class="flex flex-col gap-1">
+							<div role="list" class="flex flex-col gap-2 has-[[data-issue]]:py-1">
 								{#each column.issues as issue, index (issue.id)}
 									{@render dropGap(column.key, index)}
 									<IssueCard

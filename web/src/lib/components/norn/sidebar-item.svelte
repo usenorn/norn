@@ -41,17 +41,17 @@
 <a
 	{href}
 	data-slot={stretched ? undefined : "sidebar-row"}
-	data-active={active}
-	data-opening={opening}
+	data-active={active || undefined}
+	data-opening={opening || undefined}
 	aria-busy={opening || undefined}
-	data-indent={indent}
+	data-indent={indent || undefined}
 	aria-current={active ? "page" : undefined}
 	{onclick}
 	class={cn(
-		"flex items-center gap-2 rounded-row px-2 text-md font-medium text-sidebar-foreground motion-control hover:text-ink-900 data-[active=true]:text-ink-900 data-[active=true]:font-semibold data-[opening=true]:text-ink-900",
+		"sidebar-item",
 		stretched
-			? "after:absolute after:inset-0 after:rounded-row after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-[-2px] focus-visible:after:outline-ring"
-			: "w-full hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring data-[active=true]:bg-surface-selected data-[opening=true]:bg-sidebar-accent",
+			? "sidebar-item-stretched"
+			: "sidebar-item-row",
 		size === "touch" ? "h-11 gap-3 rounded-sm" : "h-control-md",
 		indent && (size === "touch" ? "pl-8" : "pl-7"),
 		className

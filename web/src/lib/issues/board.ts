@@ -265,7 +265,11 @@ export function columnsFor(
 		const held = edited(issue, edits);
 		const key = keyOf(grouping, held);
 
-		loaded.set(key, [...(loaded.get(key) ?? []), held]);
+		const column = loaded.get(key);
+
+		if (column) column.push(held);
+		else loaded.set(key, [held]);
+
 		known.set(held.id, held);
 		pristine.set(issue.id, issue);
 	};
