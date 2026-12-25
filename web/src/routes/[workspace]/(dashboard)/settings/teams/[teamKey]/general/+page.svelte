@@ -72,6 +72,7 @@
 		validators: zod4Client(teamSettingsSchema),
 		resetForm: false,
 		invalidateAll: false,
+		applyAction: "never",
 		onSubmit: () => {
 			failure = null;
 		},
