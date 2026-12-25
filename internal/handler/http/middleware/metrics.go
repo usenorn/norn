@@ -10,7 +10,10 @@ import (
 	"github.com/usenorn/norn/internal/observability/querystats"
 )
 
-const unroutedPattern = "unrouted"
+const (
+	unroutedPattern = "unrouted"
+	otherMethod     = "other"
+)
 
 type statusWriter struct {
 	http.ResponseWriter
@@ -40,6 +43,16 @@ func routePattern(r *http.Request) string {
 	return unroutedPattern
 }
 
+func methodLabel(method string) string {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch,
+		http.MethodDelete, http.MethodOptions:
+		return method
+	default:
+		return otherMethod
+	}
+}
+
 func Metrics(registry *metrics.Registry) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -49,7 +62,7 @@ func Metrics(registry *metrics.Registry) func(http.Handler) http.Handler {
 			next.ServeHTTP(recorder, r)
 
 			observed := metrics.Request{
-				Method:  r.Method,
+				Method:  methodLabel(r.Method),
 				Route:   routePattern(r),
 				Status:  recorder.status,
 				Elapsed: time.Since(started),
